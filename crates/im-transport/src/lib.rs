@@ -7,6 +7,7 @@ mod envelope;
 mod frame;
 mod hosts;
 mod http;
+mod service;
 mod session;
 mod socket;
 
@@ -18,6 +19,7 @@ pub use envelope::{ServiceError, open_reply};
 pub use frame::{Frame, FrameCodec, encode_frame};
 pub use hosts::is_trusted;
 pub use http::{HttpClient, Reply};
+pub use service::Method;
 pub use session::{AuthorizedSession, DeviceIdentity, Endpoints, Service, SessionProfile};
 pub use socket::{Socket, SocketEvent};
 

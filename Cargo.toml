@@ -14,6 +14,8 @@ im-crypto = { path = "crates/im-crypto" }
 im-transport = { path = "crates/im-transport" }
 im-store = { path = "crates/im-store" }
 im-auth = { path = "crates/im-auth" }
+im-chat = { path = "crates/im-chat" }
+im-contacts = { path = "crates/im-contacts" }
 im-engine = { path = "crates/im-engine" }
 im-bridge = { path = "crates/im-bridge" }
 cxx = "=1.0.206"
@@ -28,7 +30,7 @@ hkdf = "0.12"
 keyring = { version = "3", default-features = false, features = ["apple-native", "windows-native", "async-secret-service", "async-io", "crypto-rust"] }
 md-5 = "0.10"
 zeroize = { version = "1", features = ["serde"] }
-axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "form", "query", "json"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "original-uri", "query", "tokio"] }
 bytes = "1"
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots", "system-proxy"] }

@@ -1,0 +1,126 @@
+mod common;
+
+use common::{Answer, client, start};
+use im_contacts::fetch_directory;
+use im_model::{ConversationId, ConversationKind, ErrorCode};
+use serde_json::{Value, json};
+
+const FRIENDS: &str = "/api/social/friend/getfriends";
+const GROUP_LIST: &str = "/api/group/getlg/v4";
+const GROUP_INFO: &str = "/api/group/getmg-v2";
+
+fn fixture(name: &str) -> Value {
+    let path = format!(
+        "{}/../../docs/protocol/fixtures/{name}.json",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+}
+
+fn entry(kind: ConversationKind, id: &str, name: &str) -> (ConversationId, String) {
+    (
+        ConversationId {
+            kind,
+            remote_id: id.into(),
+        },
+        name.into(),
+    )
+}
+
+#[tokio::test]
+async fn merges_friends_and_groups() {
+    let (fake, session) = start().await;
+    fake.answer(FRIENDS, Answer::Data(fixture("friends")));
+    fake.answer(
+        GROUP_LIST,
+        Answer::Data(json!({"gridVerMap": {"2000001": "5", "2000002": "1", "2000003": "2"}})),
+    );
+    fake.answer(GROUP_INFO, Answer::Data(fixture("groups")));
+
+    let mut directory = fetch_directory(&client(), &session).await.unwrap();
+    directory.sort();
+
+    use ConversationKind::{Direct, Group};
+    assert_eq!(
+        directory,
+        [
+            entry(Direct, "1000002", "Chị Ánh"),
+            entry(Direct, "1000003", "Lê Phượng"),
+            entry(Group, "2000001", "Nhóm Thử"),
+        ],
+        "nameless entries and groups we left are not listed"
+    );
+    assert_eq!(fake.bodies(FRIENDS)[0]["count"], 20000);
+    let request: Value =
+        serde_json::from_str(fake.bodies(GROUP_INFO)[0]["gridVerMap"].as_str().unwrap()).unwrap();
+    assert_eq!(request, json!({"2000001": 0, "2000002": 0, "2000003": 0}));
+}
+
+#[tokio::test]
+async fn the_friend_list_may_be_wrapped() {
+    let (fake, session) = start().await;
+    fake.answer(
+        FRIENDS,
+        Answer::Data(json!({"friends": fixture("friends")})),
+    );
+    fake.answer(GROUP_LIST, Answer::Data(json!({"gridVerMap": {}})));
+    assert_eq!(fetch_directory(&client(), &session).await.unwrap().len(), 2);
+    assert!(fake.bodies(GROUP_INFO).is_empty(), "no groups, no question");
+}
+
+#[tokio::test]
+async fn many_groups_are_asked_for_in_portions() {
+    let (fake, session) = start().await;
+    let versions: serde_json::Map<_, _> = (0..120)
+        .map(|n| (format!("20{n:03}"), json!("1")))
+        .collect();
+    fake.answer(FRIENDS, Answer::Data(json!([])));
+    fake.answer(GROUP_LIST, Answer::Data(json!({"gridVerMap": versions})));
+    fake.answer(GROUP_INFO, Answer::Data(json!({"gridInfoMap": {}})));
+    fetch_directory(&client(), &session).await.unwrap();
+    let sizes = fake
+        .bodies(GROUP_INFO)
+        .iter()
+        .map(|body| {
+            serde_json::from_str::<Value>(body["gridVerMap"].as_str().unwrap())
+                .unwrap()
+                .as_object()
+                .unwrap()
+                .len()
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(sizes, [50, 50, 20]);
+}
+
+#[tokio::test]
+async fn one_failing_half_still_returns_the_other() {
+    let (fake, session) = start().await;
+    fake.answer(FRIENDS, Answer::Status(503));
+    fake.answer(
+        GROUP_LIST,
+        Answer::Data(json!({"gridVerMap": {"2000001": "1"}})),
+    );
+    fake.answer(GROUP_INFO, Answer::Data(fixture("groups")));
+    assert_eq!(fetch_directory(&client(), &session).await.unwrap().len(), 1);
+
+    fake.answer(FRIENDS, Answer::Data(fixture("friends")));
+    fake.answer(GROUP_LIST, Answer::Error(1));
+    assert_eq!(fetch_directory(&client(), &session).await.unwrap().len(), 2);
+
+    fake.answer(FRIENDS, Answer::Error(1));
+    assert_eq!(
+        fetch_directory(&client(), &session).await,
+        Err(ErrorCode::Rejected)
+    );
+}
+
+#[tokio::test]
+async fn an_expired_session_is_never_hidden() {
+    let (fake, session) = start().await;
+    fake.answer(FRIENDS, Answer::Data(fixture("friends")));
+    fake.answer(GROUP_LIST, Answer::Error(600));
+    assert_eq!(
+        fetch_directory(&client(), &session).await,
+        Err(ErrorCode::SessionExpired)
+    );
+}

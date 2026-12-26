@@ -28,6 +28,19 @@ impl From<NetError> for ServiceError {
     }
 }
 
+impl std::fmt::Display for ServiceError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Net(error) => error.fmt(f),
+            Self::Http(status) => write!(f, "HTTP status {status}"),
+            Self::Refused { code, .. } => write!(f, "refused with code {code}"),
+            Self::Protocol => f.write_str("unintelligible answer"),
+        }
+    }
+}
+
+impl std::error::Error for ServiceError {}
+
 impl From<ServiceError> for ErrorCode {
     fn from(error: ServiceError) -> Self {
         match error {

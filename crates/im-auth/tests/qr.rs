@@ -249,8 +249,7 @@ async fn only_trusted_endpoints_are_kept() {
 
 #[tokio::test]
 async fn rotated_qr_emits_a_new_image() {
-    let mut server = Server::default();
-    server.scan = Mutex::new(VecDeque::from([
+    let scan = Mutex::new(VecDeque::from([
         (
             200,
             json!({"error_code": -20, "data": {"base64_qr": "iVBORw0KGgoB", "rotate": true}}),
@@ -260,6 +259,10 @@ async fn rotated_qr_emits_a_new_image() {
             json!({"error_code": 0, "data": {"display_name": "Thử"}}),
         ),
     ]));
+    let server = Server {
+        scan,
+        ..Server::default()
+    };
     let (server, url) = start(server).await;
     {
         let mut scan = server.scan.lock().unwrap();

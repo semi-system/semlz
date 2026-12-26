@@ -1197,6 +1197,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "im-chat"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "im-crypto",
+ "im-model",
+ "im-store",
+ "im-transport",
+ "serde_json",
+ "tokio",
+ "url",
+]
+
+[[package]]
+name = "im-contacts"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "im-crypto",
+ "im-model",
+ "im-transport",
+ "serde_json",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "im-crypto"
 version = "0.1.0"
 dependencies = [

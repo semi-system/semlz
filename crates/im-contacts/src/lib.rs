@@ -1,0 +1,102 @@
+//! Names of people and groups. For now only what the conversation list needs.
+
+use im_model::{ConversationId, ConversationKind, ErrorCode};
+use im_transport::{AuthorizedSession, HttpClient, Method, Service, ServiceError};
+use serde_json::{Map, Value, json};
+
+const GROUPS_PER_REQUEST: usize = 50;
+
+/// Everyone with a name. If only friends or only groups can be had, returns those.
+pub async fn fetch_directory(
+    http: &HttpClient,
+    session: &AuthorizedSession,
+) -> Result<Vec<(ConversationId, String)>, ErrorCode> {
+    let friends = friends(http, session).await.map_err(ErrorCode::from);
+    let groups = groups(http, session).await.map_err(ErrorCode::from);
+    match (friends, groups) {
+        (Err(ErrorCode::SessionExpired), _) | (_, Err(ErrorCode::SessionExpired)) => {
+            Err(ErrorCode::SessionExpired)
+        }
+        (Err(error), Err(_)) => Err(error),
+        (friends, groups) => Ok([friends, groups].into_iter().flatten().flatten().collect()),
+    }
+}
+
+async fn friends(
+    http: &HttpClient,
+    session: &AuthorizedSession,
+) -> Result<Vec<(ConversationId, String)>, ServiceError> {
+    let body = json!({
+        "incInvalid": 1, "page": 1, "count": 20000, "avatar_size": 160, "actiontime": 0,
+        "imei": session.identity.device_id,
+    });
+    let path = "/api/social/friend/getfriends";
+    let data = http
+        .call(session, Service::Friend, Method::Get, path, Some(&body))
+        .await?;
+    let list = data.as_array().or_else(|| data["friends"].as_array());
+    let named = list.into_iter().flatten().filter_map(|friend| {
+        let name = ["displayName", "zaloName"]
+            .iter()
+            .find_map(|key| text(&friend[key]))?;
+        Some((id(ConversationKind::Direct, &friend["userId"])?, name))
+    });
+    Ok(named.collect())
+}
+
+async fn groups(
+    http: &HttpClient,
+    session: &AuthorizedSession,
+) -> Result<Vec<(ConversationId, String)>, ServiceError> {
+    let list = http
+        .call(
+            session,
+            Service::Group,
+            Method::Get,
+            "/api/group/getlg/v4",
+            None,
+        )
+        .await?;
+    let ids: Vec<_> = list["gridVerMap"]
+        .as_object()
+        .into_iter()
+        .flat_map(Map::keys)
+        .collect();
+    let mut named = Vec::new();
+    for portion in ids.chunks(GROUPS_PER_REQUEST) {
+        // Claiming to know version 0 of every group makes the server send them all.
+        let versions: Map<_, _> = portion.iter().map(|id| ((*id).clone(), json!(0))).collect();
+        let body = json!({
+            "gridVerMap": Value::Object(versions).to_string(),
+            "imei": session.identity.device_id,
+        });
+        let path = "/api/group/getmg-v2";
+        let data = http
+            .call(session, Service::Group, Method::Post, path, Some(&body))
+            .await?;
+        let left = data["removedsGroup"]
+            .as_array()
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        for (group, info) in data["gridInfoMap"].as_object().into_iter().flatten() {
+            let group = json!(group);
+            if let (false, Some(name)) = (left.contains(&group), text(&info["name"])) {
+                named.extend(id(ConversationKind::Group, &group).map(|id| (id, name)));
+            }
+        }
+    }
+    Ok(named)
+}
+
+fn text(value: &Value) -> Option<String> {
+    let text = value.as_str()?.trim();
+    (!text.is_empty()).then(|| text.to_owned())
+}
+
+fn id(kind: ConversationKind, value: &Value) -> Option<ConversationId> {
+    let remote_id = match value {
+        Value::Number(number) => number.to_string(),
+        value => text(value)?,
+    };
+    (remote_id != "0").then_some(ConversationId { kind, remote_id })
+}
