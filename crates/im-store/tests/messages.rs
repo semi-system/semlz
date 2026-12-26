@@ -622,7 +622,7 @@ async fn a_recalled_message_keeps_what_it_said() {
     let unread = f.store.conversations().await.unwrap()[0].unread;
 
     let changed = f.store.apply(vec![recall("2", None)], None).await.unwrap();
-    assert_eq!(changed, [a.clone()]);
+    assert_eq!(changed, std::slice::from_ref(&a));
     let rows = f.store.window(&a, None, 10).await.unwrap();
     assert_eq!(rows.len(), 2, "the event itself is not a message");
     assert_eq!((&*rows[1].body, rows[1].recalled), ("hai", true));
