@@ -19,9 +19,11 @@ Mở `build/windows/Semlz/Semlz.exe`. Dữ liệu nằm ở `%LOCALAPPDATA%\seml
 | 10 | Đóng rồi mở lại ứng dụng | Không cần quét lại, tin cũ hiện ngay | |
 | 11 | Gõ nhanh tiếng Việt vài câu, sửa giữa câu | Không mất chữ, Enter gửi đúng cả câu | |
 | 12 | Để ứng dụng tắt một buổi trong một nhóm đông tin | Không thiếu tin nào so với điện thoại | |
-| 13 | Đăng xuất, đăng nhập lại bằng số điện thoại và mật khẩu | Vào được, hoặc báo mã số. **Ghi lại mã số** | |
+| 13 | Nhờ người khác gửi một tin rồi thu hồi | Tin đổi thành "Tin nhắn đã được thu hồi", bấm "Xem lại" thấy nội dung | |
+| 14 | Mở Zalo PC cùng tài khoản trong lúc Semlz đang chạy | Ghi lại bên nào bị đăng xuất, và hai bên có thay nhau đẩy nhau ra không | |
+| 15 | Đăng xuất, đăng nhập lại bằng số điện thoại và mật khẩu | Vào được, hoặc báo mã số. **Ghi lại mã số** | |
 
-Bước 13 làm sau cùng: thử sai nhiều lần có thể khiến Zalo tạm khóa đăng nhập.
+Bước 15 làm sau cùng: thử sai nhiều lần có thể khiến Zalo tạm khóa đăng nhập.
 
 ## Khi có bước hỏng
 
