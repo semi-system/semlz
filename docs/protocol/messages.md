@@ -7,7 +7,7 @@
 | Điểm cuối | `POST {chat}/api/message/sms` | `POST {group}/api/group/sendmsg` |
 | Thân | `toid, message, clientId, imei, ttl: 0` | `grid, message, clientId, imei, visibility: 0` |
 
-**[đối chiếu]** `clientId` là số, mili giây hiện tại, phải luôn tăng trong một tài khoản. Phản hồi có `msgId`, chuỗi
+**[thật với tin riêng, 2026-12-26]** `clientId` là số, mili giây hiện tại, phải luôn tăng trong một tài khoản. Phản hồi có `msgId`, chuỗi
 hoặc số. Độ dài tối đa của một tin: **[chưa rõ]**, nhiều nguồn nói khoảng 2.000 ký tự; máy chủ từ chối thì báo lỗi, không
 tự cắt.
 

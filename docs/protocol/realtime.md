@@ -57,6 +57,10 @@ zlib hoặc deflate trần; nhận theo byte đầu. **[thật]** Giới hạn 1
 | 510, 511 | Trả lời kéo tin: riêng, nhóm |
 | 502, 522 | Trạng thái đã nhận, đã xem (bỏ qua ở cột mốc 1) |
 
+Hàng đợi máy chủ liệt kê cho hồ sơ 23 ngày 2026-12-26: 510/1, 511/1, 513/0, 516/0, 518/0, 603/1, 610/1, 611/1. Mọi trang đều
+có `msgs`, `groupMsgs`, `delivereds`, `seens`, `clearUnreads`, `lastActionId`, `more`; các hàng 603, 610, 611 có `reacts` và `reactGroups`.
+**[thật]**
+
 Tin nằm ở `data.msgs` (riêng) và `data.groupMsgs` (nhóm). Lệnh lạ thì bỏ qua, không đóng kết nối.
 
 ## Nhịp tim và phát hiện mất nối

@@ -28,6 +28,9 @@ Gửi tối đa 50 nhóm mỗi yêu cầu. Số nhóm tối đa máy chủ nhậ
 `GET {conversation}/api/preloadconvers/get-last-msgs` với `{"threadIdLocalMsgId": "{}", "imei": "<device_id>"}`; giá trị đầu là chuỗi
 JSON. **[thật]** Trả `msgs` và `groupMsgs`, cùng dạng với tin realtime.
 
+Máy vừa đăng nhập nhận danh sách trống, và các hàng đợi cũng trống: lịch sử cũ chỉ có qua đồng bộ từ điện thoại.
+Tin gửi từ máy này thì có trong lần gọi sau. **[thật, 2026-12-26]**
+
 Tin trả về không chắc là mới nhất của nhóm đông người **[một nguồn]**, nên chỉ dùng để dựng danh sách ban đầu.
 
 ## Lịch sử nhóm
