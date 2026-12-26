@@ -8,6 +8,8 @@ ListView {
 
     readonly property real toOldest: contentY - originY
     readonly property real toNewest: originY + contentHeight - contentY - height
+    property bool stay: true // at the newest message, during an update
+    property bool jumping: false
 
     verticalLayoutDirection: ListView.BottomToTop
     clip: true
@@ -23,12 +25,29 @@ ListView {
         if (toNewest < height)
             model?.loadNewer();
     }
+    function jumpToNewest() {
+        jumping = model.showNewest();
+        if (!jumping)
+            positionViewAtBeginning();
+    }
     onToOldestChanged: loadAtEdges()
     onToNewestChanged: loadAtEdges()
     Connections {
         target: list.model
         // An edge reached during a load was ignored, so look again.
-        function onLoadingChanged() { Qt.callLater(list.loadAtEdges) }
+        function onLoadingChanged() {
+            Qt.callLater(list.loadAtEdges);
+            if (!list.model.loading)
+                list.jumping = false;
+        }
+        // Row heights are estimates until the rows are created, so the view alone may stop short
+        // of the newest message.
+        function onAboutToUpdate() { list.stay = list.jumping || list.toNewest < 1 }
+        function onUpdated() {
+            list.jumping = false;
+            if (list.stay)
+                Qt.callLater(list.positionViewAtBeginning);
+        }
     }
 
     delegate: Item {

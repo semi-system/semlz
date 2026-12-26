@@ -32,6 +32,8 @@ public:
     // Both are ignored while loading, and once the respective end has been reached.
     Q_INVOKABLE void loadOlder();
     Q_INVOKABLE void loadNewer();
+    // Goes back to the newest rows, however far away they are. False if they are already here.
+    Q_INVOKABLE bool showNewest();
 
     // Takes rows oldest first, as the engine delivers them.
     void setRows(const QList<MessageRow> &oldestFirst);
@@ -44,6 +46,9 @@ signals:
     void accountChanged();
     void conversationKeyChanged();
     void loadingChanged();
+    // Around every update of the rows, for a view that has to stay at the newest message.
+    void aboutToUpdate();
+    void updated();
 
 private:
     void open();

@@ -175,12 +175,24 @@ private slots:
             QTest::qWait(5);
         }
         QCOMPARE(idAt(model.rowCount() - 1), 0);
-        // One jump to the bottom has to end at the newest message.
-        QMetaObject::invokeMethod(list, "positionViewAtBeginning");
-        QTRY_COMPARE_WITH_TIMEOUT(idAt(0), 999, 5000);
-        QTRY_VERIFY(itemAt(list, 0));
-        const qreal bottom = itemAt(list, 0)->mapToItem(list, QPointF(0, itemAt(list, 0)->height())).y();
-        QVERIFY2(bottom <= 700.5, qPrintable(QString::number(bottom)));
+        // One jump to the bottom has to end exactly at the newest message.
+        const auto isAtTheBottom = [&] {
+            QQuickItem *newest = idAt(0) == 999 ? itemAt(list, 0) : nullptr;
+            return newest && qAbs(newest->mapToItem(list, QPointF(0, newest->height())).y() - 700) < 0.5;
+        };
+        QMetaObject::invokeMethod(list, "jumpToNewest");
+        QTRY_VERIFY(isAtTheBottom());
+
+        // So does scrolling there page by page.
+        for (int jump = 0; jump < 100 && idAt(model.rowCount() - 1) > 0; ++jump) {
+            QMetaObject::invokeMethod(list, "positionViewAtEnd");
+            QTest::qWait(5);
+        }
+        for (int jump = 0; jump < 100 && !isAtTheBottom(); ++jump) {
+            QMetaObject::invokeMethod(list, "positionViewAtBeginning");
+            QTest::qWait(5);
+        }
+        QVERIFY(isAtTheBottom());
         QTRY_VERIFY(!model.property("loading").toBool());
     }
 

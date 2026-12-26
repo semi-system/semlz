@@ -80,7 +80,9 @@ function(app_test name)
   add_executable(${name} app/tests/${name}.cpp)
   target_link_libraries(${name} PRIVATE Qt6::Test ${ARGN})
   add_test(NAME ${name} COMMAND ${name})
-  set_tests_properties(${name} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
+  set_tests_properties(${name} PROPERTIES 
+    # Without the second one Windows shows nothing of a failed test.
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_FORCE_STDERR_LOGGING=1" TIMEOUT 60)
 endfunction()
 
 if(TEST_HOOKS)
