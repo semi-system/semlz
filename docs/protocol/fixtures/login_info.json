@@ -2,5 +2,5 @@
   "uid": "1000001", "display_name": "Tài khoản Thử", "send2me_id": "1000999", "zpw_enk": "AAECAwQFBgcICQoLDA0ODw==",
   "zpw_ws": ["wss://ws1-msg.chat.zalo.me", "wss://ws2-msg.chat.zalo.me/", "ws://khong-an-toan.example"],
   "zpw_service_map_v3": {
-    "friend": ["https://tt-friend-wpa.chat.zalo.me"], "conversation": ["https://tt-convers-wpa.chat.zalo.me"],
+    "friend": ["https://tt-friend-wpa.chat.zalo.me"], "profile": ["https://tt-profile-wpa.chat.zalo.me"], "conversation": ["https://tt-convers-wpa.chat.zalo.me"],
     "chat": ["https://tt-chat3-wpa.chat.zalo.me", "https://tt-chat4-wpa.chat.zalo.me"], "group": ["https://la.example"]}}}

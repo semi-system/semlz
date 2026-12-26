@@ -51,8 +51,8 @@ fn open(tag: &str, mut params: Params) -> (RequestCipher, Value) {
         ("23", "690", "v2")
     );
 
-    let zcid = &params["zcid"];
-    let cipher = RequestCipher::from_parts(zcid, &params["zcid_ext"]);
+    let requester = &params["zcid"];
+    let cipher = RequestCipher::from_parts(requester, &params["zcid_ext"]);
     let body = serde_json::from_slice(&cipher.open(&params["params"]).unwrap()).unwrap();
     (cipher, body)
 }
@@ -246,6 +246,8 @@ async fn only_trusted_endpoints_are_kept() {
         ["wss://ws1-msg.chat.zalo.me/", "wss://ws2-msg.chat.zalo.me/"]
     );
     assert_eq!(endpoints.services[&Service::Chat].len(), 2);
+    let people = &endpoints.services[&Service::Profile];
+    assert_eq!(people[0].as_str(), "https://tt-profile-wpa.chat.zalo.me/");
     let group = &endpoints.services[&Service::Group];
     assert_eq!(
         group[0].as_str(),

@@ -21,7 +21,9 @@ pub async fn preload(
             Some(&body),
         )
         .await?;
-    Ok(parse_messages(&data, &session.remote_uid, false))
+    let messages = parse_messages(&data, &session.remote_uid, false);
+    log::info!("{} messages in the overview", messages.len());
+    Ok(messages)
 }
 
 /// The newest messages of a group. The server offers no such thing for one-to-one chats.

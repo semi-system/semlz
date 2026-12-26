@@ -4,7 +4,8 @@ Mọi yêu cầu theo phong bì "sau khi đăng nhập". Mã người dùng và 
 
 ## Bạn bè
 
-`GET {friend}/api/social/friend/getfriends` **[đối chiếu]**
+`GET {profile}/api/social/friend/getfriends` **[đối chiếu]** Dịch vụ là `profile`; gọi ở `friend` thì nhận 404.
+**[thật, 2026-12-26]**
 
 ```json
 {"incInvalid": 1, "page": 1, "count": 20000, "avatar_size": 160, "actiontime": 0, "imei": "<device_id>"}

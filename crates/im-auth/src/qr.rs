@@ -14,7 +14,7 @@ use url::Url;
 
 use crate::identity::now_ms;
 use crate::info::{authorize, fetch, signed_get};
-use crate::picture::code_picture;
+use crate::picture::sign_in_code;
 
 const POLL_PAUSE: Duration = Duration::from_millis(800);
 const SETTLE_PAUSE: Duration = Duration::from_millis(450);
@@ -26,6 +26,8 @@ const RENEWAL_PAUSE: Duration = Duration::from_secs(2);
 const DEAD_AFTER: u32 = 3;
 /// The server may need a moment before it knows a session that was just confirmed.
 const NOT_YET: i64 = 102;
+/// The service's name for the token of a code that replaces the one just scanned.
+const NEXT_TOKEN: &str = "ntk";
 pub(crate) const SESSION_COOKIE: &str = "zpw_sek";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -255,7 +257,7 @@ impl Attempt<'_> {
         let given = data["base64_qr"].as_str().unwrap_or_default().trim();
         let png = match BASE64.decode(given) {
             Ok(png) if !png.is_empty() => png,
-            _ => code_picture(data["ntk"].as_str()?)?,
+            _ => sign_in_code(data[NEXT_TOKEN].as_str()?)?,
         };
         Some(Code {
             scan: url("chk_wait_scan")?,
@@ -302,12 +304,12 @@ impl Attempt<'_> {
         let signed_in = self.credentials.has(SESSION_COOKIE);
         log::info!("the code was answered with {code:?}, session: {signed_in}");
         let new = |name: &str| data[name].as_str().is_some_and(|text| !text.is_empty());
-        if code == Some(-20) || (new("chk_wait_scan") && (new("ntk") || new("base64_qr"))) {
+        if code == Some(-20) || (new("chk_wait_scan") && (new(NEXT_TOKEN) || new("base64_qr"))) {
             let next = self.read_code(data);
             log::info!(
                 "the code has changed: picture {}, token {}, addresses {}, usable {}",
                 new("base64_qr"),
-                new("ntk"),
+                new(NEXT_TOKEN),
                 new("chk_wait_scan") && new("chk_wait_cfirm"),
                 next.is_some()
             );

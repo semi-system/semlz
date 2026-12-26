@@ -94,7 +94,7 @@ pub async fn start() -> (Arc<Fake>, AuthorizedSession) {
 
 pub fn session(url: &Url) -> AuthorizedSession {
     let services = [
-        Service::Friend,
+        Service::Profile,
         Service::Conversation,
         Service::Chat,
         Service::Group,

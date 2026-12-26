@@ -4,63 +4,60 @@ use flate2::write::ZlibEncoder;
 use flate2::{Compression, Crc};
 use qrcodegen::{QrCode, QrCodeEcc};
 
-/// The empty frame that readers need, in modules.
-const BORDER: i32 = 4;
-const SCALE: usize = 6;
-const LONGEST_TOKEN: usize = 512;
+/// The standard asks for four light modules on every side.
+const QUIET_ZONE: usize = 4;
+/// A multiple of eight, so that every module fills whole bytes at one bit per point.
+const POINTS_PER_MODULE: usize = 8;
 
-/// Draws the code for a token that came without a picture: see "Khi mã đổi" in
-/// docs/protocol/login.md. `None` if it does not look like a token.
-pub(crate) fn code_picture(token: &str) -> Option<Vec<u8>> {
-    let plain = |byte: u8| byte.is_ascii_graphic() && !b"&#?".contains(&byte);
-    if token.is_empty() || token.len() > LONGEST_TOKEN || !token.bytes().all(plain) {
+/// Draws a sign-in code as a PNG: see "Khi mã đổi" in docs/protocol/login.md. Tokens consist of
+/// letters, digits and a few signs; anything else is not one and gives `None`.
+///
+/// The code lives for about ten seconds, so it carries as little error correction as possible:
+/// that makes the modules larger and the phone quicker.
+pub(crate) fn sign_in_code(token: &str) -> Option<Vec<u8>> {
+    let known = |sign: char| sign.is_ascii_alphanumeric() || ":_-.".contains(sign);
+    if token.is_empty() || !token.chars().all(known) {
         return None;
     }
-    let content = format!("http://zaloapp.com/qr/l?tk={token}");
-    let code = QrCode::encode_text(&content, QrCodeEcc::Medium).ok()?;
-    let modules = -BORDER..code.size() + BORDER;
-    let mut rows = Vec::new();
-    for y in modules.clone() {
-        // Every line of a picture starts with the filter it uses: none.
-        let mut row = vec![0];
-        for x in modules.clone() {
-            let shade = if code.get_module(x, y) { 0 } else { 255 };
-            row.extend([shade; SCALE]);
-        }
-        for _ in 0..SCALE {
-            rows.extend_from_slice(&row);
+    let link = format!("http://zaloapp.com/qr/l?tk={token}");
+    let code = QrCode::encode_text(&link, QrCodeEcc::Low).ok()?;
+    let modules = usize::try_from(code.size()).ok()?;
+
+    // In a PNG with one bit per point a set bit is white, and each line starts with its filter.
+    let width = modules + 2 * QUIET_ZONE;
+    let light = vec![0xff; width];
+    let mut lines = vec![light.clone(); width];
+    for (y, line) in (0..code.size()).zip(&mut lines[QUIET_ZONE..]) {
+        for (x, module) in (0..code.size()).zip(&mut line[QUIET_ZONE..]) {
+            *module = if code.get_module(x, y) { 0x00 } else { 0xff };
         }
     }
-    let side = u32::try_from(modules.count() * SCALE).ok()?;
-    png(side, &rows)
-}
-
-/// A square picture in shades of grey, one byte per point.
-fn png(side: u32, rows: &[u8]) -> Option<Vec<u8>> {
     let mut packed = ZlibEncoder::new(Vec::new(), Compression::default());
-    packed.write_all(rows).ok()?;
-    let packed = packed.finish().ok()?;
-
-    let mut header = Vec::new();
-    header.extend(side.to_be_bytes());
-    header.extend(side.to_be_bytes());
-    header.extend([8, 0, 0, 0, 0]); // Eight bits of grey, the usual packing, not interlaced.
+    for line in &lines {
+        for _ in 0..POINTS_PER_MODULE {
+            packed.write_all(&[0]).ok()?;
+            packed.write_all(line).ok()?;
+        }
+    }
+    let side = u32::try_from(width * POINTS_PER_MODULE).ok()?.to_be_bytes();
+    let header = [&side[..], &side, &[1, 0, 0, 0, 0]].concat();
 
     let mut file = b"\x89PNG\r\n\x1a\n".to_vec();
-    for (name, content) in [
-        (b"IHDR", &header),
-        (b"IDAT", &packed),
-        (b"IEND", &Vec::new()),
-    ] {
-        let mut sum = Crc::new();
-        sum.update(name);
-        sum.update(content);
-        file.extend(u32::try_from(content.len()).ok()?.to_be_bytes());
-        file.extend(name);
-        file.extend(content);
-        file.extend(sum.sum().to_be_bytes());
-    }
+    add_chunk(&mut file, b"IHDR", &header)?;
+    add_chunk(&mut file, b"IDAT", &packed.finish().ok()?)?;
+    add_chunk(&mut file, b"IEND", &[])?;
     Some(file)
+}
+
+fn add_chunk(file: &mut Vec<u8>, name: &[u8; 4], content: &[u8]) -> Option<()> {
+    file.extend(u32::try_from(content.len()).ok()?.to_be_bytes());
+    let start = file.len();
+    file.extend(name);
+    file.extend(content);
+    let mut sum = Crc::new();
+    sum.update(&file[start..]);
+    file.extend(sum.sum().to_be_bytes());
+    Some(())
 }
 
 #[cfg(test)]
@@ -71,33 +68,34 @@ mod tests {
 
     use super::*;
 
-    /// Reads the picture with someone else's code reader.
+    /// Unpacks the picture and reads it with someone else's code reader.
     fn read(picture: &[u8]) -> String {
         let number = |at: usize| {
             let bytes = picture[at..at + 4].try_into().unwrap();
             u32::from_be_bytes(bytes) as usize
         };
-        let side = number(16);
-        assert_eq!(side, number(20));
-        // 8 bytes of signature, 25 of header, then the length and name of the content.
-        let length = number(33);
-        assert_eq!(&picture[37..41], b"IDAT");
-        let mut rows = Vec::new();
+        // 8 bytes of signature and 25 of header come before the content.
+        let (side, length) = (number(16), number(33));
+        assert_eq!((side, &picture[37..41]), (number(20), &b"IDAT"[..]));
+        let mut points = Vec::new();
         ZlibDecoder::new(&picture[41..41 + length])
-            .read_to_end(&mut rows)
+            .read_to_end(&mut points)
             .unwrap();
-        assert_eq!(rows.len(), side * (side + 1));
-        let mut image = rqrr::PreparedImage::prepare_from_greyscale(side, side, |x, y| {
-            rows[y * (side + 1) + x + 1]
-        });
+        let line = side / 8 + 1;
+        assert_eq!(points.len(), side * line);
+        let shade = |x: usize, y: usize| {
+            let byte = points[y * line + 1 + x / 8];
+            if byte >> (7 - x % 8) & 1 == 1 { 255 } else { 0 }
+        };
+        let mut image = rqrr::PreparedImage::prepare_from_greyscale(side, side, shade);
         image.detect_grids()[0].decode().unwrap().1
     }
 
     #[test]
-    fn the_picture_says_what_the_phone_expects() {
-        let token =
-            "zaloqr:v2_DZ1DIqmkC2unDpaoDJ4rD3GtEJKpBZKpOpXcDMOqOcOpP3HaE3anDJXZOpCqD3GuD3XXD6Cu";
-        let picture = code_picture(token).unwrap();
+    fn a_code_reader_finds_the_link_in_the_picture() {
+        // Invented, but as long as a real one.
+        let token = format!("zaloqr:v2_{}", "Ab3-".repeat(22));
+        let picture = sign_in_code(&token).unwrap();
         assert_eq!(
             read(&picture),
             format!("http://zaloapp.com/qr/l?tk={token}")
@@ -105,9 +103,9 @@ mod tests {
     }
 
     #[test]
-    fn strange_tokens_are_not_drawn() {
-        for token in ["", "a b", "a&b=c", "a#b", "đ", &"x".repeat(513)] {
-            assert!(code_picture(token).is_none(), "{token}");
+    fn what_is_not_a_token_is_not_drawn() {
+        for token in ["", "a b", "a&b=c", "a#b", "đ", &"x".repeat(5000)] {
+            assert!(sign_in_code(token).is_none());
         }
     }
 }

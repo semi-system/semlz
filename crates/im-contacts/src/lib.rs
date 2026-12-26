@@ -32,7 +32,7 @@ async fn friends(
     });
     let path = "/api/social/friend/getfriends";
     let data = http
-        .call(session, Service::Friend, Method::Get, path, Some(&body))
+        .call(session, Service::Profile, Method::Get, path, Some(&body))
         .await?;
     let list = data.as_array().or_else(|| data["friends"].as_array());
     let named = list.into_iter().flatten().filter_map(|friend| {
@@ -41,7 +41,9 @@ async fn friends(
             .find_map(|key| text(&friend[key]))?;
         Some((id(ConversationKind::Direct, &friend["userId"])?, name))
     });
-    Ok(named.collect())
+    let named: Vec<_> = named.collect();
+    log::info!("{} friends with names", named.len());
+    Ok(named)
 }
 
 async fn groups(
@@ -62,6 +64,7 @@ async fn groups(
         .into_iter()
         .flat_map(Map::keys)
         .collect();
+    log::info!("{} groups", ids.len());
     let mut named = Vec::new();
     for portion in ids.chunks(GROUPS_PER_REQUEST) {
         // Claiming to know version 0 of every group makes the server send them all.

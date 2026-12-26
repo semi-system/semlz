@@ -23,10 +23,10 @@ fn cipher() -> RequestCipher {
 fn request_cipher_matches_reference_values() {
     let cipher = cipher();
     assert_eq!(
-        cipher.zcid(),
+        cipher.requester(),
         "41E17AEBD881E206712820F0A19C3FFD64C69DB94988BFDB8152E18A3397B4EB"
     );
-    assert_eq!(cipher.ext(), "0a1b2c3d4e");
+    assert_eq!(cipher.nonce(), "0a1b2c3d4e");
     assert_eq!(
         cipher.seal(r#"{"language":"vi"}"#),
         "ZC2IrGVGiwqMc8IK0HWz6rZiYYSTwSmTVudylnmh3kQ="
@@ -113,8 +113,8 @@ fn debug_output_hides_keys() {
 }
 
 #[test]
-fn random_ext_is_fresh_hexadecimal() {
-    let (a, b) = (RequestCipher::random_ext(), RequestCipher::random_ext());
+fn random_nonce_is_fresh_hexadecimal() {
+    let (a, b) = (RequestCipher::random_nonce(), RequestCipher::random_nonce());
     assert_eq!(a.len(), 12);
     assert!(a.bytes().all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f')));
     assert_ne!(a, b);
@@ -247,7 +247,7 @@ fn inflate_bomb_stops_at_limit() {
 
 #[test]
 fn a_cipher_can_be_rebuilt_from_what_was_sent() {
-    let rebuilt = RequestCipher::from_parts(cipher().zcid(), cipher().ext());
+    let rebuilt = RequestCipher::from_parts(cipher().requester(), cipher().nonce());
     assert_eq!(rebuilt.open(&cipher().seal("{}")).unwrap(), b"{}");
 }
 

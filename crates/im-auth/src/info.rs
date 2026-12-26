@@ -14,9 +14,9 @@ use crate::identity::now_ms;
 /// Name in the server's list, and the address to use when the list has none we trust.
 const SERVICES: [(Service, &str, &str); 4] = [
     (
-        Service::Friend,
-        "friend",
-        "https://tt-friend-wpa.chat.zalo.me",
+        Service::Profile,
+        "profile",
+        "https://tt-profile-wpa.chat.zalo.me",
     ),
     (
         Service::Conversation,
@@ -108,16 +108,16 @@ pub(crate) fn signed_url(
     profile: &SessionProfile,
     identity: &DeviceIdentity,
 ) -> Option<(Url, RequestCipher)> {
-    let ext = RequestCipher::random_ext();
+    let nonce = RequestCipher::random_nonce();
     let cipher = RequestCipher::new(
         profile.api_type,
         &identity.device_id,
         identity.first_launch_ms,
-        &ext,
+        &nonce,
     );
     let params = BTreeMap::from([
-        ("zcid".to_owned(), cipher.zcid().to_owned()),
-        ("zcid_ext".to_owned(), ext),
+        ("zcid".to_owned(), cipher.requester().to_owned()),
+        ("zcid_ext".to_owned(), nonce),
         ("enc_ver".to_owned(), "v2".to_owned()),
         ("params".to_owned(), cipher.seal(&body.to_string())),
         ("type".to_owned(), profile.api_type.to_string()),

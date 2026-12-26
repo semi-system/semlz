@@ -172,7 +172,9 @@ struct Stored {
     computer_name: String,
     auth: Url,
     sockets: Vec<Url>,
-    friend: Vec<Url>,
+    /// Called `friend` by the first version, which also looked for people in the wrong place.
+    #[serde(alias = "friend")]
+    profile: Vec<Url>,
     conversation: Vec<Url>,
     chat: Vec<Url>,
     group: Vec<Url>,
@@ -200,7 +202,7 @@ impl From<&AuthorizedSession> for Stored {
             computer_name: s.profile.computer_name.clone(),
             auth: s.endpoints.auth.clone(),
             sockets: s.endpoints.sockets.clone(),
-            friend: urls(Service::Friend),
+            profile: urls(Service::Profile),
             conversation: urls(Service::Conversation),
             chat: urls(Service::Chat),
             group: urls(Service::Group),
@@ -211,7 +213,7 @@ impl From<&AuthorizedSession> for Stored {
 impl Stored {
     fn restore(self) -> Result<AuthorizedSession, VaultError> {
         let services = [
-            (Service::Friend, self.friend),
+            (Service::Profile, self.profile),
             (Service::Conversation, self.conversation),
             (Service::Chat, self.chat),
             (Service::Group, self.group),

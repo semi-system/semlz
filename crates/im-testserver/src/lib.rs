@@ -470,7 +470,7 @@ async fn login_info(
         &cipher,
         &json!({"error_code": 0, "data": {
             "uid": uid, "display_name": state.users[&uid].name, "zpw_enk": key_of(&uid), "zpw_ws": [socket],
-            "zpw_service_map_v3": {"friend": here, "conversation": here, "chat": here, "group": here},
+            "zpw_service_map_v3": {"profile": here, "conversation": here, "chat": here, "group": here},
         }}),
     )
 }

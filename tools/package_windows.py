@@ -1,4 +1,8 @@
-"""Collects the cross-built Windows application and the parts of Qt it needs in one folder."""
+"""Collects the cross-built Windows application and the parts of Qt it needs in one folder.
+
+Usage: package_windows.py [FOLDER], where FOLDER is another place than build/windows, for example
+because the application there is running.
+"""
 
 import json
 import re
@@ -51,7 +55,8 @@ def copy_module(source, target):
 
 def main():
     qt = next((HOME / "tools/qt-win").glob("*/mingw_64"))
-    package = ROOT / "build/windows" / branding("APP_NAME")
+    place = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else ROOT / "build/windows"
+    package = place / branding("APP_NAME")
     if package.exists():
         shutil.rmtree(package)
     package.mkdir(parents=True)

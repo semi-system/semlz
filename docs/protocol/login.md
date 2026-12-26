@@ -43,13 +43,13 @@ miền tin cậy. Phản hồi là JSON không mã hóa.
 Máy chủ giữ mỗi lần hỏi khá lâu; đặt thời gian chờ ít nhất 60 giây để không bỏ lỡ lúc quét. **[một nguồn]**
 
 **Khi mã đổi:** ngay sau lần quét đầu, máy chủ có thể trả -20 kèm mã mới, và điện thoại phải quét tiếp mã đó.
-**[thật, 2026-12-26: -20 ngay sau khi quét]** Phải giữ nguyên phiên này và chỉ đổi ảnh cùng hai địa chỉ chờ. Xin một mã khác
+**[thật, 2026-12-26, trọn cả luồng]** Phải giữ nguyên phiên này và chỉ đổi ảnh cùng hai địa chỉ chờ. Xin một mã khác
 bằng `reqqr` thì lần quét sau lại bị đổi, cứ thế mãi, rồi bị 18012.
 
 Mã mới thường không kèm ảnh (`base64_qr` trống). Tự vẽ mã QR với nội dung `http://zaloapp.com/qr/l?tk={ntk}`.
-**[một nguồn: zalux-r]**
+**[thật, 2026-12-26]**
 
-Mã đã đổi có thể chỉ sống khoảng 15 giây, rồi trả 18010, hoặc 18012 khi chưa ai quét. **[một nguồn]** Khi đó, hoặc khi
+Mã đã đổi chỉ sống khoảng 11 giây, rồi trả 18010 **[thật, 2026-12-26]**, hoặc 18012 khi chưa ai quét **[một nguồn]**. Khi đó, hoặc khi
 thiếu dữ liệu để vẽ, ta xin mã mới, tối đa 5 lần, cách nhau 2 giây.
 
 Cookie đến qua `Set-Cookie` ở bất kỳ bước nào, nên gom từ mọi phản hồi. Cookie có `Max-Age=0`, ngày hết
@@ -118,7 +118,7 @@ Dịch vụ dùng ở cột mốc 1 và máy chủ dự phòng khi danh sách th
 
 | Tên | Dự phòng |
 |---|---|
-| `friend` | `https://tt-friend-wpa.chat.zalo.me` |
+| `profile` (danh sách bạn bè) | `https://tt-profile-wpa.chat.zalo.me` |
 | `conversation` | `https://tt-convers-wpa.chat.zalo.me` |
 | `chat` | `https://tt-chat3-wpa.chat.zalo.me` |
 | `group` | `https://tt-group-wpa.chat.zalo.me` |

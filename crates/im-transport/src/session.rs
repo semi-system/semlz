@@ -37,7 +37,8 @@ pub struct DeviceIdentity {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Service {
-    Friend,
+    /// People: the list of friends.
+    Profile,
     Conversation,
     Chat,
     Group,

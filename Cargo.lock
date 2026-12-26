@@ -1266,6 +1266,7 @@ dependencies = [
  "im-crypto",
  "im-model",
  "im-transport",
+ "log",
  "serde_json",
  "tokio",
  "url",
