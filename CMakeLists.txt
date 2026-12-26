@@ -56,6 +56,7 @@ target_compile_definitions(app_core PRIVATE APP_ID="${APP_ID}")
 
 qt_add_library(app_models STATIC
   app/models/AccountController.cpp app/models/AccountController.h
+  app/models/ContactModel.cpp app/models/ContactModel.h
   app/models/ConversationModel.cpp app/models/ConversationModel.h
   app/models/LoginController.cpp app/models/LoginController.h
   app/models/MessageModel.cpp app/models/MessageModel.h
@@ -67,7 +68,7 @@ target_link_libraries(app_models PUBLIC app_core Qt6::Qml)
 
 set_source_files_properties(app/ui/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set(qml_files)
-foreach(file ActionButton Avatar Badge ChatView Composer ConversationList Icon Login Main
+foreach(file ActionButton Avatar Badge ChatView Composer ContactList ConversationList Icon Login Main
              MessageList Notice Question Rail Root Skeleton StatusBanner TextInputField Theme TickBox Toast)
   set_source_files_properties(app/ui/${file}.qml PROPERTIES QT_RESOURCE_ALIAS ${file}.qml)
   list(APPEND qml_files app/ui/${file}.qml)

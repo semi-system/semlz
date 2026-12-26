@@ -12,7 +12,9 @@ use cxx::UniquePtr;
 use im_engine::{Engine, EngineConfig, LoginId, PhoneLogin, RequestId, Waker, keep_log};
 use im_model::{AccountId, ConversationId, ErrorCode};
 
-use convert::{account_item, change_item, conversation_item, login_item, message_item, parse_key};
+use convert::{
+    account_item, change_item, contact_item, conversation_item, login_item, message_item, parse_key,
+};
 
 #[cxx::bridge(namespace = "im::ffi")]
 mod ffi {
@@ -25,6 +27,11 @@ mod ffi {
         preview_recalled: bool,
         last_ts_ms: i64,
         unread: u32,
+    }
+
+    struct ContactItem {
+        key: String,
+        name: String,
     }
 
     struct MessageItem {
@@ -93,6 +100,7 @@ mod ffi {
         Login,
         Accounts,
         Conversations,
+        Contacts,
         Messages,
         CommandDone,
     }
@@ -147,6 +155,7 @@ mod ffi {
         fn delete_data(self: &Core, account: &str) -> u64;
 
         fn conversations(self: &Core, account: &str) -> Vec<ConversationItem>;
+        fn contacts(self: &Core, account: &str) -> Vec<ContactItem>;
         fn message_window(self: &Core, account: &str, conversation: &str) -> Vec<MessageItem>;
         fn take_changes(self: &Core) -> Vec<ChangeItem>;
         fn open_conversation(self: &Core, account: &str, conversation: &str) -> u64;
@@ -331,6 +340,17 @@ impl Core {
             };
             let list = self.engine.conversations(&account);
             list.iter().map(conversation_item).collect()
+        })
+        .unwrap_or_default()
+    }
+
+    fn contacts(&self, account: &str) -> Vec<ffi::ContactItem> {
+        guard(|| {
+            let Ok(account) = account.parse() else {
+                return Vec::new();
+            };
+            let list = self.engine.contacts(&account);
+            list.iter().map(contact_item).collect()
         })
         .unwrap_or_default()
     }

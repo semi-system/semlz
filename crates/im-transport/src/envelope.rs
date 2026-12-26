@@ -99,6 +99,30 @@ fn unwrap(
     })
 }
 
+/// Describes an answer for the log: the service's names of its fields and how much they hold,
+/// never what. Names that are not plain words could be ids and are left out.
+pub fn shape(value: &Value) -> String {
+    let size = |value: &Value| match value {
+        Value::Array(list) => format!("[{}]", list.len()),
+        Value::Object(map) => format!("{{{}}}", map.len()),
+        Value::String(text) => format!("text of {}", text.len()),
+        Value::Null => "null".to_owned(),
+        _ => "value".to_owned(),
+    };
+    let Value::Object(map) = value else {
+        return size(value);
+    };
+    let word = |name: &&String| {
+        name.len() <= 40 && name.chars().all(|c| c.is_ascii_alphabetic() || c == '_')
+    };
+    let fields: Vec<_> = map
+        .keys()
+        .filter(word)
+        .map(|name| format!("{name} {}", size(&map[name])))
+        .collect();
+    format!("{} fields: {}", map.len(), fields.join(", "))
+}
+
 fn take_data(mut envelope: Value) -> Result<Value, ServiceError> {
     let data = envelope
         .get_mut("data")

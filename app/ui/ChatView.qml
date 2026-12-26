@@ -5,12 +5,17 @@ Rectangle {
     id: view
 
     required property AccountController accounts
+    required property ContactModel contacts
     required property ConversationModel conversations
     required property MessageModel messages
     readonly property string title: {
-        conversations.revision; // Names can change while a conversation is open.
-        return conversations.titleOf(messages.conversationKey) || Theme.unnamed;
+        // Names can change while a conversation is open.
+        conversations.revision;
+        contacts.revision;
+        const key = messages.conversationKey;
+        return conversations.titleOf(key) || contacts.nameOf(key) || Theme.unnamed;
     }
+    readonly property bool atPeople: rail.section === "people"
     readonly property bool chosen: messages.conversationKey !== ""
     readonly property bool signedOut: accounts.status === AccountController.Expired
     readonly property bool ended: signedOut || accounts.status === AccountController.Unavailable
@@ -49,32 +54,54 @@ Rectangle {
             x: 20
             height: 64
             verticalAlignment: Text.AlignVCenter
-            text: "Tin nhắn"
+            text: view.atPeople ? "Bạn bè" : "Tin nhắn"
             color: Theme.text
             font { pixelSize: 20; weight: Font.DemiBold }
         }
         ConversationList {
             id: conversationList
             objectName: "conversations"
+            visible: !view.atPeople
             anchors { left: parent.left; right: parent.right; top: heading.bottom; bottom: parent.bottom }
             model: view.conversations
             currentKey: view.messages.conversationKey
             reading: view.messages.reading
             onChosen: key => view.messages.conversationKey = key
         }
-        Text {
+        Loader {
+            anchors.fill: conversationList
+            active: view.atPeople
+            sourceComponent: ContactList {
+                contacts: view.contacts
+                currentKey: view.messages.conversationKey
+                onChosen: key => view.messages.conversationKey = key
+            }
+        }
+        Column {
             anchors.centerIn: parent
             width: parent.width - 40
-            visible: conversationList.count === 0 && view.accounts.complete
-            horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.Wrap
-            text: "Tin nhắn mới sẽ hiện ở đây"
-            color: Theme.dim
-            font.pixelSize: 14
+            spacing: 14
+            visible: !view.atPeople && conversationList.count === 0 && view.accounts.complete
+
+            Text {
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
+                text: "Máy này chưa có tin nhắn nào.\nTin mới sẽ hiện ở đây."
+                lineHeight: 1.2
+                color: Theme.dim
+                font.pixelSize: 14
+            }
+            ActionButton {
+                objectName: "findSomeone"
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: "Nhắn cho bạn bè"
+                onClicked: rail.section = "people"
+            }
         }
         Skeleton {
             anchors.fill: conversationList
-            waiting: conversationList.count === 0 && !view.accounts.complete && !view.ended
+            waiting: !view.atPeople && conversationList.count === 0 && !view.accounts.complete && !view.ended
         }
         Rectangle {
             anchors.right: parent.right
@@ -146,6 +173,13 @@ Rectangle {
                     checkQuestion.active = true;
                     checkQuestion.item.open();
                 }
+            }
+            Text {
+                anchors.centerIn: list
+                visible: list.count === 0 && !view.messages.loading
+                text: "Chưa có tin nhắn nào trên máy này"
+                color: Theme.dim
+                font.pixelSize: 14
             }
             Skeleton {
                 anchors { fill: list; bottomMargin: 8 }

@@ -218,6 +218,14 @@ QList<ConversationRow> CoreClient::conversations(const QString &account) const
     return rows;
 }
 
+QList<ContactRow> CoreClient::contacts(const QString &account) const
+{
+    QList<ContactRow> rows;
+    for (const ffi::ContactItem &item : (*d->core)->contacts(Utf8(account)))
+        rows.append({.key = toQt(item.key), .name = toQt(item.name)});
+    return rows;
+}
+
 QList<MessageRow> CoreClient::messageWindow(const QString &account,
                                             const QString &conversationKey) const
 {
@@ -299,6 +307,9 @@ void CoreClient::deliverChanges()
             break;
         case ffi::ChangeKind::Conversations:
             emit conversationsChanged(toQt(change.account));
+            break;
+        case ffi::ChangeKind::Contacts:
+            emit contactsChanged(toQt(change.account));
             break;
         case ffi::ChangeKind::Messages:
             emit messagesChanged(toQt(change.account), toQt(change.conversation));

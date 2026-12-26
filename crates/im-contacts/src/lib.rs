@@ -1,10 +1,12 @@
 //! Names of people and groups. For now only what the conversation list needs.
 
 use im_model::{ConversationId, ConversationKind, ErrorCode};
-use im_transport::{AuthorizedSession, HttpClient, Method, Service, ServiceError};
+use im_transport::{AuthorizedSession, HttpClient, Method, Service, ServiceError, shape};
 use serde_json::{Map, Value, json};
 
 const GROUPS_PER_REQUEST: usize = 50;
+/// The conversation with oneself.
+const NOTES: &str = "Tài liệu của tôi";
 
 /// Everyone with a name. If only friends or only groups can be had, returns those.
 pub async fn fetch_directory(
@@ -18,7 +20,19 @@ pub async fn fetch_directory(
             Err(ErrorCode::SessionExpired)
         }
         (Err(error), Err(_)) => Err(error),
-        (friends, groups) => Ok([friends, groups].into_iter().flatten().flatten().collect()),
+        (friends, groups) => {
+            let mut named: Vec<_> = [friends, groups].into_iter().flatten().flatten().collect();
+            // The service lists the place for one's own notes under changing names, or not at all.
+            if let Some(notes) = &session.notes_id {
+                named.retain(|(id, _)| id.remote_id != *notes);
+                let id = ConversationId {
+                    kind: ConversationKind::Direct,
+                    remote_id: notes.clone(),
+                };
+                named.push((id, NOTES.into()));
+            }
+            Ok(named)
+        }
     }
 }
 
@@ -42,7 +56,7 @@ async fn friends(
         Some((id(ConversationKind::Direct, &friend["userId"])?, name))
     });
     let named: Vec<_> = named.collect();
-    log::info!("{} friends with names", named.len());
+    log::info!("friends: {}, {} with names", shape(&data), named.len());
     Ok(named)
 }
 
@@ -64,7 +78,7 @@ async fn groups(
         .into_iter()
         .flat_map(Map::keys)
         .collect();
-    log::info!("{} groups", ids.len());
+    log::info!("groups: {}, {} ids", shape(&list), ids.len());
     let mut named = Vec::new();
     for portion in ids.chunks(GROUPS_PER_REQUEST) {
         // Claiming to know version 0 of every group makes the server send them all.

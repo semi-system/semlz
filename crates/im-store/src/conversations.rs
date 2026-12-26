@@ -1,6 +1,7 @@
-use im_model::{ConversationId, ConversationKind, ConversationSummary};
+use im_model::{Contact, ConversationId, ConversationKind, ConversationSummary};
 use rusqlite::{Connection, OptionalExtension, params};
 
+use crate::fold::fold;
 use crate::{StoreError, messages};
 
 pub(crate) fn kind_number(kind: ConversationKind) -> i64 {
@@ -78,4 +79,29 @@ pub(crate) fn list(db: &Connection) -> Result<Vec<ConversationSummary>, StoreErr
         })
     })?;
     Ok(rows.collect::<Result<_, _>>()?)
+}
+
+pub(crate) fn contacts(db: &Connection) -> Result<Vec<Contact>, StoreError> {
+    let mut query =
+        db.prepare_cached("SELECT kind, remote_id, title FROM conversations WHERE title <> ''")?;
+    let rows = query.query_map([], |row| {
+        Ok(Contact {
+            id: ConversationId {
+                kind: kind_from(row.get(0)?),
+                remote_id: row.get(1)?,
+            },
+            name: row.get(2)?,
+        })
+    })?;
+    let mut contacts: Vec<_> = rows.collect::<Result<_, _>>()?;
+    contacts.sort_by_cached_key(|contact| {
+        let name = fold(&contact.name);
+        let last = name
+            .split_whitespace()
+            .last()
+            .unwrap_or_default()
+            .to_owned();
+        (last, name)
+    });
+    Ok(contacts)
 }

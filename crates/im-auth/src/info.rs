@@ -171,6 +171,7 @@ pub(crate) fn authorize(
     let name = [&info["display_name"], &info["account"]["display_name"]];
     Ok(AuthorizedSession {
         remote_uid,
+        notes_id: id_text(&info["send2me_id"]),
         display_name: name
             .into_iter()
             .find_map(Value::as_str)

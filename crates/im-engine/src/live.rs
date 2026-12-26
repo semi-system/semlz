@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use im_auth::{LoginState, PhoneLogin, Vault, login_with_password, login_with_qr, new_identity};
-use im_model::{AccountId, ConversationId, ConversationSummary, ErrorCode, MessageRow};
+use im_model::{AccountId, Contact, ConversationId, ConversationSummary, ErrorCode, MessageRow};
 use im_transport::AuthorizedSession;
 use tokio::runtime::{Builder, Runtime};
 use tokio::sync::watch;
@@ -91,6 +91,13 @@ impl Live {
         self.shared
             .find(account)
             .map(|account| account.conversations())
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn contacts(&self, account: &AccountId) -> Arc<Vec<Contact>> {
+        self.shared
+            .find(account)
+            .map(|account| account.contacts())
             .unwrap_or_default()
     }
 

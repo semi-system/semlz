@@ -114,3 +114,15 @@ fn codes_map_to_what_the_interface_can_explain() {
     );
     let _: CryptoError = key().open("").unwrap_err();
 }
+
+#[test]
+fn shapes_tell_names_and_sizes_but_no_content() {
+    let answer = serde_json::json!({
+        "msgs": [1, 2], "more": 0, "name": "Ánh", "1000002": {"a": 1}, "map": {"1000003": 5}, "nothing": null,
+    });
+    let text = im_transport::shape(&answer);
+    assert_eq!(
+        text,
+        "6 fields: map {1}, more value, msgs [2], name text of 4, nothing null"
+    );
+}

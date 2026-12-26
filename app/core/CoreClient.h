@@ -47,6 +47,14 @@ struct ConversationRow
     bool operator==(const ConversationRow &) const = default;
 };
 
+struct ContactRow
+{
+    QString key;
+    QString name;
+
+    bool operator==(const ContactRow &) const = default;
+};
+
 struct MessageRow
 {
     enum State { Sending, Sent, Failed, Uncertain };
@@ -93,6 +101,8 @@ public:
 
     // Newest first.
     QList<ConversationRow> conversations(const QString &account) const;
+    // Everyone the account can write to, sorted by name.
+    QList<ContactRow> contacts(const QString &account) const;
     // Oldest first. A conversation key is "d:<id>" for a person and "g:<id>" for a group.
     QList<MessageRow> messageWindow(const QString &account, const QString &conversationKey) const;
 
@@ -114,6 +124,7 @@ signals:
     void accountsChanged();
     void loginChanged(quint64 id);
     void conversationsChanged(const QString &account);
+    void contactsChanged(const QString &account);
     void messagesChanged(const QString &account, const QString &conversationKey);
     void commandDone(quint64 request, int errorCode); // 0 is success
 

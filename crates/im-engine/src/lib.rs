@@ -13,7 +13,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use im_auth::{SecretStore, best_secret_store};
-use im_model::{AccountId, ConversationId, ConversationSummary, ErrorCode, MessageRow};
+use im_model::{AccountId, Contact, ConversationId, ConversationSummary, ErrorCode, MessageRow};
 use im_transport::{HttpClient, SessionProfile};
 use url::Url;
 
@@ -126,6 +126,14 @@ impl Engine {
         match &self.source {
             Source::Demo(demo) => demo.conversations(account),
             Source::Live(live) => live.conversations(account),
+        }
+    }
+
+    /// Everyone the account can write to, sorted by name.
+    pub fn contacts(&self, account: &AccountId) -> Arc<Vec<Contact>> {
+        match &self.source {
+            Source::Demo(demo) => demo.contacts(account),
+            Source::Live(live) => live.contacts(account),
         }
     }
 

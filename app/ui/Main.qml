@@ -5,6 +5,7 @@ Window {
 
     required property AccountController accounts
     required property LoginController login
+    required property ContactModel contacts
     required property ConversationModel conversations
     required property MessageModel messages
     property string theme
@@ -25,6 +26,7 @@ Window {
         anchors.fill: parent
         accounts: window.accounts
         login: window.login
+        contacts: window.contacts
         conversations: window.conversations
         messages: window.messages
     }

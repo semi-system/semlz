@@ -5,8 +5,8 @@ use std::ops::Range;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use im_model::{
-    AccountId, ConversationId, ConversationKind, ConversationSummary, ErrorCode, MessageKind,
-    MessageRow, MessageState,
+    AccountId, Contact, ConversationId, ConversationKind, ConversationSummary, ErrorCode,
+    MessageKind, MessageRow, MessageState,
 };
 
 use crate::{Change, ChangeSet, PAGE_SIZE, Paging, WINDOW_MAX};
@@ -68,6 +68,16 @@ impl DemoSource {
         } else {
             Arc::default()
         }
+    }
+
+    pub(crate) fn contacts(&self, account: &AccountId) -> Arc<Vec<Contact>> {
+        let summaries = self.conversations(account);
+        let named = summaries.iter().filter(|summary| !summary.title.is_empty());
+        let contacts = named.map(|summary| Contact {
+            id: summary.id.clone(),
+            name: summary.title.clone(),
+        });
+        Arc::new(contacts.collect())
     }
 
     pub(crate) fn message_window(

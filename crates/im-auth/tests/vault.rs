@@ -53,6 +53,7 @@ fn session(uid: &str) -> AuthorizedSession {
     AuthorizedSession {
         remote_uid: uid.into(),
         display_name: "Tài khoản Thử".into(),
+        notes_id: Some("1000999".into()),
         key: SessionKey::from_base64(KEY).unwrap(),
         credentials,
         endpoints: Endpoints {

@@ -104,6 +104,7 @@ pub fn session(url: &Url) -> AuthorizedSession {
     AuthorizedSession {
         remote_uid: "1000001".into(),
         display_name: "Tài khoản Thử".into(),
+        notes_id: None,
         key: key(),
         credentials,
         endpoints: Endpoints {

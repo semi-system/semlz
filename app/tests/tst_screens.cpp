@@ -1,4 +1,5 @@
 #include "AccountController.h"
+#include "ContactModel.h"
 #include "ConversationModel.h"
 #include "LoginController.h"
 #include "MessageModel.h"
@@ -26,6 +27,7 @@ class ScreensTest : public QObject
         std::unique_ptr<CoreClient> core;
         AccountController accounts;
         LoginController login;
+        ContactModel contacts;
         ConversationModel conversations;
         MessageModel messages;
         QQuickView view;
@@ -33,9 +35,10 @@ class ScreensTest : public QObject
 
         explicit World(const QString &folder = {})
             : core(CoreClient::fake(folder.isEmpty() ? ownFolder.path() : folder)), accounts(core.get()),
-              login(core.get()), conversations(core.get()), messages(core.get())
+              login(core.get()), contacts(core.get()), conversations(core.get()), messages(core.get())
         {
             const auto showCurrent = [this] {
+                contacts.setAccount(accounts.current());
                 conversations.setAccount(accounts.current());
                 messages.setAccount(accounts.current());
             };
@@ -47,6 +50,7 @@ class ScreensTest : public QObject
             });
             view.setInitialProperties({{u"accounts"_s, QVariant::fromValue(&accounts)},
                                        {u"login"_s, QVariant::fromValue(&login)},
+                                       {u"contacts"_s, QVariant::fromValue(&contacts)},
                                        {u"conversations"_s, QVariant::fromValue(&conversations)},
                                        {u"messages"_s, QVariant::fromValue(&messages)}});
             view.setResizeMode(QQuickView::SizeRootObjectToView);
@@ -147,6 +151,36 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(world.find(u"conversations"_s), 10'000);
         QVERIFY(!world.find(u"code"_s));
         world.picture(u"empty"_s);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void someoneWithoutMessagesCanBeWrittenTo()
+    {
+        World world;
+        world.core->tellFakeServer(u"scan"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(world.find(u"findSomeone"_s), 10'000);
+        world.picture(u"no-messages"_s);
+        QVERIFY(world.click(u"findSomeone"_s));
+        QTRY_VERIFY(world.find(u"contacts"_s));
+        QTRY_COMPARE(world.contacts.rowCount(), 4); // Three friends and one's own notes.
+        world.picture(u"people"_s);
+
+        QVERIFY(world.click(u"contactSearch"_s));
+        world.type(u"phuong"_s);
+        QTRY_COMPARE(world.contacts.rowCount(), 1);
+        const QQuickItem *list = world.find(u"contacts"_s);
+        QTest::qWait(30);
+        QTest::mouseClick(&world.view, Qt::LeftButton, {}, list->mapToScene({100, 28}).toPoint());
+        QTRY_COMPARE(world.messages.conversationKey(), u"d:1000003"_s);
+        QTRY_VERIFY(world.view.focusObject() == world.find(u"input"_s));
+        world.type(u"chao"_s);
+        world.press(Qt::Key_Return);
+        QTRY_COMPARE(world.newestBody(), u"chao"_s);
+        QTRY_COMPARE(world.newestState(), int(MessageRow::Sent));
+
+        QVERIFY(world.click(u"section-chats"_s));
+        QTRY_COMPARE(world.conversations.rowCount(), 1);
+        QCOMPARE(world.conversations.index(0).data(ConversationModel::TitleRole), u"Lê Phượng"_s);
         QCOMPARE(world.warnings, QStringList());
     }
 

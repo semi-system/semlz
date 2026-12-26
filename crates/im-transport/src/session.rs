@@ -55,6 +55,8 @@ pub struct Endpoints {
 pub struct AuthorizedSession {
     pub remote_uid: String,
     pub display_name: String,
+    /// The conversation with oneself, if the service has told.
+    pub notes_id: Option<String>,
     pub key: SessionKey,
     pub credentials: Credentials,
     pub endpoints: Endpoints,

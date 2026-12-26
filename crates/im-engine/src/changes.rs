@@ -17,6 +17,7 @@ pub enum Change {
     Login(LoginId),
     Accounts,
     Conversations(AccountId),
+    Contacts(AccountId),
     Messages(AccountId, ConversationId),
     CommandDone {
         request: RequestId,

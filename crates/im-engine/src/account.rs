@@ -7,7 +7,7 @@ use im_auth::{Vault, refresh};
 use im_chat::realtime::{self, LinkState, RealtimeEvent, Settings};
 use im_chat::{ClientIds, SendOutcome, preload, send_text};
 use im_contacts::fetch_directory;
-use im_model::{AccountId, ConversationId, ConversationSummary, ErrorCode, MessageState};
+use im_model::{AccountId, Contact, ConversationId, ConversationSummary, ErrorCode, MessageState};
 use im_store::{Store, StoreError};
 use im_transport::{AuthorizedSession, HttpClient};
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
@@ -62,6 +62,7 @@ struct State {
     filled: bool,
     store: Option<Store>,
     conversations: Arc<Vec<ConversationSummary>>,
+    contacts: Arc<Vec<Contact>>,
     running: Option<Running>,
     /// A session that has ended but may still be tidying up.
     ending: Option<Running>,
@@ -109,6 +110,7 @@ impl Account {
             filled: false,
             store: None,
             conversations: Arc::default(),
+            contacts: Arc::default(),
             running: None,
             ending: None,
         };
@@ -139,6 +141,27 @@ impl Account {
 
     pub(crate) fn conversations(&self) -> Arc<Vec<ConversationSummary>> {
         self.lock().conversations.clone()
+    }
+
+    pub(crate) fn contacts(&self) -> Arc<Vec<Contact>> {
+        self.lock().contacts.clone()
+    }
+
+    /// Reads the names again and announces them if they are different.
+    async fn reload_contacts(&self) {
+        let Some(store) = self.store() else { return };
+        let Ok(contacts) = store.contacts().await else {
+            return;
+        };
+        let changed = {
+            let mut state = self.lock();
+            let changed = *state.contacts != contacts;
+            state.contacts = Arc::new(contacts);
+            changed
+        };
+        if changed {
+            self.changes.mark(Change::Contacts(self.id));
+        }
     }
 
     pub(crate) fn store(&self) -> Option<Store> {
@@ -172,6 +195,7 @@ impl Account {
         let store = store.ok_or(ErrorCode::Unavailable)?;
         self.lock().store = Some(store);
         self.reload().await;
+        self.reload_contacts().await;
         Ok(())
     }
 
@@ -334,6 +358,7 @@ impl Account {
         // Either may be missing: the live connection brings the messages, and senders have names.
         if let Ok(names) = names {
             let _ = store.upsert_titles(names).await;
+            self.reload_contacts().await;
         }
         let changed = match messages {
             Ok(messages) => store.apply(messages, None).await.unwrap_or_default(),

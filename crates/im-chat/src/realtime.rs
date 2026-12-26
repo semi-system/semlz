@@ -6,7 +6,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use im_model::ConversationId;
 use im_store::{Cursor, Store, StoreError};
-use im_transport::{AuthorizedSession, Backoff, Frame, HttpClient, NetError, Socket, SocketEvent};
+use im_transport::{
+    AuthorizedSession, Backoff, Frame, HttpClient, NetError, Socket, SocketEvent, shape,
+};
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use tokio::time::{Instant, MissedTickBehavior, interval, sleep, sleep_until};
@@ -277,6 +279,9 @@ impl Link {
             .and_then(|_| id(&data["lastActionId"]).or_else(|| (!known).then(|| EMPTY.to_owned())));
         let moved = last_id.filter(|last| self.cursors.get(&queue) != Some(last));
         let more = is_true(&data["more"]) && pull.as_ref().is_some_and(|p| p.pages + 1 < MAX_PAGES);
+        if pull.is_some() {
+            log::info!("queue {}/{}: {}", queue.0, queue.1, shape(data));
+        }
         let history = moved.is_some() && more && !live;
         // The end of the first reading is worth saving even if the last page was empty.
         let finished = pull.is_some() && !history && self.unfinished.contains(&queue);

@@ -1,3 +1,4 @@
+#include "ContactModel.h"
 #include "ConversationModel.h"
 #include "MessageModel.h"
 #include "Names.h"
@@ -226,6 +227,23 @@ private slots:
                        {.key = u"g:4"_s, .preview = u"x"_s}});
         QCOMPARE(keys(model, ConversationModel::PreviewRole),
                  QStringList({u"một hai"_s, u"Bạn: x"_s, u"Quang: x"_s, u"x"_s}));
+    }
+
+    void contactsAreFoundWithoutAccents()
+    {
+        ContactModel model;
+        QAbstractItemModelTester tester(&model);
+        model.setContacts({{u"d:1"_s, u"Đỗ Ngọc Ánh"_s}, {u"d:2"_s, u"Lê Phượng"_s}, {u"g:3"_s, u"Nhóm Đi Phượt"_s}});
+        const auto found = [&](const QString &text) {
+            model.setFilter(text);
+            return keys(model, ContactModel::KeyRole);
+        };
+        QCOMPARE(found(u"phuo"_s), QStringList({u"d:2"_s, u"g:3"_s}));
+        QCOMPARE(found(u"ANH do"_s), QStringList({u"d:1"_s}));
+        QCOMPARE(found(u"đi"_s), QStringList({u"g:3"_s}));
+        QCOMPARE(found(u"xyz"_s), QStringList());
+        QCOMPARE(model.nameOf(u"d:1"_s), u"Đỗ Ngọc Ánh"_s); // Whatever is filtered.
+        QCOMPARE(found({}).size(), 3);
     }
 
     void theTitleFollowsARename()

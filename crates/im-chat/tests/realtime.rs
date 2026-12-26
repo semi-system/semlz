@@ -109,6 +109,7 @@ async fn client() -> Client {
     let session = Arc::new(AuthorizedSession {
         remote_uid: "1000001".into(),
         display_name: String::new(),
+        notes_id: None,
         key: SessionKey::from_base64("AAECAwQFBgcICQoLDA0ODw==").unwrap(),
         credentials: Credentials::default(),
         endpoints: Endpoints {

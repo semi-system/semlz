@@ -124,3 +124,18 @@ async fn an_expired_session_is_never_hidden() {
         Err(ErrorCode::SessionExpired)
     );
 }
+
+#[tokio::test]
+async fn the_place_for_ones_own_notes_has_a_name_of_ours() {
+    let (fake, mut session) = start().await;
+    session.notes_id = Some("1000003".into()); // Listed among the friends under another name.
+    fake.answer(FRIENDS, Answer::Data(fixture("friends")));
+    fake.answer(GROUP_LIST, Answer::Data(json!({"gridVerMap": {}})));
+    let directory = fetch_directory(&client(), &session).await.unwrap();
+    let notes: Vec<_> = directory
+        .iter()
+        .filter(|(id, _)| id.remote_id == "1000003")
+        .map(|(_, name)| &**name)
+        .collect();
+    assert_eq!(notes, ["Tài liệu của tôi"]);
+}

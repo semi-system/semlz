@@ -1,6 +1,7 @@
 use im_engine::{AccountInfo, AccountStatus, Change, LoginState};
 use im_model::{
-    ConversationId, ConversationKind, ConversationSummary, MessageKind, MessageRow, MessageState,
+    Contact, ConversationId, ConversationKind, ConversationSummary, MessageKind, MessageRow,
+    MessageState,
 };
 
 use crate::ffi;
@@ -36,6 +37,13 @@ pub(crate) fn conversation_item(summary: &ConversationSummary) -> ffi::Conversat
         preview_recalled: summary.preview_recalled,
         last_ts_ms: summary.last_ts_ms,
         unread: summary.unread,
+    }
+}
+
+pub(crate) fn contact_item(contact: &Contact) -> ffi::ContactItem {
+    ffi::ContactItem {
+        key: key(&contact.id),
+        name: contact.name.clone(),
     }
 }
 
@@ -136,6 +144,10 @@ pub(crate) fn change_item(change: Change) -> ffi::ChangeItem {
         }
         Change::Conversations(account) => {
             item.kind = ffi::ChangeKind::Conversations;
+            item.account = account.to_string();
+        }
+        Change::Contacts(account) => {
+            item.kind = ffi::ChangeKind::Contacts;
             item.account = account.to_string();
         }
         Change::Messages(account, conversation) => {

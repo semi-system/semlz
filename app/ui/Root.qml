@@ -6,6 +6,7 @@ Item {
 
     required property AccountController accounts
     required property LoginController login
+    required property ContactModel contacts
     required property ConversationModel conversations
     required property MessageModel messages
 
@@ -39,6 +40,7 @@ Item {
         active: !root.atLogin
         sourceComponent: ChatView {
             accounts: root.accounts
+            contacts: root.contacts
             conversations: root.conversations
             messages: root.messages
             onLoginChosen: root.askToLogIn(root.accounts.current)

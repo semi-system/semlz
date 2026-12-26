@@ -1,4 +1,5 @@
 #include "AccountController.h"
+#include "ContactModel.h"
 #include "ConversationModel.h"
 #include "MessageModel.h"
 #include "RegisterTypes.h"
@@ -275,12 +276,14 @@ private slots:
     {
         const auto core = CoreClient::demo(30, 20);
         AccountController accounts(core.get());
+        ContactModel contacts(core.get());
         ConversationModel conversations(core.get());
         MessageModel messages(core.get());
         conversations.setAccount(core->accounts().first().id);
         messages.setAccount(core->accounts().first().id);
         messages.setConversationKey(u"g:3"_s);
         const auto view = show(u"ChatView"_s, {{u"accounts"_s, QVariant::fromValue(&accounts)},
+                                               {u"contacts"_s, QVariant::fromValue(&contacts)},
                                                {u"conversations"_s, QVariant::fromValue(&conversations)},
                                                {u"messages"_s, QVariant::fromValue(&messages)}});
         QVERIFY(view);
@@ -304,9 +307,11 @@ private slots:
     void darkAndLightCanBeForced()
     {
         AccountController accounts;
+        ContactModel contacts;
         ConversationModel conversations;
         MessageModel messages;
         const auto view = show(u"ChatView"_s, {{u"accounts"_s, QVariant::fromValue(&accounts)},
+                                               {u"contacts"_s, QVariant::fromValue(&contacts)},
                                                {u"conversations"_s, QVariant::fromValue(&conversations)},
                                                {u"messages"_s, QVariant::fromValue(&messages)}});
         QVERIFY(view);
@@ -324,11 +329,13 @@ private slots:
     {
         const auto core = CoreClient::demo(30, 200);
         AccountController accounts(core.get());
+        ContactModel contacts(core.get());
         ConversationModel conversations(core.get());
         MessageModel messages(core.get());
         conversations.setAccount(core->accounts().first().id);
         messages.setAccount(core->accounts().first().id);
         const auto view = show(u"ChatView"_s, {{u"accounts"_s, QVariant::fromValue(&accounts)},
+                                               {u"contacts"_s, QVariant::fromValue(&contacts)},
                                                {u"conversations"_s, QVariant::fromValue(&conversations)},
                                                {u"messages"_s, QVariant::fromValue(&messages)}});
         QVERIFY(view);

@@ -15,7 +15,9 @@ use std::fmt;
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use im_model::{ConversationId, ConversationSummary, MessageKind, MessageRow, MessageState};
+use im_model::{
+    Contact, ConversationId, ConversationSummary, MessageKind, MessageRow, MessageState,
+};
 use rusqlite::{Connection, ErrorCode};
 
 pub use key::DbKey;
@@ -214,6 +216,12 @@ impl Store {
     /// Conversations with at least one message, latest first.
     pub async fn conversations(&self) -> Result<Vec<ConversationSummary>, StoreError> {
         self.read(conversations::list).await
+    }
+
+    /// Everyone with a name, whether or not there are messages. Sorted the Vietnamese way, by the
+    /// last word of the name.
+    pub async fn contacts(&self) -> Result<Vec<Contact>, StoreError> {
+        self.read(conversations::contacts).await
     }
 
     pub async fn upsert_titles(

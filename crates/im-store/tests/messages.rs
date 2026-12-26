@@ -751,3 +751,20 @@ async fn what_never_left_this_computer_has_failed() {
         ]
     );
 }
+
+#[tokio::test]
+async fn contacts_are_sorted_by_given_name() {
+    let f = fixture();
+    let names = [
+        ("1", "Trần Thị Yến"),
+        ("2", "Đỗ Ngọc Ánh"),
+        ("3", "đức"),
+        ("4", "Lê An"),
+    ];
+    let titles = names.map(|(id, name)| (direct(id), name.to_owned()));
+    f.store.upsert_titles(titles.into()).await.unwrap();
+    let contacts = f.store.contacts().await.unwrap();
+    let order: Vec<_> = contacts.iter().map(|c| &*c.name).collect();
+    assert_eq!(order, ["Lê An", "Đỗ Ngọc Ánh", "đức", "Trần Thị Yến"]);
+    assert!(f.store.conversations().await.unwrap().is_empty());
+}

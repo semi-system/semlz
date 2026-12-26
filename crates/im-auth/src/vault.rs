@@ -162,6 +162,8 @@ impl Vault {
 struct Stored {
     uid: String,
     name: String,
+    #[serde(default)]
+    notes: Option<String>,
     key: Zeroizing<String>,
     cookies: Zeroizing<String>,
     device_id: String,
@@ -192,6 +194,7 @@ impl From<&AuthorizedSession> for Stored {
         Self {
             uid: s.remote_uid.clone(),
             name: s.display_name.clone(),
+            notes: s.notes_id.clone(),
             key: s.key.to_base64(),
             cookies: s.credentials.header(),
             device_id: s.identity.device_id.clone(),
@@ -221,6 +224,7 @@ impl Stored {
         Ok(AuthorizedSession {
             remote_uid: self.uid,
             display_name: self.name,
+            notes_id: self.notes,
             key: SessionKey::from_base64(&self.key).map_err(|_| VaultError::Damaged)?,
             credentials: Credentials::from_header(&self.cookies),
             endpoints: Endpoints {

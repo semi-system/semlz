@@ -7,6 +7,8 @@ Rectangle {
     required property AccountController accounts
     signal signOutChosen()
     signal newAccountChosen()
+    // "chats" or "people".
+    property string section: "chats"
 
     implicitWidth: 64
     color: Theme.rail
@@ -73,23 +75,43 @@ Rectangle {
         }
     }
 
-    Rectangle {
-        id: chats
+    Column {
         anchors { horizontalCenter: parent.horizontalCenter; top: people.bottom; topMargin: 21 }
-        width: 46
-        height: 46
-        radius: 11
-        color: Theme.selected
+        spacing: 8
 
-        Icon {
-            anchors.centerIn: parent
-            name: "chat"
-            size: 24
-            color: Theme.accent
-        }
-        Badge {
-            anchors { left: parent.right; leftMargin: -16; top: parent.top; topMargin: -3 }
-            count: rail.accounts.unread
+        Repeater {
+            model: [{ section: "chats", icon: "chat", title: "Tin nhắn" }, { section: "people", icon: "people", title: "Bạn bè" }]
+
+            AbstractButton {
+                id: place
+                required property var modelData
+                readonly property bool here: rail.section === modelData.section
+
+                objectName: "section-" + modelData.section
+                width: 46
+                height: 46
+                text: modelData.title
+                onClicked: rail.section = modelData.section
+                background: Rectangle {
+                    radius: 11
+                    color: place.here ? Theme.selected : place.hovered ? Theme.hover : "transparent"
+                    border { width: place.visualFocus ? 2 : 0; color: Theme.accent }
+                }
+                ToolTip.visible: hovered
+                ToolTip.delay: 600
+                ToolTip.text: text
+
+                Icon {
+                    anchors.centerIn: parent
+                    name: place.modelData.icon
+                    size: 24
+                    color: place.here ? Theme.accent : Theme.dim
+                }
+                Badge {
+                    anchors { left: parent.right; leftMargin: -16; top: parent.top; topMargin: -3 }
+                    count: place.modelData.section === "chats" ? rail.accounts.unread : 0
+                }
+            }
         }
     }
 

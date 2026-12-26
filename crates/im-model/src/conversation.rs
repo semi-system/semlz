@@ -11,6 +11,13 @@ pub struct ConversationId {
     pub remote_id: String,
 }
 
+/// Someone, or a group, that one can write to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Contact {
+    pub id: ConversationId,
+    pub name: String,
+}
+
 /// One row of the conversation list.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ConversationSummary {

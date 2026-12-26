@@ -1,5 +1,6 @@
 #include "AccountController.h"
 #include "Bench.h"
+#include "ContactModel.h"
 #include "ConversationModel.h"
 #include "FramePacing.h"
 #include "LoginController.h"
@@ -76,9 +77,11 @@ int main(int argc, char *argv[])
 
     AccountController accounts(core.get(), settings);
     LoginController login(core.get());
+    ContactModel contacts(core.get());
     ConversationModel conversations(core.get());
     MessageModel messages(core.get());
     const auto showCurrent = [&] {
+        contacts.setAccount(accounts.current());
         conversations.setAccount(accounts.current());
         messages.setAccount(accounts.current());
     };
@@ -89,10 +92,11 @@ int main(int argc, char *argv[])
     auto engine = std::make_unique<QQmlApplicationEngine>();
     engine->setInitialProperties({{u"accounts"_s, QVariant::fromValue(&accounts)},
                                  {u"login"_s, QVariant::fromValue(&login)},
+                                 {u"contacts"_s, QVariant::fromValue(&contacts)},
                                  {u"conversations"_s, QVariant::fromValue(&conversations)},
                                  {u"messages"_s, QVariant::fromValue(&messages)},
                                  {u"theme"_s, parser.value(theme)},
-                                 {u"passive"_s, parser.isSet(bench)}});
+                                 {u"passive"_s, parser.isSet(bench) || parser.isSet(screenshot)}});
     engine->loadFromModule("App", "Main");
     if (engine->rootObjects().isEmpty())
         return 1;
