@@ -83,6 +83,8 @@ mod ffi {
         name: String,
         retry_after_s: u32,
         code: i64,
+        /// Who signed in, once `step` is `Authorized`.
+        account: String,
     }
 
     enum ChangeKind {
@@ -139,6 +141,7 @@ mod ffi {
         fn retry_send(self: &Core, account: &str, local_id: i64) -> u64;
         fn mark_read(self: &Core, account: &str, conversation: &str) -> u64;
         fn sign_out(self: &Core, account: &str) -> u64;
+        fn reopen(self: &Core, account: &str) -> u64;
         fn delete_data(self: &Core, account: &str) -> u64;
 
         fn conversations(self: &Core, account: &str) -> Vec<ConversationItem>;
@@ -259,7 +262,10 @@ impl Core {
     }
 
     fn login(&self, id: LoginId) -> ffi::LoginItem {
-        login_item(guard(|| self.engine.login_state(id)).flatten())
+        let mut item = login_item(guard(|| self.engine.login_state(id)).flatten());
+        let account = guard(|| self.engine.login_account(id)).flatten();
+        item.account = account.map(|id| id.to_string()).unwrap_or_default();
+        item
     }
 
     fn cancel_login(&self, id: LoginId) {
@@ -284,6 +290,10 @@ impl Core {
 
     fn sign_out(&self, account: &str) -> RequestId {
         self.account_command(account, Engine::sign_out)
+    }
+
+    fn reopen(&self, account: &str) -> RequestId {
+        self.account_command(account, Engine::reopen)
     }
 
     fn delete_data(&self, account: &str) -> RequestId {
@@ -414,6 +424,7 @@ fn log_panics_without_their_message() {
         std::panic::set_hook(Box::new(|info| {
             if let Some(place) = info.location() {
                 eprintln!("internal error at {}:{}", place.file(), place.line());
+                log::error!("internal error at {}:{}", place.file(), place.line());
             }
         }));
     });

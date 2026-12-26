@@ -140,7 +140,9 @@ private slots:
         QSignalSpy returned(&world.messages, &MessageModel::sendFailed);
         world.messages.send(u"giữ lại"_s);
         QTRY_COMPARE(returned.size(), 1);
-        QCOMPARE(returned[0][0], u"giữ lại"_s);
+        QCOMPARE(returned[0][0], world.messages.draftName());
+        QCOMPARE(returned[0][1], u"giữ lại"_s);
+        QCOMPARE(world.messages.draft(world.messages.draftName()), u"giữ lại"_s);
     }
 
     void aConversationIsReadOnlyWhileSomeoneIsLooking()
@@ -180,15 +182,38 @@ private slots:
         QCOMPARE(world.conversations.rowCount(), 1);
     }
 
+    void theAccountShownLastIsShownAgain()
+    {
+        World world;
+        QVERIFY(world.open());
+        const QString first = world.accounts.current();
+        world.core->tellFakeServer(u"scan as other"_s);
+        QSignalSpy finished(&world.login, &LoginController::finished);
+        world.login.startCode();
+        QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, 10'000);
+        const QString second = finished[0][0].toString();
+        QVERIFY(!second.isEmpty() && second != first);
+        QCOMPARE(world.accounts.current(), first); // Nobody has asked for the other one yet.
+        QCOMPARE(world.accounts.all().size(), 2);
+
+        const QString file = world.folder.filePath(u"interface.ini"_s);
+        {
+            AccountController remembering(world.core.get(), file);
+            QCOMPARE(remembering.current(), first);
+            remembering.setCurrent(second);
+        }
+        QCOMPARE(AccountController(world.core.get(), file).current(), second);
+    }
+
     void signingOutKeepsTheHistoryUnlessAskedOtherwise()
     {
         World world;
         QVERIFY(world.open());
-        world.accounts.signOut(false);
+        world.accounts.signOut();
         QTRY_COMPARE(world.accounts.status(), AccountController::Expired);
         QCOMPARE(world.conversations.rowCount(), 1);
 
-        world.accounts.signOut(true);
+        world.accounts.deleteData();
         QTRY_COMPARE(world.accounts.current(), QString());
         QCOMPARE(world.conversations.rowCount(), 0);
         QCOMPARE(world.messages.conversationKey(), QString());

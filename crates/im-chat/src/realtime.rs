@@ -256,7 +256,10 @@ impl Link {
         match frame.body.get("error_code").and_then(number).unwrap_or(0) {
             0 => {}
             600 | -102 => return Err(End::Expired),
-            _ => return Ok(()),
+            code => {
+                log::info!("frame {}/{} came with code {code}", frame.cmd, frame.sub);
+                return Ok(());
+            }
         }
         let data = &frame.body["data"];
         if frame.cmd == GREETING {

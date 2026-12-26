@@ -60,7 +60,7 @@ void LoginController::follow()
     const LoginStatus status = m_core->login(m_id);
     if (status.step == LoginStatus::Authorized) {
         cancel(); // Nothing is left to cancel; this lets the engine forget it.
-        emit finished();
+        emit finished(status.account);
         return;
     }
     m_codeImage.clear();
@@ -100,6 +100,7 @@ void LoginController::follow()
         case Timeout:
         case RateLimited:
         case WrongAccount:
+        case Unavailable:
             m_error = Error(status.code);
             break;
         default:

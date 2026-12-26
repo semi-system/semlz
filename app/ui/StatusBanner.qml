@@ -6,6 +6,7 @@ Rectangle {
 
     required property AccountController accounts
     signal loginChosen()
+    signal retryChosen()
 
     readonly property int status: accounts.status
     readonly property bool ended: status === AccountController.Expired || status === AccountController.Unavailable
@@ -15,7 +16,7 @@ Rectangle {
         if (status === AccountController.Expired)
             return "Phiên đăng nhập đã hết hạn. Đăng nhập lại để tiếp tục, lịch sử vẫn được giữ.";
         if (status === AccountController.Unavailable)
-            return "Không mở được dữ liệu của tài khoản này. Các tệp vẫn còn nguyên.";
+            return "Không mở được dữ liệu của tài khoản này, có thể vì kho khóa của hệ thống đang khóa. Các tệp vẫn còn nguyên.";
         if (status === AccountController.Online || !late)
             return "";
         return wasOnline || status === AccountController.Offline ? "Mất kết nối. Đang thử lại…" : "Đang kết nối…";
@@ -56,11 +57,11 @@ Rectangle {
     }
     ActionButton {
         id: action
-        objectName: "loginAgain"
-        visible: banner.status === AccountController.Expired
+        objectName: banner.status === AccountController.Expired ? "loginAgain" : "tryAgain"
+        visible: banner.ended
         anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
         kind: "main"
-        text: "Đăng nhập lại"
-        onClicked: banner.loginChosen()
+        text: banner.status === AccountController.Expired ? "Đăng nhập lại" : "Thử lại"
+        onClicked: banner.status === AccountController.Expired ? banner.loginChosen() : banner.retryChosen()
     }
 }

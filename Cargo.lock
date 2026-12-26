@@ -1196,6 +1196,7 @@ dependencies = [
  "im-engine",
  "im-model",
  "im-testserver",
+ "log",
 ]
 
 [[package]]
@@ -1209,6 +1210,7 @@ dependencies = [
  "im-model",
  "im-store",
  "im-transport",
+ "log",
  "serde_json",
  "tempfile",
  "tokio",

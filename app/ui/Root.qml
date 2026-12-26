@@ -21,7 +21,18 @@ Item {
 
     Connections {
         target: root.login
-        function onFinished() { root.wantsLogin = false }
+        function onFinished(account) {
+            root.accounts.current = account;
+            root.wantsLogin = false;
+        }
+    }
+    Connections {
+        target: root.accounts
+        function onFailed(task) {
+            toast.show(task === AccountController.Deleting ? "Không xóa được dữ liệu. Tài khoản đã đăng xuất, hãy thử xóa lại."
+                       : task === AccountController.SigningOut ? "Không đăng xuất được. Hãy thử lại."
+                       : "Vẫn chưa mở được dữ liệu của tài khoản.");
+        }
     }
     Loader {
         anchors.fill: parent
@@ -31,6 +42,7 @@ Item {
             conversations: root.conversations
             messages: root.messages
             onLoginChosen: root.askToLogIn(root.accounts.current)
+            onNewAccountChosen: root.askToLogIn("")
             onSignedOutHere: root.askToLogIn("")
         }
     }
@@ -45,5 +57,9 @@ Item {
             keysInFile: root.accounts.keysInFile
             onBack: root.wantsLogin = false
         }
+    }
+    Toast {
+        id: toast
+        anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 90 }
     }
 }

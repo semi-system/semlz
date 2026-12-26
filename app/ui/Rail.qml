@@ -6,10 +6,12 @@ Rectangle {
 
     required property AccountController accounts
     signal signOutChosen()
+    signal newAccountChosen()
 
     implicitWidth: 64
     color: Theme.rail
 
+    readonly property bool ended: accounts.status === AccountController.Expired || accounts.status === AccountController.Unavailable
     readonly property string statusText: {
         switch (accounts.status) {
         case AccountController.Online:
@@ -25,69 +27,55 @@ Rectangle {
         }
     }
 
-    AbstractButton {
-        id: me
-        objectName: "me"
-        anchors.horizontalCenter: parent.horizontalCenter
+    Column {
+        id: people
         y: 13
-        text: rail.accounts.name || Theme.unnamed
-        contentItem: Avatar {
-            implicitWidth: 38
-            implicitHeight: 38
-            name: me.text
-        }
-        background: Rectangle {
-            radius: width / 2
-            anchors { fill: parent; margins: -3 }
-            color: "transparent"
-            border { width: me.visualFocus || menu.visible ? 2 : 0; color: Theme.accent }
-        }
-        onClicked: menu.open()
+        width: parent.width
+        spacing: 12
 
-        Popup {
-            id: menu
-            objectName: "accountMenu"
-            x: rail.width - me.x
-            width: 260
-            padding: 16
-            background: Rectangle {
-                radius: 14
-                color: Theme.card
-                border { width: 1; color: Theme.line }
-            }
-            contentItem: Column {
-                spacing: 4
+        Repeater {
+            model: rail.accounts.all
 
-                Text {
-                    width: parent.width
-                    text: me.text
-                    textFormat: Text.PlainText
-                    elide: Text.ElideRight
-                    color: Theme.text
-                    font { pixelSize: 16; weight: Font.DemiBold }
+            AbstractButton {
+                id: person
+                required property var modelData
+                readonly property bool current: modelData.account === rail.accounts.current
+
+                objectName: current ? "me" : "other"
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: modelData.name || Theme.unnamed
+                contentItem: Avatar {
+                    implicitWidth: 38
+                    implicitHeight: 38
+                    name: person.text
                 }
-                Text {
-                    text: rail.statusText
-                    color: Theme.dim
-                    bottomPadding: 10
-                    font.pixelSize: 13
-                }
-                ActionButton {
-                    objectName: "signOut"
-                    width: parent.width
-                    text: rail.accounts.status === AccountController.Expired ? "Xóa dữ liệu trên máy này…" : "Đăng xuất…"
-                    onClicked: {
-                        menu.close();
-                        rail.signOutChosen();
+                background: Rectangle {
+                    radius: width / 2
+                    anchors { fill: parent; margins: -3 }
+                    color: "transparent"
+                    border {
+                        width: person.visualFocus || (person.current && (menu.active || rail.accounts.all.length > 1)) ? 2 : 0
+                        color: Theme.accent
                     }
+                }
+                onClicked: {
+                    if (!current)
+                        rail.accounts.current = modelData.account;
+                    else
+                        menu.active = true;
+                }
+
+                Badge {
+                    anchors { right: parent.right; rightMargin: -6; top: parent.top; topMargin: -4 }
+                    count: person.current ? 0 : person.modelData.unread
                 }
             }
         }
     }
+
     Rectangle {
         id: chats
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: 72
+        anchors { horizontalCenter: parent.horizontalCenter; top: people.bottom; topMargin: 21 }
         width: 46
         height: 46
         radius: 11
@@ -99,9 +87,64 @@ Rectangle {
             size: 24
             color: Theme.accent
         }
+        Badge {
+            anchors { left: parent.right; leftMargin: -16; top: parent.top; topMargin: -3 }
+            count: rail.accounts.unread
+        }
     }
-    Badge {
-        anchors { left: chats.right; leftMargin: -16; top: chats.top; topMargin: -3 }
-        count: rail.accounts.unread
+
+    Loader {
+        id: menu
+        active: false
+        sourceComponent: Popup {
+            id: popup
+            x: rail.width + 4
+            y: 13
+            width: 260
+            padding: 16
+            visible: true
+            onClosed: menu.active = false
+            background: Rectangle {
+                radius: 14
+                color: Theme.card
+                border { width: 1; color: Theme.line }
+            }
+            contentItem: Column {
+                spacing: 8
+
+                Text {
+                    width: parent.width
+                    text: rail.accounts.name || Theme.unnamed
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
+                    color: Theme.text
+                    font { pixelSize: 16; weight: Font.DemiBold }
+                }
+                Text {
+                    text: rail.statusText
+                    color: Theme.dim
+                    bottomPadding: 6
+                    font.pixelSize: 13
+                }
+                ActionButton {
+                    objectName: "addAccount"
+                    width: parent.width
+                    text: "Thêm tài khoản"
+                    onClicked: {
+                        popup.close();
+                        rail.newAccountChosen();
+                    }
+                }
+                ActionButton {
+                    objectName: "signOut"
+                    width: parent.width
+                    text: rail.ended ? "Xóa dữ liệu trên máy này…" : "Đăng xuất…"
+                    onClicked: {
+                        popup.close();
+                        rail.signOutChosen();
+                    }
+                }
+            }
+        }
     }
 }

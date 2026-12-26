@@ -61,6 +61,8 @@ Rectangle {
             return "Bạn đã thử quá nhiều lần. Đợi vài phút rồi thử lại.";
         case LoginController.WrongAccount:
             return "Đây là một tài khoản khác. Hãy đăng nhập bằng tài khoản " + (renewName || "cũ") + ".";
+        case LoginController.Unavailable:
+            return "Không mở được dữ liệu cũ của tài khoản này trên máy. Mở khóa kho khóa của hệ thống rồi thử lại, hoặc xóa dữ liệu của tài khoản trên máy này.";
         default:
             return "Không đăng nhập được. Hãy thử lại.";
         }
@@ -166,6 +168,8 @@ Rectangle {
 
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
+                width: Math.min(implicitWidth, 420)
+                elide: Text.ElideRight
                 text: view.login.state === LoginController.WaitingConfirm ? "Chào " + (view.login.scannedName || "bạn")
                       : view.login.state === LoginController.CodeEnded ? "Mã đã hết hạn" : "Quét mã để đăng nhập"
                 textFormat: Text.PlainText

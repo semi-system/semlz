@@ -22,21 +22,25 @@ class ScreensTest : public QObject
 
     struct World
     {
-        QTemporaryDir folder;
-        std::unique_ptr<CoreClient> core = CoreClient::fake(folder.path());
-        AccountController accounts{core.get()};
-        LoginController login{core.get()};
-        ConversationModel conversations{core.get()};
-        MessageModel messages{core.get()};
+        QTemporaryDir ownFolder;
+        std::unique_ptr<CoreClient> core;
+        AccountController accounts;
+        LoginController login;
+        ConversationModel conversations;
+        MessageModel messages;
         QQuickView view;
         QStringList warnings;
 
-        World()
+        explicit World(const QString &folder = {})
+            : core(CoreClient::fake(folder.isEmpty() ? ownFolder.path() : folder)), accounts(core.get()),
+              login(core.get()), conversations(core.get()), messages(core.get())
         {
-            QObject::connect(&accounts, &AccountController::currentChanged, &accounts, [this] {
+            const auto showCurrent = [this] {
                 conversations.setAccount(accounts.current());
                 messages.setAccount(accounts.current());
-            });
+            };
+            QObject::connect(&accounts, &AccountController::currentChanged, &accounts, showCurrent);
+            showCurrent();
             QObject::connect(view.engine(), &QQmlEngine::warnings, &accounts, [this](const QList<QQmlError> &errors) {
                 for (const QQmlError &error : errors)
                     warnings.append(error.toString());
@@ -265,6 +269,115 @@ private slots:
         QVERIFY(world.click(u"repair"_s));
         QTRY_COMPARE(world.newestState(), int(MessageRow::Sent));
         QCOMPARE(world.messages.rowCount(), 2);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void aSecondPersonIsShownAndBothCanBeReached()
+    {
+        World world;
+        QVERIFY(world.open());
+        const QString first = world.accounts.current();
+        QVERIFY(world.click(u"me"_s));
+        QTRY_VERIFY(world.find(u"addAccount"_s));
+        world.core->tellFakeServer(u"scan as other"_s);
+        QVERIFY(world.click(u"addAccount"_s));
+        QTRY_VERIFY_WITH_TIMEOUT(world.accounts.name() == u"Shop Hoa Cúc"_s, 10'000);
+        QTRY_VERIFY(world.find(u"conversations"_s));
+        QCOMPARE(world.messages.conversationKey(), QString());
+        QTRY_COMPARE(world.accounts.status(), AccountController::Online);
+        QCOMPARE(world.conversations.rowCount(), 0);
+
+        world.core->tellFakeServer(u"write to other"_s, u"cho shop"_s);
+        QTRY_COMPARE(world.conversations.rowCount(), 1);
+        world.picture(u"two-accounts"_s);
+        QVERIFY(world.click(u"other"_s));
+        QTRY_COMPARE(world.accounts.current(), first);
+        QCOMPARE(world.conversations.rowCount(), 2);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void unfinishedTextSurvivesSigningInAgain()
+    {
+        World world;
+        QVERIFY(world.open());
+        world.type(u"dang go"_s);
+        world.core->tellFakeServer(u"expire"_s);
+        QVERIFY(world.click(u"loginAgain"_s));
+        QTRY_VERIFY(world.find(u"code"_s));
+        world.core->tellFakeServer(u"renew"_s);
+        world.core->tellFakeServer(u"scan"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(world.find(u"conversations"_s), 10'000);
+        QTRY_COMPARE(world.text(u"input"_s), u"dang go"_s);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void returnedTextGoesBackToItsOwnConversation()
+    {
+        World world;
+        QVERIFY(world.open());
+        const QString anh = world.messages.draftName();
+        world.messages.setConversationKey(u"d:1000003"_s);
+        world.type(u"cho Phuong"_s);
+
+        world.messages.keepDraft(anh, u"cho Anh"_s);
+        emit world.messages.sendFailed(anh, u"cho Anh"_s);
+        QCOMPARE(world.text(u"input"_s), u"cho Phuong"_s);
+        emit world.messages.sendFailed(world.messages.draftName(), u"truoc"_s);
+        QCOMPARE(world.text(u"input"_s), u"truoc\ncho Phuong"_s);
+
+        world.messages.setConversationKey(u"d:1000002"_s);
+        QTRY_COMPARE(world.text(u"input"_s), u"cho Anh"_s);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void theSendButtonTakesTheWordBeingComposedAlong()
+    {
+        World world;
+        QVERIFY(world.open());
+        world.type(u"xin "_s);
+        QInputMethodEvent composing(u"chào"_s, {});
+        QCoreApplication::sendEvent(world.view.focusObject(), &composing);
+        QVERIFY(world.click(u"send"_s));
+        QTRY_COMPARE(world.newestBody(), u"xin chào"_s);
+        QCOMPARE(world.text(u"input"_s), QString());
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void nothingOffersToSendWhileSignedOut()
+    {
+        World world;
+        QVERIFY(world.open());
+        world.core->tellFakeServer(u"refuse"_s, u"1"_s);
+        world.type(u"x"_s);
+        world.press(Qt::Key_Return);
+        QTRY_VERIFY(world.find(u"repair"_s));
+        world.core->tellFakeServer(u"expire"_s);
+        QTRY_VERIFY(world.find(u"loginAgain"_s));
+        QVERIFY(!world.find(u"repair"_s));
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void anAccountThatCannotBeOpenedCanBeTriedAgain()
+    {
+        QTemporaryDir folder;
+        {
+            World world(folder.path());
+            QVERIFY(world.open());
+        }
+        // Without its key the account cannot be opened.
+        QDir files(folder.path());
+        const QString key = files.entryList({u"account-*"_s}).value(0);
+        QVERIFY(files.rename(key, u"away"_s));
+        World world(folder.path());
+        QTRY_COMPARE(world.accounts.status(), AccountController::Unavailable);
+        QVERIFY(world.click(u"tryAgain"_s));
+        QTRY_VERIFY(world.text(u"toast"_s).startsWith(u"Vẫn chưa mở"_s));
+        world.picture(u"unavailable"_s);
+
+        QVERIFY(files.rename(u"away"_s, key));
+        QVERIFY(world.click(u"tryAgain"_s));
+        QTRY_VERIFY(world.accounts.status() != AccountController::Unavailable);
+        QTRY_COMPARE(world.conversations.rowCount(), 2);
         QCOMPARE(world.warnings, QStringList());
     }
 

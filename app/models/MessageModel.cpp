@@ -19,8 +19,10 @@ MessageModel::MessageModel(CoreClient *core, QObject *parent) : RowModel(parent)
                 markRead();
             });
     connect(core, &CoreClient::commandDone, this, [this](quint64 request, int errorCode) {
-        if (const QString text = m_sending.take(request); errorCode && !text.isEmpty())
-            emit sendFailed(text);
+        if (const Sending sent = m_sending.take(request); errorCode && !sent.text.isEmpty()) {
+            keepDraft(sent.conversation, joined(sent.text, draft(sent.conversation)));
+            emit sendFailed(sent.conversation, sent.text);
+        }
         if (request != m_loading)
             return;
         // A load that brought nothing means there is nothing more in that direction.
@@ -84,7 +86,27 @@ void MessageModel::send(const QString &text)
 {
     const QString trimmed = text.trimmed();
     if (m_core && !trimmed.isEmpty() && !m_conversationKey.isEmpty())
-        m_sending.insert(m_core->sendText(m_account, m_conversationKey, trimmed), trimmed);
+        m_sending.insert(m_core->sendText(m_account, m_conversationKey, trimmed), {draftName(), trimmed});
+}
+
+QString MessageModel::draftName() const
+{
+    return m_conversationKey.isEmpty() ? QString() : m_account + u' ' + m_conversationKey;
+}
+
+void MessageModel::keepDraft(const QString &name, const QString &text)
+{
+    if (name.isEmpty())
+        return;
+    if (text.isEmpty())
+        m_drafts.remove(name);
+    else
+        m_drafts.insert(name, text);
+}
+
+QString MessageModel::joined(const QString &returned, const QString &typed)
+{
+    return typed.isEmpty() ? returned : returned + u'\n' + typed;
 }
 
 void MessageModel::retry(qint64 localId)

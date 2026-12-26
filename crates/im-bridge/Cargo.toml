@@ -18,6 +18,7 @@ test-hooks = ["dep:im-testserver"]
 
 [dependencies]
 cxx.workspace = true
+log.workspace = true
 im-engine.workspace = true
 im-model.workspace = true
 im-testserver = { workspace = true, optional = true }

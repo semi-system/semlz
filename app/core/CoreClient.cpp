@@ -175,7 +175,8 @@ LoginStatus CoreClient::login(quint64 id) const
             .expiresAt = item.expires_at_ms,
             .name = toQt(item.name),
             .retryAfter = item.retry_after_s,
-            .code = item.code};
+            .code = item.code,
+            .account = toQt(item.account)};
 }
 
 void CoreClient::cancelLogin(quint64 id)
@@ -186,6 +187,11 @@ void CoreClient::cancelLogin(quint64 id)
 quint64 CoreClient::signOut(const QString &account)
 {
     return (*d->core)->sign_out(Utf8(account));
+}
+
+quint64 CoreClient::reopen(const QString &account)
+{
+    return (*d->core)->reopen(Utf8(account));
 }
 
 quint64 CoreClient::deleteData(const QString &account)

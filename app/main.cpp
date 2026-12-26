@@ -55,6 +55,7 @@ int main(int argc, char *argv[])
 
     std::unique_ptr<CoreClient> core;
     std::unique_ptr<QLockFile> lock;
+    QString settings;
     if (parser.isSet(demo) || parser.isSet(bench)) {
         const QStringList sizes = parser.value(demo).split(u',');
         core = CoreClient::demo(sizes.value(0).toInt(), sizes.value(1).toInt());
@@ -68,11 +69,12 @@ int main(int argc, char *argv[])
         if (!lock->tryLock())
             return showNotice(app, QStringLiteral(APP_NAME) + u" đang chạy rồi."_s, parser.value(theme));
         core = CoreClient::open(folder);
+        settings = QDir(folder).filePath(u"interface.ini"_s);
     }
     if (!core)
         return showNotice(app, u"Không mở được dữ liệu của %1. Các tệp vẫn còn nguyên."_s.arg(app.applicationDisplayName()), parser.value(theme));
 
-    AccountController accounts(core.get());
+    AccountController accounts(core.get(), settings);
     LoginController login(core.get());
     ConversationModel conversations(core.get());
     MessageModel messages(core.get());

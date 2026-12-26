@@ -12,9 +12,15 @@ pub fn parse_messages(data: &Value, self_uid: &str, live: bool) -> Vec<IncomingM
         let entries = data[name].as_array().into_iter().flatten();
         entries.filter_map(move |entry| parse(entry, kind, self_uid, live))
     };
-    list("msgs", ConversationKind::Direct)
+    let messages: Vec<_> = list("msgs", ConversationKind::Direct)
         .chain(list("groupMsgs", ConversationKind::Group))
-        .collect()
+        .collect();
+    let count = |name: &str| data[name].as_array().map_or(0, Vec::len);
+    let total = count("msgs") + count("groupMsgs");
+    if messages.len() < total {
+        log::info!("understood {} of {total} entries", messages.len());
+    }
+    messages
 }
 
 fn parse(

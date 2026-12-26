@@ -39,6 +39,14 @@ public:
     // Spaces around the text are dropped, and nothing is sent if nothing is left.
     Q_INVOKABLE void send(const QString &text);
     Q_INVOKABLE void retry(qint64 localId);
+
+    // Names the open conversation among those of all accounts. Empty if none is open.
+    Q_PROPERTY(QString draftName READ draftName NOTIFY conversationKeyChanged)
+    QString draftName() const;
+    // Unfinished text, kept until the application ends.
+    Q_INVOKABLE QString draft(const QString &name) const { return m_drafts.value(name); }
+    Q_INVOKABLE void keepDraft(const QString &name, const QString &text);
+    Q_INVOKABLE static QString joined(const QString &returned, const QString &typed);
     // Shows what a recalled message said, or hides it again.
     Q_INVOKABLE void reveal(qint64 localId, bool shown);
 
@@ -64,8 +72,9 @@ signals:
     void conversationKeyChanged();
     void readingChanged();
     void loadingChanged();
-    // The text did not even get into the conversation, so the person should have it back.
-    void sendFailed(const QString &text);
+    // The text did not even get into the conversation. It has been put before the draft of the
+    // conversation it belongs to; whoever shows that draft has to add it.
+    void sendFailed(const QString &conversation, const QString &text);
     // Around every update of the rows, for a view that has to stay at the newest message.
     void aboutToUpdate();
     void updated();
@@ -90,7 +99,13 @@ private:
     QString m_account;
     QString m_conversationKey;
     QHash<qint64, Place> m_places;
-    QHash<quint64, QString> m_sending;
+    struct Sending
+    {
+        QString conversation;
+        QString text;
+    };
+    QHash<quint64, Sending> m_sending;
+    QHash<QString, QString> m_drafts;
     QSet<qint64> m_revealed;
     bool m_reading = false;
     quint64 m_loading = 0;

@@ -15,6 +15,7 @@ Rectangle {
     readonly property bool signedOut: accounts.status === AccountController.Expired
     readonly property bool ended: signedOut || accounts.status === AccountController.Unavailable
     signal loginChosen()
+    signal newAccountChosen()
     // The person ended the session and does not want to see the messages now.
     signal signedOutHere()
 
@@ -25,15 +26,11 @@ Rectangle {
         property: "reading"
         value: view.chosen && view.Window.active
     }
-    Connections {
-        target: view.messages
-        function onSendFailed(text) { composer.giveBack(text) }
-    }
-
     Rail {
         id: rail
         height: parent.height
         accounts: view.accounts
+        onNewAccountChosen: view.newAccountChosen()
         onSignOutChosen: {
             signOutQuestion.active = true;
             signOutQuestion.item.open();
@@ -95,6 +92,7 @@ Rectangle {
             width: parent.width
             accounts: view.accounts
             onLoginChosen: view.loginChosen()
+            onRetryChosen: view.accounts.reopen()
         }
         Text {
             anchors.centerIn: parent
@@ -140,6 +138,7 @@ Rectangle {
                 id: list
                 anchors { left: parent.left; right: parent.right; top: header.bottom; bottom: composer.top; bottomMargin: 8 }
                 model: view.messages
+                canSend: composer.ready
                 onRetryChosen: localId => view.messages.retry(localId)
                 onRevealChosen: (localId, shown) => view.messages.reveal(localId, shown)
                 onCheckChosen: localId => {
@@ -157,7 +156,8 @@ Rectangle {
                 id: composer
                 objectName: "composer"
                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-                conversation: view.chosen ? view.messages.account + " " + view.messages.conversationKey : ""
+                drafts: view.messages
+                conversation: view.messages.draftName
                 ready: !view.ended
                 placeholder: ready ? "Nhập tin nhắn tới " + view.title : "Đăng nhập lại để gửi tin"
                 onSubmitted: text => {
@@ -200,8 +200,8 @@ Rectangle {
         active: false
         sourceComponent: Question {
             id: signOut
-            title: (view.signedOut ? "Xóa dữ liệu của " : "Đăng xuất ") + (view.accounts.name || Theme.unnamed) + "?"
-            message: view.signedOut ? "Tin nhắn đã lưu trên máy này sẽ mất và không lấy lại được. Tin trên điện thoại không bị ảnh hưởng."
+            title: (view.ended ? "Xóa dữ liệu của " : "Đăng xuất ") + (view.accounts.name || Theme.unnamed) + "?"
+            message: view.ended ? "Tin nhắn đã lưu trên máy này sẽ mất và không lấy lại được. Tin trên điện thoại không bị ảnh hưởng."
                                     : "Tin nhắn vẫn được giữ trên máy này. Lần sau đăng nhập lại là thấy ngay."
             onClosed: signOutQuestion.active = false
             buttons: [
@@ -212,18 +212,23 @@ Rectangle {
                 ActionButton {
                     objectName: "confirmSignOut"
                     kind: "danger"
-                    text: view.signedOut ? "Xóa" : deleteToo.checked ? "Đăng xuất và xóa" : "Đăng xuất"
+                    text: view.ended ? "Xóa" : deleteToo.checked ? "Đăng xuất và xóa" : "Đăng xuất"
                     onClicked: {
-                        view.accounts.signOut(view.signedOut || deleteToo.checked);
+                        const wholly = view.ended || deleteToo.checked;
                         signOut.close();
-                        view.signedOutHere();
+                        if (wholly) {
+                            view.accounts.deleteData();
+                        } else {
+                            view.accounts.signOut();
+                            view.signedOutHere();
+                        }
                     }
                 }
             ]
 
             TickBox {
                 id: deleteToo
-                visible: !view.signedOut
+                visible: !view.ended
                 height: visible ? implicitHeight : 0
                 text: "Xóa luôn tin nhắn đã lưu trên máy này"
             }

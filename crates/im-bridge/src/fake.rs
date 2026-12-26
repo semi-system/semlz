@@ -13,6 +13,8 @@ use crate::Core;
 /// The person who signs in, and the one who writes to them.
 const ME: &str = "1000001";
 const FRIEND: &str = "1000002";
+/// Someone else who uses the same computer.
+const OTHER: &str = "2000001";
 
 pub(crate) fn start(waker: Arc<dyn Waker>, data_dir: &Path) -> Result<Core, ErrorCode> {
     let server = TestServer::start();
@@ -23,6 +25,7 @@ pub(crate) fn start(waker: Arc<dyn Waker>, data_dir: &Path) -> Result<Core, Erro
     ];
     server.add_user(ME, "Minh Hà", &friends);
     server.set_password(ME, "0900000001", "đúng rồi");
+    server.add_user(OTHER, "Shop Hoa Cúc", &friends);
     let (config, _) = EngineConfig::standard(data_dir, "semlz-test");
     let config = EngineConfig {
         auth_url: server.url(),
@@ -39,6 +42,10 @@ pub(crate) fn start(waker: Arc<dyn Waker>, data_dir: &Path) -> Result<Core, Erro
 pub(crate) fn tell(server: &TestServer, action: &str, argument: &str) {
     match action {
         "scan" => server.scan_as(ME),
+        "scan as other" => server.scan_as(OTHER),
+        "write to other" => {
+            server.push(OTHER, FRIEND, argument);
+        }
         "decline" => server.decline_codes(argument == "yes"),
         // `<sender>:<text>`, or only a text from the usual friend.
         "write" => {

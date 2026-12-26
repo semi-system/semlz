@@ -8,37 +8,48 @@ Item {
     property string conversation
     property bool ready: true
     property string placeholder
+    // Keeps the unfinished texts, also while this view is gone.
+    required property MessageModel drafts
     signal submitted(string text)
 
-    property var drafts: ({})
     property string shown
 
     implicitHeight: Math.max(44, Math.min(160, input.implicitHeight)) + 24
 
     onConversationChanged: {
-        drafts[shown] = input.text;
+        drafts.keepDraft(shown, input.text);
         shown = conversation;
-        input.text = drafts[shown] ?? "";
+        input.text = drafts.draft(shown);
         input.cursorPosition = input.length;
         focusInput();
     }
     onReadyChanged: focusInput()
+    Component.onDestruction: drafts.keepDraft(shown, input.text)
+
+    Connections {
+        target: composer.drafts
+        function onSendFailed(conversation, text) {
+            if (conversation === composer.shown)
+                input.text = composer.drafts.joined(text, input.text);
+        }
+    }
 
     function focusInput() {
         if (ready && conversation !== "")
             input.forceActiveFocus();
     }
     function submit() {
-        if (!ready || input.text.trim() === "")
+        if (!ready)
             return;
-        const text = input.text;
+        // The word that an input method is still putting together belongs to the message.
+        Qt.inputMethod.commit();
+        const at = input.cursorPosition;
+        const text = input.text.slice(0, at) + input.preeditText + input.text.slice(at);
+        if (text.trim() === "")
+            return;
+        Qt.inputMethod.reset();
         input.clear();
         submitted(text);
-    }
-    // Unless something new has been typed already.
-    function giveBack(text) {
-        if (input.text === "")
-            input.text = text;
     }
 
     Rectangle {
@@ -86,7 +97,7 @@ Item {
         height: 44
         text: "Gửi"
         focusPolicy: Qt.TabFocus
-        enabled: composer.ready && input.text.trim() !== ""
+        enabled: composer.ready && (input.text.trim() !== "" || input.preeditText !== "")
         onClicked: composer.submit()
         background: Rectangle {
             radius: 22

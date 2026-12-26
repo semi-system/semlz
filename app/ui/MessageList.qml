@@ -8,6 +8,8 @@ ListView {
 
     // The same order as in MessageRow.
     enum State { Sending, Sent, Failed, Uncertain }
+    // Whether trying again can work at the moment.
+    property bool canSend: true
     signal retryChosen(var localId)
     signal checkChosen(var localId)
     signal revealChosen(var localId, bool shown)
@@ -223,6 +225,7 @@ ListView {
                     }
                     Text {
                         objectName: "repair"
+                        visible: list.canSend
                         text: parent.failed ? "Gửi lại" : "Kiểm tra"
                         textFormat: Text.PlainText
                         color: Theme.accent

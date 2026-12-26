@@ -63,6 +63,7 @@ pub(crate) fn login_item(state: Option<LoginState>) -> ffi::LoginItem {
         name: String::new(),
         retry_after_s: 0,
         code: 0,
+        account: String::new(),
     };
     item.step = match state {
         None => ffi::LoginStep::Gone,

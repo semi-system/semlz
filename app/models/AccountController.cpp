@@ -1,20 +1,46 @@
 #include "AccountController.h"
 
+#include <QSettings>
+
 #include <algorithm>
 
-AccountController::AccountController(CoreClient *core, QObject *parent)
-    : QObject(parent), m_core(core)
+using namespace Qt::StringLiterals;
+
+AccountController::AccountController(CoreClient *core, const QString &settingsFile, QObject *parent)
+    : QObject(parent), m_core(core), m_settingsFile(settingsFile)
 {
     if (!core)
         return;
     connect(core, &CoreClient::accountsChanged, this, [this] { refresh(m_row.id); });
-    refresh({});
+    connect(core, &CoreClient::commandDone, this, [this](quint64 request, int errorCode) {
+        const auto task = m_tasks.constFind(request);
+        if (task == m_tasks.constEnd())
+            return;
+        const Task what = *task;
+        m_tasks.erase(task);
+        if (errorCode)
+            emit failed(what);
+    });
+    refresh(settingsFile.isEmpty() ? QString()
+                                   : QSettings(settingsFile, QSettings::IniFormat).value("account").toString());
 }
 
 void AccountController::setCurrent(const QString &account)
 {
-    if (account != m_row.id)
-        refresh(account);
+    if (account == m_row.id)
+        return;
+    refresh(account);
+    if (!m_settingsFile.isEmpty())
+        QSettings(m_settingsFile, QSettings::IniFormat).setValue("account", m_row.id);
+}
+
+QVariantList AccountController::all() const
+{
+    QVariantList list;
+    for (const AccountRow &row : m_rows) {
+        list.append(QVariantMap{{u"account"_s, row.id}, {u"name"_s, row.name}, {u"unread"_s, row.unread}});
+    }
+    return list;
 }
 
 // Shows the wanted account, or the first one if that does not exist.
@@ -23,23 +49,35 @@ void AccountController::refresh(const QString &wanted)
     if (!m_core)
         return;
     const QList<AccountRow> rows = m_core->accounts();
+    const bool listed = rows != m_rows;
+    m_rows = rows;
     const auto found = std::ranges::find(rows, wanted, &AccountRow::id);
     const AccountRow next = found != rows.end() ? *found : rows.value(0);
-    if (next == m_row)
-        return;
     const bool other = next.id != m_row.id;
+    const bool different = next != m_row;
     m_row = next;
-    emit changed();
+    if (listed)
+        emit allChanged();
+    if (different)
+        emit changed();
     if (other)
         emit currentChanged();
 }
 
-void AccountController::signOut(bool deleteData)
+void AccountController::signOut()
 {
-    if (!m_core || m_row.id.isEmpty())
-        return;
-    if (deleteData)
-        m_core->deleteData(m_row.id);
-    else
-        m_core->signOut(m_row.id);
+    if (m_core && !m_row.id.isEmpty())
+        m_tasks.insert(m_core->signOut(m_row.id), SigningOut);
+}
+
+void AccountController::deleteData()
+{
+    if (m_core && !m_row.id.isEmpty())
+        m_tasks.insert(m_core->deleteData(m_row.id), Deleting);
+}
+
+void AccountController::reopen()
+{
+    if (m_core && !m_row.id.isEmpty())
+        m_tasks.insert(m_core->reopen(m_row.id), Reopening);
 }

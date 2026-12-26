@@ -72,10 +72,13 @@ impl Socket {
 
     pub async fn next(&mut self) -> Result<SocketEvent, NetError> {
         Ok(match self.stream.next().await {
-            Some(Ok(Message::Binary(bytes))) => self
-                .codec
-                .decode(&bytes)
-                .map_or(SocketEvent::Alive, SocketEvent::Frame),
+            Some(Ok(Message::Binary(bytes))) => match self.codec.decode(&bytes) {
+                Some(frame) => SocketEvent::Frame(frame),
+                None => {
+                    log::info!("a frame of {} bytes could not be read", bytes.len());
+                    SocketEvent::Alive
+                }
+            },
             Some(Ok(Message::Close(reason))) => {
                 let code = reason.map(|r| r.code.into());
                 log::info!("socket closed with {code:?}");

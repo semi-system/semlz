@@ -27,7 +27,7 @@ public:
     enum State { Idle, Requesting, WaitingScan, WaitingConfirm, CodeEnded, Limited, Refused, Failed };
     Q_ENUM(State)
     // Those of the engine's error codes that need words of their own.
-    enum Error { Other = 0, Network = 2, Timeout = 3, RateLimited = 5, WrongAccount = 8 };
+    enum Error { Other = 0, Network = 2, Timeout = 3, RateLimited = 5, WrongAccount = 8, Unavailable = 9 };
     Q_ENUM(Error)
 
     explicit LoginController(CoreClient *core = nullptr, QObject *parent = nullptr);
@@ -48,7 +48,7 @@ public:
 signals:
     void changed();
     void secondsLeftChanged();
-    void finished();
+    void finished(const QString &account);
 
 private:
     void begin(quint64 id);

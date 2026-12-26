@@ -11,6 +11,7 @@ getrandom.workspace = true
 im-model.workspace = true
 im-store.workspace = true
 im-transport.workspace = true
+log.workspace = true
 serde_json.workspace = true
 tokio = { workspace = true, features = ["macros", "sync", "time"] }
 tokio-util.workspace = true

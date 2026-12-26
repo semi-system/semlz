@@ -29,6 +29,7 @@ struct LoginStatus
     QString name;
     quint32 retryAfter = 0; // seconds
     qint64 code = 0;        // the server's when refused, the engine's when failed
+    QString account;        // who signed in, once authorized
 };
 
 struct ConversationRow
@@ -86,6 +87,8 @@ public:
 
     quint64 signOut(const QString &account);
     quint64 deleteData(const QString &account);
+    // Tries again to open an account that was unavailable.
+    quint64 reopen(const QString &account);
 
     // Newest first.
     QList<ConversationRow> conversations(const QString &account) const;
