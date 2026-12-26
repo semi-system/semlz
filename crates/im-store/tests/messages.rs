@@ -434,3 +434,70 @@ async fn search_survives_any_input() {
     }
     assert_eq!(f.store.search("a or", 10).await.unwrap().len(), 1);
 }
+
+#[tokio::test]
+async fn window_after_continues_towards_the_newest() {
+    let f = fixture();
+    let a = direct("7");
+    let batch = (1..=200)
+        .map(|n| message(&a, &n.to_string(), i64::from(n / 7), "x"))
+        .collect();
+    f.store.apply(batch, None).await.unwrap();
+    let first = f.store.window(&a, None, 200).await.unwrap().remove(0);
+
+    let (mut seen, mut after) = (vec![first.local_id], (first.ts_ms, first.local_id));
+    loop {
+        let page = f.store.window_after(&a, after, 30).await.unwrap();
+        let Some(last) = page.last() else { break };
+        after = (last.ts_ms, last.local_id);
+        seen.extend(page.iter().map(|row| row.local_id));
+    }
+    assert_eq!(seen.len(), 200);
+    assert!(seen.is_sorted_by(|a, b| a < b));
+}
+
+#[tokio::test]
+async fn only_unsent_messages_can_be_retried() {
+    let f = fixture();
+    let a = direct("7");
+    let id = f.store.insert_outgoing(&a, 1, "Chào", 5).await.unwrap();
+    assert_eq!(
+        f.store.retry(id, 2).await.unwrap(),
+        None,
+        "still being sent"
+    );
+    f.store
+        .set_outgoing_state(1, MessageState::Failed, None)
+        .await
+        .unwrap();
+    assert_eq!(
+        f.store.retry(id, 2).await.unwrap(),
+        Some((a.clone(), "Chào".into()))
+    );
+    let row = f.store.window(&a, None, 1).await.unwrap().remove(0);
+    assert_eq!((row.client_id, row.state), (Some(2), MessageState::Sending));
+
+    f.store
+        .set_outgoing_state(2, MessageState::Sent, Some("9"))
+        .await
+        .unwrap();
+    assert_eq!(f.store.retry(id, 3).await.unwrap(), None, "it has arrived");
+    f.store
+        .apply(vec![message(&a, "10", 9, "của họ")], None)
+        .await
+        .unwrap();
+    let theirs = f.store.window(&a, None, 1).await.unwrap()[0].local_id;
+    assert_eq!(f.store.retry(theirs, 4).await.unwrap(), None);
+}
+
+#[tokio::test]
+async fn interrupted_sends_can_be_marked_while_open() {
+    let f = fixture();
+    let a = direct("7");
+    f.store.insert_outgoing(&a, 1, "Chào", 5).await.unwrap();
+    f.store.interrupt_sends().await.unwrap();
+    assert_eq!(
+        f.store.window(&a, None, 1).await.unwrap()[0].state,
+        MessageState::Uncertain
+    );
+}

@@ -10,6 +10,14 @@ pub(crate) fn kind_number(kind: ConversationKind) -> i64 {
     }
 }
 
+pub(crate) fn kind_from(number: i64) -> ConversationKind {
+    if number == 0 {
+        ConversationKind::Direct
+    } else {
+        ConversationKind::Group
+    }
+}
+
 pub(crate) fn find(db: &Connection, id: &ConversationId) -> Result<Option<i64>, StoreError> {
     let mut query =
         db.prepare_cached("SELECT id FROM conversations WHERE kind = ?1 AND remote_id = ?2")?;
@@ -54,10 +62,7 @@ pub(crate) fn list(db: &Connection) -> Result<Vec<ConversationSummary>, StoreErr
          FROM conversations WHERE last_message IS NOT NULL ORDER BY last_ts_ms DESC, id DESC",
     )?;
     let rows = query.query_map([], |row| {
-        let kind = match row.get(0)? {
-            0_i64 => ConversationKind::Direct,
-            _ => ConversationKind::Group,
-        };
+        let kind = kind_from(row.get(0)?);
         Ok(ConversationSummary {
             id: ConversationId {
                 kind,

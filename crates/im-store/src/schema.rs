@@ -1,11 +1,9 @@
 use std::path::Path;
 
-use im_model::MessageState;
 use rusqlite::config::DbConfig;
 use rusqlite::{Connection, OpenFlags};
 
-use crate::messages::state_number;
-use crate::{DbKey, StoreError};
+use crate::{DbKey, StoreError, messages};
 
 const VERSION: u32 = 1;
 
@@ -74,13 +72,7 @@ pub(crate) fn open_writer(path: &Path, key: &DbKey) -> Result<Connection, StoreE
     }
     transaction.pragma_update(None, "user_version", VERSION)?;
     // Whatever was being sent when the application ended may or may not have arrived.
-    transaction.execute(
-        "UPDATE messages SET state = ?1 WHERE server_id IS NULL AND state = ?2",
-        [
-            state_number(MessageState::Uncertain),
-            state_number(MessageState::Sending),
-        ],
-    )?;
+    messages::interrupt_sends(&transaction)?;
     transaction.commit()?;
     Ok(db)
 }

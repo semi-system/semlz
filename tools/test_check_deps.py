@@ -21,6 +21,10 @@ class ViolationsTest(unittest.TestCase):
     def test_only_the_bridge_may_use_cxx(self):
         self.assertIn("im-engine -> cxx", violations([("im-engine", "cxx")])[0])
 
+    def test_the_test_server_never_ships(self):
+        self.assertIn("only for tests", violations([("im-engine", "im-testserver")])[0])
+        self.assertEqual(violations([("im-testserver", "im-crypto")]), [])
+
     def test_unlisted_module_is_rejected(self):
         self.assertIn("im-new", violations([("im-new", "im-model")])[0])
         self.assertIn("im-new", violations([("im-chat", "im-new")])[0])

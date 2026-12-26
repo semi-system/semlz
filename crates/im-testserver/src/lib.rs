@@ -1,0 +1,460 @@
+//! Serves everything in docs/protocol to any number of invented users, and remembers who asked
+//! for what. Runs on threads of its own, so tests need no async code.
+
+use std::collections::{BTreeMap, HashMap};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
+
+use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
+use axum::extract::{OriginalUri, Query, State};
+use axum::http::{HeaderMap, StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use axum::routing::get;
+use axum::{Json, Router};
+use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
+use im_crypto::{RequestCipher, SessionKey};
+use im_transport::encode_frame;
+use serde_json::{Value, json};
+use tokio::net::TcpListener;
+use tokio::runtime::Runtime;
+use tokio::sync::mpsc;
+use url::Url;
+
+type Params = BTreeMap<String, String>;
+
+pub struct TestServer {
+    shared: Arc<Shared>,
+    // Dropping it ends every connection.
+    _runtime: Runtime,
+}
+
+struct Shared {
+    url: Url,
+    state: Mutex<Inner>,
+}
+
+#[derive(Default)]
+struct Inner {
+    users: HashMap<String, User>,
+    /// Who will scan the next code; codes wait until someone does.
+    scanning: Option<String>,
+    requests: Vec<Request>,
+    devices: HashMap<String, String>,
+    next_id: u64,
+    connections: usize,
+}
+
+#[derive(Default)]
+struct User {
+    name: String,
+    friends: Vec<(String, String)>,
+    sockets: Vec<mpsc::UnboundedSender<Message>>,
+    connected: usize,
+    expired: bool,
+    refuse: Option<i64>,
+    delay: Duration,
+    drop_replies: bool,
+    /// Messages kept for a client that reads its queue.
+    queue: Vec<Value>,
+}
+
+/// One request of a signed-in user.
+#[derive(Clone, Debug)]
+pub struct Request {
+    pub path: String,
+    /// Whose cookie came with it.
+    pub cookie_user: String,
+    /// Whose device it names, if any.
+    pub payload_user: Option<String>,
+    pub body: Value,
+}
+
+impl TestServer {
+    /// # Panics
+    /// If no local port can be opened.
+    pub fn start() -> Self {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .unwrap();
+        let listener = runtime.block_on(TcpListener::bind("127.0.0.1:0")).unwrap();
+        let url = Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
+        let shared = Arc::new(Shared {
+            url,
+            state: Mutex::default(),
+        });
+        let app = Router::new()
+            .route("/", get(socket))
+            .route("/api/login/reqqr", get(request_code))
+            .route("/scan", get(scan))
+            .route("/confirm", get(confirm))
+            .route("/api/login/getLoginInfo", get(login_info))
+            .fallback(service)
+            .with_state(shared.clone());
+        runtime.spawn(async move { axum::serve(listener, app).await.unwrap() });
+        Self {
+            shared,
+            _runtime: runtime,
+        }
+    }
+
+    pub fn url(&self) -> Url {
+        self.shared.url.clone()
+    }
+
+    pub fn add_user(&self, uid: &str, name: &str, friends: &[(&str, &str)]) {
+        let friends = friends
+            .iter()
+            .map(|(uid, name)| ((*uid).into(), (*name).into()))
+            .collect();
+        let user = User {
+            name: name.into(),
+            friends,
+            ..User::default()
+        };
+        self.shared.lock().users.insert(uid.into(), user);
+    }
+
+    /// The user scans whatever code is shown now or next, and confirms.
+    pub fn scan_as(&self, uid: &str) {
+        self.shared.lock().scanning = Some(uid.into());
+    }
+
+    /// Someone writes to the user. Returns the message's id.
+    pub fn push(&self, uid: &str, from: &str, text: &str) -> String {
+        self.shared.lock().deliver(uid, from, uid, None, text)
+    }
+
+    pub fn expire(&self, uid: &str) {
+        let mut state = self.shared.lock();
+        let user = state.users.get_mut(uid).unwrap();
+        user.expired = true;
+        let frame = encode_frame(601, 0, &json!({"error_code": 600}));
+        user.sockets
+            .retain(|socket| socket.send(Message::binary(frame.clone())).is_ok());
+    }
+
+    /// Lets the user sign in again.
+    pub fn renew(&self, uid: &str) {
+        self.shared.lock().users.get_mut(uid).unwrap().expired = false;
+    }
+
+    pub fn drop_sockets(&self, uid: &str) {
+        self.shared
+            .lock()
+            .users
+            .get_mut(uid)
+            .unwrap()
+            .sockets
+            .clear();
+    }
+
+    pub fn delay_replies(&self, uid: &str, delay: Duration) {
+        self.shared.lock().users.get_mut(uid).unwrap().delay = delay;
+    }
+
+    /// Messages are accepted and delivered, but the answer never says so.
+    pub fn lose_replies(&self, uid: &str, lose: bool) {
+        self.shared.lock().users.get_mut(uid).unwrap().drop_replies = lose;
+    }
+
+    pub fn refuse_messages(&self, uid: &str, code: Option<i64>) {
+        self.shared.lock().users.get_mut(uid).unwrap().refuse = code;
+    }
+
+    /// How often the user's client has connected so far.
+    pub fn connections_made(&self, uid: &str) -> usize {
+        self.shared.lock().users[uid].connected
+    }
+
+    pub fn open_sockets(&self, uid: &str) -> usize {
+        let mut state = self.shared.lock();
+        let sockets = &mut state.users.get_mut(uid).unwrap().sockets;
+        sockets.retain(|socket| !socket.is_closed());
+        sockets.len()
+    }
+
+    pub fn requests(&self) -> Vec<Request> {
+        self.shared.lock().requests.clone()
+    }
+
+    pub fn sent_by(&self, uid: &str) -> Vec<String> {
+        let requests = self.requests();
+        let sent = requests
+            .iter()
+            .filter(|r| r.cookie_user == uid && r.path == "/api/message/sms");
+        sent.map(|r| r.body["message"].as_str().unwrap().to_owned())
+            .collect()
+    }
+
+    /// The devices that have signed in as this user, oldest first and without repeats.
+    pub fn devices_of(&self, uid: &str) -> usize {
+        self.shared
+            .lock()
+            .devices
+            .values()
+            .filter(|user| *user == uid)
+            .count()
+    }
+}
+
+impl Shared {
+    fn lock(&self) -> MutexGuard<'_, Inner> {
+        self.state.lock().unwrap()
+    }
+
+    fn at(&self, path: &str) -> String {
+        self.url.join(path).unwrap().to_string()
+    }
+}
+
+impl Inner {
+    /// Stores a message in `owner`'s queue and sends it to their open sockets.
+    fn deliver(
+        &mut self,
+        owner: &str,
+        from: &str,
+        to: &str,
+        client_id: Option<&Value>,
+        text: &str,
+    ) -> String {
+        self.next_id += 1;
+        let id = (500_000 + self.next_id).to_string();
+        let user = self.users.get_mut(owner).unwrap();
+        let name = user
+            .friends
+            .iter()
+            .find(|(uid, _)| uid == from)
+            .map_or("", |(_, name)| name);
+        let message = json!({
+            "msgId": id, "cliMsgId": client_id.unwrap_or(&json!(self.next_id)), "uidFrom": from, "idTo": to,
+            "dName": name, "ts": 1_766_700_000_000_u64 + self.next_id, "msgType": "webchat", "content": text,
+        });
+        user.queue.push(message.clone());
+        let frame = encode_frame(
+            501,
+            0,
+            &json!({"error_code": 0, "data": {"msgs": [message]}}),
+        );
+        user.sockets
+            .retain(|socket| socket.send(Message::binary(frame.clone())).is_ok());
+        id
+    }
+}
+
+/// Every user has a key of their own, so a mix-up cannot go unnoticed.
+fn key_of(uid: &str) -> String {
+    let mut key = [7_u8; 16];
+    key.iter_mut().zip(uid.bytes()).for_each(|(k, u)| *k = u);
+    BASE64.encode(key)
+}
+
+fn cookie_user(headers: &HeaderMap) -> Option<String> {
+    let cookies = headers.get(header::COOKIE)?.to_str().ok()?;
+    cookies
+        .split("; ")
+        .find_map(|c| c.strip_prefix("zpw_sek=user-"))
+        .map(str::to_owned)
+}
+
+fn sealed(cipher: &RequestCipher, inner: &Value) -> Response {
+    Json(json!({"error_code": 0, "data": cipher.seal(&inner.to_string())})).into_response()
+}
+
+async fn request_code(State(shared): State<Arc<Shared>>, Query(params): Query<Params>) -> Response {
+    let cipher = RequestCipher::from_parts(&params["zcid"], &params["zcid_ext"]);
+    sealed(
+        &cipher,
+        &json!({"error_code": 0, "data": {
+            "base64_qr": "iVBORw0KGgo=", "token_id": "X", "qr_timeout": 180,
+            "chk_wait_scan": shared.at("scan"), "chk_wait_cfirm": shared.at("confirm"),
+        }}),
+    )
+}
+
+async fn scan(State(shared): State<Arc<Shared>>) -> Response {
+    let state = shared.lock();
+    match &state.scanning {
+        Some(uid) => {
+            Json(json!({"error_code": 0, "data": {"display_name": state.users[uid].name}}))
+                .into_response()
+        }
+        None => StatusCode::REQUEST_TIMEOUT.into_response(),
+    }
+}
+
+async fn confirm(State(shared): State<Arc<Shared>>) -> Response {
+    let Some(uid) = shared.lock().scanning.take() else {
+        return StatusCode::REQUEST_TIMEOUT.into_response();
+    };
+    let cookie = format!("zpw_sek=user-{uid}; Path=/; Secure");
+    (
+        [(header::SET_COOKIE, cookie)],
+        Json(json!({"error_code": 0, "data": {"uid": uid}})),
+    )
+        .into_response()
+}
+
+async fn login_info(
+    State(shared): State<Arc<Shared>>,
+    headers: HeaderMap,
+    Query(params): Query<Params>,
+) -> Response {
+    let cipher = RequestCipher::from_parts(&params["zcid"], &params["zcid_ext"]);
+    let uid = cookie_user(&headers).unwrap();
+    let mut state = shared.lock();
+    if state.users[&uid].expired {
+        return sealed(&cipher, &json!({"error_code": 600}));
+    }
+    let body: Value = serde_json::from_slice(&cipher.open(&params["params"]).unwrap()).unwrap();
+    state
+        .devices
+        .insert(body["imei"].as_str().unwrap().into(), uid.clone());
+    let here = [shared.url.as_str()];
+    let socket = shared.url.as_str().replace("http", "ws");
+    sealed(
+        &cipher,
+        &json!({"error_code": 0, "data": {
+            "uid": uid, "display_name": state.users[&uid].name, "zpw_enk": key_of(&uid), "zpw_ws": [socket],
+            "zpw_service_map_v3": {"friend": here, "conversation": here, "chat": here, "group": here},
+        }}),
+    )
+}
+
+async fn service(
+    State(shared): State<Arc<Shared>>,
+    OriginalUri(uri): OriginalUri,
+    headers: HeaderMap,
+    Query(query): Query<Params>,
+    form: String,
+) -> Response {
+    let Some(uid) = cookie_user(&headers) else {
+        return Json(json!({"error_code": 600})).into_response();
+    };
+    let key = SessionKey::from_base64(&key_of(&uid)).unwrap();
+    let form: Params = url::form_urlencoded::parse(form.as_bytes())
+        .into_owned()
+        .collect();
+    let body = query
+        .get("params")
+        .or_else(|| form.get("params"))
+        .map_or(Value::Null, |params| {
+            let plain = key
+                .open(params)
+                .expect("sealed with the key of another user");
+            serde_json::from_slice(&plain).unwrap()
+        });
+    let path = uri.path().to_owned();
+    let (delay, lose, answer) = {
+        let mut state = shared.lock();
+        let device = body["imei"]
+            .as_str()
+            .and_then(|device| state.devices.get(device).cloned());
+        state.requests.push(Request {
+            path: path.clone(),
+            cookie_user: uid.clone(),
+            payload_user: device,
+            body: body.clone(),
+        });
+        let user = &state.users[&uid];
+        let (delay, mut lose) = (user.delay, false);
+        let answer = if user.expired {
+            json!({"error_code": 600})
+        } else {
+            let data = match path.as_str() {
+                "/api/social/friend/getfriends" => {
+                    let friends = user.friends.iter();
+                    json!(
+                        friends
+                            .map(|(uid, name)| json!({"userId": uid, "displayName": name}))
+                            .collect::<Vec<_>>()
+                    )
+                }
+                "/api/group/getlg/v4" => json!({"gridVerMap": {}}),
+                "/api/preloadconvers/get-last-msgs" => json!({"msgs": [], "groupMsgs": []}),
+                "/api/message/sms" => {
+                    if let Some(code) = user.refuse {
+                        return sealed_with(&key, &json!({"error_code": code}));
+                    }
+                    lose = user.drop_replies;
+                    let (to, text) = (
+                        body["toid"].as_str().unwrap(),
+                        body["message"].as_str().unwrap(),
+                    );
+                    json!({"msgId": state.deliver(&uid, "0", to, Some(&body["clientId"]), text)})
+                }
+                _ => return StatusCode::NOT_FOUND.into_response(),
+            };
+            json!({"error_code": 0, "data": data})
+        };
+        (delay, lose, answer)
+    };
+    tokio::time::sleep(delay).await;
+    if lose {
+        return StatusCode::BAD_GATEWAY.into_response();
+    }
+    sealed_with(&key, &answer)
+}
+
+fn sealed_with(key: &SessionKey, inner: &Value) -> Response {
+    Json(json!({"error_code": 0, "data": key.seal(inner.to_string().as_bytes())})).into_response()
+}
+
+async fn socket(
+    State(shared): State<Arc<Shared>>,
+    headers: HeaderMap,
+    upgrade: WebSocketUpgrade,
+) -> Response {
+    let uid = cookie_user(&headers).unwrap();
+    upgrade.on_upgrade(move |socket| talk(shared, uid, socket))
+}
+
+async fn talk(shared: Arc<Shared>, uid: String, mut socket: WebSocket) {
+    let (sender, mut outgoing) = mpsc::unbounded_channel();
+    {
+        let mut state = shared.lock();
+        state.connections += 1;
+        let user = state.users.get_mut(&uid).unwrap();
+        user.connected += 1;
+        let greeting = if user.expired {
+            json!({"error_code": 600})
+        } else {
+            json!({"error_code": 0, "data": {"qCmds": [{"cmd": 510, "subCmd": 1}]}})
+        };
+        sender
+            .send(Message::binary(encode_frame(1, 1, &greeting)))
+            .unwrap();
+        user.sockets.push(sender);
+    }
+    loop {
+        tokio::select! {
+            message = outgoing.recv() => {
+                let Some(message) = message else { return }; // Dropped on purpose.
+                if socket.send(message).await.is_err() { return }
+            }
+            message = socket.recv() => {
+                let Some(Ok(message)) = message else { return };
+                let Message::Binary(bytes) = message else { continue };
+                if u16::from_le_bytes([bytes[1], bytes[2]]) == 510 {
+                    let request: Value = serde_json::from_slice(&bytes[4..]).unwrap();
+                    let page = queue_page(&shared.lock().users[&uid].queue, &request);
+                    if socket.send(Message::binary(encode_frame(510, 1, &page))).await.is_err() { return }
+                }
+            }
+        }
+    }
+}
+
+/// Up to 20 messages after the one the client names.
+fn queue_page(queue: &[Value], request: &Value) -> Value {
+    let last = request["lastId"]
+        .as_str()
+        .and_then(|id| id.parse::<usize>().ok())
+        .unwrap_or(0)
+        .min(queue.len());
+    let end = (last + 20).min(queue.len());
+    json!({"error_code": 0, "data": {
+        "msgs": queue[last..end], "more": u8::from(end < queue.len()), "lastActionId": end.to_string(),
+    }})
+}

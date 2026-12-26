@@ -294,3 +294,68 @@ fn kind_number(kind: MessageKind) -> i64 {
 fn as_limit(limit: usize) -> i64 {
     i64::try_from(limit).unwrap_or(i64::MAX)
 }
+
+pub(crate) fn window_after(
+    db: &Connection,
+    id: &ConversationId,
+    after: (i64, i64),
+    limit: usize,
+) -> Result<Vec<MessageRow>, StoreError> {
+    let Some(conversation) = find(db, id)? else {
+        return Ok(Vec::new());
+    };
+    let mut query = db.prepare_cached(&format!(
+        "SELECT {COLUMNS} FROM messages m WHERE m.conversation = ?1 AND (m.ts_ms, m.id) > (?2, ?3)
+         ORDER BY m.ts_ms, m.id LIMIT ?4"
+    ))?;
+    let rows = query.query_map(
+        params![conversation, after.0, after.1, as_limit(limit)],
+        read_row,
+    )?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+pub(crate) fn retry(
+    db: &Connection,
+    row: i64,
+    client_id: u64,
+) -> Result<Option<(ConversationId, String)>, StoreError> {
+    let changed = db
+        .prepare_cached(
+            "UPDATE messages SET client_id = ?1, state = ?2
+             WHERE id = ?3 AND outgoing = 1 AND server_id IS NULL AND state IN (?4, ?5)",
+        )?
+        .execute(params![
+            client_id.cast_signed(),
+            state_number(MessageState::Sending),
+            row,
+            state_number(MessageState::Failed),
+            state_number(MessageState::Uncertain),
+        ])?;
+    if changed == 0 {
+        return Ok(None);
+    }
+    let mut query = db.prepare_cached(
+        "SELECT c.kind, c.remote_id, m.body FROM messages m JOIN conversations c ON c.id = m.conversation
+         WHERE m.id = ?1",
+    )?;
+    let message = query.query_row([row], |row| {
+        let id = ConversationId {
+            kind: crate::conversations::kind_from(row.get(0)?),
+            remote_id: row.get(1)?,
+        };
+        Ok((id, row.get(2)?))
+    })?;
+    Ok(Some(message))
+}
+
+pub(crate) fn interrupt_sends(db: &Connection) -> Result<(), StoreError> {
+    db.execute(
+        "UPDATE messages SET state = ?1 WHERE server_id IS NULL AND state = ?2",
+        [
+            state_number(MessageState::Uncertain),
+            state_number(MessageState::Sending),
+        ],
+    )?;
+    Ok(())
+}

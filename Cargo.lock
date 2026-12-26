@@ -1271,6 +1271,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "im-testserver"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "im-crypto",
+ "im-transport",
+ "serde_json",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "im-transport"
 version = "0.1.0"
 dependencies = [

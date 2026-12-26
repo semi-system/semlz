@@ -165,6 +165,34 @@ impl Store {
             .await
     }
 
+    /// The oldest messages newer than `after`, a time and local id. Oldest first.
+    pub async fn window_after(
+        &self,
+        conversation: &ConversationId,
+        after: (i64, i64),
+        limit: usize,
+    ) -> Result<Vec<MessageRow>, StoreError> {
+        let conversation = conversation.clone();
+        self.read(move |db| messages::window_after(db, &conversation, after, limit))
+            .await
+    }
+
+    /// Prepares a message that did not certainly arrive for being sent again, under a new
+    /// client id. `None` if there is nothing to retry.
+    pub async fn retry(
+        &self,
+        local_id: i64,
+        client_id: u64,
+    ) -> Result<Option<(ConversationId, String)>, StoreError> {
+        self.write(move |db| messages::retry(db, local_id, client_id))
+            .await
+    }
+
+    /// Whatever was being sent may or may not arrive: nobody is waiting for the answer now.
+    pub async fn interrupt_sends(&self) -> Result<(), StoreError> {
+        self.write(|db| messages::interrupt_sends(db)).await
+    }
+
     /// The stored original of a message that could not be shown.
     pub async fn raw(&self, local_id: i64) -> Result<Option<String>, StoreError> {
         self.read(move |db| messages::raw(db, local_id)).await

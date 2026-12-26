@@ -10,8 +10,11 @@ LAYERS = {
     "im-auth": 2, "im-chat": 2, "im-contacts": 2, "im-sync": 2, "im-media": 2, "im-call": 2,
     "im-engine": 3,
     "im-bridge": 4,
+    "im-testserver": 4,
 }
 ALLOWED_WITHIN_LAYER = {("im-crypto", "im-model")}
+# For tests: nothing that ships may use it.
+TEST_ONLY = {"im-testserver"}
 ONLY_FOR = {"cxx": "im-bridge", "cxx-qt": None, "cxx-qt-lib": None}
 
 
@@ -21,6 +24,8 @@ def violations(edges):
         edge = f"{source} -> {target}"
         if target in ONLY_FOR and source != ONLY_FOR[target]:
             problems.append(f"{edge}: {target} is not allowed here")
+        if target in TEST_ONLY:
+            problems.append(f"{edge}: {target} is only for tests")
         if source.startswith("im-") and source not in LAYERS:
             problems.append(f"{edge}: {source} has no layer in tools/check_deps.py")
         elif target.startswith("im-") and target not in LAYERS:

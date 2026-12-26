@@ -9,4 +9,6 @@ pub enum ErrorCode {
     RateLimited = 5,
     Rejected = 6,
     NotFound = 7,
+    /// Someone other than expected scanned the code.
+    WrongAccount = 8,
 }
