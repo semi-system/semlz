@@ -9,11 +9,15 @@
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QMutex>
+#include <QPropertyAnimation>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QScreen>
 #include <QTimer>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 
 #if defined(Q_OS_WIN)
@@ -35,8 +39,10 @@ using namespace Qt::StringLiterals;
 namespace {
 
 constexpr int Switches = 100;
-constexpr int ScrollFrames = 600;
+constexpr int ScrollFrames = 400;
 constexpr qreal ScrollStep = 120; // Pixels per frame: a fast flick.
+constexpr int AnimationMs = 3000;
+constexpr qreal AnimationPixels = 12000;
 constexpr int SettleMs = 1000;
 constexpr int IdleMs = 5000;
 
@@ -116,12 +122,12 @@ bool waitForFrame(QQuickWindow *window)
     return drawn;
 }
 
-double p95(QList<double> samples)
+double percentile(QList<double> samples, int percent)
 {
     if (samples.isEmpty())
         return -1;
     std::ranges::sort(samples);
-    return samples[qMin(samples.size() - 1, samples.size() * 95 / 100)];
+    return samples[qMin(samples.size() - 1, samples.size() * percent / 100)];
 }
 
 double startupMs()
@@ -130,7 +136,17 @@ double startupMs()
     bool ok = false;
     const qint64 started = qEnvironmentVariable("BENCH_STARTED_NS").toLongLong(&ok);
     const auto now = std::chrono::steady_clock::now().time_since_epoch();
-    return ok ? double(std::chrono::nanoseconds(now).count() - started) / 1e6 : -1;
+    if (ok)
+        return double(std::chrono::nanoseconds(now).count() - started) / 1e6;
+#if defined(Q_OS_WIN)
+    FILETIME created, exited, kernel, user, current;
+    GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user);
+    GetSystemTimePreciseAsFileTime(&current);
+    const auto ticks = [](const FILETIME &time) { return qint64(quint64(time.dwHighDateTime) << 32 | time.dwLowDateTime); };
+    return double(ticks(current) - ticks(created)) / 1e4;
+#else
+    return -1;
+#endif
 }
 
 double switchP95(QQuickWindow *window, ConversationModel &conversations, MessageModel &messages)
@@ -148,25 +164,71 @@ double switchP95(QQuickWindow *window, ConversationModel &conversations, Message
             return -1;
         samples.append(double(timer.nsecsElapsed()) / 1e6);
     }
-    return p95(samples);
+    return percentile(samples, 95);
 }
 
-double scrollP95(QQuickWindow *window, QJsonObject &result)
+// The work of one frame while scrolling: loading older messages and building rows on the GUI
+// thread, then synchronising and drawing. Waiting for the display is not part of it.
+double scrollWorkP95(QQuickWindow *window, QQuickItem *list, QJsonObject &result)
 {
-    auto *list = window->findChild<QQuickItem *>(u"messageList"_s);
-    if (!list)
-        return -1;
+    QElapsedTimer renderTimer;
+    std::atomic<qint64> renderNs = 0;
+    QObject scope; // Disconnects both when this function returns.
+    QObject::connect(window, &QQuickWindow::beforeSynchronizing, &scope,
+                     [&] { renderTimer.start(); }, Qt::DirectConnection);
+    QObject::connect(window, &QQuickWindow::afterRendering, &scope,
+                     [&] { renderNs = renderTimer.nsecsElapsed(); }, Qt::DirectConnection);
+
     QList<double> samples;
-    QElapsedTimer timer;
     for (int frame = 0; frame < ScrollFrames; ++frame) {
+        QElapsedTimer guiTimer;
+        guiTimer.start();
         list->setProperty("contentY", list->property("contentY").toReal() - ScrollStep);
-        timer.start();
+        QMetaObject::invokeMethod(list, "forceLayout");
+        const qint64 guiNs = guiTimer.nsecsElapsed();
         if (!waitForFrame(window))
             return -1;
-        samples.append(double(timer.nsecsElapsed()) / 1e6);
+        samples.append(double(guiNs + renderNs) / 1e6);
     }
-    result[u"scroll_max_frame_ms"_s] = *std::ranges::max_element(samples);
-    return p95(samples);
+    result[u"frame_work_p50_ms"_s] = percentile(samples, 50);
+    result[u"frame_work_p99_ms"_s] = percentile(samples, 99);
+    result[u"frame_work_max_ms"_s] = percentile(samples, 100);
+    return percentile(samples, 95);
+}
+
+// Plays a real scroll animation and compares it with what the display could show.
+void animationFigures(QQuickWindow *window, QQuickItem *list, QJsonObject &result)
+{
+    QMutex mutex;
+    QList<qint64> shown;
+    QElapsedTimer clock;
+    QObject scope;
+    QObject::connect(window, &QQuickWindow::frameSwapped, &scope, [&] {
+        const QMutexLocker lock(&mutex);
+        shown.append(clock.nsecsElapsed());
+    }, Qt::DirectConnection);
+
+    QPropertyAnimation animation(list, "contentY");
+    animation.setDuration(AnimationMs);
+    animation.setEndValue(list->property("contentY").toReal() - AnimationPixels);
+    QEventLoop loop;
+    QObject::connect(&animation, &QPropertyAnimation::finished, &loop, &QEventLoop::quit);
+    clock.start();
+    animation.start();
+    loop.exec();
+    const double elapsed = double(clock.nsecsElapsed()) / 1e6;
+    scope.disconnect();
+    QObject::disconnect(window, nullptr, &scope, nullptr);
+
+    const QMutexLocker lock(&mutex);
+    const double refresh = window->screen()->refreshRate();
+    int late = 0;
+    for (qsizetype n = 1; n < shown.size(); ++n)
+        late += double(shown[n] - shown[n - 1]) / 1e6 > 1500 / refresh;
+    result[u"display_hz"_s] = refresh;
+    result[u"animation_fps"_s] = double(shown.size()) * 1000 / elapsed;
+    result[u"late_frames_percent"_s] = 100.0 * late / qMax<qsizetype>(1, shown.size() - 1);
+    result[u"animation_speed_error_percent"_s] = 100 * qAbs(elapsed - AnimationMs) / AnimationMs;
 }
 
 } // namespace
@@ -179,7 +241,10 @@ void startBench(QQuickWindow *window, ConversationModel &conversations, MessageM
         const bool drawn = conversations.rowCount() > 0 && waitForFrame(window);
         result[u"startup_ms"_s] = drawn ? startupMs() : -1;
         result[u"switch_p95_ms"_s] = switchP95(window, conversations, messages);
-        result[u"scroll_p95_frame_ms"_s] = scrollP95(window, result);
+        if (auto *list = window->findChild<QQuickItem *>(u"messageList"_s)) {
+            result[u"frame_work_p95_ms"_s] = scrollWorkP95(window, list, result);
+            animationFigures(window, list, result);
+        }
         wait(SettleMs);
         result[u"private_mb_active"_s] = privateMegabytes();
         addHeapFigures(result, u"active"_s);

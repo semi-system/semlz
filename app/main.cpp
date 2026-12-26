@@ -1,5 +1,6 @@
 #include "Bench.h"
 #include "ConversationModel.h"
+#include "FramePacing.h"
 #include "MessageModel.h"
 #include "RegisterTypes.h"
 
@@ -7,6 +8,7 @@
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
+#include <QScreen>
 #include <QTimer>
 
 #include <memory>
@@ -15,6 +17,7 @@ using namespace Qt::StringLiterals;
 
 int main(int argc, char *argv[])
 {
+    followDisplayRefreshRate();
     QGuiApplication app(argc, argv);
     qml_register_types_App();
     app.setApplicationName(QStringLiteral(APP_ID));
@@ -30,7 +33,8 @@ int main(int argc, char *argv[])
     const QCommandLineOption screenshot(u"screenshot"_s, u"Lưu ảnh cửa sổ rồi thoát."_s, u"tệp"_s);
     const QCommandLineOption theme(u"theme"_s, u"Giao diện: light, dark, hoặc theo hệ thống."_s, u"tên"_s);
     const QCommandLineOption bench(u"bench"_s, u"Đo hiệu năng, ghi kết quả rồi thoát."_s, u"tệp"_s);
-    parser.addOptions({demo, open, screenshot, theme, bench});
+    const QCommandLineOption screen(u"screen"_s, u"Mở trên màn hình thứ mấy, tính từ 1."_s, u"số"_s);
+    parser.addOptions({demo, open, screenshot, theme, bench, screen});
     parser.process(app);
 
     const QStringList sizes = parser.value(demo).split(u',');
@@ -53,6 +57,12 @@ int main(int argc, char *argv[])
         return 1;
 
     auto *window = qobject_cast<QQuickWindow *>(engine->rootObjects().first());
+    if (QScreen *target = app.screens().value(parser.value(screen).toInt() - 1)) {
+        window->setScreen(target);
+        QRect frame = window->geometry();
+        frame.moveCenter(target->availableGeometry().center());
+        window->setGeometry(frame);
+    }
     if (parser.isSet(screenshot)) {
         QTimer::singleShot(1500, window, [&, window] {
             app.exit(window->grabWindow().save(parser.value(screenshot)) ? 0 : 1);

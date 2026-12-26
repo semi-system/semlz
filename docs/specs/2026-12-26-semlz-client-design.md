@@ -15,6 +15,7 @@ Một client Zalo viết mới hoàn toàn cho Windows, Linux và macOS: nhẹ, 
 - Mỗi chức năng là một module riêng.
 - Phần phiên đăng nhập phải cho phép nhiều tài khoản đăng nhập đồng thời về sau.
 - Biên dịch trong WSL.
+- Ưu tiên độ mượt: vẽ bằng GPU, mặc định bám theo tốc độ quét của màn hình đang dùng; phần cài đặt cho phép chọn mức khác.
 
 Mọi điểm khác trong tài liệu là đề xuất của người thiết kế. Những điểm đáng xem lại nhất nằm ở mục 12.
 
@@ -219,7 +220,7 @@ Khi nối lại mạng: chờ tăng dần có độ lệch ngẫu nhiên, kéo t
 | Mỗi tài khoản nền thêm vào | ≤ 10 MB |
 | Mở ứng dụng đến lúc thấy danh sách hội thoại | ≤ 1 giây |
 | Chuyển hội thoại, p95 | ≤ 100 ms |
-| Cuộn hội thoại 10.000 tin | 60 khung/giây |
+| Cuộn hội thoại 10.000 tin | Đúng tốc độ quét của màn hình; công việc mỗi khung p95 ≤ 4 ms, đủ cho 240 Hz |
 | CPU khi rảnh | < 0,5% một nhân |
 | Kích thước gói cài | ≤ 45 MB |
 
@@ -231,6 +232,7 @@ Khi nối lại mạng: chờ tăng dần có độ lệch ngẫu nhiên, kéo t
 - Danh sách ảo hóa: chỉ tạo phần tử đang hiển thị và dùng lại chúng.
 - Ảnh giải mã theo kích thước hiển thị, ngoài luồng giao diện. Trần 48 MB toàn ứng dụng, giảm còn 8 MB khi ẩn.
 - Thu xuống khay thì hủy cây giao diện; lõi vẫn chạy.
+- Nhịp vẽ do màn hình quyết định (đồng bộ dọc), kể cả khi chuyển cửa sổ sang màn hình khác.
 - Không vẽ lại theo đồng hồ. Ảnh động dừng khi ra khỏi vùng nhìn.
 - QML biên dịch trước, logic nằm ở C++ và Rust.
 
@@ -262,7 +264,7 @@ Dự án gồm nhiều phần độc lập. Mỗi cột mốc có kế hoạch r
 |---|---|---|
 | 0. Nền móng | Khung dự án, lớp nối, CI, bộ đo, cửa sổ rỗng | Lệnh đi về qua lớp nối; có số đo nền; dựng được trên ba hệ điều hành |
 | 1. Nhắn tin cơ bản | Đăng nhập QR, `AccountSession`, realtime, danh sách hội thoại, gửi nhận chữ, lưu mã hóa | Nhắn tin thật được; mở lại không cần quét; qua bài kiểm thử hai tài khoản |
-| 2. Dùng hằng ngày | Ảnh, tệp, nhãn dán, trả lời, cảm xúc, thu hồi, nhắc tên, tìm kiếm, thông báo, khay | Dùng thay Zalo PC cho việc nhắn tin |
+| 2. Dùng hằng ngày | Ảnh, tệp, nhãn dán, trả lời, cảm xúc, thu hồi, nhắc tên, tìm kiếm, thông báo, khay, cài đặt (gồm giới hạn khung hình: theo màn hình, 60, 120, không giới hạn) | Dùng thay Zalo PC cho việc nhắn tin |
 | 3. Nhiều tài khoản và danh bạ | Giao diện thêm và chuyển tài khoản, bạn bè, nhóm, đồng bộ từ điện thoại | Hai tài khoản cùng nhận tin |
 | 4. Gọi điện | Thoại 1-1, video 1-1, rồi gọi nhóm | Gọi được với điện thoại dùng Zalo chính thức |
 | 5. Phát hành | Bộ cài, ký số, tự cập nhật | Cài và nâng cấp được trên ba hệ điều hành |

@@ -25,6 +25,10 @@ start rust rust
 start rules rules
 start cpp-dev cpp dev
 start cpp-asan cpp asan
+# The Windows tests cannot run here, but the code must keep compiling.
+if compgen -G "$HOME/build/semlz/tools/qt-win/*/mingw_64" >/dev/null; then
+  start cpp-windows eval "cmake --preset windows && cmake --build --preset windows"
+fi
 
 failed=0
 for name in "${!jobs[@]}"; do
