@@ -268,6 +268,28 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void aRecalledMessageCanBeSeenAgain()
+    {
+        World world;
+        QVERIFY(world.open());
+        const QString said = world.newestBody();
+        world.core->tellFakeServer(u"recall"_s);
+        QTRY_COMPARE(world.newestBody(), u"Tin nhắn đã được thu hồi"_s);
+        QCOMPARE(world.messages.rowCount(), 1);
+        QCOMPARE(world.conversations.index(0).data(ConversationModel::PreviewRole), u"Tin nhắn đã được thu hồi"_s);
+        QTRY_COMPARE(world.text(u"reveal"_s), u"Xem lại"_s);
+        world.picture(u"recalled"_s);
+
+        QVERIFY(world.click(u"reveal"_s));
+        QTRY_COMPARE(world.newestBody(), said);
+        QTRY_COMPARE(world.text(u"reveal"_s), u"Ẩn"_s);
+        world.picture(u"recalled-shown"_s);
+
+        QVERIFY(world.click(u"reveal"_s));
+        QTRY_COMPARE(world.newestBody(), u"Tin nhắn đã được thu hồi"_s);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
     void anUnclearMessageAsksBeforeSendingAgain()
     {
         World world;

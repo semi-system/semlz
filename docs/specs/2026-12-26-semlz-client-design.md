@@ -20,6 +20,7 @@ Một client Zalo viết mới hoàn toàn cho Windows, Linux và macOS: nhẹ, 
 - Video giải mã bằng FFmpeg trên cả ba hệ điều hành (bản LGPL rút gọn, liên kết động); toàn ứng dụng sau khi cài không quá 100 MB.
 - Đăng nhập bằng mã QR hoặc số điện thoại kèm mật khẩu, chọn ở thanh bên trái. Mật khẩu không bao giờ được lưu.
 - Khung chính gồm thanh dọc, danh sách hội thoại, khung chat và cột thông tin, theo các bản phác duyệt ngày 2026-12-26. Nút nào chưa hoạt động thì chưa hiện.
+- Xem lại được tin đã thu hồi (quyết định sau, thay cho mục 12.3). Tin hiện là đã thu hồi, bấm mới thấy nội dung. Chỉ có nội dung nếu tin đã tới máy này trước khi bị thu hồi.
 - Tải dần (lazy loading) ở mọi chỗ có thể, và khung chờ (skeleton) khi dữ liệu chưa về.
 
 Mọi điểm khác trong tài liệu là đề xuất của người thiết kế. Những điểm đáng xem lại nhất nằm ở mục 12.
@@ -34,7 +35,6 @@ Mọi điểm khác trong tài liệu là đề xuất của người thiết k�
 ### Không làm
 
 - Gửi hàng loạt, tự động kết bạn, quét thành viên nhóm, nuôi tài khoản.
-- Xem lại tin người khác đã thu hồi.
 - Mini app, ví, Nhật ký, zCloud trả phí.
 - Bản di động.
 
@@ -282,7 +282,7 @@ Lõi hỗ trợ nhiều tài khoản từ cột mốc 1; cột mốc 3 chỉ th�
 
 1. Hồ sơ phiên máy tính làm mặc định, nên Zalo PC bị đăng xuất.
 2. Gọi điện làm sau cùng trong các tính năng.
-3. Không có tính năng xem tin đã thu hồi, dù hai dự án tham chiếu đều có.
+3. ~~Không có tính năng xem tin đã thu hồi.~~ Người dùng đã chọn có.
 4. Giao diện nhiều tài khoản ở cột mốc 3.
 5. Windows và macOS dựng trên GitHub Actions.
 

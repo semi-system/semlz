@@ -50,6 +50,7 @@ pub fn message(
         outgoing: false,
         raw: None,
         live: true,
+        recalls: None,
     }
 }
 

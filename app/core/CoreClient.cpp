@@ -204,6 +204,7 @@ QList<ConversationRow> CoreClient::conversations(const QString &account) const
                      .preview = toQt(item.preview),
                      .previewOutgoing = item.preview_outgoing,
                      .previewSender = toQt(item.preview_sender),
+                     .previewRecalled = item.preview_recalled,
                      .timestamp = item.last_ts_ms,
                      .unread = item.unread});
     }
@@ -224,7 +225,8 @@ QList<MessageRow> CoreClient::messageWindow(const QString &account,
                      .timestamp = item.ts_ms,
                      .outgoing = item.outgoing,
                      .supported = item.supported,
-                     .state = toQt(item.state)});
+                     .state = toQt(item.state),
+                     .recalled = item.recalled});
     }
     return rows;
 }

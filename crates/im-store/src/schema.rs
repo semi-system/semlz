@@ -5,8 +5,9 @@ use rusqlite::{Connection, OpenFlags};
 
 use crate::{DbKey, StoreError, messages};
 
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 
+/// The first version. Later ones are made from it by `UPGRADES`, also in new files.
 const CREATE: &str = "
 CREATE TABLE conversations (
     id INTEGER PRIMARY KEY,
@@ -50,6 +51,9 @@ CREATE TABLE cursors (
 ) STRICT;
 ";
 
+/// Entry n leads from version n + 1 to the next.
+const UPGRADES: [&str; 1] = ["ALTER TABLE messages ADD COLUMN recalled INTEGER NOT NULL DEFAULT 0"];
+
 /// Opens the connection that writes, and brings the database up to date.
 pub(crate) fn open_writer(path: &Path, key: &DbKey) -> Result<Connection, StoreError> {
     let mut db = Connection::open(path)?;
@@ -69,6 +73,9 @@ pub(crate) fn open_writer(path: &Path, key: &DbKey) -> Result<Connection, StoreE
     let transaction = db.transaction()?;
     if version == 0 {
         transaction.execute_batch(CREATE)?;
+    }
+    for upgrade in UPGRADES.iter().skip(version.saturating_sub(1) as usize) {
+        transaction.execute_batch(upgrade)?;
     }
     transaction.pragma_update(None, "user_version", VERSION)?;
     // Whatever was being sent when the application ended may or may not have arrived.

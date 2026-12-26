@@ -180,3 +180,20 @@ async fn closing_folds_the_log_into_the_database() {
     f.store.close().await.unwrap();
     assert!(!f.folder.path().join("store.db-wal").exists());
 }
+
+#[tokio::test]
+async fn a_database_from_the_first_version_is_brought_up_to_date() {
+    let f = fixture();
+    let a = direct("7");
+    f.store
+        .apply(vec![message(&a, "1", 10, "từ bản cũ")], None)
+        .await
+        .unwrap();
+    let path = f.folder.path().join("store.db");
+    f.store.close().await.unwrap();
+    im_store::testing::back_to_version_1(&path, &f.key);
+
+    let store = Store::open(&path, &f.key).unwrap();
+    let rows = store.window(&a, None, 10).await.unwrap();
+    assert_eq!((&*rows[0].body, rows[0].recalled), ("từ bản cũ", false));
+}

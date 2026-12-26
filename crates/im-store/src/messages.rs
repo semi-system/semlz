@@ -3,11 +3,11 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::conversations::{find, find_or_create};
 use crate::fold::fold;
-use crate::{IncomingMessage, StoreError};
+use crate::{IncomingMessage, Recalled, StoreError};
 
 const COLUMNS: &str =
     "m.id, m.server_id, m.client_id, m.sender_id, m.sender_name, m.body, m.kind, m.ts_ms,
-    m.outgoing, m.state";
+    m.outgoing, m.state, m.recalled";
 
 pub(crate) fn state_number(state: MessageState) -> i64 {
     match state {
@@ -29,8 +29,16 @@ pub(crate) fn apply(
             return Err(StoreError::InvalidMessage);
         }
         let conversation = find_or_create(db, &message.conversation)?;
+        if let Some(target) = &message.recalls {
+            if recall(db, conversation, target, &message)?
+                && !changed.contains(&message.conversation)
+            {
+                changed.push(message.conversation);
+            }
+            continue;
+        }
         if has_server_id(db, conversation, &message.server_id)? {
-            if !adopt_time(db, conversation, &message)? {
+            if !adopt_time(db, conversation, &message)? && !fill_in(db, conversation, &message)? {
                 continue;
             }
             if !changed.contains(&message.conversation) {
@@ -50,6 +58,87 @@ pub(crate) fn apply(
         }
     }
     Ok(changed)
+}
+
+/// Marks the message as taken back and keeps what it said. Whether anything changed.
+fn recall(
+    db: &Connection,
+    conversation: i64,
+    target: &Recalled,
+    event: &IncomingMessage,
+) -> Result<bool, StoreError> {
+    let known: Option<(i64, bool)> = db
+        .prepare_cached(
+            "SELECT id, recalled FROM messages WHERE conversation = ?1
+                 AND (server_id = ?2 OR (?3 IS NOT NULL AND client_id = ?3 AND outgoing = ?4))
+             ORDER BY server_id IS ?2 DESC LIMIT 1",
+        )?
+        .query_row(
+            params![
+                conversation,
+                target.server_id,
+                target.client_id.map(u64::cast_signed),
+                event.outgoing
+            ],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?;
+    match (known, &target.server_id) {
+        (Some((_, true)), _) | (None, None) => return Ok(false),
+        (Some((row, false)), _) => {
+            db.prepare_cached("UPDATE messages SET recalled = 1 WHERE id = ?1")?
+                .execute([row])?;
+        }
+        (None, Some(server_id)) => {
+            // It never reached us. The gap is shown all the same, as everywhere else.
+            let gap = IncomingMessage {
+                server_id: server_id.clone(),
+                client_id: target.client_id,
+                body: String::new(),
+                raw: None,
+                kind: MessageKind::Text,
+                ..event.clone()
+            };
+            let row = insert(db, conversation, &gap)?;
+            db.prepare_cached("UPDATE messages SET recalled = 1 WHERE id = ?1")?
+                .execute([row])?;
+            set_latest(db, conversation, row, gap.ts_ms, "")?;
+        }
+    }
+    Ok(true)
+}
+
+/// Gives a message that was taken back before it arrived what it said, should it still come.
+fn fill_in(
+    db: &Connection,
+    conversation: i64,
+    message: &IncomingMessage,
+) -> Result<bool, StoreError> {
+    let row: Option<i64> = db
+        .prepare_cached(
+            "SELECT id FROM messages
+             WHERE conversation = ?1 AND server_id = ?2 AND recalled = 1 AND body = ''",
+        )?
+        .query_row(params![conversation, message.server_id], |row| row.get(0))
+        .optional()?;
+    let Some(row) = row.filter(|_| !message.body.is_empty()) else {
+        return Ok(false);
+    };
+    db.prepare_cached(
+        "UPDATE messages SET body = ?1, kind = ?2, raw = ?3, ts_ms = ?4, sender_id = ?5, sender_name = ?6
+         WHERE id = ?7",
+    )?
+    .execute(params![
+        message.body,
+        kind_number(message.kind),
+        message.raw,
+        message.ts_ms,
+        message.sender_id,
+        message.sender_name,
+        row
+    ])?;
+    find_latest(db, conversation)?;
+    Ok(true)
 }
 
 fn has_server_id(db: &Connection, conversation: i64, server_id: &str) -> Result<bool, StoreError> {
@@ -324,6 +413,7 @@ fn read_row(row: &Row<'_>) -> rusqlite::Result<MessageRow> {
             2 => MessageState::Failed,
             _ => MessageState::Uncertain,
         },
+        recalled: row.get(10)?,
     })
 }
 

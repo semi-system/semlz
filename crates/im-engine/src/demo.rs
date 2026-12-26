@@ -166,6 +166,7 @@ impl Demo {
                     title: title(index),
                     preview_outgoing: outgoing,
                     preview_sender: sender.into(),
+                    preview_recalled: false,
                     preview: latest.map(|row| row.body).unwrap_or_default(),
                     last_ts_ms: last_ts_ms(index),
                     unread: if mix(index, 0).is_multiple_of(5) {
@@ -204,6 +205,7 @@ impl Demo {
             ts_ms: last_ts_ms(index) - (self.messages - 1 - n) as i64 * MINUTE_MS,
             outgoing,
             state: MessageState::Sent,
+            recalled: false,
         }
     }
 }

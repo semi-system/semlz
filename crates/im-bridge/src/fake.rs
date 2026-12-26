@@ -45,6 +45,7 @@ pub(crate) fn tell(server: &TestServer, action: &str, argument: &str) {
             let (from, text) = argument.split_once(':').unwrap_or((FRIEND, argument));
             server.push(ME, from, text);
         }
+        "recall" => server.recall(ME, FRIEND, &server.last_message()),
         "expire" => server.expire(ME),
         "renew" => server.renew(ME),
         "refuse" => server.refuse_messages(ME, argument.parse().ok()),

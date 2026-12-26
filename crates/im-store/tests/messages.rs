@@ -2,7 +2,7 @@ mod common;
 
 use common::{direct, echo, fixture, group, message};
 use im_model::{MessageKind, MessageState};
-use im_store::{Cursor, IncomingMessage};
+use im_store::{Cursor, IncomingMessage, Recalled};
 
 fn cursor(last_id: &str) -> Cursor {
     Cursor {
@@ -595,4 +595,87 @@ async fn a_new_message_goes_to_the_bottom_even_if_our_clock_is_behind() {
     let rows = f.store.window(&a, None, 10).await.unwrap();
     assert_eq!(rows.last().unwrap().body, "của ta");
     assert_eq!(f.store.conversations().await.unwrap()[0].preview, "của ta");
+}
+
+fn recall(target: &str, client_id: Option<u64>) -> IncomingMessage {
+    let server_id = (!target.is_empty()).then(|| target.to_owned());
+    IncomingMessage {
+        recalls: Some(Recalled {
+            server_id,
+            client_id,
+        }),
+        ..message(&direct("7"), "900", 40, "")
+    }
+}
+
+#[tokio::test]
+async fn a_recalled_message_keeps_what_it_said() {
+    let f = fixture();
+    let a = direct("7");
+    f.store
+        .apply(
+            vec![message(&a, "1", 10, "một"), message(&a, "2", 20, "hai")],
+            None,
+        )
+        .await
+        .unwrap();
+    let unread = f.store.conversations().await.unwrap()[0].unread;
+
+    let changed = f.store.apply(vec![recall("2", None)], None).await.unwrap();
+    assert_eq!(changed, [a.clone()]);
+    let rows = f.store.window(&a, None, 10).await.unwrap();
+    assert_eq!(rows.len(), 2, "the event itself is not a message");
+    assert_eq!((&*rows[1].body, rows[1].recalled), ("hai", true));
+    assert!(!rows[0].recalled);
+    let summary = &f.store.conversations().await.unwrap()[0];
+    assert!(summary.preview_recalled);
+    assert_eq!(summary.unread, unread, "a recall is not news");
+
+    // The queue repeats what was pushed.
+    assert!(
+        f.store
+            .apply(vec![recall("2", None)], None)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[tokio::test]
+async fn a_recall_may_name_only_the_senders_own_id() {
+    let f = fixture();
+    let a = direct("7");
+    let theirs = IncomingMessage {
+        client_id: Some(77),
+        ..message(&a, "1", 10, "một")
+    };
+    f.store.apply(vec![theirs], None).await.unwrap();
+    f.store
+        .apply(vec![recall("", Some(77))], None)
+        .await
+        .unwrap();
+    assert!(f.store.window(&a, None, 10).await.unwrap()[0].recalled);
+}
+
+#[tokio::test]
+async fn a_recall_can_come_before_or_without_the_message() {
+    let f = fixture();
+    let a = direct("7");
+    f.store.apply(vec![recall("5", None)], None).await.unwrap();
+    let rows = f.store.window(&a, None, 10).await.unwrap();
+    assert_eq!(
+        (rows.len(), &*rows[0].body, rows[0].recalled),
+        (1, "", true)
+    );
+
+    f.store
+        .apply(vec![message(&a, "5", 30, "đến muộn")], None)
+        .await
+        .unwrap();
+    let rows = f.store.window(&a, None, 10).await.unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(
+        (&*rows[0].body, rows[0].recalled, rows[0].ts_ms),
+        ("đến muộn", true, 30)
+    );
 }

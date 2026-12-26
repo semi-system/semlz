@@ -40,3 +40,20 @@ Cùng một tin đến nhiều lần: đẩy trực tiếp, kéo hàng đợi, t
 3. `msgId` trống hoặc `"0"` không nhận diện được gì; bỏ qua tin không có mã nào.
 4. Không bao giờ gộp theo nội dung hay thời gian.
 5. Hai `msgId` khác nhau không bao giờ là một tin, kể cả khi trùng `cliMsgId`.
+
+## Thu hồi
+
+Đến như một tin riêng, qua cùng các đường với tin thường: `msgType` là `chat.undo`, `content` là đối tượng hoặc
+chuỗi JSON trỏ tới tin gốc. **[đối chiếu]**
+
+| Trường trong `content` | Nghĩa |
+|---|---|
+| `globalMsgId` (cũng gặp `msgId`, `realMsgId`, `undoMsgId`, `srcMsgId`) | `msgId` của tin gốc |
+| `cliMsgId` (cũng gặp `clientId`) | `cliMsgId` của tin gốc |
+
+Tên trường nào thật sự được dùng: **[chưa rõ]**, nên đọc theo thứ tự trên và bỏ qua giá trị 0.
+
+Semlz đánh dấu tin gốc và giữ nội dung đã nhận, chỉ trên máy này. Tin thu hồi trước khi tới máy thì không có nội
+dung để giữ. Sự kiện thu hồi không tính là tin chưa đọc.
+
+`chat.delete` là tin tự xóa ở phía mình trên thiết bị khác. Hiện chỉ bỏ qua sự kiện này, không xóa theo.

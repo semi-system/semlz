@@ -38,6 +38,7 @@ struct ConversationRow
     QString preview;
     bool previewOutgoing = false;
     QString previewSender;
+    bool previewRecalled = false;
     qint64 timestamp = 0;
     quint32 unread = 0;
 
@@ -56,6 +57,7 @@ struct MessageRow
     bool outgoing = false;
     bool supported = true;
     State state = Sent;
+    bool recalled = false; // then `body` is what it said, or empty if that is not known
 
     bool operator==(const MessageRow &) const = default;
 };

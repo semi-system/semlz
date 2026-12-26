@@ -1,5 +1,5 @@
 use im_model::{ConversationId, ConversationKind, MessageKind};
-use im_store::IncomingMessage;
+use im_store::{IncomingMessage, Recalled};
 use serde_json::Value;
 
 const UNSUPPORTED: &str = "Tin nhắn chưa được hỗ trợ";
@@ -24,6 +24,9 @@ fn parse(
     live: bool,
 ) -> Option<IncomingMessage> {
     let server_id = id(&entry["msgId"])?;
+    if entry["msgType"] == "chat.delete" {
+        return None; // Something was hidden on another device of ours.
+    }
     let sender = id(&entry["uidFrom"]);
     let outgoing = sender.as_deref().is_none_or(|uid| uid == self_uid);
     if outgoing && entry["uidFrom"].is_null() {
@@ -48,6 +51,25 @@ fn parse(
         ts_ms: number(&entry["ts"])?,
         outgoing,
         live,
+        recalls: recalls(entry),
+    })
+}
+
+/// See "Thu hồi" in docs/protocol/messages.md.
+fn recalls(entry: &Value) -> Option<Recalled> {
+    if entry["msgType"] != "chat.undo" {
+        return None;
+    }
+    let content = match entry["content"].as_str() {
+        Some(text) => &serde_json::from_str(text).ok()?,
+        None => &entry["content"],
+    };
+    let first = |names: &[&str]| names.iter().find_map(|name| id(&content[*name]));
+    let server_id = first(&["globalMsgId", "msgId", "realMsgId", "undoMsgId", "srcMsgId"]);
+    let client_id = first(&["cliMsgId", "clientId"]).and_then(|id| id.parse().ok());
+    (server_id.is_some() || client_id.is_some()).then_some(Recalled {
+        server_id,
+        client_id,
     })
 }
 

@@ -5,6 +5,7 @@
 
 #include <QHash>
 #include <QPointer>
+#include <QSet>
 #include <QtQmlIntegration/qqmlintegration.h>
 
 // The loaded part of one conversation, newest first: row 0 is the bottom of the screen.
@@ -22,7 +23,8 @@ class MessageModel : public RowModel
 
 public:
     enum Role { LocalIdRole = Qt::UserRole, BodyRole, SenderNameRole, TimestampRole, TimeRole,
-                OutgoingRole, StateRole, SupportedRole, FirstInGroupRole, LastInGroupRole, DayRole };
+                OutgoingRole, StateRole, SupportedRole, FirstInGroupRole, LastInGroupRole, DayRole,
+                RecalledRole, RevealedRole, RevealableRole };
 
     explicit MessageModel(CoreClient *core = nullptr, QObject *parent = nullptr);
 
@@ -37,6 +39,8 @@ public:
     // Spaces around the text are dropped, and nothing is sent if nothing is left.
     Q_INVOKABLE void send(const QString &text);
     Q_INVOKABLE void retry(qint64 localId);
+    // Shows what a recalled message said, or hides it again.
+    Q_INVOKABLE void reveal(qint64 localId, bool shown);
 
     bool loading() const { return m_loading != 0; }
     // Both are ignored while loading, and once the respective end has been reached.
@@ -87,6 +91,7 @@ private:
     QString m_conversationKey;
     QHash<qint64, Place> m_places;
     QHash<quint64, QString> m_sending;
+    QSet<qint64> m_revealed;
     bool m_reading = false;
     quint64 m_loading = 0;
     enum class Direction { None, Older, Newer };

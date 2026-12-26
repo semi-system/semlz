@@ -33,6 +33,7 @@ pub(crate) fn conversation_item(summary: &ConversationSummary) -> ffi::Conversat
         preview: summary.preview.clone(),
         preview_outgoing: summary.preview_outgoing,
         preview_sender: summary.preview_sender.clone(),
+        preview_recalled: summary.preview_recalled,
         last_ts_ms: summary.last_ts_ms,
         unread: summary.unread,
     }
@@ -102,6 +103,7 @@ pub(crate) fn message_item(row: &MessageRow) -> ffi::MessageItem {
         ts_ms: row.ts_ms,
         outgoing: row.outgoing,
         supported: row.kind == MessageKind::Text,
+        recalled: row.recalled,
         state: match row.state {
             MessageState::Sending => ffi::MessageState::Sending,
             MessageState::Sent => ffi::MessageState::Sent,

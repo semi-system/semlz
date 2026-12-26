@@ -61,7 +61,7 @@ struct User {
     delay: Duration,
     drop_replies: bool,
     swallow: bool,
-    /// Messages kept for a client that reads its queue.
+    /// Everything kept for a client that reads its queue.
     queue: Vec<Value>,
 }
 
@@ -151,6 +151,22 @@ impl TestServer {
         self.shared.lock().deliver(uid, from, uid, None, text)
     }
 
+    /// Someone takes back a message they wrote to the user.
+    pub fn recall(&self, uid: &str, from: &str, message: &str) {
+        let mut state = self.shared.lock();
+        state.next_id += 1;
+        let event = json!({
+            "msgId": (500_000 + state.next_id).to_string(), "cliMsgId": state.next_id, "uidFrom": from,
+            "idTo": uid, "dName": "", "ts": 1_766_700_000_000_u64 + state.next_id, "msgType": "chat.undo",
+            "content": {"globalMsgId": message.parse::<u64>().unwrap(), "cliMsgId": 0},
+        });
+        let user = state.users.get_mut(uid).unwrap();
+        user.queue.push(event.clone());
+        let frame = encode_frame(501, 0, &json!({"error_code": 0, "data": {"msgs": [event]}}));
+        user.sockets
+            .retain(|socket| socket.send(Message::binary(frame.clone())).is_ok());
+    }
+
     pub fn expire(&self, uid: &str) {
         let mut state = self.shared.lock();
         let user = state.users.get_mut(uid).unwrap();
@@ -163,6 +179,11 @@ impl TestServer {
     /// Lets the user sign in again.
     pub fn renew(&self, uid: &str) {
         self.shared.lock().users.get_mut(uid).unwrap().expired = false;
+    }
+
+    /// The id of the message that came last.
+    pub fn last_message(&self) -> String {
+        (500_000 + self.shared.lock().next_id).to_string()
     }
 
     pub fn drop_sockets(&self, uid: &str) {

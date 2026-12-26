@@ -10,6 +10,7 @@ ListView {
     enum State { Sending, Sent, Failed, Uncertain }
     signal retryChosen(var localId)
     signal checkChosen(var localId)
+    signal revealChosen(var localId, bool shown)
 
     readonly property real toOldest: contentY - originY
     readonly property real toNewest: originY + contentHeight - contentY - height
@@ -87,6 +88,10 @@ ListView {
         required property bool firstInGroup
         required property bool lastInGroup
         required property int messageState
+        required property bool recalled
+        required property bool revealed
+        required property bool revealable
+        readonly property bool hidden: recalled && !revealed
         readonly property bool settled: messageState === MessageList.Sent
         readonly property bool troubled: messageState === MessageList.Failed || messageState === MessageList.Uncertain
         readonly property real start: day ? 40 : 0
@@ -142,7 +147,8 @@ ListView {
             width: Math.min(bodyText.implicitWidth, room) + 28
             height: bodyText.height + 18
             radius: 16
-            color: row.outgoing ? Theme.outgoing : Theme.incoming
+            color: row.hidden ? "transparent" : row.outgoing ? Theme.outgoing : Theme.incoming
+            border { width: row.recalled ? 1 : 0; color: Theme.line }
             opacity: row.messageState === MessageList.Sending ? 0.65 : 1
 
             Text {
@@ -153,24 +159,44 @@ ListView {
                 text: row.body
                 textFormat: Text.PlainText
                 wrapMode: Text.Wrap
-                color: row.supported ? Theme.text : Theme.dim
-                font { pixelSize: 15; italic: !row.supported }
+                color: row.supported && !row.hidden ? Theme.text : Theme.dim
+                font { pixelSize: 15; italic: !row.supported || row.hidden }
             }
         }
         Item {
             id: foot
-            visible: row.lastInGroup || !row.settled
+            visible: row.lastInGroup || !row.settled || row.recalled
             y: bubble.y + bubble.height + 4
             width: row.width
             height: 18
 
             Text {
+                id: footText
                 visible: !row.troubled
                 x: row.outgoing ? foot.width - width - 24 : 66
-                text: row.messageState === MessageList.Sending ? "Đang gửi…" : row.outgoing ? row.time + "  ✓ Đã gửi" : row.time
+                text: row.revealed ? row.time + "  Đã thu hồi" : row.recalled ? row.time
+                      : row.messageState === MessageList.Sending ? "Đang gửi…" : row.outgoing ? row.time + "  ✓ Đã gửi" : row.time
                 textFormat: Text.PlainText
                 color: Theme.dim
                 font.pixelSize: 12
+            }
+            Loader {
+                active: row.revealable
+                x: row.outgoing ? footText.x - width - 10 : footText.x + footText.width + 10
+
+                sourceComponent: Text {
+                    objectName: "reveal"
+                    text: row.revealed ? "Ẩn" : "Xem lại"
+                    textFormat: Text.PlainText
+                    color: Theme.accent
+                    font { pixelSize: 12; weight: Font.DemiBold }
+
+                    HoverHandler { cursorShape: Qt.PointingHandCursor }
+                    TapHandler {
+                        margin: 6
+                        onTapped: list.revealChosen(row.localId, !row.revealed)
+                    }
+                }
             }
             // Rare, so it is only created when needed.
             Loader {

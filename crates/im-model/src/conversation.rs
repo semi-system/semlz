@@ -20,6 +20,7 @@ pub struct ConversationSummary {
     /// Whether the latest message is our own, and otherwise who wrote it.
     pub preview_outgoing: bool,
     pub preview_sender: String,
+    pub preview_recalled: bool,
     pub last_ts_ms: i64,
     pub unread: u32,
 }

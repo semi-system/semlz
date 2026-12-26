@@ -57,6 +57,7 @@ void MessageModel::setConversationKey(const QString &key)
 void MessageModel::open()
 {
     clearRows(m_rows);
+    m_revealed.clear();
     m_direction = Direction::None;
     m_atOldest = false;
     m_atNewest = true;
@@ -90,6 +91,20 @@ void MessageModel::retry(qint64 localId)
 {
     if (m_core)
         m_core->retrySend(m_account, localId);
+}
+
+void MessageModel::reveal(qint64 localId, bool shown)
+{
+    const int row = rowOf(localId);
+    if (row < 0 || shown == m_revealed.contains(localId))
+        return;
+    emit aboutToUpdate();
+    if (shown)
+        m_revealed.insert(localId);
+    else
+        m_revealed.remove(localId);
+    emit dataChanged(index(row), index(row), {BodyRole, RevealedRole});
+    emit updated();
 }
 
 void MessageModel::loadOlder()
@@ -205,12 +220,19 @@ QVariant MessageModel::data(const QModelIndex &index, int role) const
     const MessageRow *row = rowAt(m_rows, index);
     if (!row)
         return {};
+    const auto revealed = [&] { return !row->body.isEmpty() && m_revealed.contains(row->localId); };
     switch (role) {
     case LocalIdRole:
         return row->localId;
     case BodyRole:
     case Qt::DisplayRole:
-        return row->body;
+        return row->recalled && !revealed() ? RecalledText : row->body;
+    case RecalledRole:
+        return row->recalled;
+    case RevealedRole:
+        return revealed();
+    case RevealableRole:
+        return row->recalled && !row->body.isEmpty();
     case SenderNameRole:
         return row->senderName;
     case TimestampRole:
@@ -239,5 +261,6 @@ QHash<int, QByteArray> MessageModel::roleNames() const
     return {{LocalIdRole, "localId"},   {BodyRole, "body"},         {SenderNameRole, "senderName"},
             {TimestampRole, "timestamp"}, {TimeRole, "time"},       {OutgoingRole, "outgoing"},
             {StateRole, "messageState"}, {SupportedRole, "supported"},
-            {FirstInGroupRole, "firstInGroup"}, {LastInGroupRole, "lastInGroup"}, {DayRole, "day"}};
+            {FirstInGroupRole, "firstInGroup"}, {LastInGroupRole, "lastInGroup"}, {DayRole, "day"},
+            {RecalledRole, "recalled"}, {RevealedRole, "revealed"}, {RevealableRole, "revealable"}};
 }

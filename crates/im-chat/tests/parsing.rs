@@ -98,3 +98,36 @@ fn unusable_entries_do_not_drop_the_rest() {
         assert!(parse_messages(&nothing, ME, true).is_empty());
     }
 }
+
+#[test]
+fn a_recall_names_the_message_it_takes_back() {
+    let event = |content: Value| {
+        let data = json!({"msgs": [{
+            "msgId": "9001", "cliMsgId": "77", "uidFrom": "1000002", "idTo": ME, "dName": "Ánh",
+            "ts": 5, "msgType": "chat.undo", "content": content,
+        }]});
+        parse_messages(&data, ME, true).pop().unwrap().recalls
+    };
+    let both =
+        event(json!({"globalMsgId": 5001, "cliMsgId": "1766700000001", "deleteMsg": 1})).unwrap();
+    assert_eq!(both.server_id.as_deref(), Some("5001"));
+    assert_eq!(both.client_id, Some(1_766_700_000_001));
+
+    let as_text = event(json!(r#"{"msgId": "5001", "cliMsgId": 0}"#)).unwrap();
+    assert_eq!(
+        (as_text.server_id.as_deref(), as_text.client_id),
+        (Some("5001"), None)
+    );
+
+    let unclear = event(json!({"other": 1}));
+    assert!(unclear.is_none(), "kept as a message we do not understand");
+}
+
+#[test]
+fn a_deletion_on_another_device_is_not_a_message() {
+    let data = json!({"msgs": [{
+        "msgId": "9002", "uidFrom": "0", "idTo": "1000002", "ts": 5, "msgType": "chat.delete",
+        "content": "[{\"globalDelMsgId\": 5001}]",
+    }]});
+    assert!(parse_messages(&data, ME, true).is_empty());
+}

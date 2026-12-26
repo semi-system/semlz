@@ -59,7 +59,7 @@ pub(crate) fn mark_read(db: &Connection, id: &ConversationId) -> Result<(), Stor
 pub(crate) fn list(db: &Connection) -> Result<Vec<ConversationSummary>, StoreError> {
     let mut query = db.prepare_cached(
         "SELECT c.kind, c.remote_id, iif(c.title <> '', c.title, c.peer_name), c.preview, c.last_ts_ms,
-                c.unread, m.outgoing, m.sender_name
+                c.unread, m.outgoing, m.sender_name, m.recalled
          FROM conversations c JOIN messages m ON m.id = c.last_message
          ORDER BY c.last_ts_ms DESC, c.id DESC",
     )?;
@@ -76,6 +76,7 @@ pub(crate) fn list(db: &Connection) -> Result<Vec<ConversationSummary>, StoreErr
             unread: row.get(5)?,
             preview_outgoing: row.get(6)?,
             preview_sender: row.get(7)?,
+            preview_recalled: row.get(8)?,
         })
     })?;
     Ok(rows.collect::<Result<_, _>>()?)

@@ -9,7 +9,7 @@ using namespace Qt::StringLiterals;
 // On one line, and with the writer where it is not obvious.
 static QString previewOf(const ConversationRow &row)
 {
-    const QString text = row.preview.simplified();
+    const QString text = row.previewRecalled ? RecalledText : row.preview.simplified();
     if (row.previewOutgoing)
         return u"Bạn: "_s + text;
     const bool group = row.key.startsWith(u"g:");

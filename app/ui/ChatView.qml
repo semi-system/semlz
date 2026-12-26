@@ -141,6 +141,7 @@ Rectangle {
                 anchors { left: parent.left; right: parent.right; top: header.bottom; bottom: composer.top; bottomMargin: 8 }
                 model: view.messages
                 onRetryChosen: localId => view.messages.retry(localId)
+                onRevealChosen: (localId, shown) => view.messages.reveal(localId, shown)
                 onCheckChosen: localId => {
                     checkQuestion.localId = localId;
                     checkQuestion.active = true;

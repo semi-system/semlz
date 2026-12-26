@@ -22,6 +22,7 @@ mod ffi {
         preview: String,
         preview_outgoing: bool,
         preview_sender: String,
+        preview_recalled: bool,
         last_ts_ms: i64,
         unread: u32,
     }
@@ -35,6 +36,7 @@ mod ffi {
         outgoing: bool,
         supported: bool,
         state: MessageState,
+        recalled: bool,
     }
 
     enum MessageState {

@@ -42,6 +42,15 @@ pub struct IncomingMessage {
     pub raw: Option<String>,
     /// Newly arrived, as opposed to history.
     pub live: bool,
+    /// Not a message, but the wish to take one back.
+    pub recalls: Option<Recalled>,
+}
+
+/// Names a message in one or both of the usual ways.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Recalled {
+    pub server_id: Option<String>,
+    pub client_id: Option<u64>,
 }
 
 /// How far one of the server's queues has been read.

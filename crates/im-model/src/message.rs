@@ -26,4 +26,6 @@ pub struct MessageRow {
     pub ts_ms: i64,
     pub outgoing: bool,
     pub state: MessageState,
+    /// Its sender took it back. `body` is what it said, or empty if it never reached us.
+    pub recalled: bool,
 }
