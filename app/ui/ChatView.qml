@@ -13,6 +13,7 @@ Rectangle {
     }
     readonly property bool chosen: messages.conversationKey !== ""
     readonly property bool signedOut: accounts.status === AccountController.Expired
+    readonly property bool ended: signedOut || accounts.status === AccountController.Unavailable
     signal loginChosen()
     // The person ended the session and does not want to see the messages now.
     signal signedOutHere()
@@ -34,8 +35,8 @@ Rectangle {
         height: parent.height
         accounts: view.accounts
         onSignOutChosen: {
-            deleteToo.checked = view.signedOut;
-            signOutDialog.open();
+            signOutQuestion.active = true;
+            signOutQuestion.item.open();
         }
     }
 
@@ -67,12 +68,16 @@ Rectangle {
         Text {
             anchors.centerIn: parent
             width: parent.width - 40
-            visible: view.conversations.revision > 0 && conversationList.count === 0
+            visible: conversationList.count === 0 && view.accounts.complete
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap
             text: "Tin nhắn mới sẽ hiện ở đây"
             color: Theme.dim
             font.pixelSize: 14
+        }
+        Skeleton {
+            anchors.fill: conversationList
+            waiting: conversationList.count === 0 && !view.accounts.complete && !view.ended
         }
         Rectangle {
             anchors.right: parent.right
@@ -137,16 +142,22 @@ Rectangle {
                 model: view.messages
                 onRetryChosen: localId => view.messages.retry(localId)
                 onCheckChosen: localId => {
-                    checkDialog.localId = localId;
-                    checkDialog.open();
+                    checkQuestion.localId = localId;
+                    checkQuestion.active = true;
+                    checkQuestion.item.open();
                 }
+            }
+            Skeleton {
+                anchors { fill: list; bottomMargin: 8 }
+                messages: true
+                waiting: list.count === 0 && view.messages.loading
             }
             Composer {
                 id: composer
                 objectName: "composer"
                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
                 conversation: view.chosen ? view.messages.account + " " + view.messages.conversationKey : ""
-                ready: view.accounts.status !== AccountController.Expired && view.accounts.status !== AccountController.Unavailable
+                ready: !view.ended
                 placeholder: ready ? "Nhập tin nhắn tới " + view.title : "Đăng nhập lại để gửi tin"
                 onSubmitted: text => {
                     view.messages.send(text);
@@ -156,57 +167,65 @@ Rectangle {
         }
     }
 
-    Question {
-        id: checkDialog
-        objectName: "checkDialog"
+    // Created when asked and gone when answered.
+    Loader {
+        id: checkQuestion
         property var localId
-        title: "Gửi lại tin này?"
-        message: "Chưa rõ tin đã gửi hay chưa. Kiểm tra trên điện thoại trước khi gửi lại."
-        buttons: [
-            ActionButton {
-                text: "Để sau"
-                onClicked: checkDialog.close()
-            },
-            ActionButton {
-                objectName: "sendAnyway"
-                kind: "main"
-                text: "Vẫn gửi lại"
-                onClicked: {
-                    checkDialog.close();
-                    view.messages.retry(checkDialog.localId);
+        active: false
+        sourceComponent: Question {
+            id: check
+            title: "Gửi lại tin này?"
+            message: "Chưa rõ tin đã gửi hay chưa. Kiểm tra trên điện thoại trước khi gửi lại."
+            onClosed: checkQuestion.active = false
+            buttons: [
+                ActionButton {
+                    text: "Để sau"
+                    onClicked: check.close()
+                },
+                ActionButton {
+                    objectName: "sendAnyway"
+                    kind: "main"
+                    text: "Vẫn gửi lại"
+                    onClicked: {
+                        view.messages.retry(checkQuestion.localId);
+                        check.close();
+                    }
                 }
-            }
-        ]
+            ]
+        }
     }
-    Question {
-        id: signOutDialog
-        objectName: "signOutDialog"
-        title: (view.signedOut ? "Xóa dữ liệu của " : "Đăng xuất ") + (view.accounts.name || Theme.unnamed) + "?"
-        message: view.signedOut ? "Tin nhắn đã lưu trên máy này sẽ mất và không lấy lại được. Tin trên điện thoại không bị ảnh hưởng."
-                                : "Tin nhắn vẫn được giữ trên máy này. Lần sau đăng nhập lại là thấy ngay."
-        buttons: [
-            ActionButton {
-                text: "Hủy"
-                onClicked: signOutDialog.close()
-            },
-            ActionButton {
-                objectName: "confirmSignOut"
-                kind: "danger"
-                text: view.signedOut ? "Xóa" : deleteToo.checked ? "Đăng xuất và xóa" : "Đăng xuất"
-                onClicked: {
-                    signOutDialog.close();
-                    view.accounts.signOut(deleteToo.checked);
-                    view.signedOutHere();
+    Loader {
+        id: signOutQuestion
+        active: false
+        sourceComponent: Question {
+            id: signOut
+            title: (view.signedOut ? "Xóa dữ liệu của " : "Đăng xuất ") + (view.accounts.name || Theme.unnamed) + "?"
+            message: view.signedOut ? "Tin nhắn đã lưu trên máy này sẽ mất và không lấy lại được. Tin trên điện thoại không bị ảnh hưởng."
+                                    : "Tin nhắn vẫn được giữ trên máy này. Lần sau đăng nhập lại là thấy ngay."
+            onClosed: signOutQuestion.active = false
+            buttons: [
+                ActionButton {
+                    text: "Hủy"
+                    onClicked: signOut.close()
+                },
+                ActionButton {
+                    objectName: "confirmSignOut"
+                    kind: "danger"
+                    text: view.signedOut ? "Xóa" : deleteToo.checked ? "Đăng xuất và xóa" : "Đăng xuất"
+                    onClicked: {
+                        view.accounts.signOut(view.signedOut || deleteToo.checked);
+                        signOut.close();
+                        view.signedOutHere();
+                    }
                 }
-            }
-        ]
+            ]
 
-        TickBox {
-            id: deleteToo
-            objectName: "deleteToo"
-            visible: !view.signedOut
-            height: visible ? implicitHeight : 0
-            text: "Xóa luôn tin nhắn đã lưu trên máy này"
+            TickBox {
+                id: deleteToo
+                visible: !view.signedOut
+                height: visible ? implicitHeight : 0
+                text: "Xóa luôn tin nhắn đã lưu trên máy này"
+            }
         }
     }
 }

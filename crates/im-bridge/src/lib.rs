@@ -9,7 +9,7 @@ use std::path::Path;
 use std::sync::{Arc, Once};
 
 use cxx::UniquePtr;
-use im_engine::{Engine, EngineConfig, LoginId, PhoneLogin, RequestId, Waker};
+use im_engine::{Engine, EngineConfig, LoginId, PhoneLogin, RequestId, Waker, keep_log};
 use im_model::{AccountId, ConversationId, ErrorCode};
 
 use convert::{account_item, change_item, conversation_item, login_item, message_item, parse_key};
@@ -49,6 +49,7 @@ mod ffi {
         name: String,
         status: AccountStatus,
         unread: u32,
+        complete: bool,
     }
 
     enum AccountStatus {
@@ -186,7 +187,9 @@ fn new_core(
     service: &str,
 ) -> Result<Box<Core>, &'static str> {
     start(waker, |waker| {
-        let (config, keys_in_file) = EngineConfig::standard(Path::new(data_dir), service);
+        let folder = Path::new(data_dir);
+        keep_log(&folder.join("log.txt"));
+        let (config, keys_in_file) = EngineConfig::standard(folder, service);
         Ok(Core::new(Engine::new(config, waker)?, keys_in_file))
     })
 }

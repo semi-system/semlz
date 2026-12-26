@@ -11,6 +11,7 @@
 #include <QTest>
 
 #include <functional>
+#include <QPointer>
 
 using namespace Qt::StringLiterals;
 
@@ -197,6 +198,33 @@ private slots:
         QTRY_VERIFY(!model.property("loading").toBool());
     }
 
+    void changingTheConversationKeepsNoOldRows()
+    {
+        const auto core = CoreClient::demo(40, 200);
+        MessageModel model(core.get());
+        model.setAccount(core->accounts().first().id);
+        const auto view = show(u"MessageList"_s, {{u"model"_s, QVariant::fromValue(&model)}});
+        QVERIFY(view);
+        auto *content = view->rootObject()->property("contentItem").value<QQuickItem *>();
+
+        QSet<QQuickItem *> known;
+        QList<QPointer<QQuickItem>> seen;
+        for (int n = 0; n < 80; ++n) {
+            model.setConversationKey((n % 40 % 4 == 3 ? u"g:%1"_s : u"d:%1"_s).arg(n % 40));
+            QTRY_VERIFY(model.rowCount() > 0 && !model.loading());
+            QTest::qWait(1);
+            for (QQuickItem *row : content->childItems()) {
+                if (!known.contains(row)) {
+                    known.insert(row);
+                    seen.append(row);
+                }
+            }
+        }
+        QTest::qWait(50);
+        const auto alive = seen.size() - seen.count(nullptr);
+        QVERIFY2(alive < 150, qPrintable(u"%1 of %2 rows are still there"_s.arg(alive).arg(seen.size())));
+    }
+
     void aShortConversationStopsLoading()
     {
         const auto core = CoreClient::demo(2, 3);
@@ -260,6 +288,17 @@ private slots:
 
         messages.setConversationKey(u"d:2"_s);
         QCOMPARE(view->rootObject()->property("title"), u"Người dùng không tên"_s);
+    }
+
+    void shapesAppearOnlyAfterAWhile()
+    {
+        const auto view = show(u"Skeleton"_s, {{u"waiting"_s, true}, {u"messages"_s, true}});
+        QVERIFY(view);
+        QVERIFY(!view->rootObject()->property("shown").toBool());
+        QTRY_VERIFY(view->rootObject()->property("shown").toBool());
+        QTRY_VERIFY(view->rootObject()->childItems().size() > 0);
+        view->rootObject()->setProperty("waiting", false);
+        QVERIFY(!view->rootObject()->property("shown").toBool());
     }
 
     void darkAndLightCanBeForced()

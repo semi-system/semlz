@@ -4,6 +4,7 @@ mod account;
 mod changes;
 mod demo;
 mod live;
+mod logbook;
 mod registry;
 mod view;
 
@@ -21,6 +22,7 @@ pub use changes::{Change, ChangeSet, LoginId, RequestId, Waker};
 use demo::DemoSource;
 pub use im_auth::{FileSecrets, LoginState, PhoneLogin};
 use live::{Live, Method};
+pub use logbook::keep_log;
 
 /// Messages added by one load.
 pub const PAGE_SIZE: usize = 50;
@@ -113,6 +115,7 @@ impl Engine {
                 display_name: "Dữ liệu mẫu".into(),
                 status: AccountStatus::Online,
                 unread: 0,
+                complete: true,
             }],
             Source::Live(live) => live.account_infos(),
         }

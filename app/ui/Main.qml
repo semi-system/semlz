@@ -8,6 +8,8 @@ Window {
     required property ConversationModel conversations
     required property MessageModel messages
     property string theme
+    // Measurements run beside other work, so their window leaves the keyboard alone.
+    property bool passive
 
     width: 1100
     height: 740
@@ -15,6 +17,7 @@ Window {
     minimumHeight: 560
     title: Application.displayName
     color: Theme.window
+    flags: passive ? Qt.Window | Qt.WindowDoesNotAcceptFocus : Qt.Window
     visible: true
     Component.onCompleted: Theme.choice = theme
 

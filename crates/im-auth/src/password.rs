@@ -60,6 +60,7 @@ pub async fn login_with_password(
         ask(http, &auth, &profile, &identity, who, &mut credentials).await?;
         if !credentials.has(SESSION_COOKIE) {
             // Accepted, but without a session: something more is wanted that we do not know.
+            log::info!("accepted without a session");
             return Err(ServiceError::Refused {
                 code: 0,
                 data: Value::Null,

@@ -56,11 +56,17 @@ impl Socket {
         )
         .await
         {
-            Ok(Ok((stream, _))) => Ok(Self {
-                stream,
-                codec: FrameCodec::default(),
-            }),
-            _ => Err(NetError::Offline),
+            Ok(Ok((stream, _))) => {
+                log::info!("socket open");
+                Ok(Self {
+                    stream,
+                    codec: FrameCodec::default(),
+                })
+            }
+            _ => {
+                log::info!("socket could not be opened");
+                Err(NetError::Offline)
+            }
         }
     }
 
@@ -70,7 +76,11 @@ impl Socket {
                 .codec
                 .decode(&bytes)
                 .map_or(SocketEvent::Alive, SocketEvent::Frame),
-            Some(Ok(Message::Close(reason))) => SocketEvent::Closed(reason.map(|r| r.code.into())),
+            Some(Ok(Message::Close(reason))) => {
+                let code = reason.map(|r| r.code.into());
+                log::info!("socket closed with {code:?}");
+                SocketEvent::Closed(code)
+            }
             None => SocketEvent::Closed(None),
             Some(Ok(_)) => SocketEvent::Alive, // Pings are answered by the library.
             Some(Err(_)) => return Err(NetError::NoReply),

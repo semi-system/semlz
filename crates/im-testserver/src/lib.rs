@@ -223,6 +223,10 @@ impl TestServer {
             .collect()
     }
 
+    pub fn devices(&self) -> Vec<String> {
+        self.shared.lock().devices.keys().cloned().collect()
+    }
+
     /// The devices that have signed in as this user, oldest first and without repeats.
     pub fn devices_of(&self, uid: &str) -> usize {
         self.shared
@@ -279,7 +283,7 @@ impl Inner {
 }
 
 /// Every user has a key of their own, so a mix-up cannot go unnoticed.
-fn key_of(uid: &str) -> String {
+pub fn key_of(uid: &str) -> String {
     let mut key = [7_u8; 16];
     key.iter_mut().zip(uid.bytes()).for_each(|(k, u)| *k = u);
     BASE64.encode(key)

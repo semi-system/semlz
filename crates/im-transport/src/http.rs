@@ -75,7 +75,8 @@ impl HttpClient {
         credentials: Option<&Credentials>,
     ) -> Result<Reply, NetError> {
         self.check(&url)?;
-        send(self.client.get(url), credentials).await
+        let name = name_of(&url);
+        report(name, send(self.client.get(url), credentials).await)
     }
 
     pub async fn post_form(
@@ -85,7 +86,11 @@ impl HttpClient {
         credentials: Option<&Credentials>,
     ) -> Result<Reply, NetError> {
         self.check(&url)?;
-        send(self.client.post(url).form(form), credentials).await
+        let name = name_of(&url);
+        report(
+            name,
+            send(self.client.post(url).form(form), credentials).await,
+        )
     }
 
     /// Whether this client would send credentials to the address.
@@ -109,6 +114,19 @@ impl HttpClient {
             Err(NetError::BlockedHost)
         }
     }
+}
+
+/// The address without its parameters, which are nobody's business.
+fn name_of(url: &Url) -> String {
+    format!("{}{}", url.host_str().unwrap_or_default(), url.path())
+}
+
+fn report(name: String, result: Result<Reply, NetError>) -> Result<Reply, NetError> {
+    match &result {
+        Ok(reply) => log::info!("{name}: {}", reply.status),
+        Err(error) => log::info!("{name}: {error}"),
+    }
+    result
 }
 
 async fn send(

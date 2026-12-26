@@ -145,7 +145,8 @@ QList<AccountRow> CoreClient::accounts() const
         rows.append({.id = toQt(item.id),
                      .name = toQt(item.name),
                      .status = toQt(item.status),
-                     .unread = item.unread});
+                     .unread = item.unread,
+                     .complete = item.complete});
     }
     return rows;
 }

@@ -146,6 +146,19 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void shapesStandInForWhatIsStillOnItsWay()
+    {
+        World world;
+        world.core->tellFakeServer(u"delay"_s, u"900"_s);
+        world.core->tellFakeServer(u"scan"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(world.find(u"conversationSkeleton"_s), 10'000);
+        QVERIFY(!world.accounts.complete());
+        world.picture(u"skeleton"_s);
+        QTRY_VERIFY(world.accounts.complete());
+        QTRY_VERIFY(!world.find(u"conversationSkeleton"_s));
+        QCOMPARE(world.warnings, QStringList());
+    }
+
     void aDeclinedCodeOffersANewOne()
     {
         World world;

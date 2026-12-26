@@ -14,6 +14,7 @@ struct AccountRow
     QString name;
     Status status = Connecting;
     quint32 unread = 0;
+    bool complete = false; // whether no conversation is missing because it is still on its way
 
     bool operator==(const AccountRow &) const = default;
 };

@@ -14,6 +14,7 @@ im-contacts.workspace = true
 im-model.workspace = true
 im-store.workspace = true
 im-transport.workspace = true
+log.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

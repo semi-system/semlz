@@ -37,6 +37,8 @@ pub struct AccountInfo {
     pub display_name: String,
     pub status: AccountStatus,
     pub unread: u32,
+    /// Whether the list of conversations can be believed. False while a new account is filled.
+    pub complete: bool,
 }
 
 /// Everything that belongs to one account. Nothing of it is reachable from another.
@@ -54,6 +56,7 @@ pub(crate) struct Account {
 struct State {
     name: String,
     status: AccountStatus,
+    filled: bool,
     store: Option<Store>,
     conversations: Arc<Vec<ConversationSummary>>,
     running: Option<Running>,
@@ -98,6 +101,7 @@ impl Account {
         let state = State {
             name,
             status: AccountStatus::Connecting,
+            filled: false,
             store: None,
             conversations: Arc::default(),
             running: None,
@@ -122,6 +126,7 @@ impl Account {
             display_name: state.name.clone(),
             status: state.status,
             unread: unread(&state.conversations),
+            complete: state.filled || !state.conversations.is_empty(),
         }
     }
 
@@ -140,6 +145,7 @@ impl Account {
     pub(crate) fn set_status(&self, status: AccountStatus) {
         let changed = std::mem::replace(&mut self.lock().status, status) != status;
         if changed {
+            log::info!("an account is now {status:?}");
             self.changes.mark(Change::Accounts);
         }
     }
@@ -292,6 +298,8 @@ impl Account {
             Err(_) => Vec::new(),
         };
         self.refresh_views(changed).await;
+        self.lock().filled = true;
+        self.changes.mark(Change::Accounts);
     }
 
     /// Puts messages into their conversations at once, in the order they were typed.

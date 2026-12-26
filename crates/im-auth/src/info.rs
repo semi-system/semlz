@@ -156,6 +156,8 @@ pub(crate) fn authorize(
     };
     let sockets = trusted(&info["zpw_ws"]);
     let (Some(remote_uid), Some(key), false) = (uid, key, sockets.is_empty()) else {
+        let fields = info.as_object().map_or(0, serde_json::Map::len);
+        log::info!("the session's details are incomplete ({fields} fields)");
         return Err(ErrorCode::Rejected);
     };
 

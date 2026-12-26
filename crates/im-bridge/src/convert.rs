@@ -50,6 +50,7 @@ pub(crate) fn account_item(info: AccountInfo) -> ffi::AccountItem {
             AccountStatus::Unavailable => ffi::AccountStatus::Unavailable,
         },
         unread: info.unread,
+        complete: info.complete,
     }
 }
 

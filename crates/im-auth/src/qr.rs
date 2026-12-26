@@ -241,6 +241,7 @@ impl Attempt<'_> {
         let answer: Value = serde_json::from_slice(&reply.body).unwrap_or_default();
         let data = &answer["data"];
         let code = answer["error_code"].as_i64();
+        log::info!("the code was answered with {code:?}");
         let rotated = data["ntk"].is_string() && data["chk_wait_scan"].is_string();
         if code == Some(-20) || rotated {
             // Without a new image there is nothing to show, so the person has to ask again.

@@ -65,6 +65,17 @@ pub fn open_reply(
     reply: &Reply,
     open: impl Fn(&str) -> Result<Vec<u8>, CryptoError>,
 ) -> Result<Value, ServiceError> {
+    let result = unwrap(reply, open);
+    if let Err(error @ (ServiceError::Refused { .. } | ServiceError::Protocol)) = &result {
+        log::info!("{error}");
+    }
+    result
+}
+
+fn unwrap(
+    reply: &Reply,
+    open: impl Fn(&str) -> Result<Vec<u8>, CryptoError>,
+) -> Result<Value, ServiceError> {
     if reply.status != 200 {
         return Err(ServiceError::Http(reply.status));
     }

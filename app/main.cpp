@@ -89,7 +89,8 @@ int main(int argc, char *argv[])
                                  {u"login"_s, QVariant::fromValue(&login)},
                                  {u"conversations"_s, QVariant::fromValue(&conversations)},
                                  {u"messages"_s, QVariant::fromValue(&messages)},
-                                 {u"theme"_s, parser.value(theme)}});
+                                 {u"theme"_s, parser.value(theme)},
+                                 {u"passive"_s, parser.isSet(bench)}});
     engine->loadFromModule("App", "Main");
     if (engine->rootObjects().isEmpty())
         return 1;

@@ -119,6 +119,8 @@ bool waitForFrame(QQuickWindow *window)
     QTimer::singleShot(5000, &loop, &QEventLoop::quit);
     window->update();
     loop.exec();
+    // Everything here runs inside one event, and Qt would keep old rows until that is over.
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     return drawn;
 }
 

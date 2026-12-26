@@ -16,6 +16,8 @@ class AccountController : public QObject
     Q_PROPERTY(QString name READ name NOTIFY changed)
     Q_PROPERTY(Status status READ status NOTIFY changed)
     Q_PROPERTY(int unread READ unread NOTIFY changed)
+    // False while the conversations of a new account are on their way.
+    Q_PROPERTY(bool complete READ complete NOTIFY changed)
     // Whether the system has no key store, so that keys lie in a file.
     Q_PROPERTY(bool keysInFile READ keysInFile CONSTANT)
 
@@ -31,6 +33,7 @@ public:
     QString name() const { return m_row.name; }
     Status status() const { return Status(m_row.status); }
     int unread() const { return int(m_row.unread); }
+    bool complete() const { return m_row.complete; }
     bool keysInFile() const { return m_core && m_core->keysInFile(); }
 
     Q_INVOKABLE void signOut(bool deleteData);
