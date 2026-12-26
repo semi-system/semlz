@@ -43,6 +43,10 @@ target_link_libraries(im_bridge_cxx PUBLIC Qt6::Core)
 if(WIN32)
   # OpenSSL, inside the Rust library, needs these but does not say so.
   target_link_libraries(im_bridge_cxx PUBLIC bcrypt crypt32)
+elseif(APPLE)
+  # The key store and the proxy settings, used from Rust.
+  target_link_libraries(im_bridge_cxx PUBLIC "-framework Security" "-framework SystemConfiguration"
+                                             "-framework CoreFoundation")
 endif()
 
 add_library(app_core STATIC app/core/CoreClient.cpp app/core/CoreClient.h app/core/UiWaker.cpp app/core/UiWaker.h)
