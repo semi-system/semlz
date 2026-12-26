@@ -1,0 +1,52 @@
+#pragma once
+
+#include "CoreClient.h"
+#include "RowModel.h"
+
+#include <QPointer>
+#include <QtQmlIntegration/qqmlintegration.h>
+
+// The loaded part of one conversation, newest first: row 0 is the bottom of the screen.
+class MessageModel : public RowModel
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Created in main.cpp")
+    Q_PROPERTY(QString account READ account WRITE setAccount NOTIFY accountChanged)
+    Q_PROPERTY(QString conversationKey READ conversationKey WRITE setConversationKey NOTIFY conversationKeyChanged)
+
+public:
+    enum Role { LocalIdRole = Qt::UserRole, BodyRole, SenderNameRole, TimestampRole, TimeRole,
+                OutgoingRole, StateRole, SupportedRole };
+
+    explicit MessageModel(CoreClient *core = nullptr, QObject *parent = nullptr);
+
+    QString account() const { return m_account; }
+    void setAccount(const QString &account);
+    QString conversationKey() const { return m_conversationKey; }
+    void setConversationKey(const QString &key);
+
+    // Ignored while an earlier load is still running.
+    Q_INVOKABLE void loadOlder();
+    Q_INVOKABLE void loadNewer();
+
+    // Takes rows oldest first, as the engine delivers them.
+    void setRows(const QList<MessageRow> &oldestFirst);
+
+    int rowCount(const QModelIndex &parent = {}) const override;
+    QVariant data(const QModelIndex &index, int role) const override;
+    QHash<int, QByteArray> roleNames() const override;
+
+signals:
+    void accountChanged();
+    void conversationKeyChanged();
+
+private:
+    void open();
+
+    QPointer<CoreClient> m_core;
+    QList<MessageRow> m_rows;
+    QString m_account;
+    QString m_conversationKey;
+    quint64 m_loading = 0;
+};

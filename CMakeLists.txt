@@ -30,7 +30,7 @@ corrosion_import_crate(MANIFEST_PATH Cargo.toml CRATES im-bridge LOCKED FEATURES
 if(MSVC)
   add_compile_options(/W4 /utf-8)
 else()
-  add_compile_options(-Wall -Wextra)
+  add_compile_options(-Wall -Wextra -Wno-missing-field-initializers)
 endif()
 if(SANITIZE)
   add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer)
@@ -45,6 +45,30 @@ add_library(app_core STATIC app/core/CoreClient.cpp app/core/CoreClient.h app/co
 target_include_directories(app_core PUBLIC app/core)
 target_link_libraries(app_core PUBLIC Qt6::Core PRIVATE im_bridge_cxx)
 
+qt_add_library(app_models STATIC
+  app/models/ConversationModel.cpp app/models/ConversationModel.h
+  app/models/MessageModel.cpp app/models/MessageModel.h
+  app/models/TimeText.cpp app/models/TimeText.h
+  app/models/RowModel.h app/models/RowSync.h)
+target_include_directories(app_models PUBLIC app/models)
+target_link_libraries(app_models PUBLIC app_core Qt6::Qml)
+
+set_source_files_properties(app/ui/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+foreach(file Avatar ChatView ConversationList Main MessageList Theme)
+  set_source_files_properties(app/ui/${file}.qml PROPERTIES QT_RESOURCE_ALIAS ${file}.qml)
+endforeach()
+qt_add_qml_module(app_models URI App NO_PLUGIN OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/App"
+  QML_FILES app/ui/Avatar.qml app/ui/ChatView.qml app/ui/ConversationList.qml
+    app/ui/Main.qml app/ui/MessageList.qml app/ui/Theme.qml)
+target_link_libraries(app_models PUBLIC Qt6::Quick Qt6::QuickControls2)
+
+qt_add_executable(${APP_ID} WIN32 MACOSX_BUNDLE app/main.cpp)
+target_link_libraries(${APP_ID} PRIVATE app_models)
+# Qt is linked dynamically, so there are no static QML plugins to look for.
+set_target_properties(${APP_ID} PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
+target_compile_definitions(${APP_ID} PRIVATE
+  APP_ID="${APP_ID}" APP_NAME="${APP_NAME}" APP_VERSION="${PROJECT_VERSION}")
+
 enable_testing()
 function(app_test name)
   add_executable(${name} app/tests/${name}.cpp)
@@ -56,3 +80,5 @@ endfunction()
 if(TEST_HOOKS)
   app_test(tst_bridge app_core)
 endif()
+app_test(tst_models app_models)
+app_test(tst_ui app_models)
