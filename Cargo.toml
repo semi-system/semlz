@@ -11,6 +11,8 @@ publish = false
 [workspace.dependencies]
 im-model = { path = "crates/im-model" }
 im-engine = { path = "crates/im-engine" }
+im-bridge = { path = "crates/im-bridge" }
+cxx = "=1.0.206"
 getrandom = "0.4"
 
 [workspace.lints.rust]

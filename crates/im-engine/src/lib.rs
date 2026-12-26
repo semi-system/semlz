@@ -94,6 +94,16 @@ impl Engine {
             .unwrap_or_default()
     }
 
+    /// Answers a command that could not be carried out.
+    pub fn reject(&self, error: ErrorCode) -> RequestId {
+        let request = self.next_request();
+        self.changes.mark(Change::CommandDone {
+            request,
+            result: Err(error),
+        });
+        request
+    }
+
     pub fn take_changes(&self) -> Vec<Change> {
         self.changes.take()
     }
@@ -104,7 +114,7 @@ impl Engine {
         id: &ConversationId,
         next: impl FnOnce(Option<Range<usize>>) -> Option<Range<usize>>,
     ) -> RequestId {
-        let request = self.next_request.fetch_add(1, Ordering::Relaxed);
+        let request = self.next_request();
         let result = self
             .move_window(account, id, next)
             .ok_or(ErrorCode::NotFound);
@@ -135,6 +145,10 @@ impl Engine {
         let rows = Arc::new(self.demo.rows(index, range.clone()));
         windows.insert(id.clone(), Window { range, rows });
         Some(true)
+    }
+
+    fn next_request(&self) -> RequestId {
+        self.next_request.fetch_add(1, Ordering::Relaxed)
     }
 
     fn windows(&self) -> MutexGuard<'_, HashMap<ConversationId, Window>> {
