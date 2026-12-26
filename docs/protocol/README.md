@@ -9,7 +9,8 @@ nguồn của dự án khác. Khi máy chủ xử sự khác tài liệu, sửa 
 | [login.md](login.md) | Đăng nhập bằng QR hoặc mật khẩu, thông tin phiên, danh sách máy chủ |
 | [realtime.md](realtime.md) | WebSocket: khung, khóa, hàng đợi, nhịp tim |
 | [conversations.md](conversations.md) | Bạn bè, nhóm, tin gần nhất, lịch sử nhóm |
-| [messages.md](messages.md) | Gửi chữ, trường của tin đến, nhận diện trùng |
+| [messages.md](messages.md) | Gửi chữ, trường của tin đến, nhận diện trùng, thu hồi, trả lời, cảm xúc |
+| [media.md](media.md) | Các loại tin, ảnh, tệp, nhãn dán |
 
 Mức tin cậy ghi ở từng mục:
 

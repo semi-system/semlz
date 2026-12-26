@@ -57,3 +57,69 @@ Semlz đánh dấu tin gốc và giữ nội dung đã nhận, chỉ trên máy 
 dung để giữ. Sự kiện thu hồi không tính là tin chưa đọc.
 
 `chat.delete` là tin tự xóa ở phía mình trên thiết bị khác. Hiện chỉ bỏ qua sự kiện này, không xóa theo.
+
+**Tự thu hồi:** `POST {chat}/api/message/undo` với `toid, msgId, clientId, cliMsgIdUndo`; nhóm
+`{group}/api/group/undomsg` thêm `grid, visibility: 0, imei`. `cliMsgIdUndo` là `cliMsgId` của tin gốc. **[đối chiếu]** Giới hạn thời
+gian cho phép: **[chưa rõ]**, máy chủ từ chối thì báo lỗi.
+
+## Xóa ở phía mình
+
+`POST {chat}/api/message/delete` với `cliMsgId (mới), msgs: [{cliMsgId, globalMsgId, ownerId, destId}], onlyMe: 1, toid, imei`; nhóm
+`{group}/api/group/deletemsg` dùng `grid`, không có `imei`. **[một nguồn: zalux-r]**
+
+Khi xóa trên thiết bị khác, tin `chat.delete` mang mảng `content: [{globalDelMsgId, clientDelMsgId, uidFrom, uidTo}]`. Semlz bỏ
+qua: tin đã có trên máy này chỉ bị xóa khi người dùng xóa tại đây.
+
+## Trả lời
+
+`POST {chat}/api/message/quote` hoặc `{group}/api/group/quote`. **[thật, theo ghi chép của ctdozlite]**
+
+Như tin chữ, thêm `qmsgOwner` (mã người viết tin gốc), `qmsgId`, `qmsgCliId`, `qmsgType` (số ở [media.md](media.md)), `qmsgTs`, `qmsg`
+(chữ của tin gốc), và `qmsgAttach` (chuỗi JSON của `content`) khi tin gốc là ảnh hay tệp. Nhóm thêm `language: "vi"`.
+
+`qmsgOwner` hoặc `qmsgCliId` sai thì máy chủ vẫn nhận, nhưng điện thoại hiện thành tin thường. Vì vậy chỉ cho trả
+lời tin có đủ hai mã.
+
+Tin đến mang trường `quote`, là đối tượng hoặc chuỗi JSON: `globalMsgId, cliMsgId, ownerId, fromD` (tên), `msg`, `ts, attach`.
+
+## Nhắc tên trong nhóm
+
+`POST {group}/api/group/mention`, như tin chữ, thêm `mentionInfo`: chuỗi JSON của mảng `{pos, uid, len, type}`. Vị trí và độ dài
+tính bằng đơn vị UTF-16, gồm cả dấu `@`. `uid: "-1", type: 1` là nhắc tất cả; còn lại `type: 0`. Khi trả lời thì cùng
+trường đó đi với `quote`. **[đối chiếu]** Tin đến mang mảng `mentions` cùng dạng.
+
+## Cảm xúc
+
+`POST {reaction}/api/message/reaction` với `{"react_list": [{"message": "<chuỗi JSON>", "clientId": ms}], "toid"}`; nhóm
+`/api/group/reaction` với `grid, imei`. Dịch vụ `reaction`, dự phòng `https://reaction.chat.zalo.me`. **[đối chiếu]**
+
+Chuỗi JSON: `{"rMsg": [{"gMsgID": <msgId>, "cMsgID": <cliMsgId>, "msgType": 1}], "rIcon", "rType", "source": 6}`. Hai mã là số.
+
+| | `rIcon` | `rType` |
+|---|---|---|
+| ❤️ | `/-heart` | 5 |
+| 👍 | `/-strong` | 3 |
+| 😆 | `:>` | 0 |
+| 😮 | `:o` | 32 |
+| 😭 | `:-((` | 2 |
+| 😡 | `:-h` | 20 |
+| Gỡ | trống | -1 |
+
+Nhận qua WebSocket ở mảng `reacts` và `reactGroups` (cmd 612 khi đang diễn ra, 610 và 611 khi kéo hàng đợi). Mỗi mục có
+`uidFrom, idTo, dName, ts, msgId` và `content` cùng dạng trên; `msgId` là mã của lượt thả, không phải của tin. `rIcon` trống mà
+`rType` từ 0 trở lên thì tra ngược theo bảng. Lần kéo đầu của 610 và 611 dùng `lastId: null`. **[một nguồn]**
+
+Semlz lưu mỗi người một lần cho mỗi biểu tượng, nên xử lý lại cùng một lượt không làm tăng số đếm.
+
+## Đã xem và đang nhập
+
+- Báo đã xem: `POST {chat}/api/message/seenv2` hoặc `{group}/api/group/seenv2` với `msgInfos` (chuỗi JSON) và `imei`. `msgInfos` là
+  `{"data": [{cmi, gmi, si, di, mt, st: 0, at: 0, cmd: 0, ts}], "senderId" | "grid"}`: mã phía gửi, mã máy chủ, người gửi, nhóm hoặc
+  `"0"`, `msgType`, thời gian. **[đối chiếu]**
+- Báo đang nhập: `…/api/message/typing` hoặc `…/api/group/typing` với `toid, destType: 3, imei` hoặc `grid, imei`. Tối đa 4 giây một
+  lần. **[đối chiếu]**
+- Người khác đã nhận, đã xem: cmd 502 và 522, mảng `delivereds`, `seens`. Mỗi mục là đối tượng hoặc chuỗi JSON: người ở `uidFrom`
+  (của ta thì ở `idTo`), mốc là `realMsgId`, không có thì `msgId`, không có nữa thì `ts`. Cmd 502 với sub 2 nghĩa là đã xem dù nằm
+  trong `delivereds`. **[một nguồn: zalux-r]**
+- Người khác đang nhập: `data.actions[]` với `act_type: "typing"`, `data` là chuỗi JSON có `uid`, và `gid` khi là nhóm.
+  **[chưa rõ với nhóm]**
