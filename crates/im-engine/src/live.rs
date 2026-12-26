@@ -1,0 +1,412 @@
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use im_auth::{LoginState, Vault, login_with_qr, new_identity};
+use im_model::{AccountId, ConversationId, ConversationSummary, ErrorCode, MessageRow};
+use im_transport::AuthorizedSession;
+use tokio::runtime::{Builder, Runtime};
+use tokio::sync::watch;
+use tokio::task::spawn_blocking;
+use tokio_util::sync::CancellationToken;
+
+use crate::account::{Account, AccountInfo, AccountStatus, Outgoing};
+use crate::registry::Registry;
+use crate::view::View;
+use crate::{Change, ChangeSet, EngineConfig, LoginId, Paging, RequestId};
+
+/// Real accounts. Only this type and [`Registry`] know that there can be several.
+pub(crate) struct Live {
+    shared: Arc<Shared>,
+    /// Taken when dropped.
+    runtime: Option<Runtime>,
+}
+
+struct Shared {
+    config: EngineConfig,
+    changes: Arc<ChangeSet>,
+    registry: Mutex<Registry>,
+    accounts: Mutex<Vec<Arc<Account>>>,
+    logins: Mutex<HashMap<LoginId, Login>>,
+    /// Held while an account is added, replaced or removed, so that these never overlap.
+    changing: tokio::sync::Mutex<()>,
+    view: View,
+}
+
+struct Login {
+    state: LoginState,
+    cancel: CancellationToken,
+}
+
+impl Live {
+    pub(crate) fn start(config: EngineConfig, changes: Arc<ChangeSet>) -> Result<Self, ErrorCode> {
+        let registry = Registry::load(&config.data_dir).map_err(|_| ErrorCode::Internal)?;
+        let runtime = Builder::new_multi_thread()
+            .worker_threads(2)
+            .thread_name("engine")
+            .enable_all()
+            .build();
+        let runtime = runtime.map_err(|_| ErrorCode::Internal)?;
+        let (view, worker) = View::new(changes.clone());
+        runtime.spawn(worker);
+
+        let entries = registry.entries().to_vec();
+        let shared = Arc::new(Shared {
+            config,
+            changes,
+            registry: Mutex::new(registry),
+            accounts: Mutex::default(),
+            logins: Mutex::default(),
+            changing: tokio::sync::Mutex::default(),
+            view,
+        });
+        for entry in entries {
+            if let Some(id) = entry.id() {
+                let account = shared.account(id, entry.name);
+                lock(&shared.accounts).push(account.clone());
+                runtime.spawn(account.restore());
+            }
+        }
+        shared.changes.mark(Change::Accounts);
+        Ok(Self {
+            shared,
+            runtime: Some(runtime),
+        })
+    }
+
+    pub(crate) fn account_infos(&self) -> Vec<AccountInfo> {
+        lock(&self.shared.accounts)
+            .iter()
+            .map(|account| account.info())
+            .collect()
+    }
+
+    pub(crate) fn conversations(&self, account: &AccountId) -> Arc<Vec<ConversationSummary>> {
+        self.shared
+            .find(account)
+            .map(|account| account.conversations())
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn message_window(
+        &self,
+        account: &AccountId,
+        id: &ConversationId,
+    ) -> Arc<Vec<MessageRow>> {
+        self.shared.view.rows(account, id)
+    }
+
+    pub(crate) fn page(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        id: &ConversationId,
+        paging: Paging,
+    ) {
+        match self.shared.find(account).map(|account| account.store()) {
+            Some(Some(store)) => {
+                self.shared
+                    .view
+                    .page(request, *account, id.clone(), store, paging)
+            }
+            Some(None) => self.shared.done(request, Err(ErrorCode::Internal)),
+            None => self.shared.done(request, Err(ErrorCode::NotFound)),
+        }
+    }
+
+    pub(crate) fn send_text(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        to: &ConversationId,
+        text: String,
+    ) {
+        let result = match self.shared.find(account) {
+            None => Err(ErrorCode::NotFound),
+            Some(_) if text.trim().is_empty() => Err(ErrorCode::Rejected),
+            Some(account) => account.send(Outgoing::New {
+                request,
+                to: to.clone(),
+                text,
+            }),
+        };
+        self.shared.failed(request, result);
+    }
+
+    pub(crate) fn retry_send(&self, request: RequestId, account: &AccountId, local_id: i64) {
+        let result = match self.shared.find(account) {
+            None => Err(ErrorCode::NotFound),
+            Some(account) => account.send(Outgoing::Retry { request, local_id }),
+        };
+        self.shared.failed(request, result);
+    }
+
+    pub(crate) fn mark_read(&self, request: RequestId, account: &AccountId, id: &ConversationId) {
+        let id = id.clone();
+        self.with_account(request, account, async move |_, account| {
+            account.mark_read(&id).await
+        });
+    }
+
+    pub(crate) fn sign_out(&self, request: RequestId, account: &AccountId) {
+        self.with_account(request, account, async |shared, account| {
+            let _guard = shared.changing.lock().await;
+            account.stop().await;
+            account.set_status(AccountStatus::Expired);
+            account.refresh_shown().await;
+            let forgotten = spawn_blocking(move || account.vault.forget_session()).await;
+            forgotten
+                .ok()
+                .and_then(Result::ok)
+                .ok_or(ErrorCode::Internal)
+        });
+    }
+
+    pub(crate) fn delete_data(&self, request: RequestId, account: &AccountId) {
+        self.with_account(request, account, async |shared, account| {
+            let _guard = shared.changing.lock().await;
+            account.stop().await;
+            shared.view.forget(account.id);
+            account.close_store().await;
+            let (all, removed) = (shared.clone(), account.clone());
+            let deleted = spawn_blocking(move || {
+                // Without its key the data is unreadable, even if a file could not be removed.
+                removed
+                    .vault
+                    .delete_keys()
+                    .map_err(|_| ErrorCode::Internal)?;
+                lock(&all.registry)
+                    .remove(removed.id)
+                    .map_err(|_| ErrorCode::Internal)?;
+                match std::fs::remove_dir_all(&removed.folder) {
+                    Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                        Err(ErrorCode::Internal)
+                    }
+                    _ => Ok(()),
+                }
+            });
+            let result = deleted.await.unwrap_or(Err(ErrorCode::Internal));
+            lock(&shared.accounts).retain(|other| other.id != account.id);
+            shared.changes.mark(Change::Accounts);
+            result
+        });
+    }
+
+    pub(crate) fn start_login(&self, id: LoginId, renew: Option<AccountId>) {
+        let cancel = CancellationToken::new();
+        let login = Login {
+            state: LoginState::Requesting,
+            cancel: cancel.clone(),
+        };
+        lock(&self.shared.logins).insert(id, login);
+        let shared = self.shared.clone();
+        self.spawn(async move {
+            // Ends by itself when cancelled, so that nothing is left half done.
+            shared.log_in(id, renew, cancel).await;
+        });
+    }
+
+    pub(crate) fn login_state(&self, id: LoginId) -> Option<LoginState> {
+        lock(&self.shared.logins)
+            .get(&id)
+            .map(|login| login.state.clone())
+    }
+
+    pub(crate) fn cancel_login(&self, id: LoginId) {
+        if let Some(login) = lock(&self.shared.logins).remove(&id) {
+            login.cancel.cancel();
+        }
+    }
+
+    fn with_account<F>(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        run: impl FnOnce(Arc<Shared>, Arc<Account>) -> F,
+    ) where
+        F: Future<Output = Result<(), ErrorCode>> + Send + 'static,
+    {
+        let shared = self.shared.clone();
+        match shared.find(account) {
+            None => shared.done(request, Err(ErrorCode::NotFound)),
+            Some(account) => {
+                let work = run(shared.clone(), account);
+                self.spawn(async move { shared.done(request, work.await) });
+            }
+        }
+    }
+
+    fn spawn(&self, work: impl Future<Output = ()> + Send + 'static) {
+        if let Some(runtime) = &self.runtime {
+            runtime.spawn(work);
+        }
+    }
+}
+
+impl Drop for Live {
+    fn drop(&mut self) {
+        let Some(runtime) = self.runtime.take() else {
+            return;
+        };
+        lock(&self.shared.logins)
+            .drain()
+            .for_each(|(_, login)| login.cancel.cancel());
+        let accounts = std::mem::take(&mut *lock(&self.shared.accounts));
+        runtime.block_on(async {
+            let _guard = self.shared.changing.lock().await;
+            let stopping: Vec<_> = accounts
+                .into_iter()
+                .map(|account| {
+                    tokio::spawn(async move {
+                        account.stop().await;
+                        account.close_store().await;
+                    })
+                })
+                .collect();
+            for account in stopping {
+                let _ = account.await;
+            }
+        });
+        runtime.shutdown_timeout(Duration::from_secs(1));
+    }
+}
+
+impl Shared {
+    fn find(&self, id: &AccountId) -> Option<Arc<Account>> {
+        lock(&self.accounts)
+            .iter()
+            .find(|account| account.id == *id)
+            .cloned()
+    }
+
+    fn account(&self, id: AccountId, name: String) -> Arc<Account> {
+        let folder = self.config.data_dir.join("accounts").join(id.to_string());
+        let vault = Vault::new(&folder, id, self.config.secrets.clone());
+        Account::new(
+            id,
+            folder,
+            name,
+            vault,
+            self.config.http.clone(),
+            self.changes.clone(),
+            self.view.clone(),
+        )
+    }
+
+    fn done(&self, request: RequestId, result: Result<(), ErrorCode>) {
+        self.changes.mark(Change::CommandDone { request, result });
+    }
+
+    /// For commands that are answered elsewhere if they succeed.
+    fn failed(&self, request: RequestId, result: Result<(), ErrorCode>) {
+        if result.is_err() {
+            self.done(request, result);
+        }
+    }
+
+    async fn log_in(
+        self: Arc<Self>,
+        id: LoginId,
+        renew: Option<AccountId>,
+        cancel: CancellationToken,
+    ) {
+        let profile = self.config.profile.clone();
+        let known = renew.and_then(|account| self.find(&account));
+        let identity = match known.clone() {
+            // The file of an account that has signed out is gone, and its identity with it.
+            Some(account) => match spawn_blocking(move || account.vault.load()).await {
+                Ok(Ok(Some(session))) => session.identity,
+                _ => new_identity(&profile.user_agent),
+            },
+            None => new_identity(&profile.user_agent),
+        };
+        let (sender, mut states) = watch::channel(LoginState::Requesting);
+        let config = &self.config;
+        let attempt = login_with_qr(
+            &config.http,
+            config.auth_url.clone(),
+            profile,
+            identity,
+            sender,
+            cancel.clone(),
+        );
+        let follow = async {
+            while states.changed().await.is_ok() {
+                let state = states.borrow_and_update().clone();
+                // "Authorized" is announced below, once the account can be used.
+                if state != LoginState::Authorized {
+                    self.set_login(id, state);
+                }
+            }
+        };
+        let (Ok(session), ()) = tokio::join!(attempt, follow) else {
+            return;
+        };
+        if cancel.is_cancelled() {
+            return;
+        }
+        let result = self.adopt(session, renew).await;
+        self.set_login(
+            id,
+            result.map_or_else(LoginState::Failed, |()| LoginState::Authorized),
+        );
+    }
+
+    fn set_login(&self, id: LoginId, state: LoginState) {
+        // A cancelled login is no longer in the list.
+        if let Some(login) = lock(&self.logins).get_mut(&id) {
+            login.state = state;
+            self.changes.mark(Change::Login(id));
+        }
+    }
+
+    /// Gives the session to its account, which may be new.
+    async fn adopt(
+        self: &Arc<Self>,
+        session: AuthorizedSession,
+        renew: Option<AccountId>,
+    ) -> Result<(), ErrorCode> {
+        let _guard = self.changing.lock().await;
+        let known = lock(&self.registry).find(&session.remote_uid);
+        if renew.is_some() && renew != known {
+            return Err(ErrorCode::WrongAccount);
+        }
+        let existing = known.and_then(|id| self.find(&id));
+        let is_new = existing.is_none();
+        let account = match existing {
+            Some(account) => {
+                account.stop().await;
+                account
+            }
+            None => self.account(
+                known.unwrap_or_else(AccountId::random),
+                session.display_name.clone(),
+            ),
+        };
+        account.open_store().await?;
+        account.set_name(&session.display_name);
+
+        let (shared, saving) = (self.clone(), account.clone());
+        let saved = spawn_blocking(move || {
+            saving
+                .vault
+                .save(&session)
+                .map_err(|_| ErrorCode::Internal)?;
+            lock(&shared.registry)
+                .put(saving.id, &session.remote_uid, &session.display_name)
+                .map_err(|_| ErrorCode::Internal)?;
+            Ok(session)
+        });
+        let session = saved.await.unwrap_or(Err(ErrorCode::Internal))?;
+        if is_new {
+            lock(&self.accounts).push(account.clone());
+        }
+        account.run(session, false);
+        self.changes.mark(Change::Accounts);
+        Ok(())
+    }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}

@@ -30,13 +30,21 @@ pub(crate) fn apply(
         }
         let conversation = find_or_create(db, &message.conversation)?;
         if has_server_id(db, conversation, &message.server_id)? {
+            if !adopt_time(db, conversation, &message)? {
+                continue;
+            }
+            if !changed.contains(&message.conversation) {
+                changed.push(message.conversation);
+            }
             continue;
         }
-        let row = match confirm(db, conversation, &message)? {
-            Some(row) => row,
-            None => insert(db, conversation, &message)?,
-        };
-        update_summary(db, conversation, row, &message)?;
+        if confirm(db, conversation, &message)? {
+            find_latest(db, conversation)?;
+            mark_unread(db, conversation, &message)?;
+        } else {
+            let row = insert(db, conversation, &message)?;
+            update_summary(db, conversation, row, &message)?;
+        }
         if !changed.contains(&message.conversation) {
             changed.push(message.conversation);
         }
@@ -50,31 +58,60 @@ fn has_server_id(db: &Connection, conversation: i64, server_id: &str) -> Result<
     Ok(query.exists(params![conversation, server_id])?)
 }
 
+/// The answer to our request came first and did not tell the time; the server's copy does.
+fn adopt_time(
+    db: &Connection,
+    conversation: i64,
+    message: &IncomingMessage,
+) -> Result<bool, StoreError> {
+    if !message.outgoing {
+        return Ok(false);
+    }
+    let changed = db
+        .prepare_cached(
+            "UPDATE messages SET ts_ms = ?1
+             WHERE conversation = ?2 AND server_id = ?3 AND outgoing = 1 AND ts_ms <> ?1",
+        )?
+        .execute(params![message.ts_ms, conversation, message.server_id])?;
+    if changed > 0 {
+        find_latest(db, conversation)?;
+    }
+    Ok(changed > 0)
+}
+
+/// Looks up which message is the latest, after one of them has moved or gone.
+fn find_latest(db: &Connection, conversation: i64) -> Result<(), StoreError> {
+    db.prepare_cached(
+        "UPDATE conversations SET (last_message, last_ts_ms, preview) =
+             (SELECT id, ts_ms, body FROM messages WHERE conversation = ?1 ORDER BY ts_ms DESC, id DESC LIMIT 1)
+         WHERE id = ?1",
+    )?
+    .execute([conversation])?;
+    Ok(())
+}
+
 /// Joins the server's copy of our message with the row that is waiting for it.
 fn confirm(
     db: &Connection,
     conversation: i64,
     message: &IncomingMessage,
-) -> Result<Option<i64>, StoreError> {
+) -> Result<bool, StoreError> {
     let Some(client_id) = message.client_id.filter(|_| message.outgoing) else {
-        return Ok(None);
+        return Ok(false);
     };
     let mut update = db.prepare_cached(
         "UPDATE messages SET server_id = ?1, state = ?2, ts_ms = ?3
-         WHERE conversation = ?4 AND client_id = ?5 AND outgoing = 1 AND server_id IS NULL RETURNING id",
+         WHERE conversation = ?4 AND client_id = ?5 AND outgoing = 1 AND server_id IS NULL",
     )?;
     let sent = state_number(MessageState::Sent);
-    let row = update.query_row(
-        params![
-            message.server_id,
-            sent,
-            message.ts_ms,
-            conversation,
-            client_id.cast_signed()
-        ],
-        |row| row.get(0),
-    );
-    Ok(row.optional()?)
+    let changed = update.execute(params![
+        message.server_id,
+        sent,
+        message.ts_ms,
+        conversation,
+        client_id.cast_signed()
+    ])?;
+    Ok(changed > 0)
 }
 
 fn insert(
@@ -129,33 +166,40 @@ fn update_summary(
         )?
         .execute(params![message.sender_name, conversation])?;
     }
-    let latest = set_latest(db, conversation, row, message.ts_ms, &message.body)?;
-    if message.live && from_other {
+    set_latest(db, conversation, row, message.ts_ms, &message.body)?;
+    mark_unread(db, conversation, message)
+}
+
+fn mark_unread(
+    db: &Connection,
+    conversation: i64,
+    message: &IncomingMessage,
+) -> Result<(), StoreError> {
+    if message.live && !message.outgoing {
         db.prepare_cached("UPDATE conversations SET unread = unread + 1 WHERE id = ?1")?
             .execute([conversation])?;
-    } else if message.live && latest {
-        // We answered, here or on another device, so everything before has been read.
+    } else if message.live {
+        // We wrote, here or on another device, so what came before has been read.
         db.prepare_cached("UPDATE conversations SET unread = 0 WHERE id = ?1")?
             .execute([conversation])?;
     }
     Ok(())
 }
 
-/// Whether the message is now the conversation's latest.
+/// Makes the message the conversation's latest, unless there is a newer one.
 fn set_latest(
     db: &Connection,
     conversation: i64,
     row: i64,
     ts_ms: i64,
     body: &str,
-) -> Result<bool, StoreError> {
-    let changed = db
-        .prepare_cached(
-            "UPDATE conversations SET last_message = ?1, last_ts_ms = ?2, preview = ?3
+) -> Result<(), StoreError> {
+    db.prepare_cached(
+        "UPDATE conversations SET last_message = ?1, last_ts_ms = ?2, preview = ?3
              WHERE id = ?4 AND (last_message IS NULL OR last_message = ?1 OR last_ts_ms <= ?2)",
-        )?
-        .execute(params![row, ts_ms, body, conversation])?;
-    Ok(changed > 0)
+    )?
+    .execute(params![row, ts_ms, body, conversation])?;
+    Ok(())
 }
 
 pub(crate) fn insert_outgoing(
@@ -166,6 +210,11 @@ pub(crate) fn insert_outgoing(
     ts_ms: i64,
 ) -> Result<i64, StoreError> {
     let conversation = find_or_create(db, id)?;
+    // At the bottom, where it was typed, even if this computer's clock is behind.
+    let last_ts_ms: i64 = db
+        .prepare_cached("SELECT last_ts_ms FROM conversations WHERE id = ?1")?
+        .query_row([conversation], |row| row.get(0))?;
+    let ts_ms = ts_ms.max(last_ts_ms);
     db.prepare_cached(
         "INSERT INTO messages (conversation, client_id, sender_id, sender_name, body, kind, ts_ms, outgoing, state)
          VALUES (?1, ?2, '', '', ?3, ?4, ?5, 1, ?6)",
@@ -206,13 +255,7 @@ pub(crate) fn set_outgoing_state(
         // The server's copy came first and did not name our id, so it got a row of its own.
         db.execute("DELETE FROM messages_text WHERE rowid = ?1", [row])?;
         db.execute("DELETE FROM messages WHERE id = ?1", [row])?;
-        db.execute(
-            "UPDATE conversations SET last_message =
-                 (SELECT id FROM messages WHERE conversation = ?1 ORDER BY ts_ms DESC, id DESC LIMIT 1)
-             WHERE id = ?1 AND last_message = ?2",
-            [conversation, row],
-        )?;
-        return Ok(());
+        return find_latest(db, conversation);
     }
     db.prepare_cached("UPDATE messages SET state = ?1, server_id = ?2 WHERE id = ?3")?
         .execute(params![state_number(state), server_id, row])?;

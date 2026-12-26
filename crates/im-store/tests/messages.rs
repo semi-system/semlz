@@ -501,3 +501,87 @@ async fn interrupted_sends_can_be_marked_while_open() {
         MessageState::Uncertain
     );
 }
+
+/// The clock of this computer may be wrong in either direction; the server's decides.
+#[tokio::test]
+async fn confirmed_messages_take_the_servers_time() {
+    for echo_first in [true, false] {
+        let f = fixture();
+        let a = direct("7");
+        f.store
+            .insert_outgoing(&a, 99, "của ta", 9_000)
+            .await
+            .unwrap(); // Our clock is ahead.
+        let steps = async |echo_now: bool| {
+            if echo_now {
+                f.store
+                    .apply(vec![echo(&a, "1", 99, "của ta")], None)
+                    .await
+                    .unwrap() // At 500.
+            } else {
+                f.store
+                    .set_outgoing_state(99, MessageState::Sent, Some("1"))
+                    .await
+                    .unwrap();
+                vec![]
+            }
+        };
+        steps(echo_first).await;
+        let changed = steps(!echo_first).await;
+        assert_eq!(
+            changed.is_empty(),
+            echo_first,
+            "a change of time is a change"
+        );
+        f.store
+            .apply(vec![message(&a, "2", 600, "trả lời")], None)
+            .await
+            .unwrap();
+
+        let rows = f.store.window(&a, None, 10).await.unwrap();
+        assert_eq!(
+            rows.iter().map(|r| (&*r.body, r.ts_ms)).collect::<Vec<_>>(),
+            [("của ta", 500), ("trả lời", 600)]
+        );
+        let summary = f.store.conversations().await.unwrap().remove(0);
+        assert_eq!(
+            (&*summary.preview, summary.last_ts_ms),
+            ("trả lời", 600),
+            "echo_first = {echo_first}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_message_that_moves_back_gives_way_to_a_newer_one() {
+    let f = fixture();
+    let a = direct("7");
+    f.store
+        .insert_outgoing(&a, 99, "của ta", 9_000)
+        .await
+        .unwrap();
+    f.store
+        .apply(vec![message(&a, "2", 600, "của họ")], None)
+        .await
+        .unwrap();
+    f.store
+        .apply(vec![echo(&a, "1", 99, "của ta")], None)
+        .await
+        .unwrap();
+    let summary = f.store.conversations().await.unwrap().remove(0);
+    assert_eq!((&*summary.preview, summary.last_ts_ms), ("của họ", 600));
+}
+
+#[tokio::test]
+async fn a_new_message_goes_to_the_bottom_even_if_our_clock_is_behind() {
+    let f = fixture();
+    let a = direct("7");
+    f.store
+        .apply(vec![message(&a, "1", 9_000, "của họ")], None)
+        .await
+        .unwrap();
+    f.store.insert_outgoing(&a, 99, "của ta", 5).await.unwrap();
+    let rows = f.store.window(&a, None, 10).await.unwrap();
+    assert_eq!(rows.last().unwrap().body, "của ta");
+    assert_eq!(f.store.conversations().await.unwrap()[0].preview, "của ta");
+}

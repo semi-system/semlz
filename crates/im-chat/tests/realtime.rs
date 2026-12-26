@@ -432,3 +432,29 @@ async fn waking_from_sleep_reconnects_at_once() {
     c.server.accept().await;
     assert!(start.elapsed().as_secs() < 60, "{:?}", start.elapsed());
 }
+
+#[tokio::test]
+async fn an_empty_queue_counts_as_read_so_that_later_messages_are_news() {
+    let mut c = client().await;
+    let mut peer = c.server.accept().await;
+    peer.greet(&[(510, 1)]).await;
+    peer.receive().await;
+    peer.send(510, 1, json!({"data": {"msgs": [], "more": 0}}))
+        .await;
+    peer.send(501, 0, json!({"data": {"msgs": [message(1)]}}))
+        .await;
+    c.wait_until_stored().await;
+    drop(peer);
+
+    let mut peer = c.server.accept().await;
+    peer.greet(&[(510, 1)]).await;
+    first_pull(&peer.receive().await.2);
+    peer.send(
+        510,
+        1,
+        json!({"data": {"msgs": [message(1), message(2)], "more": 0, "lastActionId": 7}}),
+    )
+    .await;
+    c.wait_until_stored().await;
+    assert_eq!(c.store.conversations().await.unwrap()[0].unread, 2);
+}

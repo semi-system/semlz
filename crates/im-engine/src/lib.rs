@@ -1,101 +1,174 @@
 //! Connects the feature modules and presents them to the interface.
 
+mod account;
 mod changes;
 mod demo;
+mod live;
+mod registry;
+mod view;
 
-use std::collections::HashMap;
-use std::ops::Range;
+use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use im_auth::SecretStore;
 use im_model::{AccountId, ConversationId, ConversationSummary, ErrorCode, MessageRow};
+use im_transport::{HttpClient, SessionProfile};
+use url::Url;
 
-pub use changes::{Change, ChangeSet, RequestId, Waker};
-use demo::Demo;
+pub use account::{AccountInfo, AccountStatus};
+pub use changes::{Change, ChangeSet, LoginId, RequestId, Waker};
+use demo::DemoSource;
+pub use im_auth::LoginState;
+use live::Live;
 
 /// Messages added by one load.
 pub const PAGE_SIZE: usize = 50;
 /// Messages of one conversation held in memory at a time.
 pub const WINDOW_MAX: usize = 200;
 
-/// Every method returns at once. Commands answer with a [`Change::CommandDone`].
-pub struct Engine {
-    changes: ChangeSet,
-    next_request: AtomicU64,
-    demo: Demo,
-    summaries: Arc<Vec<ConversationSummary>>,
-    windows: Mutex<HashMap<ConversationId, Window>>,
+pub struct EngineConfig {
+    pub data_dir: PathBuf,
+    pub auth_url: Url,
+    pub profile: SessionProfile,
+    pub secrets: Arc<dyn SecretStore>,
+    pub http: HttpClient,
 }
 
-struct Window {
-    range: Range<usize>,
-    rows: Arc<Vec<MessageRow>>,
+/// Every method returns at once. Commands answer with a [`Change::CommandDone`].
+///
+/// Dropping the engine disconnects all accounts and may take a few seconds.
+pub struct Engine {
+    changes: Arc<ChangeSet>,
+    next_request: AtomicU64,
+    source: Source,
+}
+
+enum Source {
+    Demo(DemoSource),
+    Live(Live),
+}
+
+/// Which part of a conversation to show.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Paging {
+    Newest,
+    Older,
+    Newer,
 }
 
 impl Engine {
+    /// Starts with the accounts saved earlier. They appear at once and connect in the background.
+    pub fn new(config: EngineConfig, waker: Arc<dyn Waker>) -> Result<Self, ErrorCode> {
+        let changes = Arc::new(ChangeSet::new(waker));
+        let live = Live::start(config, changes.clone())?;
+        Ok(Self {
+            changes,
+            next_request: AtomicU64::new(1),
+            source: Source::Live(live),
+        })
+    }
+
     /// An engine that serves generated conversations and never touches the network.
     pub fn demo(waker: Arc<dyn Waker>, conversations: usize, messages: usize) -> Self {
-        let demo = Demo::new(conversations, messages);
         Self {
-            changes: ChangeSet::new(waker),
+            changes: Arc::new(ChangeSet::new(waker)),
             next_request: AtomicU64::new(1),
-            summaries: Arc::new(demo.summaries()),
-            demo,
-            windows: Mutex::default(),
+            source: Source::Demo(DemoSource::new(conversations, messages)),
         }
     }
 
     pub fn accounts(&self) -> Vec<AccountId> {
-        vec![self.demo.account()]
+        self.account_infos().iter().map(|info| info.id).collect()
+    }
+
+    pub fn account_infos(&self) -> Vec<AccountInfo> {
+        match &self.source {
+            Source::Demo(demo) => vec![AccountInfo {
+                id: demo.account(),
+                display_name: "Dữ liệu mẫu".into(),
+                status: AccountStatus::Online,
+                unread: 0,
+            }],
+            Source::Live(live) => live.account_infos(),
+        }
     }
 
     /// Newest first.
     pub fn conversations(&self, account: &AccountId) -> Arc<Vec<ConversationSummary>> {
-        if *account == self.demo.account() {
-            self.summaries.clone()
-        } else {
-            Arc::default()
+        match &self.source {
+            Source::Demo(demo) => demo.conversations(account),
+            Source::Live(live) => live.conversations(account),
         }
     }
 
     /// Starts over at the newest messages, also when the conversation is already open. Success
     /// always announces the messages, because whoever opens a conversation has none yet.
     pub fn open_conversation(&self, account: &AccountId, id: &ConversationId) -> RequestId {
-        if self.demo.position(account, id).is_some() {
-            self.windows().remove(id);
-        }
-        let end = self.demo.message_count();
-        self.show(account, id, |_| Some(end.saturating_sub(PAGE_SIZE)..end))
+        self.page(account, id, Paging::Newest)
     }
 
     /// Past [`WINDOW_MAX`] the newest messages leave the window.
     pub fn load_older(&self, account: &AccountId, id: &ConversationId) -> RequestId {
-        self.show(account, id, |open| {
-            let Range { start, end } = open?;
-            let start = start.saturating_sub(PAGE_SIZE);
-            Some(start..end.min(start + WINDOW_MAX))
-        })
+        self.page(account, id, Paging::Older)
     }
 
     /// Past [`WINDOW_MAX`] the oldest messages leave the window.
     pub fn load_newer(&self, account: &AccountId, id: &ConversationId) -> RequestId {
-        let last = self.demo.message_count();
-        self.show(account, id, |open| {
-            let Range { start, end } = open?;
-            let end = (end + PAGE_SIZE).min(last);
-            Some(start.max(end.saturating_sub(WINDOW_MAX))..end)
-        })
+        self.page(account, id, Paging::Newer)
     }
 
-    /// Oldest first. Empty until the conversation has been opened.
+    /// Oldest first. Empty unless this is an open conversation.
     pub fn message_window(&self, account: &AccountId, id: &ConversationId) -> Arc<Vec<MessageRow>> {
-        if *account != self.demo.account() {
-            return Arc::default();
+        match &self.source {
+            Source::Demo(demo) => demo.message_window(account, id),
+            Source::Live(live) => live.message_window(account, id),
         }
-        self.windows()
-            .get(id)
-            .map(|w| w.rows.clone())
-            .unwrap_or_default()
+    }
+
+    /// Shows a code to scan. `renew` is an account whose session has ended: it signs in again as
+    /// the same computer, and only its owner is accepted.
+    pub fn start_login(&self, renew: Option<&AccountId>) -> LoginId {
+        let id = self.next_request();
+        if let Source::Live(live) = &self.source {
+            live.start_login(id, renew.copied());
+        }
+        id
+    }
+
+    /// `None` once cancelled, and for unknown logins.
+    pub fn login_state(&self, id: LoginId) -> Option<LoginState> {
+        self.live()?.login_state(id)
+    }
+
+    pub fn cancel_login(&self, id: LoginId) {
+        if let Some(live) = self.live() {
+            live.cancel_login(id);
+        }
+    }
+
+    /// Answers once the message is in the conversation. Its state then tells how sending went.
+    pub fn send_text(&self, account: &AccountId, to: &ConversationId, text: String) -> RequestId {
+        self.command(|live, request| live.send_text(request, account, to, text))
+    }
+
+    /// Sends a message again that failed or whose result is unclear.
+    pub fn retry_send(&self, account: &AccountId, local_id: i64) -> RequestId {
+        self.command(|live, request| live.retry_send(request, account, local_id))
+    }
+
+    pub fn mark_read(&self, account: &AccountId, id: &ConversationId) -> RequestId {
+        self.command(|live, request| live.mark_read(request, account, id))
+    }
+
+    /// Ends the session on this machine. The history stays and can be read.
+    pub fn sign_out(&self, account: &AccountId) -> RequestId {
+        self.command(|live, request| live.sign_out(request, account))
+    }
+
+    /// Removes the account with its history from this machine.
+    pub fn delete_data(&self, account: &AccountId) -> RequestId {
+        self.command(|live, request| live.delete_data(request, account))
     }
 
     /// Answers a command that could not be carried out.
@@ -112,50 +185,36 @@ impl Engine {
         self.changes.take()
     }
 
-    fn show(
-        &self,
-        account: &AccountId,
-        id: &ConversationId,
-        next: impl FnOnce(Option<Range<usize>>) -> Option<Range<usize>>,
-    ) -> RequestId {
+    fn page(&self, account: &AccountId, id: &ConversationId, paging: Paging) -> RequestId {
         let request = self.next_request();
-        let result = self
-            .move_window(account, id, next)
-            .ok_or(ErrorCode::NotFound);
-        if result == Ok(true) {
-            self.changes.mark(Change::Messages(*account, id.clone()));
+        match &self.source {
+            Source::Demo(demo) => {
+                let result = demo.page(&self.changes, account, id, paging);
+                self.changes.mark(Change::CommandDone { request, result });
+            }
+            Source::Live(live) => live.page(request, account, id, paging),
         }
-        self.changes.mark(Change::CommandDone {
-            request,
-            result: result.map(|_| ()),
-        });
         request
     }
 
-    /// Whether the window moved, or `None` if there is no such conversation.
-    fn move_window(
-        &self,
-        account: &AccountId,
-        id: &ConversationId,
-        next: impl FnOnce(Option<Range<usize>>) -> Option<Range<usize>>,
-    ) -> Option<bool> {
-        let index = self.demo.position(account, id)?;
-        let mut windows = self.windows();
-        let current = windows.get(id).map(|w| w.range.clone());
-        let range = next(current.clone())?;
-        if current.as_ref() == Some(&range) {
-            return Some(false);
+    /// Commands that only make sense for real accounts.
+    fn command(&self, run: impl FnOnce(&Live, RequestId)) -> RequestId {
+        let Some(live) = self.live() else {
+            return self.reject(ErrorCode::Rejected);
+        };
+        let request = self.next_request();
+        run(live, request);
+        request
+    }
+
+    fn live(&self) -> Option<&Live> {
+        match &self.source {
+            Source::Demo(_) => None,
+            Source::Live(live) => Some(live),
         }
-        let rows = Arc::new(self.demo.rows(index, range.clone()));
-        windows.insert(id.clone(), Window { range, rows });
-        Some(true)
     }
 
     fn next_request(&self) -> RequestId {
         self.next_request.fetch_add(1, Ordering::Relaxed)
-    }
-
-    fn windows(&self) -> MutexGuard<'_, HashMap<ConversationId, Window>> {
-        self.windows.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }

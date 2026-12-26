@@ -3,6 +3,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$HOME/build/semlz/cargo}"
+eval "$(bash tools/build_openssl.sh)"
 logs=$(mktemp -d)
 trap 'rm -rf "$logs"' EXIT
 

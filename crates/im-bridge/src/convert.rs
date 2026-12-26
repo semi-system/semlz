@@ -62,7 +62,8 @@ pub(crate) fn change_item(change: Change) -> ffi::ChangeItem {
         error: 0,
     };
     match change {
-        Change::Accounts => {}
+        // The interface learns about logins from milestone 1, task 9 on.
+        Change::Accounts | Change::Login(_) => {}
         Change::Conversations(account) => {
             item.kind = ffi::ChangeKind::Conversations;
             item.account = account.to_string();

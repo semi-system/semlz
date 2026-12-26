@@ -24,6 +24,8 @@ const DEAD_AFTER: Duration = Duration::from_secs(75);
 const SLEEP_JUMP: Duration = Duration::from_secs(15);
 const STABLE_AFTER: Duration = Duration::from_secs(10);
 const MAX_PAGES: u32 = 150;
+/// The cursor of a queue that has been read and had nothing in it.
+const EMPTY: &str = "0";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LinkState {
@@ -260,8 +262,11 @@ impl Link {
         let live = pull.as_ref().is_none_or(|pull| !pull.history);
         let messages = parse_messages(data, &self.session.remote_uid, live);
 
-        // Only answers to our own requests move a cursor.
-        let last_id = pull.as_ref().and_then(|_| id(&data["lastActionId"]));
+        // Only answers to our own requests move a cursor. An empty queue is remembered as well.
+        let known = self.cursors.contains_key(&queue);
+        let last_id = pull
+            .as_ref()
+            .and_then(|_| id(&data["lastActionId"]).or_else(|| (!known).then(|| EMPTY.to_owned())));
         let moved = last_id.filter(|last| self.cursors.get(&queue) != Some(last));
         if !messages.is_empty() || moved.is_some() {
             let cursor = moved.clone().map(|last_id| Cursor {
@@ -316,7 +321,7 @@ impl Link {
 
     /// Asks for what follows the queue's cursor, or for its beginning if there is none.
     async fn pull(&mut self, connection: &mut Connection, queue: (u16, u8)) -> Result<(), End> {
-        let cursor = self.cursors.get(&queue);
+        let cursor = self.cursors.get(&queue).filter(|last_id| *last_id != EMPTY);
         let body = json!({
             "first": cursor.is_none(),
             "reqId": format!("req_{}", self.requests),

@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use im_model::{AccountId, ConversationId, ErrorCode};
 
 pub type RequestId = u64;
+pub type LoginId = u64;
 
 /// Tells the interface, from any thread, that there is something to `take`.
 pub trait Waker: Send + Sync {
@@ -13,6 +14,7 @@ pub trait Waker: Send + Sync {
 /// What the interface should read again. Carries no data, so repeats can be dropped.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Change {
+    Login(LoginId),
     Accounts,
     Conversations(AccountId),
     Messages(AccountId, ConversationId),

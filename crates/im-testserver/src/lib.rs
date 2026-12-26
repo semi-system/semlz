@@ -41,7 +41,6 @@ struct Inner {
     requests: Vec<Request>,
     devices: HashMap<String, String>,
     next_id: u64,
-    connections: usize,
 }
 
 #[derive(Default)]
@@ -50,6 +49,7 @@ struct User {
     friends: Vec<(String, String)>,
     sockets: Vec<mpsc::UnboundedSender<Message>>,
     connected: usize,
+    pulled: usize,
     expired: bool,
     refuse: Option<i64>,
     delay: Duration,
@@ -166,6 +166,11 @@ impl TestServer {
     /// How often the user's client has connected so far.
     pub fn connections_made(&self, uid: &str) -> usize {
         self.shared.lock().users[uid].connected
+    }
+
+    /// How often the user's client has asked for its queue.
+    pub fn queue_reads(&self, uid: &str) -> usize {
+        self.shared.lock().users[uid].pulled
     }
 
     pub fn open_sockets(&self, uid: &str) -> usize {
@@ -414,7 +419,6 @@ async fn talk(shared: Arc<Shared>, uid: String, mut socket: WebSocket) {
     let (sender, mut outgoing) = mpsc::unbounded_channel();
     {
         let mut state = shared.lock();
-        state.connections += 1;
         let user = state.users.get_mut(&uid).unwrap();
         user.connected += 1;
         let greeting = if user.expired {
@@ -438,7 +442,12 @@ async fn talk(shared: Arc<Shared>, uid: String, mut socket: WebSocket) {
                 let Message::Binary(bytes) = message else { continue };
                 if u16::from_le_bytes([bytes[1], bytes[2]]) == 510 {
                     let request: Value = serde_json::from_slice(&bytes[4..]).unwrap();
-                    let page = queue_page(&shared.lock().users[&uid].queue, &request);
+                    let page = {
+                        let mut state = shared.lock();
+                        let user = state.users.get_mut(&uid).unwrap();
+                        user.pulled += 1;
+                        queue_page(&user.queue, &request)
+                    };
                     if socket.send(Message::binary(encode_frame(510, 1, &page))).await.is_err() { return }
                 }
             }

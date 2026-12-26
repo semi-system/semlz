@@ -1,11 +1,15 @@
 //! Deterministic sample data, generated on demand so that size costs no memory.
 
+use std::collections::HashMap;
 use std::ops::Range;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use im_model::{
-    AccountId, ConversationId, ConversationKind, ConversationSummary, MessageKind, MessageRow,
-    MessageState,
+    AccountId, ConversationId, ConversationKind, ConversationSummary, ErrorCode, MessageKind,
+    MessageRow, MessageState,
 };
+
+use crate::{Change, ChangeSet, PAGE_SIZE, Paging, WINDOW_MAX};
 
 const NOW_MS: i64 = 1_766_700_000_000;
 const MINUTE_MS: i64 = 60_000;
@@ -32,14 +36,100 @@ const PHRASES: [&str; 8] = [
     "Cảm ơn nhiều!",
 ];
 
-pub(crate) struct Demo {
+/// The demo data behind the same operations as a real account.
+pub(crate) struct DemoSource {
+    demo: Demo,
+    summaries: Arc<Vec<ConversationSummary>>,
+    windows: Mutex<HashMap<ConversationId, Window>>,
+}
+
+struct Window {
+    range: Range<usize>,
+    rows: Arc<Vec<MessageRow>>,
+}
+
+impl DemoSource {
+    pub(crate) fn new(conversations: usize, messages: usize) -> Self {
+        let demo = Demo::new(conversations, messages);
+        Self {
+            summaries: Arc::new(demo.summaries()),
+            demo,
+            windows: Mutex::default(),
+        }
+    }
+
+    pub(crate) fn account(&self) -> AccountId {
+        self.demo.account()
+    }
+
+    pub(crate) fn conversations(&self, account: &AccountId) -> Arc<Vec<ConversationSummary>> {
+        if *account == self.demo.account() {
+            self.summaries.clone()
+        } else {
+            Arc::default()
+        }
+    }
+
+    pub(crate) fn message_window(
+        &self,
+        account: &AccountId,
+        id: &ConversationId,
+    ) -> Arc<Vec<MessageRow>> {
+        if *account != self.demo.account() {
+            return Arc::default();
+        }
+        self.windows()
+            .get(id)
+            .map(|w| w.rows.clone())
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn page(
+        &self,
+        changes: &ChangeSet,
+        account: &AccountId,
+        id: &ConversationId,
+        paging: Paging,
+    ) -> Result<(), ErrorCode> {
+        let index = self.demo.position(account, id).ok_or(ErrorCode::NotFound)?;
+        let last = self.demo.message_count();
+        let mut windows = self.windows();
+        let open = windows.get(id).map(|w| w.range.clone());
+        let range = match (paging, open.clone()) {
+            (Paging::Newest, _) => last.saturating_sub(PAGE_SIZE)..last,
+            (_, None) => return Err(ErrorCode::NotFound),
+            (Paging::Older, Some(Range { start, end })) => {
+                let start = start.saturating_sub(PAGE_SIZE);
+                start..end.min(start + WINDOW_MAX)
+            }
+            (Paging::Newer, Some(Range { start, end })) => {
+                let end = (end + PAGE_SIZE).min(last);
+                start.max(end.saturating_sub(WINDOW_MAX))..end
+            }
+        };
+        // Whoever opens a conversation has no rows yet, so that is always announced.
+        if paging == Paging::Newest || open != Some(range.clone()) {
+            let rows = Arc::new(self.demo.rows(index, range.clone()));
+            windows.insert(id.clone(), Window { range, rows });
+            drop(windows);
+            changes.mark(Change::Messages(*account, id.clone()));
+        }
+        Ok(())
+    }
+
+    fn windows(&self) -> MutexGuard<'_, HashMap<ConversationId, Window>> {
+        self.windows.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+struct Demo {
     account: AccountId,
     conversations: usize,
     messages: usize,
 }
 
 impl Demo {
-    pub(crate) fn new(conversations: usize, messages: usize) -> Self {
+    fn new(conversations: usize, messages: usize) -> Self {
         Self {
             account: AccountId::from_bytes(*b"semlz demo data."),
             conversations,
@@ -47,15 +137,15 @@ impl Demo {
         }
     }
 
-    pub(crate) fn account(&self) -> AccountId {
+    fn account(&self) -> AccountId {
         self.account
     }
 
-    pub(crate) fn message_count(&self) -> usize {
+    fn message_count(&self) -> usize {
         self.messages
     }
 
-    pub(crate) fn position(&self, account: &AccountId, id: &ConversationId) -> Option<usize> {
+    fn position(&self, account: &AccountId, id: &ConversationId) -> Option<usize> {
         let index = id
             .remote_id
             .parse()
@@ -64,7 +154,7 @@ impl Demo {
         (*account == self.account && conversation_id(index) == *id).then_some(index)
     }
 
-    pub(crate) fn summaries(&self) -> Vec<ConversationSummary> {
+    fn summaries(&self) -> Vec<ConversationSummary> {
         (0..self.conversations)
             .map(|index| {
                 let last = self.messages.checked_sub(1);
@@ -83,7 +173,7 @@ impl Demo {
             .collect()
     }
 
-    pub(crate) fn rows(&self, index: usize, range: Range<usize>) -> Vec<MessageRow> {
+    fn rows(&self, index: usize, range: Range<usize>) -> Vec<MessageRow> {
         range.map(|n| self.row(index, n)).collect()
     }
 

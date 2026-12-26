@@ -40,6 +40,10 @@ endif()
 corrosion_add_cxxbridge(im_bridge_cxx CRATE im_bridge FILES lib.rs)
 target_include_directories(im_bridge_cxx PUBLIC app/core)
 target_link_libraries(im_bridge_cxx PUBLIC Qt6::Core)
+if(WIN32)
+  # OpenSSL, inside the Rust library, needs these but does not say so.
+  target_link_libraries(im_bridge_cxx PUBLIC bcrypt crypt32)
+endif()
 
 add_library(app_core STATIC app/core/CoreClient.cpp app/core/CoreClient.h app/core/UiWaker.cpp app/core/UiWaker.h)
 target_include_directories(app_core PUBLIC app/core)

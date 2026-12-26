@@ -97,6 +97,8 @@ jobs:
 
       - name: Application
         run: |
+          # Bash puts its own `link` before the linker of the same name.
+          if command -v cl >/dev/null; then export PATH="$(dirname "$(command -v cl)"):$PATH"; fi
           cmake -S . -B out -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_PREFIX_PATH="$PWD/qt/$QT_VERSION/${{ matrix.folder }}" \
             -DTEST_HOOKS=${{ matrix.name == 'linux' && 'ON' || 'OFF' }}
