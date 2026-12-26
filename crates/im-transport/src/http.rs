@@ -10,6 +10,8 @@ use crate::{Credentials, NetError, Socket, is_trusted};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 const REPLY_TIMEOUT: Duration = Duration::from_secs(20);
+/// For questions that the server answers only once something has happened.
+const PATIENT_TIMEOUT: Duration = Duration::from_secs(65);
 
 /// Shared by all accounts. It has no cookie store of its own.
 #[derive(Clone)]
@@ -17,6 +19,7 @@ pub struct HttpClient {
     client: Client,
     user_agent: Arc<str>,
     allow_loopback: bool,
+    patience: Duration,
 }
 
 #[derive(Debug)]
@@ -32,7 +35,10 @@ impl HttpClient {
     /// # Panics
     /// If the system's TLS certificates cannot be loaded.
     pub fn new(user_agent: &str) -> Self {
-        Self::build(user_agent, CONNECT_TIMEOUT, REPLY_TIMEOUT, false)
+        Self {
+            patience: PATIENT_TIMEOUT,
+            ..Self::build(user_agent, CONNECT_TIMEOUT, REPLY_TIMEOUT, false)
+        }
     }
 
     /// Also accepts servers on this machine, without encryption.
@@ -66,6 +72,7 @@ impl HttpClient {
             client,
             user_agent: user_agent.into(),
             allow_loopback,
+            patience: reply_timeout,
         }
     }
 
@@ -77,6 +84,18 @@ impl HttpClient {
         self.check(&url)?;
         let name = name_of(&url);
         report(name, send(self.client.get(url), credentials).await)
+    }
+
+    /// Like [`Self::get`], but gives the server a minute to answer.
+    pub async fn get_patiently(
+        &self,
+        url: Url,
+        credentials: Option<&Credentials>,
+    ) -> Result<Reply, NetError> {
+        self.check(&url)?;
+        let name = name_of(&url);
+        let request = self.client.get(url).timeout(self.patience);
+        report(name, send(request, credentials).await)
     }
 
     pub async fn post_form(

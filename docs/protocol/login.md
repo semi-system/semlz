@@ -33,15 +33,17 @@ miền tin cậy. Phản hồi là JSON không mã hóa.
 
 | Phản hồi | Nghĩa |
 |---|---|
-| HTTP 408 | Chưa có gì. Nghỉ 800 ms rồi hỏi lại **[thật]** |
+| HTTP 408, thân trống hoặc không phải JSON | Chưa có gì. Nghỉ 800 ms rồi hỏi lại **[thật]** |
 | `data.display_name`, `data.avatar` | Đã quét, chờ bấm xác nhận trên điện thoại |
 | `error_code` -20, hoặc `data.ntk` kèm `chk_wait_scan` mới | Mã đã đổi: hiện mã mới, chuyển sang địa chỉ mới **[một nguồn]** |
 | `error_code` 0 kèm cookie `zpw_sek` | Đã xác nhận **[thật]** |
-| `error_code` 18012 khi chờ xác nhận | Chưa xác nhận, hỏi tiếp **[một nguồn]** |
+| `error_code` 18012 khi chờ xác nhận, 8, hoặc lỗi không kèm lời | Chưa xác nhận, hỏi tiếp **[một nguồn]** |
 | `error_code` khác 0 kèm lời từ chối hoặc hết hạn | Kết thúc: `Expired` |
 
-Khi mã đổi mà không có ảnh mới (`base64_qr` trống), ảnh phải tự vẽ từ `ntk`. **[chưa rõ]** Ta coi là hết hạn
-và mời lấy mã mới.
+Máy chủ giữ mỗi lần hỏi khá lâu; đặt thời gian chờ ít nhất 60 giây để không bỏ lỡ lúc quét. **[một nguồn]**
+
+Khi mã đổi mà không có ảnh mới (`base64_qr` trống), ảnh phải tự vẽ từ `ntk`. **[chưa rõ]** Ta xin mã mới, tối đa 5
+lần, rồi coi là hết hạn.
 
 Cookie đến qua `Set-Cookie` ở bất kỳ bước nào, nên gom từ mọi phản hồi. Cookie có `Max-Age=0`, ngày hết
 hạn đã qua, hoặc giá trị `EXPIRED` nghĩa là xóa.
@@ -97,6 +99,9 @@ Các trường cần dùng: **[đối chiếu]**
 | `zpw_service_map_v3` | Tên dịch vụ → danh sách máy chủ |
 | `send2me_id` | Hội thoại "Cloud của tôi" |
 | `display_name` hoặc `account.display_name` | Tên |
+
+Ngay sau khi xác nhận, máy chủ có thể trả mã 102 trong vài trăm mili giây vì chưa kịp ghi nhận phiên. Thử lại tối đa
+ba lần. **[một nguồn: zalux-r]**
 
 Gọi lại điểm cuối này khi khởi động để làm mới danh sách máy chủ. Mã 600 ở đây là hết phiên.
 

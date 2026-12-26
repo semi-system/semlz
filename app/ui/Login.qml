@@ -39,6 +39,8 @@ Rectangle {
     readonly property string problem: {
         if (login.state === LoginController.Limited)
             return "Bạn đã thử quá nhiều lần. " + (login.secondsLeft > 0 ? "Thử lại sau " + clock(login.secondsLeft) + "." : "Giờ có thể thử lại.");
+        if (login.state === LoginController.Refused && byCode)
+            return "Zalo không cấp mã (mã lỗi " + login.serverCode + "). Hãy thử lại sau ít phút, hoặc dùng số điện thoại.";
         if (login.state === LoginController.Refused) {
             switch (login.serverCode) {
             case 0:
@@ -209,7 +211,7 @@ Rectangle {
                 ActionButton {
                     objectName: "newCode"
                     anchors.centerIn: parent
-                    visible: view.login.state === LoginController.CodeEnded || view.login.state === LoginController.Failed
+                    visible: [LoginController.CodeEnded, LoginController.Failed, LoginController.Refused].includes(view.login.state)
                              || (view.login.state === LoginController.Limited && view.login.secondsLeft === 0)
                     kind: "main"
                     text: view.login.state === LoginController.CodeEnded ? "Lấy mã mới" : "Thử lại"

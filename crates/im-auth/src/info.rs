@@ -90,16 +90,16 @@ pub(crate) async fn signed_get(
     identity: &DeviceIdentity,
     credentials: &mut Credentials,
 ) -> Result<Value, ServiceError> {
-    let (mut url, cipher) =
+    let (url, cipher) =
         signed_url(auth, path, tag, body, profile, identity).ok_or(ServiceError::Protocol)?;
-    url.query_pairs_mut().append_pair("nretry", "0");
     let reply = http.get(url, Some(credentials)).await?;
     credentials.absorb(&reply.headers);
     open_reply(&reply, |data| cipher.open(data))
 }
 
-/// A request from before the session exists: see "Trước khi đăng nhập" in envelope.md. What is
-/// added to the address afterwards is not covered by the signature.
+/// A request from before the session exists: see "Trước khi đăng nhập" in envelope.md. The
+/// server signs everything it receives, so nothing may be added to the address afterwards, except
+/// what login.md names.
 pub(crate) fn signed_url(
     auth: &Url,
     path: &str,

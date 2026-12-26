@@ -17,7 +17,9 @@ Ký hiệu: AES-CBC luôn dùng IV 16 byte 0 và đệm PKCS7.
 6. Các trường được ký: `zcid, zcid_ext, enc_ver="v2", params, type, client_version`.
 7. `signkey = hex_thường(MD5("zsecure" + tag + các giá trị nối theo thứ tự tên trường tăng dần))`.
    `tag` là tên điểm cuối viết thường, bỏ dấu gạch.
-8. Gửi tất cả trên query. Trường thêm sau khi ký, như `nretry=0`, không tham gia chữ ký.
+8. Gửi tất cả trên query, và **không gửi thêm trường nào khác**: máy chủ tính lại chữ ký trên mọi trường nhận được,
+   trường thừa bị trả 18022. **[thật, 2026-12-26: `nretry=0` khi xin mã QR]** Ngoại lệ đã biết là `ref` khi đăng nhập bằng
+   mật khẩu.
 
 Phản hồi có `data` là chuỗi base64, mở bằng cùng khóa yêu cầu.
 

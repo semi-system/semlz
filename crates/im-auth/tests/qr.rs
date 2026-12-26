@@ -30,6 +30,8 @@ struct Server {
     devices: Mutex<Vec<String>>,
     info_cookies: Mutex<Vec<String>>,
     requests: Mutex<usize>,
+    /// How often the session is still unknown after it was confirmed.
+    not_yet: Mutex<usize>,
 }
 
 const PNG: &str = "iVBORw0KGgo=";
@@ -38,7 +40,7 @@ const PNG: &str = "iVBORw0KGgo=";
 /// cipher together with the request body.
 fn open(tag: &str, mut params: Params) -> (RequestCipher, Value) {
     let signature = params.remove("signkey").unwrap();
-    params.remove("nretry");
+    // The real server signs whatever it receives, so nothing may have been added.
     assert_eq!(sign(tag, &params), signature, "{tag}");
     assert_eq!(
         (
@@ -115,6 +117,11 @@ async fn login_info(
         .to_owned();
     s.info_cookies.lock().unwrap().push(cookie);
     let (cipher, _) = open("getlogininfo", params);
+    let mut not_yet = s.not_yet.lock().unwrap();
+    if *not_yet > 0 {
+        *not_yet -= 1;
+        return sealed(&cipher, &json!({"error_code": 102}));
+    }
     let fixture = include_str!("../../../docs/protocol/fixtures/login_info.json");
     let info: Value = serde_json::from_str(fixture).unwrap();
     sealed(&cipher, s.info_error.as_ref().unwrap_or(&info))
@@ -348,9 +355,14 @@ async fn cancel_stops_polling() {
     let (server, url) = start(server).await;
     let cancel = CancellationToken::new();
     let task = tokio::spawn(login(url, cancel.clone()));
-    while *server.requests.lock().unwrap() == 0 {
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
+    let polling = async {
+        while *server.requests.lock().unwrap() == 0 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(5), polling)
+        .await
+        .expect("no polling");
     cancel.cancel();
     let (_, result) = tokio::time::timeout(Duration::from_secs(1), task)
         .await
@@ -413,4 +425,71 @@ fn device_ids_have_the_expected_shape() {
     assert_eq!(uuid.as_bytes()[14], b'4');
     assert_eq!(hash.len(), 33);
     assert!(hash.starts_with('-'));
+}
+
+fn pages(answers: Vec<(u16, Value)>) -> Mutex<VecDeque<(u16, Value)>> {
+    Mutex::new(answers.into())
+}
+
+fn scanned() -> (u16, Value) {
+    let answer = json!({"error_code": 0, "data": {"display_name": "Thử"}});
+    (200, answer)
+}
+
+#[tokio::test]
+async fn unclear_answers_mean_waiting() {
+    let server = Server {
+        scan: pages(vec![
+            (200, json!(null)),
+            (200, json!({"error_code": 8, "error_message": "x"})),
+            (200, json!({"error_code": -1})),
+            (
+                200,
+                json!({"error_code": -1, "error_message": "Waiting for scan"}),
+            ),
+            scanned(),
+        ]),
+        ..Server::default()
+    };
+    let (_, url) = start(server).await;
+    login(url, CancellationToken::new()).await.1.unwrap();
+}
+
+#[tokio::test]
+async fn a_code_that_changes_without_a_picture_is_renewed() {
+    let changed =
+        json!({"error_code": -20, "data": {"ntk": "X", "base64_qr": "", "chk_wait_scan": "x"}});
+    let server = Server {
+        scan: pages(vec![(200, changed), scanned()]),
+        ..Server::default()
+    };
+    let (server, url) = start(server).await;
+    let (states, session) = login(url, CancellationToken::new()).await;
+    session.unwrap();
+    let shown = |s: &&LoginState| matches!(s, LoginState::WaitingScan { .. });
+    assert_eq!(states.iter().filter(shown).count(), 2);
+    assert_eq!(server.devices.lock().unwrap().len(), 2, "asked twice");
+}
+
+#[tokio::test]
+async fn a_refused_request_tells_the_servers_code() {
+    let server = Server {
+        qr_error: Some(json!({"error_code": 18022, "error_message": "Invalid Signature"})),
+        ..Server::default()
+    };
+    let (_, url) = start(server).await;
+    let (states, result) = login(url, CancellationToken::new()).await;
+    assert_eq!(states.last(), Some(&LoginState::Refused { code: 18022 }));
+    assert_eq!(result.err(), Some(ErrorCode::Rejected));
+}
+
+#[tokio::test]
+async fn a_session_that_is_not_known_yet_is_asked_for_again() {
+    let server = Server {
+        not_yet: Mutex::new(2),
+        ..Server::default()
+    };
+    let (server, url) = start(server).await;
+    login(url, CancellationToken::new()).await.1.unwrap();
+    assert_eq!(server.info_cookies.lock().unwrap().len(), 3);
 }

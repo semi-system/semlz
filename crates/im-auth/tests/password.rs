@@ -40,9 +40,11 @@ impl Default for Server {
     }
 }
 
-fn open(tag: &str, mut params: Params, unsigned: &str) -> (RequestCipher, Value) {
+fn open(tag: &str, mut params: Params, unsigned: Option<&str>) -> (RequestCipher, Value) {
     let signature = params.remove("signkey").unwrap();
-    assert!(params.remove(unsigned).is_some(), "{unsigned}");
+    if let Some(unsigned) = unsigned {
+        assert!(params.remove(unsigned).is_some(), "{unsigned}");
+    }
     assert_eq!(sign(tag, &params), signature, "{tag}");
     let cipher = RequestCipher::from_parts(&params["zcid"], &params["zcid_ext"]);
     let body = serde_json::from_slice(&cipher.open(&params["params"]).unwrap()).unwrap();
@@ -54,7 +56,7 @@ fn sealed(cipher: &RequestCipher, inner: &Value) -> Response {
 }
 
 async fn by_password(State(s): State<Arc<Server>>, Query(params): Query<Params>) -> Response {
-    let (cipher, body) = open("loginbypasswv2", params, "ref");
+    let (cipher, body) = open("loginbypasswv2", params, Some("ref"));
     s.asked.lock().unwrap().push(body);
     tokio::time::sleep(s.delay).await;
     let mut response = sealed(&cipher, &s.answer);
@@ -72,7 +74,7 @@ async fn login_info(
 ) -> Response {
     let cookie = headers[header::COOKIE].to_str().unwrap().to_owned();
     s.info_cookies.lock().unwrap().push(cookie);
-    let (cipher, _) = open("getlogininfo", params, "nretry");
+    let (cipher, _) = open("getlogininfo", params, None);
     let fixture = include_str!("../../../docs/protocol/fixtures/login_info.json");
     sealed(&cipher, &serde_json::from_str(fixture).unwrap())
 }

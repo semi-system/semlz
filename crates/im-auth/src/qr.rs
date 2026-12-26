@@ -16,7 +16,12 @@ use crate::identity::now_ms;
 use crate::info::{authorize, fetch, signed_get};
 
 const POLL_PAUSE: Duration = Duration::from_millis(800);
+const SETTLE_PAUSE: Duration = Duration::from_millis(450);
 const DEFAULT_LIFETIME_S: u64 = 180;
+/// How often a code is renewed for someone who does not scan.
+const MAX_RENEWALS: u32 = 5;
+/// The server may need a moment before it knows a session that was just confirmed.
+const NOT_YET: i64 = 102;
 pub(crate) const SESSION_COOKIE: &str = "zpw_sek";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -92,6 +97,9 @@ pub async fn login_with_qr(
                         ErrorCode::RateLimited,
                     )
                 }
+                End::Failed(ServiceError::Refused { code, .. }) if code != 600 && code != -102 => {
+                    (LoginState::Refused { code }, ErrorCode::Rejected)
+                }
                 End::Failed(error) => {
                     let code = ErrorCode::from(error);
                     (LoginState::Failed(code), code)
@@ -136,6 +144,8 @@ enum Poll {
     Scanned(String),
     Confirmed,
     Replaced(Code),
+    /// The code has changed, but the new one came without a picture.
+    Outdated,
     Declined,
 }
 
@@ -145,6 +155,7 @@ impl Attempt<'_> {
         let mut code = self.request_code().await?;
         let mut deadline = self.show(&code);
         let mut scanned = false;
+        let mut renewals = 0;
         loop {
             let url = if scanned { &code.confirm } else { &code.scan };
             let answer = timeout_at(deadline, self.poll(url.clone(), scanned));
@@ -161,17 +172,31 @@ impl Attempt<'_> {
                     deadline = self.show(&new);
                     code = new;
                 }
-                Poll::Declined => return Err(End::Declined),
+                Poll::Outdated if renewals < MAX_RENEWALS => {
+                    renewals += 1;
+                    scanned = false;
+                    code = self.request_code().await?;
+                    deadline = self.show(&code);
+                }
+                Poll::Outdated | Poll::Declined => return Err(End::Declined),
             }
         }
-        let info = fetch(
-            self.http,
-            &self.auth,
-            &self.profile,
-            &self.identity,
-            &mut self.credentials,
-        );
-        Ok(info.await?)
+        for attempt in 1.. {
+            let info = fetch(
+                self.http,
+                &self.auth,
+                &self.profile,
+                &self.identity,
+                &mut self.credentials,
+            );
+            match info.await {
+                Err(ServiceError::Refused { code: NOT_YET, .. }) if attempt < 3 => {
+                    sleep(SETTLE_PAUSE * attempt).await;
+                }
+                info => return Ok(info?),
+            }
+        }
+        unreachable!("the loop returns")
     }
 
     async fn request_code(&mut self) -> Result<Code, ServiceError> {
@@ -227,7 +252,7 @@ impl Attempt<'_> {
 
     /// See the table in docs/protocol/login.md.
     async fn poll(&mut self, url: Url, scanned: bool) -> Poll {
-        let reply = match self.http.get(url, Some(&self.credentials)).await {
+        let reply = match self.http.get_patiently(url, Some(&self.credentials)).await {
             Ok(reply) => reply,
             // The server may hold the request for long, and a short outage is no reason to
             // start over. The code's lifetime bounds the waiting.
@@ -238,21 +263,30 @@ impl Attempt<'_> {
         if matches!(reply.status, 408 | 500..) {
             return Poll::Pending;
         }
-        let answer: Value = serde_json::from_slice(&reply.body).unwrap_or_default();
+        let Ok(answer) = serde_json::from_slice::<Value>(&reply.body) else {
+            return Poll::Pending;
+        };
         let data = &answer["data"];
         let code = answer["error_code"].as_i64();
-        log::info!("the code was answered with {code:?}");
-        let rotated = data["ntk"].is_string() && data["chk_wait_scan"].is_string();
-        if code == Some(-20) || rotated {
-            // Without a new image there is nothing to show, so the person has to ask again.
-            return self.read_code(data).map_or(Poll::Declined, Poll::Replaced);
+        if let Some(cookie) = data[SESSION_COOKIE].as_str() {
+            self.credentials.set(SESSION_COOKIE, cookie);
         }
+        let signed_in = self.credentials.has(SESSION_COOKIE);
+        log::info!("the code was answered with {code:?}, session: {signed_in}");
+        let new = |name: &str| data[name].as_str().is_some_and(|text| !text.is_empty());
+        if code == Some(-20) || (new("chk_wait_scan") && (new("ntk") || new("base64_qr"))) {
+            return self.read_code(data).map_or(Poll::Outdated, Poll::Replaced);
+        }
+        let message = answer["error_message"].as_str().unwrap_or_default();
+        let message = message.to_lowercase();
+        let waiting = message.is_empty() || message.contains("wait") || message.contains("chờ");
         match code {
-            Some(0) if self.credentials.has(SESSION_COOKIE) => Poll::Confirmed,
+            _ if signed_in && (code == Some(0) || !data["uid"].is_null()) => Poll::Confirmed,
             Some(0) if !scanned && data.is_object() => {
                 Poll::Scanned(data["display_name"].as_str().unwrap_or_default().to_owned())
             }
-            Some(0 | 18012) => Poll::Pending,
+            Some(0 | 8 | 18012) => Poll::Pending,
+            _ if waiting => Poll::Pending,
             _ => Poll::Declined,
         }
     }

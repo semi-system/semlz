@@ -12,7 +12,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
-use im_crypto::{RequestCipher, SessionKey, seal_password};
+use im_crypto::{RequestCipher, SessionKey, seal_password, sign};
 use im_transport::{HttpClient, encode_frame};
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
@@ -347,12 +347,28 @@ fn cookie_user(headers: &HeaderMap) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// Opens a request from before the session, or refuses it like the real server, which signs
+/// everything it receives except for `unsigned`.
+fn open(tag: &str, mut params: Params, unsigned: &str) -> Result<(RequestCipher, Value), Response> {
+    let cipher = RequestCipher::from_parts(&params["zcid"], &params["zcid_ext"]);
+    let signature = params.remove("signkey").unwrap();
+    params.remove(unsigned);
+    if sign(tag, &params) != signature {
+        return Err(sealed(&cipher, &json!({"error_code": 18022})));
+    }
+    let body = serde_json::from_slice(&cipher.open(&params["params"]).unwrap()).unwrap();
+    Ok((cipher, body))
+}
+
 fn sealed(cipher: &RequestCipher, inner: &Value) -> Response {
     Json(json!({"error_code": 0, "data": cipher.seal(&inner.to_string())})).into_response()
 }
 
 async fn request_code(State(shared): State<Arc<Shared>>, Query(params): Query<Params>) -> Response {
-    let cipher = RequestCipher::from_parts(&params["zcid"], &params["zcid_ext"]);
+    let (cipher, _) = match open("reqqr", params, "") {
+        Ok(request) => request,
+        Err(refusal) => return refusal,
+    };
     sealed(
         &cipher,
         &json!({"error_code": 0, "data": {
@@ -365,7 +381,7 @@ async fn request_code(State(shared): State<Arc<Shared>>, Query(params): Query<Pa
 async fn scan(State(shared): State<Arc<Shared>>) -> Response {
     let state = shared.lock();
     if state.declining {
-        return Json(json!({"error_code": -13})).into_response();
+        return Json(json!({"error_code": -13, "error_message": "User reject"})).into_response();
     }
     match &state.scanning {
         Some(uid) => {
@@ -392,8 +408,10 @@ fn session_cookie(uid: &str) -> String {
 }
 
 async fn by_password(State(shared): State<Arc<Shared>>, Query(params): Query<Params>) -> Response {
-    let cipher = RequestCipher::from_parts(&params["zcid"], &params["zcid_ext"]);
-    let body: Value = serde_json::from_slice(&cipher.open(&params["params"]).unwrap()).unwrap();
+    let (cipher, body) = match open("loginbypasswv2", params, "ref") {
+        Ok(request) => request,
+        Err(refusal) => return refusal,
+    };
     let text = |name: &str| body[name].as_str().unwrap().to_owned();
     let matches = |user: &User| {
         user.password.as_ref().is_some_and(|(phone, password)| {
@@ -417,7 +435,10 @@ async fn login_info(
     headers: HeaderMap,
     Query(params): Query<Params>,
 ) -> Response {
-    let cipher = RequestCipher::from_parts(&params["zcid"], &params["zcid_ext"]);
+    let (cipher, body) = match open("getlogininfo", params, "") {
+        Ok(request) => request,
+        Err(refusal) => return refusal,
+    };
     let uid = cookie_user(&headers).unwrap();
     let hold = shared.lock().users[&uid].hold_info;
     tokio::time::sleep(hold).await;
@@ -425,7 +446,6 @@ async fn login_info(
     if state.users[&uid].expired {
         return sealed(&cipher, &json!({"error_code": 600}));
     }
-    let body: Value = serde_json::from_slice(&cipher.open(&params["params"]).unwrap()).unwrap();
     state
         .devices
         .insert(body["imei"].as_str().unwrap().into(), uid.clone());
