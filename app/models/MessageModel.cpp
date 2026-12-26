@@ -26,8 +26,10 @@ MessageModel::MessageModel(CoreClient *core, QObject *parent) : RowModel(parent)
         // A load that brought nothing means there is nothing more in that direction.
         if (!m_changedWhileLoading && m_direction == Direction::Older)
             m_atOldest = true;
-        if (!m_changedWhileLoading && m_direction == Direction::Newer)
+        if (!m_changedWhileLoading && m_direction == Direction::Newer && !m_atNewest) {
             m_atNewest = true;
+            setRows(m_core->messageWindow(m_account, m_conversationKey));
+        }
         setLoading(0);
     });
 }
@@ -114,8 +116,7 @@ bool MessageModel::showNewest()
     if (!m_core || m_atNewest || m_rows.isEmpty())
         return false;
     m_direction = Direction::None;
-    m_atOldest = false;
-    m_atNewest = true;
+    m_reopened = true;
     setLoading(m_core->openConversation(m_account, m_conversationKey));
     return true;
 }
@@ -132,7 +133,10 @@ void MessageModel::setRows(const QList<MessageRow> &oldestFirst)
 {
     m_changedWhileLoading = true;
     emit aboutToUpdate();
-    if (!m_rows.isEmpty() && !oldestFirst.isEmpty()) {
+    if (std::exchange(m_reopened, false)) {
+        m_atNewest = true;
+        m_atOldest = false;
+    } else if (!m_rows.isEmpty() && !oldestFirst.isEmpty()) {
         // Rows that left the window can be loaded again.
         const auto holds = [&](const MessageRow &row) {
             return std::ranges::find(oldestFirst, row.localId, &MessageRow::localId) != oldestFirst.end();
@@ -142,6 +146,10 @@ void MessageModel::setRows(const QList<MessageRow> &oldestFirst)
     }
     QList<MessageRow> newestFirst = oldestFirst;
     std::reverse(newestFirst.begin(), newestFirst.end());
+    // How the last loaded row looks depends on the next one, which will be known when it arrives.
+    // Showing it before would move everything above it then.
+    if (!m_atNewest && newestFirst.size() > 1)
+        newestFirst.removeFirst();
     replaceRows(m_rows, newestFirst, [](const MessageRow &row) { return row.localId; });
     announcePlaces();
     emit updated();
@@ -179,6 +187,12 @@ void MessageModel::announcePlaces()
         places.insert(m_rows[row].localId, place);
     }
     m_places = std::move(places);
+}
+
+int MessageModel::rowOf(qint64 localId) const
+{
+    const auto row = std::ranges::find(m_rows, localId, &MessageRow::localId);
+    return row == m_rows.end() ? -1 : int(row - m_rows.begin());
 }
 
 int MessageModel::rowCount(const QModelIndex &parent) const

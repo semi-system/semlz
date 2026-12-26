@@ -62,12 +62,15 @@ target_include_directories(app_models PUBLIC app/models)
 target_link_libraries(app_models PUBLIC app_core Qt6::Qml)
 
 set_source_files_properties(app/ui/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
-foreach(file Avatar ChatView ConversationList Main MessageList Theme)
+set(qml_files)
+foreach(file ActionButton Avatar Badge ChatView Composer ConversationList Icon Login Main
+             MessageList Notice Question Rail Root StatusBanner TextInputField Theme)
   set_source_files_properties(app/ui/${file}.qml PROPERTIES QT_RESOURCE_ALIAS ${file}.qml)
+  list(APPEND qml_files app/ui/${file}.qml)
 endforeach()
+
 qt_add_qml_module(app_models URI App NO_PLUGIN OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/App"
-  QML_FILES app/ui/Avatar.qml app/ui/ChatView.qml app/ui/ConversationList.qml
-    app/ui/Main.qml app/ui/MessageList.qml app/ui/Theme.qml)
+  QML_FILES ${qml_files})
 target_link_libraries(app_models PUBLIC Qt6::Quick Qt6::QuickControls2)
 
 qt_add_executable(${APP_ID} WIN32 MACOSX_BUNDLE app/main.cpp app/Bench.cpp app/Bench.h
@@ -92,6 +95,7 @@ endfunction()
 if(TEST_HOOKS)
   app_test(tst_bridge app_core)
   app_test(tst_live app_models)
+  app_test(tst_screens app_models)
 endif()
 app_test(tst_models app_models)
 app_test(tst_ui app_models)

@@ -4,40 +4,96 @@ import QtQuick.Controls.Basic
 Rectangle {
     id: view
 
+    required property AccountController accounts
     required property ConversationModel conversations
     required property MessageModel messages
-    readonly property string title: conversations.titleOf(messages.conversationKey) || Theme.unnamed
+    readonly property string title: {
+        conversations.revision; // Names can change while a conversation is open.
+        return conversations.titleOf(messages.conversationKey) || Theme.unnamed;
+    }
+    readonly property bool chosen: messages.conversationKey !== ""
+    readonly property bool signedOut: accounts.status === AccountController.Expired
+    signal loginChosen()
+    // The person ended the session and does not want to see the messages now.
+    signal signedOutHere()
 
     color: Theme.window
 
-    Rectangle {
-        id: sidebar
-        width: Math.min(320, parent.width * 0.4)
-        height: parent.height
-        color: Theme.sidebar
+    Binding {
+        target: view.messages
+        property: "reading"
+        value: view.chosen && view.Window.active
+    }
+    Connections {
+        target: view.messages
+        function onSendFailed(text) { composer.giveBack(text) }
+    }
 
-        ConversationList {
-            anchors.fill: parent
-            model: view.conversations
-            currentKey: view.messages.conversationKey
-            onChosen: key => view.messages.conversationKey = key
+    Rail {
+        id: rail
+        height: parent.height
+        accounts: view.accounts
+        onSignOutChosen: {
+            deleteToo.checked = view.signedOut;
+            signOutDialog.open();
         }
     }
 
     Rectangle {
-        id: divider
-        anchors.left: sidebar.right
-        width: 1
+        id: sidebar
+        x: rail.width
+        width: Math.min(320, (parent.width - rail.width) * 0.42)
         height: parent.height
-        color: Theme.line
+        color: Theme.sidebar
+
+        Text {
+            id: heading
+            x: 20
+            height: 64
+            verticalAlignment: Text.AlignVCenter
+            text: "Tin nhắn"
+            color: Theme.text
+            font { pixelSize: 20; weight: Font.DemiBold }
+        }
+        ConversationList {
+            id: conversationList
+            objectName: "conversations"
+            anchors { left: parent.left; right: parent.right; top: heading.bottom; bottom: parent.bottom }
+            model: view.conversations
+            currentKey: view.messages.conversationKey
+            reading: view.messages.reading
+            onChosen: key => view.messages.conversationKey = key
+        }
+        Text {
+            anchors.centerIn: parent
+            width: parent.width - 40
+            visible: view.conversations.revision > 0 && conversationList.count === 0
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.Wrap
+            text: "Tin nhắn mới sẽ hiện ở đây"
+            color: Theme.dim
+            font.pixelSize: 14
+        }
+        Rectangle {
+            anchors.right: parent.right
+            width: 1
+            height: parent.height
+            color: Theme.line
+        }
     }
 
     Item {
-        anchors { left: divider.right; right: parent.right; top: parent.top; bottom: parent.bottom }
+        anchors { left: sidebar.right; right: parent.right; top: parent.top; bottom: parent.bottom }
 
+        StatusBanner {
+            id: banner
+            width: parent.width
+            accounts: view.accounts
+            onLoginChosen: view.loginChosen()
+        }
         Text {
             anchors.centerIn: parent
-            visible: !chat.visible
+            visible: !view.chosen
             text: "Chọn một cuộc trò chuyện để bắt đầu"
             textFormat: Text.PlainText
             color: Theme.dim
@@ -45,55 +101,114 @@ Rectangle {
         }
 
         Item {
-            id: chat
-            anchors.fill: parent
-            visible: view.messages.conversationKey !== ""
+            anchors { left: parent.left; right: parent.right; top: banner.bottom; bottom: parent.bottom }
+            visible: view.chosen
 
-            Text {
+            Item {
                 id: header
-                height: 56
-                anchors { left: parent.left; right: parent.right; leftMargin: 16; rightMargin: 16 }
-                verticalAlignment: Text.AlignVCenter
-                text: view.title
-                textFormat: Text.PlainText
-                elide: Text.ElideRight
-                color: Theme.text
-                font { pixelSize: 17; weight: Font.DemiBold }
-            }
-            Rectangle {
-                id: headerLine
-                anchors.top: header.bottom
                 width: parent.width
-                height: 1
-                color: Theme.line
-            }
-            MessageList {
-                anchors { left: parent.left; right: parent.right; top: headerLine.bottom; bottom: composer.top; topMargin: 8; bottomMargin: 8 }
-                model: view.messages
-            }
-            Rectangle {
-                id: composer
-                anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 12 }
-                height: Math.min(160, input.implicitHeight)
-                radius: 10
-                color: Theme.incoming
+                height: 64
 
-                ScrollView {
-                    anchors.fill: parent
-
-                    TextArea {
-                        id: input
-                        placeholderText: "Nhập tin nhắn"
-                        placeholderTextColor: Theme.dim
-                        textFormat: TextEdit.PlainText
-                        wrapMode: TextArea.Wrap
-                        color: Theme.text
-                        font.pixelSize: 15
-                        padding: 11
-                        background: null
-                    }
+                Avatar {
+                    x: 18
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 42
+                    height: 42
+                    name: view.title
+                }
+                Text {
+                    anchors { left: parent.left; leftMargin: 72; right: parent.right; rightMargin: 20; verticalCenter: parent.verticalCenter }
+                    text: view.title
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
+                    color: Theme.text
+                    font { pixelSize: 17; weight: Font.DemiBold }
+                }
+                Rectangle {
+                    anchors.bottom: parent.bottom
+                    width: parent.width
+                    height: 1
+                    color: Theme.line
                 }
             }
+            MessageList {
+                id: list
+                anchors { left: parent.left; right: parent.right; top: header.bottom; bottom: composer.top; bottomMargin: 8 }
+                model: view.messages
+                onRetryChosen: localId => view.messages.retry(localId)
+                onCheckChosen: localId => {
+                    checkDialog.localId = localId;
+                    checkDialog.open();
+                }
+            }
+            Composer {
+                id: composer
+                objectName: "composer"
+                anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+                conversation: view.chosen ? view.messages.account + " " + view.messages.conversationKey : ""
+                ready: view.accounts.status !== AccountController.Expired && view.accounts.status !== AccountController.Unavailable
+                placeholder: ready ? "Nhập tin nhắn tới " + view.title : "Đăng nhập lại để gửi tin"
+                onSubmitted: text => {
+                    view.messages.send(text);
+                    list.jumpToNewest();
+                }
+            }
+        }
+    }
+
+    Question {
+        id: checkDialog
+        objectName: "checkDialog"
+        property var localId
+        title: "Gửi lại tin này?"
+        message: "Chưa rõ tin đã gửi hay chưa. Kiểm tra trên điện thoại trước khi gửi lại."
+        buttons: [
+            ActionButton {
+                text: "Để sau"
+                onClicked: checkDialog.close()
+            },
+            ActionButton {
+                objectName: "sendAnyway"
+                kind: "main"
+                text: "Vẫn gửi lại"
+                onClicked: {
+                    checkDialog.close();
+                    view.messages.retry(checkDialog.localId);
+                }
+            }
+        ]
+    }
+    Question {
+        id: signOutDialog
+        objectName: "signOutDialog"
+        title: (view.signedOut ? "Xóa dữ liệu của " : "Đăng xuất ") + (view.accounts.name || Theme.unnamed) + "?"
+        message: view.signedOut ? "Tin nhắn đã lưu trên máy này sẽ mất và không lấy lại được. Tin trên điện thoại không bị ảnh hưởng."
+                                : "Tin nhắn vẫn được giữ trên máy này. Lần sau đăng nhập lại là thấy ngay."
+        buttons: [
+            ActionButton {
+                text: "Hủy"
+                onClicked: signOutDialog.close()
+            },
+            ActionButton {
+                objectName: "confirmSignOut"
+                kind: "danger"
+                text: view.signedOut ? "Xóa" : deleteToo.checked ? "Đăng xuất và xóa" : "Đăng xuất"
+                onClicked: {
+                    signOutDialog.close();
+                    view.accounts.signOut(deleteToo.checked);
+                    view.signedOutHere();
+                }
+            }
+        ]
+
+        CheckBox {
+            id: deleteToo
+            objectName: "deleteToo"
+            visible: !view.signedOut
+            height: visible ? implicitHeight : 0
+            text: "Xóa luôn tin nhắn đã lưu trên máy này"
+            palette.windowText: Theme.text
+            font.pixelSize: 14
         }
     }
 }

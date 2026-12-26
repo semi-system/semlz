@@ -39,6 +39,7 @@ pub(crate) fn start(waker: Arc<dyn Waker>, data_dir: &Path) -> Result<Core, Erro
 pub(crate) fn tell(server: &TestServer, action: &str, argument: &str) {
     match action {
         "scan" => server.scan_as(ME),
+        "decline" => server.decline_codes(argument == "yes"),
         // `<sender>:<text>`, or only a text from the usual friend.
         "write" => {
             let (from, text) = argument.split_once(':').unwrap_or((FRIEND, argument));
@@ -47,6 +48,7 @@ pub(crate) fn tell(server: &TestServer, action: &str, argument: &str) {
         "expire" => server.expire(ME),
         "renew" => server.renew(ME),
         "refuse" => server.refuse_messages(ME, argument.parse().ok()),
+        "swallow" => server.swallow_messages(ME, argument == "yes"),
         "lose replies" => server.lose_replies(ME, argument == "yes"),
         "delay" => {
             let ms = argument.parse().expect("milliseconds");

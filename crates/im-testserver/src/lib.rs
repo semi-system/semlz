@@ -20,6 +20,9 @@ use tokio::runtime::Runtime;
 use tokio::sync::mpsc;
 use url::Url;
 
+/// Looks like a code but cannot be read.
+const CODE: &str = "iVBORw0KGgoAAAANSUhEUgAAAB0AAAAdAQAAAAB+6FqiAAAAnElEQVR42gGRAG7/AAH7FAACfN758ABFKG0QAgCnUAAEADDmAAQ4KU3gAAGR9AAA/85H+AMfNg7hAxb6MF4CGYLf0AI9+Rl4AIrN/fgEEAwiUQSl8eD5AkIZFQgB+Dor2wAOuPpgAOpS/6ADGQ2+cgLF/OLIAP83s+AAAYcCoAN97AFsAEU1rzgEAP1PAQIANU4IAjgTwiAAAdwVeNwMM97JIE09AAAAAElFTkSuQmCC";
+
 type Params = BTreeMap<String, String>;
 
 pub struct TestServer {
@@ -38,6 +41,7 @@ struct Inner {
     users: HashMap<String, User>,
     /// Who will scan the next code; codes wait until someone does.
     scanning: Option<String>,
+    declining: bool,
     requests: Vec<Request>,
     devices: HashMap<String, String>,
     next_id: u64,
@@ -56,6 +60,7 @@ struct User {
     refuse: Option<i64>,
     delay: Duration,
     drop_replies: bool,
+    swallow: bool,
     /// Messages kept for a client that reads its queue.
     queue: Vec<Value>,
 }
@@ -129,6 +134,11 @@ impl TestServer {
         self.shared.lock().scanning = Some(uid.into());
     }
 
+    /// Whoever looks at a code from now on refuses it.
+    pub fn decline_codes(&self, decline: bool) {
+        self.shared.lock().declining = decline;
+    }
+
     /// Lets the user sign in without a code. Other passwords are refused with code 9001.
     pub fn set_password(&self, uid: &str, phone: &str, password: &str) {
         let mut state = self.shared.lock();
@@ -172,6 +182,11 @@ impl TestServer {
     /// Messages are accepted and delivered, but the answer never says so.
     pub fn lose_replies(&self, uid: &str, lose: bool) {
         self.shared.lock().users.get_mut(uid).unwrap().drop_replies = lose;
+    }
+
+    /// Messages vanish without a trace or an answer.
+    pub fn swallow_messages(&self, uid: &str, swallow: bool) {
+        self.shared.lock().users.get_mut(uid).unwrap().swallow = swallow;
     }
 
     pub fn refuse_messages(&self, uid: &str, code: Option<i64>) {
@@ -287,7 +302,7 @@ async fn request_code(State(shared): State<Arc<Shared>>, Query(params): Query<Pa
     sealed(
         &cipher,
         &json!({"error_code": 0, "data": {
-            "base64_qr": "iVBORw0KGgo=", "token_id": "X", "qr_timeout": 180,
+            "base64_qr": CODE, "token_id": "X", "qr_timeout": 180,
             "chk_wait_scan": shared.at("scan"), "chk_wait_cfirm": shared.at("confirm"),
         }}),
     )
@@ -295,6 +310,9 @@ async fn request_code(State(shared): State<Arc<Shared>>, Query(params): Query<Pa
 
 async fn scan(State(shared): State<Arc<Shared>>) -> Response {
     let state = shared.lock();
+    if state.declining {
+        return Json(json!({"error_code": -13})).into_response();
+    }
     match &state.scanning {
         Some(uid) => {
             Json(json!({"error_code": 0, "data": {"display_name": state.users[uid].name}}))
@@ -420,6 +438,9 @@ async fn service(
                 "/api/message/sms" => {
                     if let Some(code) = user.refuse {
                         return sealed_with(&key, &json!({"error_code": code}));
+                    }
+                    if user.swallow {
+                        return StatusCode::BAD_GATEWAY.into_response();
                     }
                     lose = user.drop_replies;
                     let (to, text) = (

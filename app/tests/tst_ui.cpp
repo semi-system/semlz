@@ -1,3 +1,4 @@
+#include "AccountController.h"
 #include "ConversationModel.h"
 #include "MessageModel.h"
 #include "RegisterTypes.h"
@@ -8,6 +9,8 @@
 #include <QQuickView>
 #include <QSignalSpy>
 #include <QTest>
+
+#include <functional>
 
 using namespace Qt::StringLiterals;
 
@@ -169,29 +172,27 @@ private slots:
         QTRY_VERIFY(model.rowCount() >= 50);
         const auto idAt = [&](int row) { return model.index(row).data(MessageModel::LocalIdRole).toLongLong(); };
 
-        // Upwards the reader keeps their place, so every jump reveals some more.
-        for (int jump = 0; jump < 100 && idAt(model.rowCount() - 1) > 0; ++jump) {
-            QMetaObject::invokeMethod(list, "positionViewAtEnd");
-            QTest::qWait(5);
-        }
-        QCOMPARE(idAt(model.rowCount() - 1), 0);
-        // One jump to the bottom has to end exactly at the newest message.
+        const auto isAtTheTop = [&] { return idAt(model.rowCount() - 1) == 0; };
         const auto isAtTheBottom = [&] {
             QQuickItem *newest = idAt(0) == 999 ? itemAt(list, 0) : nullptr;
             return newest && qAbs(newest->mapToItem(list, QPointF(0, newest->height())).y() - 700) < 0.5;
         };
+        // The reader keeps their place when rows arrive, so every push reveals some more.
+        const auto pushTowards = [&](const char *end, const std::function<bool()> &reached) {
+            return QTest::qWaitFor([&] {
+                if (!model.loading() && !reached())
+                    QMetaObject::invokeMethod(list, end);
+                return reached();
+            }, 15'000);
+        };
+        QVERIFY(pushTowards("positionViewAtEnd", isAtTheTop));
+
+        // One jump has to end exactly at the newest message, and so does going there step by step.
         QMetaObject::invokeMethod(list, "jumpToNewest");
         QTRY_VERIFY(isAtTheBottom());
-
-        // So does scrolling there page by page.
-        for (int jump = 0; jump < 100 && idAt(model.rowCount() - 1) > 0; ++jump) {
-            QMetaObject::invokeMethod(list, "positionViewAtEnd");
-            QTest::qWait(5);
-        }
-        for (int jump = 0; jump < 100 && !isAtTheBottom(); ++jump) {
-            QMetaObject::invokeMethod(list, "positionViewAtBeginning");
-            QTest::qWait(5);
-        }
+        QVERIFY(pushTowards("positionViewAtEnd", isAtTheTop));
+        QVERIFY(pushTowards("positionViewAtBeginning", isAtTheBottom));
+        QTest::qWait(50);
         QVERIFY(isAtTheBottom());
         QTRY_VERIFY(!model.property("loading").toBool());
     }
@@ -245,12 +246,14 @@ private slots:
     void theHeaderNamesTheOpenConversation()
     {
         const auto core = CoreClient::demo(30, 20);
+        AccountController accounts(core.get());
         ConversationModel conversations(core.get());
         MessageModel messages(core.get());
         conversations.setAccount(core->accounts().first().id);
         messages.setAccount(core->accounts().first().id);
         messages.setConversationKey(u"g:3"_s);
-        const auto view = show(u"ChatView"_s, {{u"conversations"_s, QVariant::fromValue(&conversations)},
+        const auto view = show(u"ChatView"_s, {{u"accounts"_s, QVariant::fromValue(&accounts)},
+                                               {u"conversations"_s, QVariant::fromValue(&conversations)},
                                                {u"messages"_s, QVariant::fromValue(&messages)}});
         QVERIFY(view);
         QCOMPARE(view->rootObject()->property("title"), u"Nhóm 1 · Lê Hoàng Phượng"_s);
@@ -261,9 +264,11 @@ private slots:
 
     void darkAndLightCanBeForced()
     {
+        AccountController accounts;
         ConversationModel conversations;
         MessageModel messages;
-        const auto view = show(u"ChatView"_s, {{u"conversations"_s, QVariant::fromValue(&conversations)},
+        const auto view = show(u"ChatView"_s, {{u"accounts"_s, QVariant::fromValue(&accounts)},
+                                               {u"conversations"_s, QVariant::fromValue(&conversations)},
                                                {u"messages"_s, QVariant::fromValue(&messages)}});
         QVERIFY(view);
         auto *theme = view->engine()->singletonInstance<QObject *>("App", "Theme");
@@ -279,16 +284,18 @@ private slots:
     void choosingAConversationOpensIt()
     {
         const auto core = CoreClient::demo(30, 200);
+        AccountController accounts(core.get());
         ConversationModel conversations(core.get());
         MessageModel messages(core.get());
         conversations.setAccount(core->accounts().first().id);
         messages.setAccount(core->accounts().first().id);
-        const auto view = show(u"ChatView"_s, {{u"conversations"_s, QVariant::fromValue(&conversations)},
+        const auto view = show(u"ChatView"_s, {{u"accounts"_s, QVariant::fromValue(&accounts)},
+                                               {u"conversations"_s, QVariant::fromValue(&conversations)},
                                                {u"messages"_s, QVariant::fromValue(&messages)}});
         QVERIFY(view);
         QCOMPARE(messages.conversationKey(), QString());
 
-        QTest::mouseClick(view.get(), Qt::LeftButton, {}, QPoint(100, 100));
+        QTest::mouseClick(view.get(), Qt::LeftButton, {}, QPoint(64 + 100, 64 + 70 + 30));
 
         QTRY_COMPARE(messages.conversationKey(), u"d:1"_s);
         QTRY_COMPARE(messages.rowCount(), 50);

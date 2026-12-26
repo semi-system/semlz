@@ -5,14 +5,17 @@ ListView {
     id: list
 
     property string currentKey
+    // Whether someone is looking at the current conversation, so that nothing in it is unread.
+    property bool reading
     signal chosen(string key)
 
     clip: true
     reuseItems: true
+    spacing: 2
     boundsBehavior: Flickable.StopAtBounds
     ScrollBar.vertical: ScrollBar {}
 
-    delegate: Rectangle {
+    delegate: Item {
         id: row
 
         required property string key
@@ -21,18 +24,24 @@ ListView {
         required property string time
         required property int unread
         readonly property string shownTitle: title || Theme.unnamed
+        readonly property bool current: key === list.currentKey
+        readonly property int news: current && list.reading ? 0 : unread
 
         width: ListView.view.width
-        height: 64
-        color: key === list.currentKey ? Theme.selected : hover.hovered ? Theme.hover : "transparent"
+        height: 68
 
+        Rectangle {
+            anchors { fill: parent; leftMargin: 8; rightMargin: 8 }
+            radius: 11
+            color: row.current ? Theme.selected : hover.hovered ? Theme.hover : "transparent"
+        }
         HoverHandler { id: hover }
         TapHandler { onTapped: list.chosen(row.key) }
 
         Avatar {
             id: avatar
             name: row.shownTitle
-            anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
+            anchors { left: parent.left; leftMargin: 18; verticalCenter: parent.verticalCenter }
         }
         Text {
             id: titleText
@@ -40,8 +49,8 @@ ListView {
             textFormat: Text.PlainText
             elide: Text.ElideRight
             color: Theme.text
-            font { pixelSize: 15; weight: row.unread > 0 ? Font.DemiBold : Font.Normal }
-            anchors { left: avatar.right; leftMargin: 10; right: timeText.left; rightMargin: 8; bottom: parent.verticalCenter; bottomMargin: 1 }
+            font { pixelSize: 15; weight: row.news > 0 ? Font.DemiBold : Font.Normal }
+            anchors { left: avatar.right; leftMargin: 12; right: timeText.left; rightMargin: 8; bottom: parent.verticalCenter; bottomMargin: 2 }
         }
         Text {
             id: timeText
@@ -49,34 +58,21 @@ ListView {
             textFormat: Text.PlainText
             color: Theme.dim
             font.pixelSize: 12
-            anchors { right: parent.right; rightMargin: 12; baseline: titleText.baseline }
+            anchors { right: parent.right; rightMargin: 20; baseline: titleText.baseline }
         }
         Text {
             text: row.preview
             textFormat: Text.PlainText
             elide: Text.ElideRight
             maximumLineCount: 1
-            color: row.unread > 0 ? Theme.text : Theme.dim
+            color: row.news > 0 ? Theme.text : Theme.dim
             font.pixelSize: 13
-            anchors { left: titleText.left; right: badge.visible ? badge.left : parent.right; rightMargin: badge.visible ? 8 : 12; top: parent.verticalCenter; topMargin: 3 }
+            anchors { left: titleText.left; right: badge.visible ? badge.left : parent.right; rightMargin: badge.visible ? 8 : 20; top: parent.verticalCenter; topMargin: 4 }
         }
-        Rectangle {
+        Badge {
             id: badge
-            visible: row.unread > 0
-            width: Math.max(height, count.implicitWidth + 10)
-            height: 18
-            radius: 9
-            color: Theme.alert
-            anchors { right: parent.right; rightMargin: 12; top: parent.verticalCenter; topMargin: 3 }
-
-            Text {
-                id: count
-                anchors.centerIn: parent
-                text: row.unread > 99 ? "99+" : row.unread
-                textFormat: Text.PlainText
-                color: Theme.accentText
-                font { pixelSize: 11; weight: Font.DemiBold }
-            }
+            count: row.news
+            anchors { right: parent.right; rightMargin: 20; top: parent.verticalCenter; topMargin: 4 }
         }
     }
 }

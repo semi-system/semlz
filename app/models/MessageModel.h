@@ -45,6 +45,9 @@ public:
     // Goes back to the newest rows, however far away they are. False if they are already here.
     Q_INVOKABLE bool showNewest();
 
+    // -1 if the message is not here.
+    Q_INVOKABLE int rowOf(qint64 localId) const;
+
     // Takes rows oldest first, as the engine delivers them.
     void setRows(const QList<MessageRow> &oldestFirst);
 
@@ -91,4 +94,5 @@ private:
     bool m_changedWhileLoading = false;
     bool m_atOldest = false;
     bool m_atNewest = true;
+    bool m_reopened = false;
 };

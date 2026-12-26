@@ -172,7 +172,7 @@ private slots:
 
         model.setRows(messages(50, 249));
 
-        QCOMPARE(model.rowCount(), 200);
+        QCOMPARE(model.rowCount(), 199); // How the newest one looks is not known yet.
         QCOMPARE(spies.removed.size(), 1);
         QCOMPARE(spies.inserted.size(), 1);
         QCOMPARE(spies.reset.size() + spies.moved.size(), 0);
