@@ -1,0 +1,11 @@
+target/
+build/
+*.db
+*.db-wal
+*.db-shm
+session.bin
+.env
+__pycache__/
+.vscode/
+.idea/
+CMakeUserPresets.json
