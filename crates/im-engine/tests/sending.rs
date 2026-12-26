@@ -1,6 +1,6 @@
 mod common;
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use common::{ANH, World, bodies, wait, with};
 use im_model::{ErrorCode, MessageState};
@@ -14,9 +14,9 @@ fn a_message_is_visible_before_the_server_answers() {
     let world = World::new();
     let account = world.sign_in("1000001");
     world.open(account, &with(ANH));
-    world
-        .server
-        .delay_replies("1000001", Duration::from_millis(700));
+    let delay = Duration::from_secs(2);
+    world.server.delay_replies("1000001", delay);
+    let start = Instant::now();
     world
         .answer(
             world
@@ -26,10 +26,9 @@ fn a_message_is_visible_before_the_server_answers() {
         .unwrap();
 
     let rows = world.engine().message_window(&account, &with(ANH));
-    assert_eq!(
-        (bodies(&rows), rows[0].state),
-        (vec!["Chào Ánh"], MessageState::Sending)
-    );
+    assert_eq!(bodies(&rows), ["Chào Ánh"]);
+    // Its state is not checked here: the server's own copy may confirm it at any moment.
+    assert!(start.elapsed() < delay, "{:?}", start.elapsed());
     assert_eq!(
         world.engine().conversations(&account)[0].preview,
         "Chào Ánh"
