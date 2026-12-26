@@ -164,3 +164,17 @@ fn load_newer_walks_back_to_the_newest_message() {
     let window = engine.message_window(&account, &conversation);
     assert_eq!(window.last().unwrap().local_id, 999);
 }
+
+#[test]
+fn opening_always_announces_the_messages() {
+    let engine = engine(1, 1_000);
+    let (account, conversation) = first_conversation(&engine);
+    engine.open_conversation(&account, &conversation);
+    engine.take_changes();
+
+    // The window does not move, but whoever opens it has no rows yet.
+    engine.open_conversation(&account, &conversation);
+
+    let messages = Change::Messages(account, conversation);
+    assert!(engine.take_changes().contains(&messages));
+}

@@ -8,7 +8,6 @@ Cách thử: mở ứng dụng với `--demo 200,2000 --open d:0`, gõ nhanh câ
 |---|---|---|---|
 | Linux | Fcitx5 | Chưa thử | |
 | Linux | IBus | Chưa thử | |
-| Windows | Chưa rõ tên bộ gõ | Gõ được chữ có dấu ("Hể lô bạn"); chờ xác nhận đúng chữ định gõ, chưa thử gõ nhanh và sửa giữa câu | 2026-12-26 |
-| Windows | UniKey | Chưa thử | |
+| Windows | UniKey | Đạt: câu mẫu đầy đủ, sửa giữa câu bình thường | 2026-12-26 |
 | Windows | EVKey | Chưa thử | |
 | macOS | Có sẵn | Chưa thử | |

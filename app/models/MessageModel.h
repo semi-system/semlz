@@ -14,6 +14,8 @@ class MessageModel : public RowModel
     QML_UNCREATABLE("Created in main.cpp")
     Q_PROPERTY(QString account READ account WRITE setAccount NOTIFY accountChanged)
     Q_PROPERTY(QString conversationKey READ conversationKey WRITE setConversationKey NOTIFY conversationKeyChanged)
+    // Whether an answer is still on its way. When it turns false, the view may need more rows.
+    Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
 
 public:
     enum Role { LocalIdRole = Qt::UserRole, BodyRole, SenderNameRole, TimestampRole, TimeRole,
@@ -26,7 +28,8 @@ public:
     QString conversationKey() const { return m_conversationKey; }
     void setConversationKey(const QString &key);
 
-    // Ignored while an earlier load is still running.
+    bool loading() const { return m_loading != 0; }
+    // Both are ignored while loading, and once the respective end has been reached.
     Q_INVOKABLE void loadOlder();
     Q_INVOKABLE void loadNewer();
 
@@ -40,13 +43,20 @@ public:
 signals:
     void accountChanged();
     void conversationKeyChanged();
+    void loadingChanged();
 
 private:
     void open();
+    void setLoading(quint64 request);
 
     QPointer<CoreClient> m_core;
     QList<MessageRow> m_rows;
     QString m_account;
     QString m_conversationKey;
     quint64 m_loading = 0;
+    enum class Direction { None, Older, Newer };
+    Direction m_direction = Direction::None;
+    bool m_changedWhileLoading = false;
+    bool m_atOldest = false;
+    bool m_atNewest = true;
 };

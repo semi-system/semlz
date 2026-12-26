@@ -58,8 +58,12 @@ impl Engine {
         }
     }
 
-    /// Starts over at the newest messages, also when the conversation is already open.
+    /// Starts over at the newest messages, also when the conversation is already open. Success
+    /// always announces the messages, because whoever opens a conversation has none yet.
     pub fn open_conversation(&self, account: &AccountId, id: &ConversationId) -> RequestId {
+        if self.demo.position(account, id).is_some() {
+            self.windows().remove(id);
+        }
         let end = self.demo.message_count();
         self.show(account, id, |_| Some(end.saturating_sub(PAGE_SIZE)..end))
     }

@@ -6,16 +6,20 @@
 #include <QSet>
 
 // Turns `current` into `next` with the smallest row signals that keep a view's scroll
-// position: removals, moves, insertions and per-row updates, never a reset.
+// position: removals, moves, insertions and per-row updates, never a reset. A key that `next`
+// repeats counts once, at its first place.
 // `view` receives them as calls: see RowModel::Signals.
 template<typename Row, typename Key, typename Signals>
-void syncRows(QList<Row> &current, const QList<Row> &next, Key keyOf, Signals &&view)
+void syncRows(QList<Row> &current, QList<Row> next, Key keyOf, Signals &&view)
 {
     using KeyType = std::decay_t<decltype(keyOf(next.first()))>;
     QSet<KeyType> wanted;
     wanted.reserve(next.size());
-    for (const Row &row : next)
+    next.removeIf([&](const Row &row) {
+        const auto before = wanted.size();
         wanted.insert(keyOf(row));
+        return wanted.size() == before;
+    });
 
     for (qsizetype last = current.size() - 1; last >= 0;) {
         if (wanted.contains(keyOf(current[last]))) {
@@ -45,10 +49,8 @@ void syncRows(QList<Row> &current, const QList<Row> &next, Key keyOf, Signals &&
             }
         } else if (present.contains(key)) {
             qsizetype from = i + 1;
-            while (from < current.size() && keyOf(current[from]) != key)
+            while (keyOf(current[from]) != key)
                 ++from;
-            if (from == current.size())
-                continue; // A repeated key: the engine never sends one, so ignore it.
             view.beginMove(from, i);
             current.move(from, i);
             view.endMove();

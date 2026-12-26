@@ -6,6 +6,7 @@
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickView>
+#include <QSignalSpy>
 #include <QTest>
 
 using namespace Qt::StringLiterals;
@@ -154,6 +155,48 @@ private slots:
         const qreal before = topInView(list, model, 50);
         model.setRows(messages(0, 101));
         QVERIFY(qAbs(topInView(list, model, 50) - before) < 1);
+    }
+
+    void jumpingToTheEndsReachesTheFirstAndTheNewestMessage()
+    {
+        const auto core = CoreClient::demo(2, 1000);
+        MessageModel model(core.get());
+        model.setAccount(core->accounts().first());
+        model.setConversationKey(u"d:0"_s);
+        const auto view = show(u"MessageList"_s, {{u"model"_s, QVariant::fromValue(&model)}});
+        QVERIFY(view);
+        QQuickItem *list = view->rootObject();
+        QTRY_VERIFY(model.rowCount() >= 50);
+        const auto idAt = [&](int row) { return model.index(row).data(MessageModel::LocalIdRole).toLongLong(); };
+
+        // Upwards the reader keeps their place, so every jump reveals some more.
+        for (int jump = 0; jump < 100 && idAt(model.rowCount() - 1) > 0; ++jump) {
+            QMetaObject::invokeMethod(list, "positionViewAtEnd");
+            QTest::qWait(5);
+        }
+        QCOMPARE(idAt(model.rowCount() - 1), 0);
+        // One jump to the bottom has to end at the newest message.
+        QMetaObject::invokeMethod(list, "positionViewAtBeginning");
+        QTRY_COMPARE_WITH_TIMEOUT(idAt(0), 999, 5000);
+        QTRY_VERIFY(itemAt(list, 0));
+        const qreal bottom = itemAt(list, 0)->mapToItem(list, QPointF(0, itemAt(list, 0)->height())).y();
+        QVERIFY2(bottom <= 700.5, qPrintable(QString::number(bottom)));
+        QTRY_VERIFY(!model.property("loading").toBool());
+    }
+
+    void aShortConversationStopsLoading()
+    {
+        const auto core = CoreClient::demo(2, 3);
+        MessageModel model(core.get());
+        model.setAccount(core->accounts().first());
+        model.setConversationKey(u"d:0"_s);
+        const auto view = show(u"MessageList"_s, {{u"model"_s, QVariant::fromValue(&model)}});
+        QVERIFY(view);
+        QTRY_COMPARE(model.rowCount(), 3);
+        QTest::qWait(100);
+        QSignalSpy done(core.get(), &CoreClient::commandDone);
+        QTest::qWait(200);
+        QCOMPARE(done.size(), 0);
     }
 
     void onlyVisibleRowsAreInstantiated()

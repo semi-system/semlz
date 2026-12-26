@@ -14,8 +14,14 @@ MessageModel::MessageModel(CoreClient *core, QObject *parent) : RowModel(parent)
                     setRows(m_core->messageWindow(account, key));
             });
     connect(core, &CoreClient::commandDone, this, [this](quint64 request) {
-        if (request == m_loading)
-            m_loading = 0;
+        if (request != m_loading)
+            return;
+        // A load that brought nothing means there is nothing more in that direction.
+        if (!m_changedWhileLoading && m_direction == Direction::Older)
+            m_atOldest = true;
+        if (!m_changedWhileLoading && m_direction == Direction::Newer)
+            m_atNewest = true;
+        setLoading(0);
     });
 }
 
@@ -40,25 +46,50 @@ void MessageModel::setConversationKey(const QString &key)
 void MessageModel::open()
 {
     clearRows(m_rows);
-    m_loading = 0;
-    if (m_core && !m_account.isEmpty() && !m_conversationKey.isEmpty())
-        m_loading = m_core->openConversation(m_account, m_conversationKey);
+    m_direction = Direction::None;
+    m_atOldest = false;
+    m_atNewest = true;
+    const bool chosen = m_core && !m_account.isEmpty() && !m_conversationKey.isEmpty();
+    setLoading(chosen ? m_core->openConversation(m_account, m_conversationKey) : 0);
 }
 
 void MessageModel::loadOlder()
 {
-    if (m_core && !m_loading && rowCount() > 0)
-        m_loading = m_core->loadOlder(m_account, m_conversationKey);
+    if (!m_core || loading() || m_rows.isEmpty() || m_atOldest)
+        return;
+    m_direction = Direction::Older;
+    m_changedWhileLoading = false;
+    setLoading(m_core->loadOlder(m_account, m_conversationKey));
 }
 
 void MessageModel::loadNewer()
 {
-    if (m_core && !m_loading && rowCount() > 0)
-        m_loading = m_core->loadNewer(m_account, m_conversationKey);
+    if (!m_core || loading() || m_rows.isEmpty() || m_atNewest)
+        return;
+    m_direction = Direction::Newer;
+    m_changedWhileLoading = false;
+    setLoading(m_core->loadNewer(m_account, m_conversationKey));
+}
+
+void MessageModel::setLoading(quint64 request)
+{
+    const bool changed = (request != 0) != loading();
+    m_loading = request;
+    if (changed)
+        emit loadingChanged();
 }
 
 void MessageModel::setRows(const QList<MessageRow> &oldestFirst)
 {
+    m_changedWhileLoading = true;
+    if (!m_rows.isEmpty() && !oldestFirst.isEmpty()) {
+        // Rows that left the window can be loaded again.
+        const auto holds = [&](const MessageRow &row) {
+            return std::ranges::find(oldestFirst, row.localId, &MessageRow::localId) != oldestFirst.end();
+        };
+        m_atNewest = m_atNewest && holds(m_rows.first());
+        m_atOldest = m_atOldest && holds(m_rows.last());
+    }
     QList<MessageRow> newestFirst = oldestFirst;
     std::reverse(newestFirst.begin(), newestFirst.end());
     replaceRows(m_rows, newestFirst, [](const MessageRow &row) { return row.localId; });

@@ -16,6 +16,7 @@ Một client Zalo viết mới hoàn toàn cho Windows, Linux và macOS: nhẹ, 
 - Phần phiên đăng nhập phải cho phép nhiều tài khoản đăng nhập đồng thời về sau.
 - Biên dịch trong WSL.
 - Ưu tiên độ mượt: vẽ bằng GPU, mặc định bám theo tốc độ quét của màn hình đang dùng; phần cài đặt cho phép chọn mức khác.
+- Video giải mã bằng FFmpeg trên cả ba hệ điều hành (bản LGPL rút gọn, liên kết động); toàn ứng dụng sau khi cài không quá 100 MB.
 
 Mọi điểm khác trong tài liệu là đề xuất của người thiết kế. Những điểm đáng xem lại nhất nằm ở mục 12.
 
@@ -222,7 +223,7 @@ Khi nối lại mạng: chờ tăng dần có độ lệch ngẫu nhiên, kéo t
 | Chuyển hội thoại, p95 | ≤ 100 ms |
 | Cuộn hội thoại 10.000 tin | Đúng tốc độ quét của màn hình; công việc mỗi khung p95 ≤ 4 ms, đủ cho 240 Hz |
 | CPU khi rảnh | < 0,5% một nhân |
-| Kích thước gói cài | ≤ 45 MB |
+| Kích thước sau khi cài | ≤ 100 MB |
 
 Đo bằng Private Bytes (Windows), PSS (Linux) và physical footprint (macOS).
 

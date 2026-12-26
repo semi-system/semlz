@@ -16,8 +16,20 @@ ListView {
     boundsBehavior: Flickable.StopAtBounds
     ScrollBar.vertical: ScrollBar {}
 
-    onToOldestChanged: if (toOldest < height) model?.loadOlder()
-    onToNewestChanged: if (toNewest < height && toNewest > 0) model?.loadNewer()
+    // Keeps at least a screenful loaded beyond both edges.
+    function loadAtEdges() {
+        if (toOldest < height)
+            model?.loadOlder();
+        if (toNewest < height)
+            model?.loadNewer();
+    }
+    onToOldestChanged: loadAtEdges()
+    onToNewestChanged: loadAtEdges()
+    Connections {
+        target: list.model
+        // An edge reached during a load was ignored, so look again.
+        function onLoadingChanged() { Qt.callLater(list.loadAtEdges) }
+    }
 
     delegate: Item {
         id: row

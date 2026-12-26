@@ -7,6 +7,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from check_package import embedded_browsers
+
 ROOT = Path(__file__).resolve().parent.parent
 HOME = Path.home() / "build/semlz"
 PLUGINS = ["platforms/qwindows.dll", "imageformats/qjpeg.dll"]
@@ -75,6 +77,8 @@ def main():
                 subprocess.run(["x86_64-w64-mingw32-strip", "--strip-unneeded", target], check=True)
                 waiting.append(target)
 
+    if found := embedded_browsers(package):
+        sys.exit("The package contains an embedded browser: " + ", ".join(found))
     size = sum(path.stat().st_size for path in package.rglob("*") if path.is_file())
     print(f"{package}: {size / 1048576:.0f} MB")
 

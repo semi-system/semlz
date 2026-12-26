@@ -68,6 +68,25 @@ private slots:
         QCOMPARE(spies.reset.size() + spies.inserted.size() + spies.removed.size(), 0);
     }
 
+    void aRepeatedKeyIsShownOnce()
+    {
+        const auto a = conversation(u"a"_s), b = conversation(u"b"_s);
+        const QList<QPair<QList<ConversationRow>, QList<ConversationRow>>> cases{
+            {{a, b}, {a, a, b}}, {{a}, {a, a}}, {{}, {a, a, b, a}}, {{b, a}, {a, b, a, b}}};
+        for (const auto &[before, after] : cases) {
+            ConversationModel model;
+            QAbstractItemModelTester tester(&model);
+            model.setRows(before);
+            model.setRows(after);
+            QStringList unique;
+            for (const auto &row : after) {
+                if (!unique.contains(row.key))
+                    unique.append(row.key);
+            }
+            QCOMPARE(keys(model, ConversationModel::KeyRole), unique);
+        }
+    }
+
     void changedPreviewEmitsDataChangedForOneRow()
     {
         ConversationModel model;
@@ -109,7 +128,11 @@ private slots:
                     next.insert(random.bounded(next.size() + 1),
                                 conversation(QString::number(n), QString::number(random.bounded(2))));
             }
-            model.setRows(next);
+            // A key the engine wrongly repeats must not crash or confuse the list.
+            QList<ConversationRow> sent = next;
+            for (int n = random.bounded(3); n > 0 && !next.isEmpty(); --n)
+                sent.append(next[random.bounded(next.size())]);
+            model.setRows(sent);
 
             QCOMPARE(model.rowCount(), next.size());
             for (int row = 0; row < next.size(); ++row) {
@@ -168,6 +191,17 @@ private slots:
         QVERIFY(keys(model, MessageModel::BodyRole) != before);
         const auto newest = core->messageWindow(model.account(), u"g:3"_s).last();
         QCOMPARE(model.index(0).data(MessageModel::BodyRole), newest.body);
+    }
+
+    void returningToAConversationShowsItAgain()
+    {
+        const auto core = CoreClient::demo(4, 500);
+        MessageModel model(core.get());
+        model.setAccount(core->accounts().first());
+        for (const QString &key : {u"d:0"_s, u"d:1"_s, u"d:0"_s}) {
+            model.setConversationKey(key);
+            QTRY_COMPARE(model.rowCount(), 50);
+        }
     }
 
     void loadsWalkTheConversationBothWays()
