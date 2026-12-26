@@ -40,6 +40,7 @@ pub(crate) enum Method {
 
 struct Login {
     state: LoginState,
+    account: Option<AccountId>,
     cancel: CancellationToken,
 }
 
@@ -153,9 +154,27 @@ impl Live {
         });
     }
 
+    pub(crate) fn reopen(&self, request: RequestId, account: &AccountId) {
+        self.with_account(request, account, async |shared, account| {
+            let _guard = shared.changing.lock().await;
+            if account.info().status != AccountStatus::Unavailable {
+                return Ok(());
+            }
+            account.set_status(AccountStatus::Connecting);
+            account.clone().restore().await;
+            match account.info().status {
+                AccountStatus::Unavailable => Err(ErrorCode::Unavailable),
+                _ => Ok(()),
+            }
+        });
+    }
+
     pub(crate) fn sign_out(&self, request: RequestId, account: &AccountId) {
         self.with_account(request, account, async |shared, account| {
             let _guard = shared.changing.lock().await;
+            if account.info().status == AccountStatus::Unavailable {
+                return Err(ErrorCode::Unavailable);
+            }
             account.stop().await;
             account.set_status(AccountStatus::Expired);
             account.refresh_shown().await;
@@ -171,26 +190,26 @@ impl Live {
         self.with_account(request, account, async |shared, account| {
             let _guard = shared.changing.lock().await;
             account.stop().await;
-            shared.view.forget(account.id);
-            account.close_store().await;
+            account.set_status(AccountStatus::Expired);
             let (all, removed) = (shared.clone(), account.clone());
             let deleted = spawn_blocking(move || {
-                // Without its key the data is unreadable, even if a file could not be removed.
-                removed
-                    .vault
-                    .delete_keys()
-                    .map_err(|_| ErrorCode::Internal)?;
-                lock(&all.registry)
-                    .remove(removed.id)
-                    .map_err(|_| ErrorCode::Internal)?;
-                match std::fs::remove_dir_all(&removed.folder) {
-                    Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-                        Err(ErrorCode::Internal)
-                    }
-                    _ => Ok(()),
-                }
+                // In this order a failure at any point leaves an account that is signed out and
+                // can be deleted again, never one that comes back by itself.
+                let failed = ErrorCode::Unavailable;
+                removed.vault.forget_session().map_err(|_| failed)?;
+                removed.vault.delete_keys().map_err(|_| failed)?;
+                lock(&all.registry).remove(removed.id).map_err(|_| failed)
             });
             let result = deleted.await.unwrap_or(Err(ErrorCode::Internal));
+            if result.is_err() {
+                account.refresh_shown().await;
+                return result;
+            }
+            shared.view.forget(account.id);
+            account.close_store().await;
+            // Without its key the data is unreadable, even if a file cannot be removed.
+            let folder = account.folder.clone();
+            let _ = spawn_blocking(move || std::fs::remove_dir_all(folder)).await;
             lock(&shared.accounts).retain(|other| other.id != account.id);
             shared.changes.mark(Change::Accounts);
             result
@@ -201,6 +220,7 @@ impl Live {
         let cancel = CancellationToken::new();
         let login = Login {
             state: LoginState::Requesting,
+            account: None,
             cancel: cancel.clone(),
         };
         lock(&self.shared.logins).insert(id, login);
@@ -215,6 +235,10 @@ impl Live {
         lock(&self.shared.logins)
             .get(&id)
             .map(|login| login.state.clone())
+    }
+
+    pub(crate) fn login_account(&self, id: LoginId) -> Option<AccountId> {
+        lock(&self.shared.logins).get(&id)?.account
     }
 
     pub(crate) fn cancel_login(&self, id: LoginId) {
@@ -357,9 +381,12 @@ impl Shared {
             return;
         }
         let result = self.adopt(session, renew).await;
+        if let (Ok(account), Some(login)) = (&result, lock(&self.logins).get_mut(&id)) {
+            login.account = Some(*account);
+        }
         self.set_login(
             id,
-            result.map_or_else(LoginState::Failed, |()| LoginState::Authorized),
+            result.map_or_else(LoginState::Failed, |_| LoginState::Authorized),
         );
     }
 
@@ -376,7 +403,7 @@ impl Shared {
         self: &Arc<Self>,
         session: AuthorizedSession,
         renew: Option<AccountId>,
-    ) -> Result<(), ErrorCode> {
+    ) -> Result<AccountId, ErrorCode> {
         let _guard = self.changing.lock().await;
         let known = lock(&self.registry).find(&session.remote_uid);
         if renew.is_some() && renew != known {
@@ -414,7 +441,7 @@ impl Shared {
         }
         account.run(session, false);
         self.changes.mark(Change::Accounts);
-        Ok(())
+        Ok(account.id)
     }
 }
 

@@ -85,8 +85,9 @@ impl Registry {
 
     pub(crate) fn remove(&mut self, id: AccountId) -> io::Result<()> {
         let id = id.to_string();
+        let before = self.content.accounts.clone();
         self.content.accounts.retain(|entry| entry.id != id);
-        self.save()
+        self.save().inspect_err(|_| self.content.accounts = before)
     }
 
     fn hash(&self, remote_uid: &str) -> String {

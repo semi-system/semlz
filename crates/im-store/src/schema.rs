@@ -52,7 +52,14 @@ CREATE TABLE cursors (
 ";
 
 /// Entry n leads from version n + 1 to the next.
-const UPGRADES: [&str; 1] = ["ALTER TABLE messages ADD COLUMN recalled INTEGER NOT NULL DEFAULT 0"];
+/// `quiet` marks what was stored without being announced as new, `history` a queue whose first
+/// reading has not reached its end.
+const UPGRADES: [&str; 1] = ["
+ALTER TABLE messages ADD COLUMN recalled INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE messages ADD COLUMN quiet INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX messages_quiet ON messages (conversation) WHERE quiet = 1;
+ALTER TABLE cursors ADD COLUMN history INTEGER NOT NULL DEFAULT 0;
+"];
 
 /// Opens the connection that writes, and brings the database up to date.
 pub(crate) fn open_writer(path: &Path, key: &DbKey) -> Result<Connection, StoreError> {
@@ -79,7 +86,7 @@ pub(crate) fn open_writer(path: &Path, key: &DbKey) -> Result<Connection, StoreE
     }
     transaction.pragma_update(None, "user_version", VERSION)?;
     // Whatever was being sent when the application ended may or may not have arrived.
-    messages::interrupt_sends(&transaction)?;
+    messages::doubt_sends(&transaction)?;
     transaction.commit()?;
     Ok(db)
 }

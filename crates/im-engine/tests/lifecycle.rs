@@ -88,7 +88,7 @@ fn a_cancelled_login_leaves_nothing() {
     std::thread::sleep(Duration::from_millis(1500));
     assert!(world.engine().account_infos().is_empty());
     assert!(!world.folder.path().join("accounts").exists());
-    assert!(world.secrets.0.lock().unwrap().is_empty());
+    assert!(world.secrets.keys.lock().unwrap().is_empty());
 }
 
 #[test]
@@ -157,7 +157,7 @@ fn deleting_removes_files_and_keys_of_this_account_only() {
     world.answer(world.engine().delete_data(&a)).unwrap();
 
     assert!(!world.folder_of(a).exists() && world.folder_of(b).exists());
-    assert_eq!(world.secrets.0.lock().unwrap().len(), 1);
+    assert_eq!(world.secrets.keys.lock().unwrap().len(), 1);
     assert_eq!(world.info(b).status, AccountStatus::Online);
     assert!(world.engine().message_window(&a, &with(ANH)).is_empty());
     world.restart();

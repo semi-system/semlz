@@ -11,4 +11,6 @@ pub enum ErrorCode {
     NotFound = 7,
     /// Someone other than expected scanned the code.
     WrongAccount = 8,
+    /// Files or a key on this machine cannot be opened. Nothing was changed.
+    Unavailable = 9,
 }

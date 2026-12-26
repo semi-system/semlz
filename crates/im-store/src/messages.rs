@@ -38,7 +38,10 @@ pub(crate) fn apply(
             continue;
         }
         if has_server_id(db, conversation, &message.server_id)? {
-            if !adopt_time(db, conversation, &message)? && !fill_in(db, conversation, &message)? {
+            let timed = adopt_time(db, conversation, &message)?;
+            let filled = fill_in(db, conversation, &message)?;
+            let announced = announce(db, conversation, &message)?;
+            if !(timed || filled || announced) {
                 continue;
             }
             if !changed.contains(&message.conversation) {
@@ -70,7 +73,8 @@ fn recall(
     let known: Option<(i64, bool)> = db
         .prepare_cached(
             "SELECT id, recalled FROM messages WHERE conversation = ?1
-                 AND (server_id = ?2 OR (?3 IS NOT NULL AND client_id = ?3 AND outgoing = ?4))
+                 AND (server_id = ?2 OR (client_id = ?3 AND outgoing = ?4 AND (outgoing = 1 OR sender_id = ?5)
+                      AND (?2 IS NULL OR server_id IS NULL)))
              ORDER BY server_id IS ?2 DESC LIMIT 1",
         )?
         .query_row(
@@ -78,7 +82,8 @@ fn recall(
                 conversation,
                 target.server_id,
                 target.client_id.map(u64::cast_signed),
-                event.outgoing
+                event.outgoing,
+                event.sender_id
             ],
             |row| Ok((row.get(0)?, row.get(1)?)),
         )
@@ -106,6 +111,35 @@ fn recall(
         }
     }
     Ok(true)
+}
+
+/// A message that was stored as history, but now arrives as news, has to be noticed after all.
+fn announce(
+    db: &Connection,
+    conversation: i64,
+    message: &IncomingMessage,
+) -> Result<bool, StoreError> {
+    if !message.live || message.outgoing {
+        return Ok(false);
+    }
+    let quiet = db
+        .prepare_cached(
+            "UPDATE messages SET quiet = 0 WHERE conversation = ?1 AND server_id = ?2 AND quiet = 1",
+        )?
+        .execute(params![conversation, message.server_id])?;
+    if quiet > 0 {
+        mark_unread(db, conversation, message)?;
+    }
+    Ok(quiet > 0)
+}
+
+/// Everything in the conversation has been seen, so nothing of it can become news later.
+pub(crate) fn mark_seen(db: &Connection, conversation: i64) -> Result<(), StoreError> {
+    db.prepare_cached("UPDATE conversations SET unread = 0 WHERE id = ?1")?
+        .execute([conversation])?;
+    db.prepare_cached("UPDATE messages SET quiet = 0 WHERE conversation = ?1 AND quiet = 1")?
+        .execute([conversation])?;
+    Ok(())
 }
 
 /// Gives a message that was taken back before it arrived what it said, should it still come.
@@ -210,8 +244,8 @@ fn insert(
 ) -> Result<i64, StoreError> {
     db.prepare_cached(
         "INSERT INTO messages (conversation, server_id, client_id, sender_id, sender_name, body, kind,
-             ts_ms, outgoing, state, raw)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+             ts_ms, outgoing, state, raw, quiet)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
     )?
     .execute(params![
         conversation,
@@ -225,6 +259,7 @@ fn insert(
         message.outgoing,
         state_number(MessageState::Sent),
         message.raw,
+        !message.live,
     ])?;
     let row = db.last_insert_rowid();
     if message.kind == MessageKind::Text {
@@ -269,8 +304,7 @@ fn mark_unread(
             .execute([conversation])?;
     } else if message.live {
         // We wrote, here or on another device, so what came before has been read.
-        db.prepare_cached("UPDATE conversations SET unread = 0 WHERE id = ?1")?
-            .execute([conversation])?;
+        mark_seen(db, conversation)?;
     }
     Ok(())
 }
@@ -482,7 +516,21 @@ pub(crate) fn retry(
     Ok(Some(message))
 }
 
-pub(crate) fn interrupt_sends(db: &Connection) -> Result<(), StoreError> {
+pub(crate) fn interrupt_sends(db: &Connection, in_flight: Option<u64>) -> Result<(), StoreError> {
+    db.execute(
+        "UPDATE messages SET state = iif(client_id IS ?1, ?2, ?3) WHERE server_id IS NULL AND state = ?4",
+        params![
+            in_flight.map(u64::cast_signed),
+            state_number(MessageState::Uncertain),
+            state_number(MessageState::Failed),
+            state_number(MessageState::Sending),
+        ],
+    )?;
+    Ok(())
+}
+
+/// For when nobody knows any more how far sending had come.
+pub(crate) fn doubt_sends(db: &Connection) -> Result<(), StoreError> {
     db.execute(
         "UPDATE messages SET state = ?1 WHERE server_id IS NULL AND state = ?2",
         [

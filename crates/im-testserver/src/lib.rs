@@ -61,6 +61,10 @@ struct User {
     delay: Duration,
     drop_replies: bool,
     swallow: bool,
+    hold_info: Duration,
+    preload: bool,
+    refuse_sockets: bool,
+    cut_after_first_page: bool,
     /// Everything kept for a client that reads its queue.
     queue: Vec<Value>,
 }
@@ -208,6 +212,31 @@ impl TestServer {
     /// Messages vanish without a trace or an answer.
     pub fn swallow_messages(&self, uid: &str, swallow: bool) {
         self.shared.lock().users.get_mut(uid).unwrap().swallow = swallow;
+    }
+
+    /// Asking for the session's details takes this long.
+    pub fn hold_info(&self, uid: &str, delay: Duration) {
+        self.shared.lock().users.get_mut(uid).unwrap().hold_info = delay;
+    }
+
+    /// Whether the newest message is also offered before the queue is read.
+    pub fn preload(&self, uid: &str, on: bool) {
+        self.shared.lock().users.get_mut(uid).unwrap().preload = on;
+    }
+
+    pub fn refuse_sockets(&self, uid: &str, on: bool) {
+        self.shared
+            .lock()
+            .users
+            .get_mut(uid)
+            .unwrap()
+            .refuse_sockets = on;
+    }
+
+    /// The next connection breaks before the second page of the queue.
+    pub fn cut_after_first_page(&self, uid: &str) {
+        let mut state = self.shared.lock();
+        state.users.get_mut(uid).unwrap().cut_after_first_page = true;
     }
 
     pub fn refuse_messages(&self, uid: &str, code: Option<i64>) {
@@ -390,6 +419,8 @@ async fn login_info(
 ) -> Response {
     let cipher = RequestCipher::from_parts(&params["zcid"], &params["zcid_ext"]);
     let uid = cookie_user(&headers).unwrap();
+    let hold = shared.lock().users[&uid].hold_info;
+    tokio::time::sleep(hold).await;
     let mut state = shared.lock();
     if state.users[&uid].expired {
         return sealed(&cipher, &json!({"error_code": 600}));
@@ -459,20 +490,29 @@ async fn service(
                     )
                 }
                 "/api/group/getlg/v4" => json!({"gridVerMap": {}}),
-                "/api/preloadconvers/get-last-msgs" => json!({"msgs": [], "groupMsgs": []}),
+                "/api/preloadconvers/get-last-msgs" => {
+                    let last: Vec<Value> = if user.preload {
+                        user.queue.last().cloned().into_iter().collect()
+                    } else {
+                        vec![]
+                    };
+                    json!({"msgs": last, "groupMsgs": []})
+                }
                 "/api/message/sms" => {
                     if let Some(code) = user.refuse {
                         return sealed_with(&key, &json!({"error_code": code}));
                     }
-                    if user.swallow {
-                        return StatusCode::BAD_GATEWAY.into_response();
-                    }
-                    lose = user.drop_replies;
+                    let swallow = user.swallow;
+                    lose = swallow || user.drop_replies;
                     let (to, text) = (
                         body["toid"].as_str().unwrap(),
                         body["message"].as_str().unwrap(),
                     );
-                    json!({"msgId": state.deliver(&uid, "0", to, Some(&body["clientId"]), text)})
+                    if swallow {
+                        json!({})
+                    } else {
+                        json!({"msgId": state.deliver(&uid, "0", to, Some(&body["clientId"]), text)})
+                    }
                 }
                 _ => return StatusCode::NOT_FOUND.into_response(),
             };
@@ -497,6 +537,9 @@ async fn socket(
     upgrade: WebSocketUpgrade,
 ) -> Response {
     let uid = cookie_user(&headers).unwrap();
+    if shared.lock().users[&uid].refuse_sockets {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    }
     upgrade.on_upgrade(move |socket| talk(shared, uid, socket))
 }
 
@@ -534,6 +577,7 @@ async fn talk(shared: Arc<Shared>, uid: String, mut socket: WebSocket) {
                         queue_page(&user.queue, &request)
                     };
                     if socket.send(Message::binary(encode_frame(510, 1, &page))).await.is_err() { return }
+                    if std::mem::take(&mut shared.lock().users.get_mut(&uid).unwrap().cut_after_first_page) { return }
                 }
             }
         }

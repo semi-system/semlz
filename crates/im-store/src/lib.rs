@@ -59,6 +59,8 @@ pub struct Cursor {
     pub cmd: u16,
     pub sub: u8,
     pub last_id: String,
+    /// What follows is still the queue's old content, because its first reading was cut short.
+    pub history: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -198,8 +200,10 @@ impl Store {
     }
 
     /// Whatever was being sent may or may not arrive: nobody is waiting for the answer now.
-    pub async fn interrupt_sends(&self) -> Result<(), StoreError> {
-        self.write(|db| messages::interrupt_sends(db)).await
+    /// Only `in_flight` had been handed to the server; the others certainly did not arrive.
+    pub async fn interrupt_sends(&self, in_flight: Option<u64>) -> Result<(), StoreError> {
+        self.write(move |db| messages::interrupt_sends(db, in_flight))
+            .await
     }
 
     /// The stored original of a message that could not be shown.

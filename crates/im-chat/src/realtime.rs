@@ -1,6 +1,6 @@
 //! Keeps an account's messages in step with the server. See docs/protocol/realtime.md.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -94,6 +94,7 @@ pub async fn run(
         events,
         settings,
         cursors: HashMap::new(),
+        unfinished: HashSet::new(),
         requests: 0,
     };
     tokio::select! {
@@ -110,6 +111,8 @@ struct Link {
     settings: Settings,
     /// The last id read from each queue, by command and sub-command.
     cursors: HashMap<(u16, u8), String>,
+    /// Queues whose first reading was cut short, so that history still follows.
+    unfinished: HashSet<(u16, u8)>,
     requests: u64,
 }
 
@@ -156,6 +159,8 @@ impl Link {
         for attempt in 0.. {
             self.announce(LinkState::Connecting).await;
             if !loaded && let Ok(cursors) = self.store.cursors().await {
+                let unfinished = cursors.iter().filter(|c| c.history);
+                self.unfinished = unfinished.map(|c| (c.cmd, c.sub)).collect();
                 self.cursors = cursors
                     .into_iter()
                     .map(|c| ((c.cmd, c.sub), c.last_id))
@@ -268,11 +273,17 @@ impl Link {
             .as_ref()
             .and_then(|_| id(&data["lastActionId"]).or_else(|| (!known).then(|| EMPTY.to_owned())));
         let moved = last_id.filter(|last| self.cursors.get(&queue) != Some(last));
+        let more = is_true(&data["more"]) && pull.as_ref().is_some_and(|p| p.pages + 1 < MAX_PAGES);
+        let history = moved.is_some() && more && !live;
+        // The end of the first reading is worth saving even if the last page was empty.
+        let finished = pull.is_some() && !history && self.unfinished.contains(&queue);
+        let moved = moved.or_else(|| self.cursors.get(&queue).filter(|_| finished).cloned());
         if !messages.is_empty() || moved.is_some() {
             let cursor = moved.clone().map(|last_id| Cursor {
                 cmd: queue.0,
                 sub: queue.1,
                 last_id,
+                history,
             });
             let changed = self.store.apply(messages, cursor).await?;
             if !changed.is_empty() {
@@ -281,8 +292,13 @@ impl Link {
         }
         if let (Some(pull), Some(last_id)) = (pull, moved) {
             self.cursors.insert(queue, last_id);
+            if history {
+                self.unfinished.insert(queue);
+            } else {
+                self.unfinished.remove(&queue);
+            }
             pull.pages += 1;
-            if is_true(&data["more"]) && pull.pages < MAX_PAGES {
+            if more && !finished {
                 self.pull(connection, queue).await?;
             } else {
                 pull.history = false;
@@ -306,7 +322,9 @@ impl Link {
                 let (Some(cmd), sub) = (cmd, sub.unwrap_or(0)) else {
                     continue;
                 };
-                let history = !self.cursors.contains_key(&(cmd, sub));
+                let queue = (cmd, sub);
+                let history =
+                    !self.cursors.contains_key(&queue) || self.unfinished.contains(&queue);
                 if connection
                     .pulls
                     .insert((cmd, sub), Pull { pages: 0, history })

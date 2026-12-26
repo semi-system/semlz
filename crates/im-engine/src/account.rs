@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -50,6 +51,8 @@ pub(crate) struct Account {
     changes: Arc<ChangeSet>,
     view: View,
     client_ids: ClientIds,
+    /// The message whose request is on its way, or 0.
+    in_flight: AtomicU64,
     state: Mutex<State>,
 }
 
@@ -60,6 +63,8 @@ struct State {
     store: Option<Store>,
     conversations: Arc<Vec<ConversationSummary>>,
     running: Option<Running>,
+    /// A session that has ended but may still be tidying up.
+    ending: Option<Running>,
 }
 
 /// A session at work. Cancelling it ends all of its tasks.
@@ -105,6 +110,7 @@ impl Account {
             store: None,
             conversations: Arc::default(),
             running: None,
+            ending: None,
         };
         let client_ids = ClientIds::default();
         Arc::new(Self {
@@ -115,6 +121,7 @@ impl Account {
             changes,
             view,
             client_ids,
+            in_flight: AtomicU64::new(0),
             state: Mutex::new(state),
         })
     }
@@ -161,7 +168,8 @@ impl Account {
             let key = account.vault.db_key().ok()?;
             Store::open(&account.folder.join("store.db"), &key).ok()
         });
-        let store = opened.await.ok().flatten().ok_or(ErrorCode::Internal)?;
+        let store = opened.await.ok().flatten();
+        let store = store.ok_or(ErrorCode::Unavailable)?;
         self.lock().store = Some(store);
         self.reload().await;
         Ok(())
@@ -184,7 +192,7 @@ impl Account {
     /// have changed since.
     pub(crate) fn run(self: &Arc<Self>, session: AuthorizedSession, stored: bool) {
         let Some(store) = self.store() else { return };
-        let (outbox, orders) = mpsc::unbounded_channel();
+        let (outbox, mut orders) = mpsc::unbounded_channel();
         let running = Running {
             cancel: CancellationToken::new(),
             tasks: TaskTracker::new(),
@@ -199,19 +207,35 @@ impl Account {
         let (account, work) = (self.clone(), running.clone());
         running.tasks.spawn(async move {
             let cancel = work.cancel.clone();
-            cancel
-                .run_until_cancelled(account.work(session, stored, store, orders, work))
-                .await;
+            let working = account.work(session, stored, &store, &mut orders, &work);
+            cancel.run_until_cancelled(working).await;
+            account.wind_down(&store, &mut orders).await;
         });
     }
 
     async fn work(
-        self: Arc<Self>,
+        self: &Arc<Self>,
+        session: AuthorizedSession,
+        stored: bool,
+        store: &Store,
+        orders: &mut UnboundedReceiver<Outgoing>,
+        running: &Running,
+    ) {
+        let (deliveries, to_deliver) = mpsc::unbounded_channel();
+        // What is typed appears at once, even if connecting takes long.
+        tokio::join!(
+            self.accept(orders, deliveries, store),
+            self.connect(session, stored, store, to_deliver, running),
+        );
+    }
+
+    async fn connect(
+        self: &Arc<Self>,
         mut session: AuthorizedSession,
         stored: bool,
-        store: Store,
-        orders: UnboundedReceiver<Outgoing>,
-        running: Running,
+        store: &Store,
+        to_deliver: UnboundedReceiver<Delivery>,
+        running: &Running,
     ) {
         if stored {
             match refresh(&self.http, &mut session).await {
@@ -221,7 +245,6 @@ impl Account {
             }
         }
         let session = Arc::new(session);
-        let (deliveries, to_deliver) = mpsc::unbounded_channel();
         let (events, news) = mpsc::channel(64);
         let link = realtime::run(
             self.http.clone(),
@@ -234,10 +257,29 @@ impl Account {
         tokio::join!(
             link,
             self.follow(news),
-            self.fill(&session, &store),
-            self.accept(orders, deliveries, &store),
-            self.deliver(to_deliver, &session, &store),
+            self.fill(&session, store),
+            self.deliver(to_deliver, &session, store),
         );
+    }
+
+    /// Leaves nothing half done: what was not sent says so, and what was typed too late to be
+    /// kept goes back to the person.
+    async fn wind_down(&self, store: &Store, orders: &mut UnboundedReceiver<Outgoing>) {
+        orders.close();
+        while let Ok(order) = orders.try_recv() {
+            let (Outgoing::New { request, .. } | Outgoing::Retry { request, .. }) = order;
+            let result = Err(ErrorCode::SessionExpired);
+            self.changes.mark(Change::CommandDone { request, result });
+        }
+        self.interrupt(store).await;
+        self.refresh_shown().await;
+    }
+
+    async fn interrupt(&self, store: &Store) {
+        let in_flight = self.in_flight.swap(0, Ordering::SeqCst);
+        let _ = store
+            .interrupt_sends((in_flight != 0).then_some(in_flight))
+            .await;
     }
 
     async fn save(self: &Arc<Self>, session: AuthorizedSession) -> AuthorizedSession {
@@ -305,7 +347,7 @@ impl Account {
     /// Puts messages into their conversations at once, in the order they were typed.
     async fn accept(
         &self,
-        mut orders: UnboundedReceiver<Outgoing>,
+        orders: &mut UnboundedReceiver<Outgoing>,
         deliveries: UnboundedSender<Delivery>,
         store: &Store,
     ) {
@@ -351,6 +393,7 @@ impl Account {
             text,
         }) = waiting.recv().await
         {
+            self.in_flight.store(client_id, Ordering::SeqCst);
             let outcome = send_text(&self.http, session, &to, client_id, &text).await;
             let (state, server_id) = match &outcome {
                 SendOutcome::Accepted { server_id } => (MessageState::Sent, server_id.as_deref()),
@@ -358,6 +401,7 @@ impl Account {
                 SendOutcome::Uncertain => (MessageState::Uncertain, None),
             };
             let _ = store.set_outgoing_state(client_id, state, server_id).await;
+            self.in_flight.store(0, Ordering::SeqCst);
             self.refresh_views(vec![to]).await;
             if outcome == SendOutcome::Rejected(ErrorCode::SessionExpired) {
                 self.expire();
@@ -367,8 +411,12 @@ impl Account {
 
     /// The server ended the session. Its tasks are cancelled; the history stays open.
     fn expire(&self) {
-        if let Some(running) = self.lock().running.take() {
-            running.cancel.cancel();
+        {
+            let mut state = self.lock();
+            if let Some(running) = state.running.take() {
+                running.cancel.cancel();
+                state.ending = Some(running);
+            }
         }
         self.set_status(AccountStatus::Expired);
     }
@@ -385,14 +433,20 @@ impl Account {
 
     /// Ends the session's tasks and waits for them.
     pub(crate) async fn stop(&self) {
-        let running = self.lock().running.take();
-        if let Some(running) = running {
+        let ending: Vec<_> = {
+            let mut state = self.lock();
+            [state.running.take(), state.ending.take()]
+                .into_iter()
+                .flatten()
+                .collect()
+        };
+        for running in ending {
             running.cancel.cancel();
             running.tasks.close();
             let _ = timeout(STOP_WITHIN, running.tasks.wait()).await;
         }
         if let Some(store) = self.store() {
-            let _ = store.interrupt_sends().await;
+            self.interrupt(&store).await;
         }
     }
 

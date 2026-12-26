@@ -2,7 +2,8 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use im_auth::{SecretError, SecretStore};
@@ -14,19 +15,36 @@ use im_testserver::TestServer;
 use im_transport::{HttpClient, SessionProfile};
 use tempfile::TempDir;
 
+/// A key store that can be locked.
 #[derive(Default)]
-pub struct Memory(pub Mutex<HashMap<String, Vec<u8>>>);
+pub struct Memory {
+    pub keys: Mutex<HashMap<String, Vec<u8>>>,
+    pub locked: AtomicBool,
+}
+
+impl Memory {
+    pub fn lock(&self, locked: bool) {
+        self.locked.store(locked, Ordering::SeqCst);
+    }
+
+    fn open(&self) -> Result<MutexGuard<'_, HashMap<String, Vec<u8>>>, SecretError> {
+        if self.locked.load(Ordering::SeqCst) {
+            return Err(SecretError::Denied);
+        }
+        Ok(self.keys.lock().unwrap())
+    }
+}
 
 impl SecretStore for Memory {
     fn get(&self, name: &str) -> Result<Option<Vec<u8>>, SecretError> {
-        Ok(self.0.lock().unwrap().get(name).cloned())
+        Ok(self.open()?.get(name).cloned())
     }
     fn set(&self, name: &str, secret: &[u8]) -> Result<(), SecretError> {
-        self.0.lock().unwrap().insert(name.into(), secret.into());
+        self.open()?.insert(name.into(), secret.into());
         Ok(())
     }
     fn delete(&self, name: &str) -> Result<(), SecretError> {
-        self.0.lock().unwrap().remove(name);
+        self.open()?.remove(name);
         Ok(())
     }
 }

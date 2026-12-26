@@ -249,7 +249,8 @@ async fn pulls_only_listed_queues_and_follows_pages() {
         [Cursor {
             cmd: 510,
             sub: 1,
-            last_id: "60".into()
+            last_id: "60".into(),
+            history: false,
         }]
     );
     let quiet = timeout(Duration::from_millis(100), peer.receive()).await;

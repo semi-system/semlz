@@ -197,12 +197,24 @@ impl Engine {
         self.command(|live, request| live.mark_read(request, account, id))
     }
 
-    /// Ends the session on this machine. The history stays and can be read.
+    /// Tries again to open an account that was unavailable.
+    pub fn reopen(&self, account: &AccountId) -> RequestId {
+        self.command(|live, request| live.reopen(request, account))
+    }
+
+    /// Who signed in, once the login is authorized.
+    pub fn login_account(&self, id: LoginId) -> Option<AccountId> {
+        self.live()?.login_account(id)
+    }
+
+    /// Ends the session on this machine. The history stays and can be read. Refused while the
+    /// account is unavailable, because its session may still be good.
     pub fn sign_out(&self, account: &AccountId) -> RequestId {
         self.command(|live, request| live.sign_out(request, account))
     }
 
-    /// Removes the account with its history from this machine.
+    /// Removes the account with its history from this machine. If that fails the account stays,
+    /// signed out.
     pub fn delete_data(&self, account: &AccountId) -> RequestId {
         self.command(|live, request| live.delete_data(request, account))
     }

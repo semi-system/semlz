@@ -1,7 +1,7 @@
 mod common;
 
 use std::fs;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use common::{direct, fixture, message};
 use im_store::{DbKey, Store, StoreError};
@@ -114,24 +114,27 @@ async fn readers_are_not_blocked_by_a_large_write() {
         .unwrap();
     let writer = f.store.clone();
     let conversation = a.clone();
+    let start = Instant::now();
     let write = tokio::spawn(async move {
         let batch = (1..=20_000)
             .map(|n| message(&conversation, &n.to_string(), n, "nội dung tin nhắn"))
             .collect();
         writer.apply(batch, None).await.unwrap();
     });
-    let mut slowest = 0;
+    let mut slowest = Duration::ZERO;
     let mut reads = 0;
     while !write.is_finished() {
-        let start = Instant::now();
+        let read = Instant::now();
         f.store.window(&a, None, 50).await.unwrap();
-        slowest = slowest.max(start.elapsed().as_millis());
+        slowest = slowest.max(read.elapsed());
         reads += 1;
     }
     write.await.unwrap();
+    // A blocked reader would wait for as long as the write takes, on a fast machine or a slow one.
+    let whole = start.elapsed();
     assert!(
-        reads > 3 && slowest < 100,
-        "{reads} reads, slowest {slowest} ms"
+        reads > 3 && slowest < whole / 4,
+        "{reads} reads, slowest {slowest:?} of {whole:?}"
     );
 }
 

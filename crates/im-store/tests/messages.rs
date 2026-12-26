@@ -9,6 +9,7 @@ fn cursor(last_id: &str) -> Cursor {
         cmd: 510,
         sub: 1,
         last_id: last_id.into(),
+        history: false,
     }
 }
 
@@ -506,7 +507,7 @@ async fn interrupted_sends_can_be_marked_while_open() {
     let f = fixture();
     let a = direct("7");
     f.store.insert_outgoing(&a, 1, "Chào", 5).await.unwrap();
-    f.store.interrupt_sends().await.unwrap();
+    f.store.interrupt_sends(Some(1)).await.unwrap();
     assert_eq!(
         f.store.window(&a, None, 1).await.unwrap()[0].state,
         MessageState::Uncertain
@@ -677,5 +678,76 @@ async fn a_recall_can_come_before_or_without_the_message() {
     assert_eq!(
         (&*rows[0].body, rows[0].recalled, rows[0].ts_ms),
         ("đến muộn", true, 30)
+    );
+}
+
+#[tokio::test]
+async fn a_recall_does_not_touch_someone_elses_message_with_the_same_client_id() {
+    let f = fixture();
+    let g = group("9");
+    let from = |sender: &str, id: &str| IncomingMessage {
+        client_id: Some(77),
+        sender_id: sender.into(),
+        ..message(&g, id, 10, sender)
+    };
+    f.store
+        .apply(vec![from("a", "1"), from("b", "2")], None)
+        .await
+        .unwrap();
+    let event = |server_id: Option<&str>| IncomingMessage {
+        recalls: Some(Recalled {
+            server_id: server_id.map(str::to_owned),
+            client_id: Some(77),
+        }),
+        ..from("b", "900")
+    };
+    f.store.apply(vec![event(None)], None).await.unwrap();
+    let recalled = async || {
+        let rows = f.store.window(&g, None, 10).await.unwrap();
+        rows.iter().map(|r| r.recalled).collect::<Vec<_>>()
+    };
+    assert_eq!(recalled().await, [false, true]);
+
+    // A server id that names nothing we have is a gap, not one of these two.
+    f.store.apply(vec![event(Some("5"))], None).await.unwrap();
+    assert_eq!(recalled().await, [false, true, true]);
+}
+
+#[tokio::test]
+async fn our_own_message_recalled_too_early_is_filled_in_when_it_comes() {
+    let f = fixture();
+    let a = direct("7");
+    let early = IncomingMessage {
+        outgoing: true,
+        ..recall("5", None)
+    };
+    f.store.apply(vec![early], None).await.unwrap();
+    f.store
+        .apply(vec![echo(&a, "5", 88, "của ta")], None)
+        .await
+        .unwrap();
+    let rows = f.store.window(&a, None, 10).await.unwrap();
+    assert_eq!(
+        (rows.len(), &*rows[0].body, rows[0].recalled),
+        (1, "của ta", true)
+    );
+}
+
+#[tokio::test]
+async fn what_never_left_this_computer_has_failed() {
+    let f = fixture();
+    let a = direct("7");
+    for id in 1..=3 {
+        f.store.insert_outgoing(&a, id, "x", 5).await.unwrap();
+    }
+    f.store.interrupt_sends(Some(2)).await.unwrap();
+    let rows = f.store.window(&a, None, 10).await.unwrap();
+    assert_eq!(
+        rows.iter().map(|r| r.state).collect::<Vec<_>>(),
+        [
+            MessageState::Failed,
+            MessageState::Uncertain,
+            MessageState::Failed
+        ]
     );
 }

@@ -1,7 +1,7 @@
 use im_model::{ConversationId, ConversationKind, ConversationSummary};
 use rusqlite::{Connection, OptionalExtension, params};
 
-use crate::StoreError;
+use crate::{StoreError, messages};
 
 pub(crate) fn kind_number(kind: ConversationKind) -> i64 {
     match kind {
@@ -51,9 +51,7 @@ pub(crate) fn upsert_titles(
 }
 
 pub(crate) fn mark_read(db: &Connection, id: &ConversationId) -> Result<(), StoreError> {
-    db.prepare_cached("UPDATE conversations SET unread = 0 WHERE kind = ?1 AND remote_id = ?2")?
-        .execute(params![kind_number(id.kind), id.remote_id])?;
-    Ok(())
+    find(db, id)?.map_or(Ok(()), |conversation| messages::mark_seen(db, conversation))
 }
 
 pub(crate) fn list(db: &Connection) -> Result<Vec<ConversationSummary>, StoreError> {
