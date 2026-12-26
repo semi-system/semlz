@@ -5,7 +5,7 @@ use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
 use md5::{Digest, Md5};
 use zeroize::Zeroizing;
 
-use crate::{CryptoError, cbc_mode};
+use crate::{CryptoError, cbc_mode, hex_upper};
 
 const STATIC_KEY: &[u8; 32] = b"3FC4F0D2AB50057BCE0D90D9187A22B1";
 
@@ -82,8 +82,4 @@ pub fn sign(tag: &str, params: &BTreeMap<String, String>) -> String {
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect()
-}
-
-fn hex_upper(bytes: &[u8]) -> String {
-    bytes.iter().map(|byte| format!("{byte:02X}")).collect()
 }

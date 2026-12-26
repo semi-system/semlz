@@ -46,6 +46,39 @@ và mời lấy mã mới.
 Cookie đến qua `Set-Cookie` ở bất kỳ bước nào, nên gom từ mọi phản hồi. Cookie có `Max-Age=0`, ngày hết
 hạn đã qua, hoặc giá trị `EXPIRED` nghĩa là xóa.
 
+## Đăng nhập bằng số điện thoại và mật khẩu
+
+`POST https://wpa.zaloapp.com/api/login/loginByPasswv2`, tag `loginbypasswv2`. Mọi trường nằm trên query như
+khi xin mã QR, thân yêu cầu rỗng. `ref=https://chat.zalo.me` thêm sau khi ký. **[một nguồn: ctdozlite]**
+
+```json
+{"phone_num": "0900000001", "iso_country_code": "VN", "password": "<đã mã hóa>", "salt": "<8 ký tự>",
+ "cptch_token": "", "cptch_answer": "", "make_answer": 0, "language": "vi", "logged_uids": null,
+ "computer_name": "PC", "imei": "<device_id>"}
+```
+
+Mã hóa mật khẩu, với `h = HEX_HOA(SHA256("9fc5vEW3-{phone_num}-{device_id}-{salt}"))`:
+
+1. Khóa AES-256 là 32 ký tự ASCII: 16 ký tự đầu ở vị trí chẵn của `h`, rồi 16 ký tự đầu của dãy vị trí lẻ
+   sau khi đảo ngược.
+2. `password = BASE64(AES256(khóa, salt + mật khẩu viết ngược))`, IV toàn 0.
+
+Mã hóa này chỉ che mật khẩu, vì khóa tính được từ chính các trường gửi kèm. Thứ thật sự bảo vệ là HTTPS.
+
+Thành công khi `error_code` 0 và có cookie `zpw_sek`, hoặc `data.zpw_sek`. Sau đó lấy thông tin phiên từ cùng máy
+chủ `wpa.zaloapp.com`. **[chưa rõ]**
+
+| Mã | Nghĩa |
+|---|---|
+| 18060, 18022 | Sai cách mã hóa hoặc chữ ký. Mật khẩu chưa được xét **[thật]** |
+| khác 0 | Bị từ chối. Mã của sai mật khẩu, captcha hay tài khoản bị khóa: **[chưa rõ]** |
+
+Vì chưa biết mã nào đòi captcha, ứng dụng hiện nguyên mã số và mời dùng mã QR, không đoán nguyên nhân.
+
+Số điện thoại gửi ở dạng trong nước, bắt đầu bằng 0. **[chưa rõ]** Chỉ hỗ trợ số Việt Nam.
+
+Mật khẩu không bao giờ được ghi xuống đĩa hay vào nhật ký.
+
 ## Lấy thông tin phiên
 
 `GET https://wpa.chat.zalo.me/api/login/getLoginInfo`, tag `getlogininfo`, kèm cookie, thân mã hóa:

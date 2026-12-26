@@ -17,7 +17,7 @@ use crate::info::{authorize, fetch, signed_get};
 
 const POLL_PAUSE: Duration = Duration::from_millis(800);
 const DEFAULT_LIFETIME_S: u64 = 180;
-const SESSION_COOKIE: &str = "zpw_sek";
+pub(crate) const SESSION_COOKIE: &str = "zpw_sek";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LoginState {
@@ -35,11 +35,15 @@ pub enum LoginState {
     Limited {
         retry_after_s: u32,
     },
+    /// The server said no to a phone number and password. Its reasons are not documented.
+    Refused {
+        code: i64,
+    },
     Failed(ErrorCode),
 }
 
 /// One attempt, from requesting a code to a usable session. `states` always ends with one of
-/// the last four states, unless the attempt was cancelled.
+/// the states from `Authorized` on, unless the attempt was cancelled.
 pub async fn login_with_qr(
     http: &HttpClient,
     auth: Url,

@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use im_auth::{LoginState, Vault, login_with_qr, new_identity};
+use im_auth::{LoginState, PhoneLogin, Vault, login_with_password, login_with_qr, new_identity};
 use im_model::{AccountId, ConversationId, ConversationSummary, ErrorCode, MessageRow};
 use im_transport::AuthorizedSession;
 use tokio::runtime::{Builder, Runtime};
@@ -31,6 +31,11 @@ struct Shared {
     /// Held while an account is added, replaced or removed, so that these never overlap.
     changing: tokio::sync::Mutex<()>,
     view: View,
+}
+
+pub(crate) enum Method {
+    Code,
+    Password(PhoneLogin),
 }
 
 struct Login {
@@ -192,7 +197,7 @@ impl Live {
         });
     }
 
-    pub(crate) fn start_login(&self, id: LoginId, renew: Option<AccountId>) {
+    pub(crate) fn start_login(&self, id: LoginId, method: Method, renew: Option<AccountId>) {
         let cancel = CancellationToken::new();
         let login = Login {
             state: LoginState::Requesting,
@@ -202,7 +207,7 @@ impl Live {
         let shared = self.shared.clone();
         self.spawn(async move {
             // Ends by itself when cancelled, so that nothing is left half done.
-            shared.log_in(id, renew, cancel).await;
+            shared.log_in(id, method, renew, cancel).await;
         });
     }
 
@@ -307,6 +312,7 @@ impl Shared {
     async fn log_in(
         self: Arc<Self>,
         id: LoginId,
+        method: Method,
         renew: Option<AccountId>,
         cancel: CancellationToken,
     ) {
@@ -322,14 +328,19 @@ impl Shared {
         };
         let (sender, mut states) = watch::channel(LoginState::Requesting);
         let config = &self.config;
-        let attempt = login_with_qr(
-            &config.http,
-            config.auth_url.clone(),
-            profile,
-            identity,
-            sender,
-            cancel.clone(),
-        );
+        let (http, stop) = (&config.http, cancel.clone());
+        let attempt = async {
+            match &method {
+                Method::Code => {
+                    let auth = config.auth_url.clone();
+                    login_with_qr(http, auth, profile, identity, sender, stop).await
+                }
+                Method::Password(who) => {
+                    let auth = config.password_url.clone();
+                    login_with_password(http, auth, profile, identity, who, sender, stop).await
+                }
+            }
+        };
         let follow = async {
             while states.changed().await.is_ok() {
                 let state = states.borrow_and_update().clone();

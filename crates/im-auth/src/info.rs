@@ -79,7 +79,6 @@ pub(crate) async fn fetch(
     .await
 }
 
-/// A request from before the session exists: see "Trước khi đăng nhập" in envelope.md.
 #[allow(clippy::too_many_arguments)] // Bundling them would only move the list elsewhere.
 pub(crate) async fn signed_get(
     http: &HttpClient,
@@ -91,6 +90,24 @@ pub(crate) async fn signed_get(
     identity: &DeviceIdentity,
     credentials: &mut Credentials,
 ) -> Result<Value, ServiceError> {
+    let (mut url, cipher) =
+        signed_url(auth, path, tag, body, profile, identity).ok_or(ServiceError::Protocol)?;
+    url.query_pairs_mut().append_pair("nretry", "0");
+    let reply = http.get(url, Some(credentials)).await?;
+    credentials.absorb(&reply.headers);
+    open_reply(&reply, |data| cipher.open(data))
+}
+
+/// A request from before the session exists: see "Trước khi đăng nhập" in envelope.md. What is
+/// added to the address afterwards is not covered by the signature.
+pub(crate) fn signed_url(
+    auth: &Url,
+    path: &str,
+    tag: &str,
+    body: &Value,
+    profile: &SessionProfile,
+    identity: &DeviceIdentity,
+) -> Option<(Url, RequestCipher)> {
     let ext = RequestCipher::random_ext();
     let cipher = RequestCipher::new(
         profile.api_type,
@@ -106,14 +123,11 @@ pub(crate) async fn signed_get(
         ("type".to_owned(), profile.api_type.to_string()),
         ("client_version".to_owned(), profile.api_version.to_string()),
     ]);
-    let mut url = auth.join(path).map_err(|_| ServiceError::Protocol)?;
+    let mut url = auth.join(path).ok()?;
     url.query_pairs_mut()
         .extend_pairs(&params)
-        .append_pair("signkey", &sign(tag, &params))
-        .append_pair("nretry", "0");
-    let reply = http.get(url, Some(credentials)).await?;
-    credentials.absorb(&reply.headers);
-    open_reply(&reply, |data| cipher.open(data))
+        .append_pair("signkey", &sign(tag, &params));
+    Some((url, cipher))
 }
 
 pub(crate) fn authorize(

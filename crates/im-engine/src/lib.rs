@@ -7,11 +7,11 @@ mod live;
 mod registry;
 mod view;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use im_auth::SecretStore;
+use im_auth::{SecretStore, best_secret_store};
 use im_model::{AccountId, ConversationId, ConversationSummary, ErrorCode, MessageRow};
 use im_transport::{HttpClient, SessionProfile};
 use url::Url;
@@ -19,8 +19,8 @@ use url::Url;
 pub use account::{AccountInfo, AccountStatus};
 pub use changes::{Change, ChangeSet, LoginId, RequestId, Waker};
 use demo::DemoSource;
-pub use im_auth::LoginState;
-use live::Live;
+pub use im_auth::{LoginState, PhoneLogin};
+use live::{Live, Method};
 
 /// Messages added by one load.
 pub const PAGE_SIZE: usize = 50;
@@ -30,9 +30,33 @@ pub const WINDOW_MAX: usize = 200;
 pub struct EngineConfig {
     pub data_dir: PathBuf,
     pub auth_url: Url,
+    /// Passwords are accepted by another address than codes.
+    pub password_url: Url,
     pub profile: SessionProfile,
     pub secrets: Arc<dyn SecretStore>,
     pub http: HttpClient,
+}
+
+impl EngineConfig {
+    /// For real use. `service` names the application in the system's key store. The second part
+    /// tells that this system has none, so that keys are kept in a file instead.
+    ///
+    /// # Panics
+    /// If the system's TLS certificates cannot be loaded.
+    pub fn standard(data_dir: &Path, service: &str) -> (Self, bool) {
+        let url = |text| Url::parse(text).expect("a constant address");
+        let (secrets, in_file) = best_secret_store(service, data_dir);
+        let profile = SessionProfile::default();
+        let config = Self {
+            data_dir: data_dir.into(),
+            auth_url: url("https://wpa.chat.zalo.me/"),
+            password_url: url("https://wpa.zaloapp.com/"),
+            http: HttpClient::new(&profile.user_agent),
+            profile,
+            secrets,
+        };
+        (config, in_file)
+    }
 }
 
 /// Every method returns at once. Commands answer with a [`Change::CommandDone`].
@@ -129,9 +153,18 @@ impl Engine {
     /// Shows a code to scan. `renew` is an account whose session has ended: it signs in again as
     /// the same computer, and only its owner is accepted.
     pub fn start_login(&self, renew: Option<&AccountId>) -> LoginId {
+        self.log_in(Method::Code, renew)
+    }
+
+    /// Like [`Self::start_login`], without a code.
+    pub fn start_password_login(&self, who: PhoneLogin, renew: Option<&AccountId>) -> LoginId {
+        self.log_in(Method::Password(who), renew)
+    }
+
+    fn log_in(&self, method: Method, renew: Option<&AccountId>) -> LoginId {
         let id = self.next_request();
-        if let Source::Live(live) = &self.source {
-            live.start_login(id, renew.copied());
+        if let Some(live) = self.live() {
+            live.start_login(id, method, renew.copied());
         }
         id
     }

@@ -6,7 +6,7 @@ nguồn của dự án khác. Khi máy chủ xử sự khác tài liệu, sửa 
 | Tệp | Nội dung |
 |---|---|
 | [envelope.md](envelope.md) | Mã hóa tham số, chữ ký, phản hồi, mã lỗi |
-| [login.md](login.md) | Đăng nhập QR, thông tin phiên, danh sách máy chủ |
+| [login.md](login.md) | Đăng nhập bằng QR hoặc mật khẩu, thông tin phiên, danh sách máy chủ |
 | [realtime.md](realtime.md) | WebSocket: khung, khóa, hàng đợi, nhịp tim |
 | [conversations.md](conversations.md) | Bạn bè, nhóm, tin gần nhất, lịch sử nhóm |
 | [messages.md](messages.md) | Gửi chữ, trường của tin đến, nhận diện trùng |

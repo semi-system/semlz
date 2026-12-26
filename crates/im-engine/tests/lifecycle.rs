@@ -4,7 +4,7 @@ use std::fs;
 use std::time::Duration;
 
 use common::{ANH, World, bodies, wait, with};
-use im_engine::{AccountStatus, LoginState};
+use im_engine::{AccountStatus, LoginState, PhoneLogin};
 use im_model::{AccountId, ErrorCode};
 
 #[test]
@@ -231,4 +231,88 @@ fn unknown_accounts_are_answered() {
         assert_eq!(world.answer(request), Err(ErrorCode::NotFound));
     }
     assert!(engine.conversations(&nobody).is_empty());
+}
+
+fn by_password(world: &World, password: &str, renew: Option<&im_model::AccountId>) -> LoginState {
+    let who = PhoneLogin::new("+84 900 000 001", password.to_owned());
+    let login = world.engine().start_password_login(who, renew);
+    let state = || world.engine().login_state(login).unwrap();
+    wait("the login to end", || state() != LoginState::Requesting);
+    state()
+}
+
+#[test]
+fn a_phone_number_and_password_sign_in_too() {
+    let world = World::new();
+    world
+        .server
+        .set_password("1000001", "0900000001", "đúng rồi");
+
+    assert_eq!(
+        by_password(&world, "sai", None),
+        LoginState::Refused { code: 9001 }
+    );
+    assert!(world.engine().account_infos().is_empty());
+
+    assert_eq!(
+        by_password(&world, "đúng rồi", None),
+        LoginState::Authorized
+    );
+    let account = world.engine().account_infos()[0].id;
+    world.wait_status(account, AccountStatus::Online);
+
+    // The same person with the other method is the same account.
+    assert_eq!(world.sign_in("1000001"), account);
+    assert_eq!(world.engine().account_infos().len(), 1);
+}
+
+#[test]
+fn an_ended_session_can_be_renewed_with_the_password_of_its_owner_only() {
+    let world = World::new();
+    let account = world.sign_in("2000001");
+    world.server.expire("2000001");
+    world.wait_status(account, AccountStatus::Expired);
+
+    world.server.set_password("1000001", "0900000001", "của An");
+    assert_eq!(
+        by_password(&world, "của An", Some(&account)),
+        LoginState::Failed(ErrorCode::WrongAccount)
+    );
+    world.server.renew("2000001");
+    world
+        .server
+        .set_password("2000001", "0900000001", "của Bình");
+    assert_eq!(
+        by_password(&world, "của Bình", Some(&account)),
+        LoginState::Authorized
+    );
+    world.wait_status(account, AccountStatus::Online);
+}
+
+#[test]
+fn passwords_are_never_written_to_disk() {
+    let mut world = World::new();
+    world
+        .server
+        .set_password("1000001", "0900000001", "mat-khau-bi-mat");
+    assert_eq!(
+        by_password(&world, "mat-khau-bi-mat", None),
+        LoginState::Authorized
+    );
+    world.stop();
+    let mut folders = vec![world.folder.path().to_path_buf()];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+                continue;
+            }
+            let bytes = std::fs::read(&path).unwrap();
+            for secret in [&b"mat-khau-bi-mat"[..], b"900000001"] {
+                let found = bytes.windows(secret.len()).any(|part| part == secret);
+                assert!(!found, "{}", path.display());
+            }
+        }
+    }
 }

@@ -8,7 +8,10 @@ use aes_gcm::aead::{Aead, KeyInit, Payload};
 use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
 use flate2::Compression;
 use flate2::write::{DeflateEncoder, GzEncoder, ZlibEncoder};
-use im_crypto::{CryptoError, MAX_INFLATED, RequestCipher, SessionKey, open_frame, sign};
+use im_crypto::{
+    CryptoError, MAX_INFLATED, RequestCipher, SessionKey, open_frame, random_salt, seal_password,
+    sign,
+};
 
 const SESSION_KEY: &str = "AAECAwQFBgcICQoLDA0ODw==";
 
@@ -246,4 +249,16 @@ fn inflate_bomb_stops_at_limit() {
 fn a_cipher_can_be_rebuilt_from_what_was_sent() {
     let rebuilt = RequestCipher::from_parts(cipher().zcid(), cipher().ext());
     assert_eq!(rebuilt.open(&cipher().seal("{}")).unwrap(), b"{}");
+}
+
+/// The expected value was computed with Python's hashlib and the openssl command.
+#[test]
+fn password_matches_an_independent_implementation() {
+    let device = "00000000-0000-4000-8000-000000000000-0123456789abcdef0123456789abcdef";
+    assert_eq!(
+        seal_password("0900000001", device, "a1b2c3d4", "Mật khẩu 9!"),
+        "bObmz6QXmva3nD2/HfP2rjrSswSRyZ7BS3hU4DYefRE="
+    );
+    assert_ne!(random_salt(), random_salt());
+    assert_eq!(random_salt().len(), 8);
 }

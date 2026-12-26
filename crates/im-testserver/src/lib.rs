@@ -9,10 +9,10 @@ use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{OriginalUri, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{get, post};
 use axum::{Json, Router};
 use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
-use im_crypto::{RequestCipher, SessionKey};
+use im_crypto::{RequestCipher, SessionKey, seal_password};
 use im_transport::encode_frame;
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
@@ -47,6 +47,8 @@ struct Inner {
 struct User {
     name: String,
     friends: Vec<(String, String)>,
+    /// Phone number and password.
+    password: Option<(String, String)>,
     sockets: Vec<mpsc::UnboundedSender<Message>>,
     connected: usize,
     pulled: usize,
@@ -87,6 +89,7 @@ impl TestServer {
         let app = Router::new()
             .route("/", get(socket))
             .route("/api/login/reqqr", get(request_code))
+            .route("/api/login/loginByPasswv2", post(by_password))
             .route("/scan", get(scan))
             .route("/confirm", get(confirm))
             .route("/api/login/getLoginInfo", get(login_info))
@@ -119,6 +122,13 @@ impl TestServer {
     /// The user scans whatever code is shown now or next, and confirms.
     pub fn scan_as(&self, uid: &str) {
         self.shared.lock().scanning = Some(uid.into());
+    }
+
+    /// Lets the user sign in without a code. Other passwords are refused with code 9001.
+    pub fn set_password(&self, uid: &str, phone: &str, password: &str) {
+        let mut state = self.shared.lock();
+        let user = state.users.get_mut(uid).unwrap();
+        user.password = Some((phone.into(), password.into()));
     }
 
     /// Someone writes to the user. Returns the message's id.
@@ -293,12 +303,36 @@ async fn confirm(State(shared): State<Arc<Shared>>) -> Response {
     let Some(uid) = shared.lock().scanning.take() else {
         return StatusCode::REQUEST_TIMEOUT.into_response();
     };
-    let cookie = format!("zpw_sek=user-{uid}; Path=/; Secure");
     (
-        [(header::SET_COOKIE, cookie)],
+        [(header::SET_COOKIE, session_cookie(&uid))],
         Json(json!({"error_code": 0, "data": {"uid": uid}})),
     )
         .into_response()
+}
+
+fn session_cookie(uid: &str) -> String {
+    format!("zpw_sek=user-{uid}; Path=/; Secure")
+}
+
+async fn by_password(State(shared): State<Arc<Shared>>, Query(params): Query<Params>) -> Response {
+    let cipher = RequestCipher::from_parts(&params["zcid"], &params["zcid_ext"]);
+    let body: Value = serde_json::from_slice(&cipher.open(&params["params"]).unwrap()).unwrap();
+    let text = |name: &str| body[name].as_str().unwrap().to_owned();
+    let matches = |user: &User| {
+        user.password.as_ref().is_some_and(|(phone, password)| {
+            *phone == text("phone_num")
+                && seal_password(phone, &text("imei"), &text("salt"), password) == text("password")
+        })
+    };
+    let state = shared.lock();
+    match state.users.iter().find(|(_, user)| matches(user)) {
+        Some((uid, _)) => (
+            [(header::SET_COOKIE, session_cookie(uid))],
+            sealed(&cipher, &json!({"error_code": 0, "data": {}})),
+        )
+            .into_response(),
+        None => sealed(&cipher, &json!({"error_code": 9001})),
+    }
 }
 
 async fn login_info(
