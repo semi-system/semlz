@@ -38,6 +38,10 @@ enum Order {
     Forget {
         account: AccountId,
     },
+    Answer {
+        request: RequestId,
+        result: Result<(), ErrorCode>,
+    },
 }
 
 impl View {
@@ -93,6 +97,11 @@ impl View {
         }
     }
 
+    /// Announces the result of a command once the window shows what was ordered before.
+    pub(crate) fn answer(&self, request: RequestId, result: Result<(), ErrorCode>) {
+        let _ = self.orders.send(Order::Answer { request, result });
+    }
+
     pub(crate) fn forget(&self, account: AccountId) {
         let _ = self.orders.send(Order::Forget { account });
     }
@@ -121,6 +130,9 @@ impl Worker {
                     account,
                     conversations,
                 } => self.update(account, &conversations).await,
+                Order::Answer { request, result } => {
+                    self.changes.mark(Change::CommandDone { request, result });
+                }
                 Order::Forget { account } => {
                     let mut window = lock(&self.window);
                     if window.as_ref().is_some_and(|w| w.account == account) {

@@ -401,7 +401,7 @@ impl Account {
                 Ok(None) => Err(ErrorCode::NotFound),
                 Err(_) => Err(ErrorCode::Internal),
             };
-            self.changes.mark(Change::CommandDone { request, result });
+            self.view.answer(request, result);
         }
     }
 

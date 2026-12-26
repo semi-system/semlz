@@ -3,6 +3,7 @@ mod common;
 use std::time::{Duration, Instant};
 
 use common::{ANH, World, bodies, wait, with};
+use im_engine::Change;
 use im_model::{ErrorCode, MessageState};
 
 fn state(world: &World, account: im_model::AccountId, row: usize) -> MessageState {
@@ -41,6 +42,28 @@ fn a_message_is_visible_before_the_server_answers() {
         1,
         "the echo is not a second message"
     );
+}
+
+#[test]
+fn once_a_send_is_answered_the_message_is_in_the_window() {
+    let world = World::new();
+    let account = world.sign_in("1000001");
+    world.open(account, &with(ANH));
+    for n in 1..=60 {
+        let text = format!("dòng {n}");
+        let request = world.engine().send_text(&account, &with(ANH), text);
+        let answer = Change::CommandDone {
+            request,
+            result: Ok(()),
+        };
+        // Looks without a pause, because the time between the two can be very short.
+        let start = Instant::now();
+        while !world.engine().take_changes().contains(&answer) {
+            assert!(start.elapsed() < Duration::from_secs(20), "no answer");
+        }
+        let rows = world.engine().message_window(&account, &with(ANH));
+        assert_eq!(rows.len(), n);
+    }
 }
 
 #[test]
