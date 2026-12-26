@@ -15,6 +15,7 @@ Một client Zalo viết mới hoàn toàn cho Windows, Linux và macOS: nhẹ, 
 - Mỗi chức năng là một module riêng.
 - Phần phiên đăng nhập phải cho phép nhiều tài khoản đăng nhập đồng thời về sau.
 - Biên dịch trong WSL.
+- Giấy phép Apache-2.0. Mọi thay đổi trên GitHub đi qua pull request.
 - Ưu tiên độ mượt: vẽ bằng GPU, mặc định bám theo tốc độ quét của màn hình đang dùng; phần cài đặt cho phép chọn mức khác.
 - Video giải mã bằng FFmpeg trên cả ba hệ điều hành (bản LGPL rút gọn, liên kết động); toàn ứng dụng sau khi cài không quá 100 MB.
 
