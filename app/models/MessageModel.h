@@ -3,6 +3,7 @@
 #include "CoreClient.h"
 #include "RowModel.h"
 
+#include <QHash>
 #include <QPointer>
 #include <QtQmlIntegration/qqmlintegration.h>
 
@@ -14,12 +15,14 @@ class MessageModel : public RowModel
     QML_UNCREATABLE("Created in main.cpp")
     Q_PROPERTY(QString account READ account WRITE setAccount NOTIFY accountChanged)
     Q_PROPERTY(QString conversationKey READ conversationKey WRITE setConversationKey NOTIFY conversationKeyChanged)
+    // Whether someone is looking at the conversation, so that what arrives counts as read.
+    Q_PROPERTY(bool reading READ reading WRITE setReading NOTIFY readingChanged)
     // Whether an answer is still on its way. When it turns false, the view may need more rows.
     Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
 
 public:
     enum Role { LocalIdRole = Qt::UserRole, BodyRole, SenderNameRole, TimestampRole, TimeRole,
-                OutgoingRole, StateRole, SupportedRole };
+                OutgoingRole, StateRole, SupportedRole, FirstInGroupRole, LastInGroupRole, DayRole };
 
     explicit MessageModel(CoreClient *core = nullptr, QObject *parent = nullptr);
 
@@ -27,6 +30,13 @@ public:
     void setAccount(const QString &account);
     QString conversationKey() const { return m_conversationKey; }
     void setConversationKey(const QString &key);
+
+    bool reading() const { return m_reading; }
+    void setReading(bool reading);
+
+    // Spaces around the text are dropped, and nothing is sent if nothing is left.
+    Q_INVOKABLE void send(const QString &text);
+    Q_INVOKABLE void retry(qint64 localId);
 
     bool loading() const { return m_loading != 0; }
     // Both are ignored while loading, and once the respective end has been reached.
@@ -45,19 +55,36 @@ public:
 signals:
     void accountChanged();
     void conversationKeyChanged();
+    void readingChanged();
     void loadingChanged();
+    // The text did not even get into the conversation, so the person should have it back.
+    void sendFailed(const QString &text);
     // Around every update of the rows, for a view that has to stay at the newest message.
     void aboutToUpdate();
     void updated();
 
 private:
     void open();
+    void markRead();
+    // How a row looks because of its neighbours.
+    struct Place
+    {
+        bool first = true; // of several messages in a row by the same person
+        bool last = true;
+        bool newDay = true;
+        bool operator==(const Place &) const = default;
+    };
+    Place placeOf(qsizetype row) const;
+    void announcePlaces();
     void setLoading(quint64 request);
 
     QPointer<CoreClient> m_core;
     QList<MessageRow> m_rows;
     QString m_account;
     QString m_conversationKey;
+    QHash<qint64, Place> m_places;
+    QHash<quint64, QString> m_sending;
+    bool m_reading = false;
     quint64 m_loading = 0;
     enum class Direction { None, Older, Newer };
     Direction m_direction = Direction::None;

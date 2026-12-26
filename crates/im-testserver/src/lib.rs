@@ -13,7 +13,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
 use im_crypto::{RequestCipher, SessionKey, seal_password};
-use im_transport::encode_frame;
+use im_transport::{HttpClient, encode_frame};
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 use tokio::runtime::Runtime;
@@ -100,6 +100,11 @@ impl TestServer {
             shared,
             _runtime: runtime,
         }
+    }
+
+    /// A client that accepts this server's address.
+    pub fn client(&self) -> HttpClient {
+        HttpClient::for_tests("TestAgent/1", Duration::from_secs(5))
     }
 
     pub fn url(&self) -> Url {

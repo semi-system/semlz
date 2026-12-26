@@ -13,12 +13,14 @@ test = false
 doctest = false
 
 [features]
-test-hooks = []
+# Never in a build that ships.
+test-hooks = ["dep:im-testserver"]
 
 [dependencies]
 cxx.workspace = true
 im-engine.workspace = true
 im-model.workspace = true
+im-testserver = { workspace = true, optional = true }
 
 # Not the workspace lints: this is the one crate that needs `unsafe`.
 [lints.clippy]

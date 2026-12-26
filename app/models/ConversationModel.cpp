@@ -28,6 +28,8 @@ void ConversationModel::setAccount(const QString &account)
 void ConversationModel::setRows(const QList<ConversationRow> &rows)
 {
     replaceRows(m_rows, rows, [](const ConversationRow &row) { return row.key; });
+    ++m_revision;
+    emit updated();
 }
 
 int ConversationModel::rowCount(const QModelIndex &parent) const

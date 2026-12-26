@@ -48,10 +48,14 @@ endif()
 add_library(app_core STATIC app/core/CoreClient.cpp app/core/CoreClient.h app/core/UiWaker.cpp app/core/UiWaker.h)
 target_include_directories(app_core PUBLIC app/core)
 target_link_libraries(app_core PUBLIC Qt6::Core PRIVATE im_bridge_cxx)
+target_compile_definitions(app_core PRIVATE APP_ID="${APP_ID}")
 
 qt_add_library(app_models STATIC
+  app/models/AccountController.cpp app/models/AccountController.h
   app/models/ConversationModel.cpp app/models/ConversationModel.h
+  app/models/LoginController.cpp app/models/LoginController.h
   app/models/MessageModel.cpp app/models/MessageModel.h
+  app/models/Names.cpp app/models/Names.h
   app/models/TimeText.cpp app/models/TimeText.h
   app/models/RowModel.h app/models/RowSync.h)
 target_include_directories(app_models PUBLIC app/models)
@@ -87,6 +91,7 @@ endfunction()
 
 if(TEST_HOOKS)
   app_test(tst_bridge app_core)
+  app_test(tst_live app_models)
 endif()
 app_test(tst_models app_models)
 app_test(tst_ui app_models)

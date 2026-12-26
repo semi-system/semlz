@@ -1,4 +1,4 @@
-use im_engine::Change;
+use im_engine::{AccountInfo, AccountStatus, Change, LoginState};
 use im_model::{
     ConversationId, ConversationKind, ConversationSummary, MessageKind, MessageRow, MessageState,
 };
@@ -36,9 +36,64 @@ pub(crate) fn conversation_item(summary: &ConversationSummary) -> ffi::Conversat
     }
 }
 
+pub(crate) fn account_item(info: AccountInfo) -> ffi::AccountItem {
+    ffi::AccountItem {
+        id: info.id.to_string(),
+        name: info.display_name,
+        status: match info.status {
+            AccountStatus::Connecting => ffi::AccountStatus::Connecting,
+            AccountStatus::Online => ffi::AccountStatus::Online,
+            AccountStatus::Offline => ffi::AccountStatus::Offline,
+            AccountStatus::Expired => ffi::AccountStatus::Expired,
+            AccountStatus::Unavailable => ffi::AccountStatus::Unavailable,
+        },
+        unread: info.unread,
+    }
+}
+
+pub(crate) fn login_item(state: Option<LoginState>) -> ffi::LoginItem {
+    let mut item = ffi::LoginItem {
+        step: ffi::LoginStep::Gone,
+        png: Vec::new(),
+        expires_at_ms: 0,
+        name: String::new(),
+        retry_after_s: 0,
+        code: 0,
+    };
+    item.step = match state {
+        None => ffi::LoginStep::Gone,
+        Some(LoginState::Requesting) => ffi::LoginStep::Requesting,
+        Some(LoginState::WaitingScan { png, expires_at_ms }) => {
+            item.png = png;
+            item.expires_at_ms = expires_at_ms;
+            ffi::LoginStep::WaitingScan
+        }
+        Some(LoginState::WaitingConfirm { name }) => {
+            item.name = name;
+            ffi::LoginStep::WaitingConfirm
+        }
+        Some(LoginState::Authorized) => ffi::LoginStep::Authorized,
+        Some(LoginState::Expired) => ffi::LoginStep::Expired,
+        Some(LoginState::Limited { retry_after_s }) => {
+            item.retry_after_s = retry_after_s;
+            ffi::LoginStep::Limited
+        }
+        Some(LoginState::Refused { code }) => {
+            item.code = code;
+            ffi::LoginStep::Refused
+        }
+        Some(LoginState::Failed(error)) => {
+            item.code = error as i64;
+            ffi::LoginStep::Failed
+        }
+    };
+    item
+}
+
 pub(crate) fn message_item(row: &MessageRow) -> ffi::MessageItem {
     ffi::MessageItem {
         local_id: row.local_id,
+        sender_id: row.sender_id.clone(),
         sender_name: row.sender_name.clone(),
         body: row.body.clone(),
         ts_ms: row.ts_ms,
@@ -62,8 +117,11 @@ pub(crate) fn change_item(change: Change) -> ffi::ChangeItem {
         error: 0,
     };
     match change {
-        // The interface learns about logins from milestone 1, task 9 on.
-        Change::Accounts | Change::Login(_) => {}
+        Change::Accounts => {}
+        Change::Login(login) => {
+            item.kind = ffi::ChangeKind::Login;
+            item.request = login;
+        }
         Change::Conversations(account) => {
             item.kind = ffi::ChangeKind::Conversations;
             item.account = account.to_string();

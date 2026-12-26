@@ -19,7 +19,7 @@ use url::Url;
 pub use account::{AccountInfo, AccountStatus};
 pub use changes::{Change, ChangeSet, LoginId, RequestId, Waker};
 use demo::DemoSource;
-pub use im_auth::{LoginState, PhoneLogin};
+pub use im_auth::{FileSecrets, LoginState, PhoneLogin};
 use live::{Live, Method};
 
 /// Messages added by one load.

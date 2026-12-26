@@ -1,0 +1,199 @@
+#include "AccountController.h"
+#include "ConversationModel.h"
+#include "LoginController.h"
+#include "MessageModel.h"
+
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QTest>
+
+using namespace Qt::StringLiterals;
+
+// The whole way from a click to a server and back. The server is a fake one in this process.
+class LiveTest : public QObject
+{
+    Q_OBJECT
+
+    struct World
+    {
+        QTemporaryDir folder;
+        std::unique_ptr<CoreClient> core = CoreClient::fake(folder.path());
+        AccountController accounts{core.get()};
+        LoginController login{core.get()};
+        ConversationModel conversations{core.get()};
+        MessageModel messages{core.get()};
+
+        World()
+        {
+            QObject::connect(&accounts, &AccountController::currentChanged, &accounts, [this] {
+                conversations.setAccount(accounts.current());
+                messages.setAccount(accounts.current());
+            });
+        }
+        // Signs in and opens the conversation with the one friend who writes.
+        bool open()
+        {
+            core->tellFakeServer(u"scan"_s);
+            login.startCode();
+            if (!QTest::qWaitFor([&] { return accounts.status() == AccountController::Online; }, 10'000))
+                return false;
+            core->tellFakeServer(u"write"_s, u"chào bạn"_s);
+            if (!QTest::qWaitFor([&] { return conversations.rowCount() > 0; }))
+                return false;
+            messages.setConversationKey(u"d:1000002"_s);
+            return QTest::qWaitFor([&] { return messages.rowCount() == 1; });
+        }
+        QVariant newest(int role) const { return messages.index(0).data(role); }
+    };
+
+private slots:
+    void aCodeIsShownThenScannedThenGone()
+    {
+        World world;
+        QSignalSpy finished(&world.login, &LoginController::finished);
+        QCOMPARE(world.accounts.current(), QString());
+
+        world.login.startCode();
+        QCOMPARE(world.login.state(), LoginController::Requesting);
+        QTRY_COMPARE(world.login.state(), LoginController::WaitingScan);
+        QVERIFY(world.login.codeImage().startsWith(u"data:image/png;base64,"_s));
+        QVERIFY(world.login.secondsLeft() > 170 && world.login.secondsLeft() <= 180);
+
+        world.core->tellFakeServer(u"scan"_s);
+        QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, 10'000);
+        QCOMPARE(world.login.state(), LoginController::Idle);
+        QCOMPARE(world.login.codeImage(), QString());
+        QTRY_COMPARE(world.accounts.name(), u"Minh Hà"_s);
+        QCOMPARE(world.accounts.current().size(), 32);
+    }
+
+    void aWrongPasswordIsRefusedAndTheRightOneWorks()
+    {
+        World world;
+        world.login.startPassword(u"0900 000 001"_s, u"sai"_s);
+        QTRY_COMPARE(world.login.state(), LoginController::Refused);
+        QCOMPARE(world.login.serverCode(), 9001);
+        QCOMPARE(world.accounts.current(), QString());
+
+        world.login.startPassword(u"+84900000001"_s, u"đúng rồi"_s);
+        QTRY_COMPARE(world.accounts.status(), AccountController::Online);
+    }
+
+    void cancellingALoginForgetsIt()
+    {
+        World world;
+        world.login.startCode();
+        QTRY_COMPARE(world.login.state(), LoginController::WaitingScan);
+        world.login.cancel();
+        QCOMPARE(world.login.state(), LoginController::Idle);
+        world.core->tellFakeServer(u"scan"_s);
+        QTest::qWait(300);
+        QCOMPARE(world.accounts.current(), QString());
+    }
+
+    void aSentMessageIsShownAndConfirmed()
+    {
+        World world;
+        QVERIFY(world.open());
+        QCOMPARE(world.newest(MessageModel::BodyRole), u"chào bạn"_s);
+
+        world.messages.send(u"  Chào Ánh\n"_s);
+
+        QTRY_COMPARE(world.messages.rowCount(), 2);
+        QCOMPARE(world.newest(MessageModel::BodyRole), u"Chào Ánh"_s);
+        QVERIFY(world.newest(MessageModel::OutgoingRole).toBool());
+        QTRY_COMPARE(world.newest(MessageModel::StateRole).toInt(), int(MessageRow::Sent));
+        QCOMPARE(world.messages.rowCount(), 2);
+    }
+
+    void nothingButSpaceIsNotSent()
+    {
+        World world;
+        QVERIFY(world.open());
+        QSignalSpy done(world.core.get(), &CoreClient::commandDone);
+        world.messages.send(u" \n\t "_s);
+        QTest::qWait(50);
+        QCOMPARE(world.messages.rowCount(), 1);
+        QCOMPARE(done.size(), 0);
+    }
+
+    void aRefusedMessageCanBeSentAgain()
+    {
+        World world;
+        QVERIFY(world.open());
+        world.core->tellFakeServer(u"refuse"_s, u"1"_s);
+        world.messages.send(u"một"_s);
+        QTRY_COMPARE(world.newest(MessageModel::StateRole).toInt(), int(MessageRow::Failed));
+
+        world.core->tellFakeServer(u"refuse"_s, u"no"_s);
+        world.messages.retry(world.newest(MessageModel::LocalIdRole).toLongLong());
+        QTRY_COMPARE(world.newest(MessageModel::StateRole).toInt(), int(MessageRow::Sent));
+        QCOMPARE(world.messages.rowCount(), 2);
+    }
+
+    void textThatCannotBeSentComesBack()
+    {
+        World world;
+        QVERIFY(world.open());
+        world.core->tellFakeServer(u"expire"_s);
+        QTRY_COMPARE(world.accounts.status(), AccountController::Expired);
+        QSignalSpy returned(&world.messages, &MessageModel::sendFailed);
+        world.messages.send(u"giữ lại"_s);
+        QTRY_COMPARE(returned.size(), 1);
+        QCOMPARE(returned[0][0], u"giữ lại"_s);
+    }
+
+    void aConversationIsReadOnlyWhileSomeoneIsLooking()
+    {
+        World world;
+        QVERIFY(world.open());
+        const auto unread = [&] { return world.accounts.unread(); };
+        QCOMPARE(unread(), 1);
+
+        world.messages.setReading(true);
+        QTRY_COMPARE(unread(), 0);
+        world.core->tellFakeServer(u"write"_s, u"hai"_s);
+        QTRY_COMPARE(world.messages.rowCount(), 2);
+        QTRY_COMPARE(unread(), 0);
+
+        world.messages.setReading(false);
+        world.core->tellFakeServer(u"write"_s, u"ba"_s);
+        QTRY_COMPARE(unread(), 1);
+        QTest::qWait(50);
+        QCOMPARE(unread(), 1);
+    }
+
+    void anEndedSessionIsRenewedWithItsHistory()
+    {
+        World world;
+        QVERIFY(world.open());
+        const QString account = world.accounts.current();
+        world.core->tellFakeServer(u"expire"_s);
+        QTRY_COMPARE(world.accounts.status(), AccountController::Expired);
+        QCOMPARE(world.messages.rowCount(), 1);
+
+        world.core->tellFakeServer(u"renew"_s);
+        world.core->tellFakeServer(u"scan"_s);
+        world.login.startCode(account);
+        QTRY_COMPARE_WITH_TIMEOUT(world.accounts.status(), AccountController::Online, 10'000);
+        QCOMPARE(world.accounts.current(), account);
+        QCOMPARE(world.conversations.rowCount(), 1);
+    }
+
+    void signingOutKeepsTheHistoryUnlessAskedOtherwise()
+    {
+        World world;
+        QVERIFY(world.open());
+        world.accounts.signOut(false);
+        QTRY_COMPARE(world.accounts.status(), AccountController::Expired);
+        QCOMPARE(world.conversations.rowCount(), 1);
+
+        world.accounts.signOut(true);
+        QTRY_COMPARE(world.accounts.current(), QString());
+        QCOMPARE(world.conversations.rowCount(), 0);
+        QCOMPARE(world.messages.conversationKey(), QString());
+    }
+};
+
+QTEST_GUILESS_MAIN(LiveTest)
+#include "tst_live.moc"

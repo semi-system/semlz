@@ -13,6 +13,8 @@ class ConversationModel : public RowModel
     QML_ELEMENT
     QML_UNCREATABLE("Created in main.cpp")
     Q_PROPERTY(QString account READ account WRITE setAccount NOTIFY accountChanged)
+    // Changes with every update. Read it to have `titleOf` looked up again.
+    Q_PROPERTY(int revision READ revision NOTIFY updated)
 
 public:
     enum Role { KeyRole = Qt::UserRole, TitleRole, PreviewRole, TimestampRole, TimeRole, UnreadRole };
@@ -21,6 +23,8 @@ public:
 
     QString account() const { return m_account; }
     void setAccount(const QString &account);
+
+    int revision() const { return m_revision; }
 
     // Empty for an unknown key as well as for a conversation without a name.
     Q_INVOKABLE QString titleOf(const QString &key) const;
@@ -33,6 +37,7 @@ public:
 
 signals:
     void accountChanged();
+    void updated();
 
 private:
     void refresh();
@@ -40,4 +45,5 @@ private:
     QPointer<CoreClient> m_core;
     QList<ConversationRow> m_rows;
     QString m_account;
+    int m_revision = 0;
 };

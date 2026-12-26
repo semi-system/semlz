@@ -161,7 +161,7 @@ private slots:
     {
         const auto core = CoreClient::demo(2, 1000);
         MessageModel model(core.get());
-        model.setAccount(core->accounts().first());
+        model.setAccount(core->accounts().first().id);
         model.setConversationKey(u"d:0"_s);
         const auto view = show(u"MessageList"_s, {{u"model"_s, QVariant::fromValue(&model)}});
         QVERIFY(view);
@@ -200,7 +200,7 @@ private slots:
     {
         const auto core = CoreClient::demo(2, 3);
         MessageModel model(core.get());
-        model.setAccount(core->accounts().first());
+        model.setAccount(core->accounts().first().id);
         model.setConversationKey(u"d:0"_s);
         const auto view = show(u"MessageList"_s, {{u"model"_s, QVariant::fromValue(&model)}});
         QVERIFY(view);
@@ -247,8 +247,8 @@ private slots:
         const auto core = CoreClient::demo(30, 20);
         ConversationModel conversations(core.get());
         MessageModel messages(core.get());
-        conversations.setAccount(core->accounts().first());
-        messages.setAccount(core->accounts().first());
+        conversations.setAccount(core->accounts().first().id);
+        messages.setAccount(core->accounts().first().id);
         messages.setConversationKey(u"g:3"_s);
         const auto view = show(u"ChatView"_s, {{u"conversations"_s, QVariant::fromValue(&conversations)},
                                                {u"messages"_s, QVariant::fromValue(&messages)}});
@@ -281,8 +281,8 @@ private slots:
         const auto core = CoreClient::demo(30, 200);
         ConversationModel conversations(core.get());
         MessageModel messages(core.get());
-        conversations.setAccount(core->accounts().first());
-        messages.setAccount(core->accounts().first());
+        conversations.setAccount(core->accounts().first().id);
+        messages.setAccount(core->accounts().first().id);
         const auto view = show(u"ChatView"_s, {{u"conversations"_s, QVariant::fromValue(&conversations)},
                                                {u"messages"_s, QVariant::fromValue(&messages)}});
         QVERIFY(view);

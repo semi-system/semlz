@@ -13,8 +13,9 @@ LAYERS = {
     "im-testserver": 4,
 }
 ALLOWED_WITHIN_LAYER = {("im-crypto", "im-model")}
-# For tests: nothing that ships may use it.
+# For tests. The bridge may have it as an option, which a build that ships leaves out.
 TEST_ONLY = {"im-testserver"}
+OPTIONAL_FOR_TESTS = {("im-bridge", "im-testserver")}
 ONLY_FOR = {"cxx": "im-bridge", "cxx-qt": None, "cxx-qt-lib": None}
 
 
@@ -46,6 +47,8 @@ def workspace_edges():
         for package in json.loads(output)["packages"]
         for dependency in package["dependencies"]
         if dependency["kind"] != "dev"
+        and not (dependency["optional"]
+                 and (package["name"], dependency["name"]) in OPTIONAL_FOR_TESTS)
     ]
 
 

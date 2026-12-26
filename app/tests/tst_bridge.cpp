@@ -16,9 +16,9 @@ private slots:
         const auto core = CoreClient::demo(1000, 10);
         QVERIFY(core);
         QCOMPARE(core->accounts().size(), 1);
-        QCOMPARE(core->accounts().first().size(), 32);
+        QCOMPARE(core->accounts().first().id.size(), 32);
 
-        const auto rows = core->conversations(core->accounts().first());
+        const auto rows = core->conversations(core->accounts().first().id);
 
         QCOMPARE(rows.size(), 1000);
         QCOMPARE(rows[0].key, u"d:0"_s);
@@ -29,7 +29,7 @@ private slots:
     void unicodeSurvives()
     {
         const auto core = CoreClient::demo(3, 10);
-        const auto rows = core->conversations(core->accounts().first());
+        const auto rows = core->conversations(core->accounts().first().id);
 
         QCOMPARE(rows[1].title, u"Nguyễn Đức 👨‍👩‍👧"_s);
         QCOMPARE(rows[2].title, QString());
@@ -38,7 +38,7 @@ private slots:
     void openEmitsMessagesChanged()
     {
         const auto core = CoreClient::demo(3, 500);
-        const QString account = core->accounts().first();
+        const QString account = core->accounts().first().id;
         QSignalSpy changed(core.get(), &CoreClient::messagesChanged);
         QSignalSpy done(core.get(), &CoreClient::commandDone);
         QCOMPARE(core->messageWindow(account, u"g:3"_s).size(), 0);
@@ -62,7 +62,7 @@ private slots:
     void loadsOlderAndNewer()
     {
         const auto core = CoreClient::demo(1, 500);
-        const QString account = core->accounts().first();
+        const QString account = core->accounts().first().id;
         core->openConversation(account, u"d:0"_s);
 
         for (int i = 0; i < 5; ++i)
@@ -77,7 +77,7 @@ private slots:
     {
         QTest::addColumn<QString>("account");
         QTest::addColumn<QString>("conversation");
-        const QString good = CoreClient::demo(1, 1)->accounts().first();
+        const QString good = CoreClient::demo(1, 1)->accounts().first().id;
         QTest::newRow("empty account") << QString() << u"d:0"_s;
         QTest::newRow("malformed account") << u"đ:/"_s << u"d:0"_s;
         QTest::newRow("empty key") << good << QString();
@@ -116,7 +116,7 @@ private slots:
     void panicBecomesErrorCode()
     {
         const auto core = CoreClient::demo(3, 10);
-        const QString account = core->accounts().first();
+        const QString account = core->accounts().first().id;
         QSignalSpy done(core.get(), &CoreClient::commandDone);
 
         core->runTestHook(CoreClient::TestHook::Panic);

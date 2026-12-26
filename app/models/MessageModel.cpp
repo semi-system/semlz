@@ -4,16 +4,23 @@
 
 #include <algorithm>
 
+// Messages further apart than this do not belong together.
+static constexpr qint64 GroupGapMs = 5 * 60 * 1000;
+
 MessageModel::MessageModel(CoreClient *core, QObject *parent) : RowModel(parent), m_core(core)
 {
     if (!core)
         return;
     connect(core, &CoreClient::messagesChanged, this,
             [this](const QString &account, const QString &key) {
-                if (account == m_account && key == m_conversationKey)
-                    setRows(m_core->messageWindow(account, key));
+                if (account != m_account || key != m_conversationKey)
+                    return;
+                setRows(m_core->messageWindow(account, key));
+                markRead();
             });
-    connect(core, &CoreClient::commandDone, this, [this](quint64 request) {
+    connect(core, &CoreClient::commandDone, this, [this](quint64 request, int errorCode) {
+        if (const QString text = m_sending.take(request); errorCode && !text.isEmpty())
+            emit sendFailed(text);
         if (request != m_loading)
             return;
         // A load that brought nothing means there is nothing more in that direction.
@@ -30,7 +37,9 @@ void MessageModel::setAccount(const QString &account)
     if (account == m_account)
         return;
     m_account = account;
+    m_conversationKey.clear();
     emit accountChanged();
+    emit conversationKeyChanged();
     open();
 }
 
@@ -53,7 +62,36 @@ void MessageModel::open()
     setLoading(chosen ? m_core->openConversation(m_account, m_conversationKey) : 0);
 }
 
+void MessageModel::setReading(bool reading)
+{
+    if (reading == m_reading)
+        return;
+    m_reading = reading;
+    emit readingChanged();
+    markRead();
+}
+
+void MessageModel::markRead()
+{
+    if (m_core && m_reading && !m_rows.isEmpty())
+        m_core->markRead(m_account, m_conversationKey);
+}
+
+void MessageModel::send(const QString &text)
+{
+    const QString trimmed = text.trimmed();
+    if (m_core && !trimmed.isEmpty() && !m_conversationKey.isEmpty())
+        m_sending.insert(m_core->sendText(m_account, m_conversationKey, trimmed), trimmed);
+}
+
+void MessageModel::retry(qint64 localId)
+{
+    if (m_core)
+        m_core->retrySend(m_account, localId);
+}
+
 void MessageModel::loadOlder()
+
 {
     if (!m_core || loading() || m_rows.isEmpty() || m_atOldest)
         return;
@@ -105,7 +143,42 @@ void MessageModel::setRows(const QList<MessageRow> &oldestFirst)
     QList<MessageRow> newestFirst = oldestFirst;
     std::reverse(newestFirst.begin(), newestFirst.end());
     replaceRows(m_rows, newestFirst, [](const MessageRow &row) { return row.localId; });
+    announcePlaces();
     emit updated();
+}
+
+MessageModel::Place MessageModel::placeOf(qsizetype row) const
+{
+    const auto dayOf = [](const MessageRow &message) {
+        return QDateTime::fromMSecsSinceEpoch(message.timestamp).date();
+    };
+    // Rows are newest first.
+    const auto together = [&](qsizetype older, qsizetype newer) {
+        if (older >= m_rows.size() || newer < 0)
+            return false;
+        const MessageRow &a = m_rows[older];
+        const MessageRow &b = m_rows[newer];
+        return a.outgoing == b.outgoing && a.senderId == b.senderId
+            && b.timestamp - a.timestamp < GroupGapMs && dayOf(a) == dayOf(b);
+    };
+    return {.first = !together(row + 1, row),
+            .last = !together(row, row - 1),
+            .newDay = row + 1 >= m_rows.size() || dayOf(m_rows[row + 1]) != dayOf(m_rows[row])};
+}
+
+// A new neighbour changes how a row looks although the row itself is the same.
+void MessageModel::announcePlaces()
+{
+    QHash<qint64, Place> places;
+    places.reserve(m_rows.size());
+    for (qsizetype row = 0; row < m_rows.size(); ++row) {
+        const Place place = placeOf(row);
+        const auto before = m_places.constFind(m_rows[row].localId);
+        if (before != m_places.constEnd() && *before != place)
+            emit dataChanged(index(int(row)), index(int(row)), {FirstInGroupRole, LastInGroupRole, DayRole});
+        places.insert(m_rows[row].localId, place);
+    }
+    m_places = std::move(places);
 }
 
 int MessageModel::rowCount(const QModelIndex &parent) const
@@ -136,6 +209,12 @@ QVariant MessageModel::data(const QModelIndex &index, int role) const
         return int(row->state);
     case SupportedRole:
         return row->supported;
+    case FirstInGroupRole:
+        return placeOf(index.row()).first;
+    case LastInGroupRole:
+        return placeOf(index.row()).last;
+    case DayRole:
+        return placeOf(index.row()).newDay ? dayText(row->timestamp, QDateTime::currentDateTime()) : QString();
     }
     return {};
 }
@@ -145,5 +224,6 @@ QHash<int, QByteArray> MessageModel::roleNames() const
     // `messageState`, because `state` is already a property of every QML item.
     return {{LocalIdRole, "localId"},   {BodyRole, "body"},         {SenderNameRole, "senderName"},
             {TimestampRole, "timestamp"}, {TimeRole, "time"},       {OutgoingRole, "outgoing"},
-            {StateRole, "messageState"}, {SupportedRole, "supported"}};
+            {StateRole, "messageState"}, {SupportedRole, "supported"},
+            {FirstInGroupRole, "firstInGroup"}, {LastInGroupRole, "lastInGroup"}, {DayRole, "day"}};
 }

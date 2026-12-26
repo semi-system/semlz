@@ -1,5 +1,6 @@
 #include "ConversationModel.h"
 #include "MessageModel.h"
+#include "Names.h"
 #include "TimeText.h"
 
 #include <QAbstractItemModelTester>
@@ -156,7 +157,10 @@ private slots:
         QCOMPARE(spies.inserted.size(), 1);
         QCOMPARE(spies.inserted[0][1].toInt(), 50);
         QCOMPARE(spies.inserted[0][2].toInt(), 99);
-        QCOMPARE(spies.reset.size() + spies.removed.size() + spies.moved.size() + spies.changed.size(), 0);
+        QCOMPARE(spies.reset.size() + spies.removed.size() + spies.moved.size(), 0);
+        // The oldest row so far got a neighbour. No other row looks different.
+        for (const auto &change : spies.changed)
+            QCOMPARE(change[0].toModelIndex().row(), 49);
     }
 
     void slidingWindowRemovesOneEndAndInsertsTheOther()
@@ -171,7 +175,79 @@ private slots:
         QCOMPARE(model.rowCount(), 200);
         QCOMPARE(spies.removed.size(), 1);
         QCOMPARE(spies.inserted.size(), 1);
-        QCOMPARE(spies.reset.size() + spies.moved.size() + spies.changed.size(), 0);
+        QCOMPARE(spies.reset.size() + spies.moved.size(), 0);
+        QVERIFY(spies.changed.size() <= 2); // The rows next to the ends.
+    }
+
+    void messagesByOnePersonInARowAreAGroup()
+    {
+        const qint64 day = QDateTime(QDate(2026, 12, 21), QTime(9, 0)).toMSecsSinceEpoch();
+        const auto message = [&](qint64 id, const QString &sender, int minutes) {
+            return MessageRow{.localId = id, .senderId = sender, .body = u"x"_s,
+                              .timestamp = day + minutes * 60'000, .outgoing = sender.isEmpty()};
+        };
+        QList<MessageRow> rows{message(1, u"a"_s, 0), message(2, u"a"_s, 1), message(3, u"b"_s, 2),
+                               message(4, u"b"_s, 8), message(5, {}, 9), message(6, {}, 24 * 60)};
+        MessageModel model;
+        QAbstractItemModelTester tester(&model);
+        model.setRows(rows);
+
+        const auto shape = [&](qint64 id) {
+            const QModelIndex row = model.index(int(rows.size() - id));
+            return QString((row.data(MessageModel::FirstInGroupRole).toBool() ? u"first "_s : QString())
+                           + (row.data(MessageModel::LastInGroupRole).toBool() ? u"last"_s : QString()));
+        };
+        QCOMPARE(shape(1), u"first "_s);
+        QCOMPARE(shape(2), u"last"_s);
+        QCOMPARE(shape(3), u"first last"_s); // More than five minutes before the next.
+        QCOMPARE(shape(4), u"first last"_s);
+        QCOMPARE(shape(5), u"first last"_s);
+        const auto dayOf = [&](qint64 id) { return model.index(int(rows.size() - id)).data(MessageModel::DayRole).toString(); };
+        QVERIFY(dayOf(1).startsWith(u"Thứ hai, 21/12"_s));
+        QCOMPARE(dayOf(2), QString());
+        QVERIFY(dayOf(6).startsWith(u"Thứ ba, 22/12"_s));
+
+        // A new message ends the group further down, and only the last row has to be told.
+        Spies spies(&model);
+        rows.append(message(7, {}, 24 * 60 + 1));
+        model.setRows(rows);
+        QCOMPARE(spies.changed.size(), 1);
+        QCOMPARE(spies.changed[0][0].toModelIndex().row(), 1);
+        QCOMPARE(shape(6), u"first "_s);
+        QCOMPARE(shape(7), u"last"_s);
+    }
+
+    void theTitleFollowsARename()
+    {
+        ConversationModel model;
+        model.setRows({{.key = u"d:1"_s, .title = u"Ánh"_s}});
+        QSignalSpy updated(&model, &ConversationModel::updated);
+        const int before = model.revision();
+        model.setRows({{.key = u"d:1"_s, .title = u"Ánh (cơ quan)"_s}});
+        QCOMPARE(updated.size(), 1);
+        QVERIFY(model.revision() != before);
+        QCOMPARE(model.titleOf(u"d:1"_s), u"Ánh (cơ quan)"_s);
+    }
+
+    void initialsAreWholeCharacters_data()
+    {
+        QTest::addColumn<QString>("name");
+        QTest::addColumn<QString>("initial");
+        QTest::newRow("plain") << u"ánh"_s << u"Á"_s;
+        QTest::newRow("spaces") << u"  đỗ"_s << u"Đ"_s;
+        QTest::newRow("decomposed") << u"a\u0301nh"_s << u"A\u0301"_s;
+        QTest::newRow("emoji first") << u"🌸 Hoa"_s << u"H"_s;
+        QTest::newRow("only emoji") << u"👨‍👩‍👧🌸"_s << u"👨‍👩‍👧"_s;
+        QTest::newRow("digit") << u"7up"_s << u"7"_s;
+        QTest::newRow("empty") << QString() << QString();
+    }
+
+    void initialsAreWholeCharacters()
+    {
+        QFETCH(QString, name);
+        QFETCH(QString, initial);
+        QCOMPARE(Names::initial(name), initial);
+        QVERIFY(Names::tint(name, 6) >= 0 && Names::tint(name, 6) < 6);
     }
 
     void switchConversationShowsOnlyNewRows()
@@ -179,7 +255,7 @@ private slots:
         const auto core = CoreClient::demo(4, 500);
         MessageModel model(core.get());
         QAbstractItemModelTester tester(&model);
-        model.setAccount(core->accounts().first());
+        model.setAccount(core->accounts().first().id);
         model.setConversationKey(u"d:0"_s);
         QTRY_COMPARE(model.rowCount(), 50);
         const auto before = keys(model, MessageModel::BodyRole);
@@ -197,7 +273,7 @@ private slots:
     {
         const auto core = CoreClient::demo(4, 500);
         MessageModel model(core.get());
-        model.setAccount(core->accounts().first());
+        model.setAccount(core->accounts().first().id);
         for (const QString &key : {u"d:0"_s, u"d:1"_s, u"d:0"_s}) {
             model.setConversationKey(key);
             QTRY_COMPARE(model.rowCount(), 50);
@@ -208,7 +284,7 @@ private slots:
     {
         const auto core = CoreClient::demo(1, 300);
         MessageModel model(core.get());
-        model.setAccount(core->accounts().first());
+        model.setAccount(core->accounts().first().id);
         model.setConversationKey(u"d:0"_s);
         QTRY_COMPARE(model.rowCount(), 50);
 
@@ -238,7 +314,7 @@ private slots:
         ConversationModel model(core.get());
         QCOMPARE(model.rowCount(), 0);
 
-        model.setAccount(core->accounts().first());
+        model.setAccount(core->accounts().first().id);
 
         QCOMPARE(model.rowCount(), 20);
         QCOMPARE(model.index(0).data(ConversationModel::KeyRole), u"d:0"_s);
@@ -248,7 +324,7 @@ private slots:
     {
         auto core = CoreClient::demo(2, 5);
         MessageModel model(core.get());
-        model.setAccount(core->accounts().first());
+        model.setAccount(core->accounts().first().id);
         core.reset();
 
         model.setConversationKey(u"d:0"_s);
@@ -268,6 +344,9 @@ private slots:
         QCOMPARE(listTime(ms(2026, 1, 5, 0, 0), QDateTime(QDate(2026, 3, 1), QTime(9, 0))), u"05/01"_s);
         QCOMPARE(listTime(0, now), QString());
         QCOMPARE(messageTime(ms(2026, 1, 1, 7, 9)), u"07:09"_s);
+        QCOMPARE(dayText(ms(2026, 1, 1, 0, 5), now), u"Hôm nay"_s);
+        QCOMPARE(dayText(ms(2025, 12, 31, 23, 59), now), u"Hôm qua"_s);
+        QCOMPARE(dayText(ms(2025, 12, 28, 12, 0), now), u"Chủ nhật, 28/12/2025"_s);
     }
 };
 

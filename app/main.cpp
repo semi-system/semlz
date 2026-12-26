@@ -43,7 +43,7 @@ int main(int argc, char *argv[])
         return 1;
     ConversationModel conversations(core.get());
     MessageModel messages(core.get());
-    const QString account = core->accounts().value(0);
+    const QString account = core->accounts().value(0).id;
     conversations.setAccount(account);
     messages.setAccount(account);
     messages.setConversationKey(parser.value(open));

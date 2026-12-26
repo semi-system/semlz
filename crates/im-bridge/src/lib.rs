@@ -1,15 +1,18 @@
 //! The only door between Rust and C++. Converts types and stops panics; holds no logic.
 
 mod convert;
+#[cfg(feature = "test-hooks")]
+mod fake;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::Path;
 use std::sync::{Arc, Once};
 
 use cxx::UniquePtr;
-use im_engine::{Engine, RequestId, Waker};
+use im_engine::{Engine, EngineConfig, LoginId, PhoneLogin, RequestId, Waker};
 use im_model::{AccountId, ConversationId, ErrorCode};
 
-use convert::{change_item, conversation_item, message_item, parse_key};
+use convert::{account_item, change_item, conversation_item, login_item, message_item, parse_key};
 
 #[cxx::bridge(namespace = "im::ffi")]
 mod ffi {
@@ -23,6 +26,7 @@ mod ffi {
 
     struct MessageItem {
         local_id: i64,
+        sender_id: String,
         sender_name: String,
         body: String,
         ts_ms: i64,
@@ -38,14 +42,54 @@ mod ffi {
         Uncertain,
     }
 
+    struct AccountItem {
+        id: String,
+        name: String,
+        status: AccountStatus,
+        unread: u32,
+    }
+
+    enum AccountStatus {
+        Connecting,
+        Online,
+        Offline,
+        Expired,
+        Unavailable,
+    }
+
+    enum LoginStep {
+        Gone,
+        Requesting,
+        WaitingScan,
+        WaitingConfirm,
+        Authorized,
+        Expired,
+        Limited,
+        Refused,
+        Failed,
+    }
+
+    /// Fields that do not apply to `step` are empty. `code` is the server's reason for
+    /// `Refused`, and an `ErrorCode` for `Failed`.
+    struct LoginItem {
+        step: LoginStep,
+        png: Vec<u8>,
+        expires_at_ms: i64,
+        name: String,
+        retry_after_s: u32,
+        code: i64,
+    }
+
     enum ChangeKind {
+        Login,
         Accounts,
         Conversations,
         Messages,
         CommandDone,
     }
 
-    /// Fields that do not apply to `kind` are empty. `error` is 0 on success.
+    /// Fields that do not apply to `kind` are empty. `request` also numbers logins. `error` is 0
+    /// on success.
     struct ChangeItem {
         kind: ChangeKind,
         account: String,
@@ -74,7 +118,24 @@ mod ffi {
             conversations: u32,
             messages: u32,
         ) -> Result<Box<Core>>;
-        fn accounts(self: &Core) -> Vec<String>;
+        /// `service` names the application in the system's key store.
+        fn new_core(waker: UniquePtr<UiWaker>, data_dir: &str, service: &str) -> Result<Box<Core>>;
+        /// A real engine that talks to a server inside this process.
+        fn new_fake_core(waker: UniquePtr<UiWaker>, data_dir: &str) -> Result<Box<Core>>;
+        fn tell_fake_server(self: &Core, action: &str, argument: &str);
+        fn keys_in_file(self: &Core) -> bool;
+        fn accounts(self: &Core) -> Vec<AccountItem>;
+        /// `renew` is an account to sign in again, or empty.
+        fn start_login(self: &Core, renew: &str) -> u64;
+        fn start_password_login(self: &Core, phone: &str, password: &str, renew: &str) -> u64;
+        fn login(self: &Core, id: u64) -> LoginItem;
+        fn cancel_login(self: &Core, id: u64);
+        fn send_text(self: &Core, account: &str, conversation: &str, text: &str) -> u64;
+        fn retry_send(self: &Core, account: &str, local_id: i64) -> u64;
+        fn mark_read(self: &Core, account: &str, conversation: &str) -> u64;
+        fn sign_out(self: &Core, account: &str) -> u64;
+        fn delete_data(self: &Core, account: &str) -> u64;
+
         fn conversations(self: &Core, account: &str) -> Vec<ConversationItem>;
         fn message_window(self: &Core, account: &str, conversation: &str) -> Vec<MessageItem>;
         fn take_changes(self: &Core) -> Vec<ChangeItem>;
@@ -101,6 +162,9 @@ impl Waker for QtWaker {
 
 pub struct Core {
     engine: Arc<Engine>,
+    keys_in_file: bool,
+    #[cfg(feature = "test-hooks")]
+    server: Option<im_testserver::TestServer>,
 }
 
 fn new_demo_core(
@@ -108,34 +172,138 @@ fn new_demo_core(
     conversations: u32,
     messages: u32,
 ) -> Result<Box<Core>, &'static str> {
+    start(waker, |waker| {
+        let engine = Engine::demo(waker, conversations as usize, messages as usize);
+        Ok(Core::new(engine, false))
+    })
+}
+
+fn new_core(
+    waker: UniquePtr<ffi::UiWaker>,
+    data_dir: &str,
+    service: &str,
+) -> Result<Box<Core>, &'static str> {
+    start(waker, |waker| {
+        let (config, keys_in_file) = EngineConfig::standard(Path::new(data_dir), service);
+        Ok(Core::new(Engine::new(config, waker)?, keys_in_file))
+    })
+}
+
+#[cfg(feature = "test-hooks")]
+fn new_fake_core(
+    waker: UniquePtr<ffi::UiWaker>,
+    data_dir: &str,
+) -> Result<Box<Core>, &'static str> {
+    start(waker, |waker| fake::start(waker, Path::new(data_dir)))
+}
+
+#[cfg(not(feature = "test-hooks"))]
+fn new_fake_core(_: UniquePtr<ffi::UiWaker>, _: &str) -> Result<Box<Core>, &'static str> {
+    Err("not in this build")
+}
+
+fn start(
+    waker: UniquePtr<ffi::UiWaker>,
+    run: impl FnOnce(Arc<dyn Waker>) -> Result<Core, ErrorCode>,
+) -> Result<Box<Core>, &'static str> {
     log_panics_without_their_message();
     if waker.is_null() {
         return Err("no waker");
     }
-    guard(|| {
-        let engine = Engine::demo(
-            Arc::new(QtWaker(waker)),
-            conversations as usize,
-            messages as usize,
-        );
-        Box::new(Core {
-            engine: Arc::new(engine),
-        })
-    })
-    .ok_or("the engine could not start")
+    match guard(|| run(Arc::new(QtWaker(waker)))) {
+        Some(Ok(core)) => Ok(Box::new(core)),
+        _ => Err("the engine could not start"),
+    }
 }
 
 impl Core {
-    fn accounts(&self) -> Vec<String> {
+    fn new(engine: Engine, keys_in_file: bool) -> Self {
+        Self {
+            engine: Arc::new(engine),
+            keys_in_file,
+            #[cfg(feature = "test-hooks")]
+            server: None,
+        }
+    }
+
+    fn keys_in_file(&self) -> bool {
+        self.keys_in_file
+    }
+
+    fn accounts(&self) -> Vec<ffi::AccountItem> {
         guard(|| {
-            self.engine
-                .accounts()
-                .iter()
-                .map(AccountId::to_string)
-                .collect()
+            let accounts = self.engine.account_infos().into_iter();
+            accounts.map(account_item).collect()
         })
         .unwrap_or_default()
     }
+
+    fn start_login(&self, renew: &str) -> LoginId {
+        guard(|| self.engine.start_login(renew.parse().ok().as_ref())).unwrap_or_default()
+    }
+
+    fn start_password_login(&self, phone: &str, password: &str, renew: &str) -> LoginId {
+        guard(|| {
+            let who = PhoneLogin::new(phone, password.to_owned());
+            let renew = renew.parse().ok();
+            self.engine.start_password_login(who, renew.as_ref())
+        })
+        .unwrap_or_default()
+    }
+
+    fn login(&self, id: LoginId) -> ffi::LoginItem {
+        login_item(guard(|| self.engine.login_state(id)).flatten())
+    }
+
+    fn cancel_login(&self, id: LoginId) {
+        guard(|| self.engine.cancel_login(id));
+    }
+
+    fn send_text(&self, account: &str, conversation: &str, text: &str) -> RequestId {
+        self.command(account, conversation, |engine, account, id| {
+            engine.send_text(account, id, text.to_owned())
+        })
+    }
+
+    fn retry_send(&self, account: &str, local_id: i64) -> RequestId {
+        self.account_command(account, |engine, account| {
+            engine.retry_send(account, local_id)
+        })
+    }
+
+    fn mark_read(&self, account: &str, conversation: &str) -> RequestId {
+        self.command(account, conversation, Engine::mark_read)
+    }
+
+    fn sign_out(&self, account: &str) -> RequestId {
+        self.account_command(account, Engine::sign_out)
+    }
+
+    fn delete_data(&self, account: &str) -> RequestId {
+        self.account_command(account, Engine::delete_data)
+    }
+
+    fn account_command(
+        &self,
+        account: &str,
+        run: impl FnOnce(&Engine, &AccountId) -> RequestId,
+    ) -> RequestId {
+        guard(|| match account.parse() {
+            Ok(account) => run(&self.engine, &account),
+            Err(_) => self.engine.reject(ErrorCode::NotFound),
+        })
+        .unwrap_or_else(|| self.engine.reject(ErrorCode::Internal))
+    }
+
+    #[cfg(feature = "test-hooks")]
+    fn tell_fake_server(&self, action: &str, argument: &str) {
+        if let Some(server) = &self.server {
+            guard(|| fake::tell(server, action, argument)).expect("a known action");
+        }
+    }
+
+    #[cfg(not(feature = "test-hooks"))]
+    fn tell_fake_server(&self, _: &str, _: &str) {}
 
     fn conversations(&self, account: &str) -> Vec<ffi::ConversationItem> {
         guard(|| {

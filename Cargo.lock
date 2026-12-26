@@ -1194,6 +1194,7 @@ dependencies = [
  "cxx",
  "im-engine",
  "im-model",
+ "im-testserver",
 ]
 
 [[package]]
