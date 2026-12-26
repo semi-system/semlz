@@ -52,7 +52,7 @@ public:
     quint64 loadOlder(const QString &account, const QString &conversationKey);
     quint64 loadNewer(const QString &account, const QString &conversationKey);
 
-    enum class TestHook { Panic, KeepMarking };
+    enum class TestHook { Panic, KeepMarking, OutliveClient };
     // Does nothing useful unless built with test hooks.
     quint64 runTestHook(TestHook hook);
 

@@ -133,8 +133,15 @@ quint64 CoreClient::loadNewer(const QString &account, const QString &conversatio
 
 quint64 CoreClient::runTestHook(TestHook hook)
 {
-    return (*d->core)->run_test_hook(hook == TestHook::Panic ? ffi::TestHook::Panic
-                                                             : ffi::TestHook::KeepMarking);
+    switch (hook) {
+    case TestHook::Panic:
+        return (*d->core)->run_test_hook(ffi::TestHook::Panic);
+    case TestHook::KeepMarking:
+        return (*d->core)->run_test_hook(ffi::TestHook::KeepMarking);
+    case TestHook::OutliveClient:
+        return (*d->core)->run_test_hook(ffi::TestHook::OutliveClient);
+    }
+    Q_UNREACHABLE_RETURN(0);
 }
 
 void CoreClient::deliverChanges()

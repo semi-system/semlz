@@ -57,6 +57,7 @@ mod ffi {
     enum TestHook {
         Panic,
         KeepMarking,
+        OutliveClient,
     }
 
     unsafe extern "C++" {
@@ -201,6 +202,17 @@ impl Core {
             std::thread::spawn(move || {
                 while let Some(engine) = engine.upgrade() {
                     engine.reject(ErrorCode::Rejected);
+                }
+            });
+            return 0;
+        }
+        if hook == ffi::TestHook::OutliveClient {
+            let engine = self.engine.clone();
+            std::thread::spawn(move || {
+                let start = std::time::Instant::now();
+                while start.elapsed() < std::time::Duration::from_millis(50) {
+                    engine.reject(ErrorCode::Rejected);
+                    engine.take_changes();
                 }
             });
             return 0;

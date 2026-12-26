@@ -127,6 +127,16 @@ private slots:
         QCOMPARE(done[1][1].toInt(), 0);
     }
 
+    void engineMayOutliveTheClient()
+    {
+        for (int i = 0; i < 20; ++i) {
+            const auto core = CoreClient::demo(3, 10);
+            core->runTestHook(CoreClient::TestHook::OutliveClient);
+            QTest::qSleep(1);
+        }
+        QTest::qWait(60); // The last engine keeps waking its deleted client until then.
+    }
+
     void destroyWhileWaking()
     {
         for (int i = 0; i < 100; ++i) {
