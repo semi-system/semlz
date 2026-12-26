@@ -1,0 +1,53 @@
+#pragma once
+
+#include "CoreClient.h"
+#include "RowModel.h"
+
+#include <QPointer>
+#include <QtQmlIntegration/qqmlintegration.h>
+
+// Everyone the account can write to, sorted by name.
+class ContactModel : public RowModel
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Created in main.cpp")
+    // Only names that contain every word of it are listed. Accents do not matter.
+    Q_PROPERTY(QString filter READ filter WRITE setFilter NOTIFY filterChanged)
+    // Changes with every update. Read it to have `nameOf` looked up again.
+    Q_PROPERTY(int revision READ revision NOTIFY updated)
+
+public:
+    enum Role { KeyRole = Qt::UserRole, NameRole, GroupRole };
+
+    explicit ContactModel(CoreClient *core = nullptr, QObject *parent = nullptr);
+
+    void setAccount(const QString &account);
+    QString filter() const { return m_filter; }
+    void setFilter(const QString &filter);
+    int revision() const { return m_revision; }
+
+    // Empty if nobody has that key.
+    Q_INVOKABLE QString nameOf(const QString &key) const;
+
+    void setContacts(const QList<ContactRow> &contacts);
+
+    int rowCount(const QModelIndex &parent = {}) const override;
+    QVariant data(const QModelIndex &index, int role) const override;
+    QHash<int, QByteArray> roleNames() const override;
+
+signals:
+    void filterChanged();
+    void updated();
+
+private:
+    void refresh();
+    void select();
+
+    QPointer<CoreClient> m_core;
+    QList<ContactRow> m_all;
+    QList<ContactRow> m_rows;
+    QString m_account;
+    QString m_filter;
+    int m_revision = 0;
+};

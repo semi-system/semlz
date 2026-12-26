@@ -1,0 +1,106 @@
+cmake_minimum_required(VERSION 3.28)
+include(branding.cmake)
+project(${APP_ID} VERSION 0.1.0 LANGUAGES C CXX)
+
+option(TEST_HOOKS "Let tests trigger failures inside the engine" OFF)
+option(SANITIZE "Build the C++ side with AddressSanitizer and UBSan" OFF)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_AUTOMOC ON)
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
+
+find_package(Qt6 6.10 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2 Test)
+qt_standard_project_setup(REQUIRES 6.10)
+
+include(FetchContent)
+FetchContent_Declare(Corrosion
+  GIT_REPOSITORY https://github.com/corrosion-rs/corrosion.git
+  GIT_TAG v0.6.1
+  GIT_SHALLOW TRUE)
+FetchContent_MakeAvailable(Corrosion)
+
+set(rust_features "")
+if(TEST_HOOKS)
+  list(APPEND rust_features test-hooks)
+endif()
+corrosion_import_crate(MANIFEST_PATH Cargo.toml CRATES im-bridge LOCKED FEATURES ${rust_features})
+
+if(MSVC)
+  add_compile_options(/W4 /utf-8)
+else()
+  add_compile_options(-Wall -Wextra -Wno-missing-field-initializers)
+endif()
+if(SANITIZE)
+  add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer)
+  add_link_options(-fsanitize=address,undefined)
+endif()
+
+corrosion_add_cxxbridge(im_bridge_cxx CRATE im_bridge FILES lib.rs)
+target_include_directories(im_bridge_cxx PUBLIC app/core)
+target_link_libraries(im_bridge_cxx PUBLIC Qt6::Core)
+if(WIN32)
+  # OpenSSL, inside the Rust library, needs these but does not say so.
+  target_link_libraries(im_bridge_cxx PUBLIC bcrypt crypt32)
+elseif(APPLE)
+  # The key store and the proxy settings, used from Rust.
+  target_link_libraries(im_bridge_cxx PUBLIC "-framework Security" "-framework SystemConfiguration"
+                                             "-framework CoreFoundation")
+endif()
+
+add_library(app_core STATIC app/core/CoreClient.cpp app/core/CoreClient.h app/core/UiWaker.cpp app/core/UiWaker.h)
+target_include_directories(app_core PUBLIC app/core)
+target_link_libraries(app_core PUBLIC Qt6::Core PRIVATE im_bridge_cxx)
+target_compile_definitions(app_core PRIVATE APP_ID="${APP_ID}")
+
+qt_add_library(app_models STATIC
+  app/models/AccountController.cpp app/models/AccountController.h
+  app/models/ContactModel.cpp app/models/ContactModel.h
+  app/models/ConversationModel.cpp app/models/ConversationModel.h
+  app/models/LoginController.cpp app/models/LoginController.h
+  app/models/MessageModel.cpp app/models/MessageModel.h
+  app/models/Names.cpp app/models/Names.h
+  app/models/TimeText.cpp app/models/TimeText.h
+  app/models/RowModel.h app/models/RowSync.h)
+target_include_directories(app_models PUBLIC app/models)
+target_link_libraries(app_models PUBLIC app_core Qt6::Qml)
+
+set_source_files_properties(app/ui/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set(qml_files)
+foreach(file ActionButton Avatar Badge ChatView Composer ContactList ConversationList Icon Login Main
+             MessageList Notice Question Rail Root Skeleton StatusBanner TextInputField Theme TickBox Toast)
+  set_source_files_properties(app/ui/${file}.qml PROPERTIES QT_RESOURCE_ALIAS ${file}.qml)
+  list(APPEND qml_files app/ui/${file}.qml)
+endforeach()
+
+qt_add_qml_module(app_models URI App NO_PLUGIN OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/App"
+  QML_FILES ${qml_files})
+target_link_libraries(app_models PUBLIC Qt6::Quick Qt6::QuickControls2)
+
+qt_add_executable(${APP_ID} WIN32 MACOSX_BUNDLE app/main.cpp app/Bench.cpp app/Bench.h
+  app/platform/FramePacing.cpp app/platform/FramePacing.h)
+target_include_directories(${APP_ID} PRIVATE app/platform)
+target_link_libraries(${APP_ID} PRIVATE app_models)
+# Qt is linked dynamically, so there are no static QML plugins to look for.
+set_target_properties(${APP_ID} PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
+target_compile_definitions(${APP_ID} PRIVATE
+  APP_ID="${APP_ID}" APP_NAME="${APP_NAME}" APP_VERSION="${PROJECT_VERSION}")
+
+enable_testing()
+function(app_test name)
+  add_executable(${name} app/tests/${name}.cpp)
+  target_link_libraries(${name} PRIVATE Qt6::Test ${ARGN})
+  add_test(NAME ${name} COMMAND ${name})
+  set_tests_properties(${name} PROPERTIES 
+    # Without the second one Windows shows nothing of a failed test.
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_FORCE_STDERR_LOGGING=1" TIMEOUT 60)
+endfunction()
+
+if(TEST_HOOKS)
+  app_test(tst_bridge app_core)
+  app_test(tst_live app_models)
+  app_test(tst_screens app_models)
+endif()
+app_test(tst_models app_models)
+app_test(tst_ui app_models)

@@ -1,0 +1,12 @@
+{"msgs": [
+  {"msgId": "5001", "cliMsgId": "1766700000001", "uidFrom": "1000002", "idTo": "1000001", "dName": "Đỗ Ngọc Ánh", "ts": "1766700000001", "msgType": "webchat", "content": "Chào bạn 👋"},
+  {"msgId": 5002, "cliMsgId": 1766700000002, "uidFrom": "0", "idTo": 1000002, "dName": "", "ts": 1766700000002, "msgType": "webchat", "content": "Chào Ánh"},
+  {"msgId": "5003", "cliMsgId": "1766700000003", "uidFrom": "1000002", "idTo": "1000001", "dName": "Đỗ Ngọc Ánh", "ts": "1766700000003", "msgType": "webchat", "content": {"title": "@Thử xem giúp", "mentions": []}},
+  {"msgId": "5004", "cliMsgId": "1766700000004", "uidFrom": "1000002", "idTo": "1000001", "dName": "Đỗ Ngọc Ánh", "ts": "1766700000004", "msgType": "chat.photo", "content": {"href": "https://photo.zdn.vn/gia.jpg"}},
+  {"msgId": "5005", "cliMsgId": "1766700000005", "uidFrom": "1000002", "idTo": "1000001", "dName": "Đỗ Ngọc Ánh", "ts": "1766700000005", "msgType": "webchat", "isE2EE": 1, "content": "AAAA"},
+  {"msgId": "0", "cliMsgId": "", "uidFrom": "1000002", "idTo": "1000001", "ts": "1766700000006", "msgType": "webchat", "content": "không có mã"},
+  "không phải đối tượng"],
+ "groupMsgs": [
+  {"msgId": "6001", "cliMsgId": "1766700000010", "uidFrom": "1000003", "idTo": "2000001", "dName": "Lê Phượng", "ts": "1766700000010", "msgType": "webchat", "content": "Chào cả nhóm"},
+  {"msgId": "6002", "cliMsgId": "1766700000011", "uidFrom": "1000001", "idTo": "2000001", "dName": "Tài khoản Thử", "ts": "1766700000011", "msgType": "webchat", "content": "Có mặt"}],
+ "more": 0, "lastActionId": "9001"}

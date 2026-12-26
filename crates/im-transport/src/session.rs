@@ -1,0 +1,65 @@
+//! What a signed-in account needs to talk to the service. Defined here, below the feature
+//! modules, so that they can share it without depending on each other.
+
+use std::collections::HashMap;
+
+use im_crypto::SessionKey;
+use url::Url;
+
+use crate::Credentials;
+
+/// Which kind of client we present ourselves as. The only place for these values.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SessionProfile {
+    pub api_type: u32,
+    pub api_version: u32,
+    pub user_agent: String,
+    pub computer_name: String,
+}
+
+impl Default for SessionProfile {
+    fn default() -> Self {
+        Self {
+            api_type: 23,
+            api_version: 690,
+            user_agent: "ZaloPC-linux-23v690".into(),
+            computer_name: "PC".into(),
+        }
+    }
+}
+
+/// Created once per account and kept: a new one looks like a new computer to the server.
+#[derive(Clone, PartialEq, Eq)]
+pub struct DeviceIdentity {
+    pub device_id: String,
+    pub first_launch_ms: i64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Service {
+    /// People: the list of friends.
+    Profile,
+    Conversation,
+    Chat,
+    Group,
+}
+
+#[derive(Clone, Debug)]
+pub struct Endpoints {
+    pub auth: Url,
+    pub sockets: Vec<Url>,
+    /// In the order in which they should be tried. Never empty for a listed service.
+    pub services: HashMap<Service, Vec<Url>>,
+}
+
+pub struct AuthorizedSession {
+    pub remote_uid: String,
+    pub display_name: String,
+    /// The conversation with oneself, if the service has told.
+    pub notes_id: Option<String>,
+    pub key: SessionKey,
+    pub credentials: Credentials,
+    pub endpoints: Endpoints,
+    pub identity: DeviceIdentity,
+    pub profile: SessionProfile,
+}

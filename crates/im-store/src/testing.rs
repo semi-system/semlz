@@ -1,0 +1,26 @@
+use std::path::Path;
+
+use rusqlite::Connection;
+
+use crate::{DbKey, schema};
+
+/// # Panics
+/// If the database cannot be changed.
+pub fn back_to_version_1(path: &Path, key: &DbKey) {
+    let db = Connection::open(path).unwrap();
+    schema::unlock(&db, key).unwrap();
+    db.execute_batch(
+        "DROP INDEX messages_quiet; ALTER TABLE messages DROP COLUMN quiet;
+         ALTER TABLE messages DROP COLUMN recalled; ALTER TABLE cursors DROP COLUMN history;
+         PRAGMA user_version = 1",
+    )
+    .unwrap();
+}
+
+/// # Panics
+/// If the database cannot be opened.
+pub fn set_schema_version(path: &Path, key: &DbKey, version: u32) {
+    let db = Connection::open(path).unwrap();
+    schema::unlock(&db, key).unwrap();
+    db.pragma_update(None, "user_version", version).unwrap();
+}

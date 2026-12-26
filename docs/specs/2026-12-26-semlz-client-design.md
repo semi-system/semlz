@@ -15,6 +15,13 @@ Một client Zalo viết mới hoàn toàn cho Windows, Linux và macOS: nhẹ, 
 - Mỗi chức năng là một module riêng.
 - Phần phiên đăng nhập phải cho phép nhiều tài khoản đăng nhập đồng thời về sau.
 - Biên dịch trong WSL.
+- Giấy phép Apache-2.0. Mọi thay đổi trên GitHub đi qua pull request.
+- Ưu tiên độ mượt: vẽ bằng GPU, mặc định bám theo tốc độ quét của màn hình đang dùng; phần cài đặt cho phép chọn mức khác.
+- Video giải mã bằng FFmpeg trên cả ba hệ điều hành (bản LGPL rút gọn, liên kết động); toàn ứng dụng sau khi cài không quá 100 MB.
+- Đăng nhập bằng mã QR hoặc số điện thoại kèm mật khẩu, chọn ở thanh bên trái. Mật khẩu không bao giờ được lưu.
+- Khung chính gồm thanh dọc, danh sách hội thoại, khung chat và cột thông tin, theo các bản phác duyệt ngày 2026-12-26. Nút nào chưa hoạt động thì chưa hiện.
+- Xem lại được tin đã thu hồi (quyết định sau, thay cho mục 12.3). Tin hiện là đã thu hồi, bấm mới thấy nội dung. Chỉ có nội dung nếu tin đã tới máy này trước khi bị thu hồi.
+- Tải dần (lazy loading) ở mọi chỗ có thể, và khung chờ (skeleton) khi dữ liệu chưa về.
 
 Mọi điểm khác trong tài liệu là đề xuất của người thiết kế. Những điểm đáng xem lại nhất nằm ở mục 12.
 
@@ -28,7 +35,6 @@ Mọi điểm khác trong tài liệu là đề xuất của người thiết k�
 ### Không làm
 
 - Gửi hàng loạt, tự động kết bạn, quét thành viên nhóm, nuôi tài khoản.
-- Xem lại tin người khác đã thu hồi.
 - Mini app, ví, Nhật ký, zCloud trả phí.
 - Bản di động.
 
@@ -86,7 +92,7 @@ Chọn C vì phần đọc dữ liệu không tin cậy nằm trong Rust, còn h
 | `im-transport` | HTTP, proxy, khung WebSocket, nối lại | Hiểu nội dung tin nhắn |
 | `im-store` | SQLite mã hóa, nâng cấp lược đồ, tìm kiếm | Gọi mạng |
 | `im-codec` | Opus, H.264, micro, loa, camera | Biết về Zalo |
-| `im-auth` | Đăng nhập QR, danh tính thiết bị, lưu và khôi phục phiên | Giữ biến toàn cục |
+| `im-auth` | Đăng nhập QR hoặc mật khẩu, danh tính thiết bị, lưu và khôi phục phiên | Giữ biến toàn cục |
 | `im-chat` | Hội thoại, tin nhắn, cảm xúc, đã xem, hàng đợi tin | Vẽ giao diện |
 | `im-contacts` | Bạn bè, nhóm, tên gợi nhớ | |
 | `im-sync` | Đồng bộ lịch sử từ điện thoại | |
@@ -219,9 +225,9 @@ Khi nối lại mạng: chờ tăng dần có độ lệch ngẫu nhiên, kéo t
 | Mỗi tài khoản nền thêm vào | ≤ 10 MB |
 | Mở ứng dụng đến lúc thấy danh sách hội thoại | ≤ 1 giây |
 | Chuyển hội thoại, p95 | ≤ 100 ms |
-| Cuộn hội thoại 10.000 tin | 60 khung/giây |
+| Cuộn hội thoại 10.000 tin | Đúng tốc độ quét của màn hình; công việc mỗi khung p95 ≤ 4 ms, đủ cho 240 Hz |
 | CPU khi rảnh | < 0,5% một nhân |
-| Kích thước gói cài | ≤ 45 MB |
+| Kích thước sau khi cài | ≤ 100 MB |
 
 Đo bằng Private Bytes (Windows), PSS (Linux) và physical footprint (macOS).
 
@@ -229,8 +235,11 @@ Khi nối lại mạng: chờ tăng dần có độ lệch ngẫu nhiên, kéo t
 
 - Giao diện chỉ giữ tối đa 200 tin quanh vị trí đang xem; phần còn lại ở SQLite.
 - Danh sách ảo hóa: chỉ tạo phần tử đang hiển thị và dùng lại chúng.
+- Tải dần: tin nhắn theo trang 50 tin; ảnh, nhãn dán và tệp chỉ tải khi cuộn tới gần; màn hình, hộp thoại và menu chỉ tạo khi mở.
+- Khung chờ chỉ hiện khi phải chờ quá 150 ms, để thao tác nhanh không bị nháy.
 - Ảnh giải mã theo kích thước hiển thị, ngoài luồng giao diện. Trần 48 MB toàn ứng dụng, giảm còn 8 MB khi ẩn.
 - Thu xuống khay thì hủy cây giao diện; lõi vẫn chạy.
+- Nhịp vẽ do màn hình quyết định (đồng bộ dọc), kể cả khi chuyển cửa sổ sang màn hình khác.
 - Không vẽ lại theo đồng hồ. Ảnh động dừng khi ra khỏi vùng nhìn.
 - QML biên dịch trước, logic nằm ở C++ và Rust.
 
@@ -262,8 +271,8 @@ Dự án gồm nhiều phần độc lập. Mỗi cột mốc có kế hoạch r
 |---|---|---|
 | 0. Nền móng | Khung dự án, lớp nối, CI, bộ đo, cửa sổ rỗng | Lệnh đi về qua lớp nối; có số đo nền; dựng được trên ba hệ điều hành |
 | 1. Nhắn tin cơ bản | Đăng nhập QR, `AccountSession`, realtime, danh sách hội thoại, gửi nhận chữ, lưu mã hóa | Nhắn tin thật được; mở lại không cần quét; qua bài kiểm thử hai tài khoản |
-| 2. Dùng hằng ngày | Ảnh, tệp, nhãn dán, trả lời, cảm xúc, thu hồi, nhắc tên, tìm kiếm, thông báo, khay | Dùng thay Zalo PC cho việc nhắn tin |
-| 3. Nhiều tài khoản và danh bạ | Giao diện thêm và chuyển tài khoản, bạn bè, nhóm, đồng bộ từ điện thoại | Hai tài khoản cùng nhận tin |
+| 2. Dùng hằng ngày | Ảnh, tệp, nhãn dán, trả lời, cảm xúc, thu hồi, nhắc tên, tìm kiếm, thông báo, khay, cài đặt (gồm giới hạn khung hình: theo màn hình, 60, 120, không giới hạn). Sau đó, nếu máy chủ cho phép: tin thoại, nhãn hội thoại, ghim, nhắc hẹn, danh thiếp, chụp màn hình, định dạng chữ, khóa ứng dụng | Dùng thay Zalo PC cho việc nhắn tin |
+| 3. Nhiều tài khoản và danh bạ | Giao diện thêm và chuyển tài khoản, bạn bè, nhóm và quyền trong nhóm, đồng bộ từ điện thoại | Hai tài khoản cùng nhận tin |
 | 4. Gọi điện | Thoại 1-1, video 1-1, rồi gọi nhóm | Gọi được với điện thoại dùng Zalo chính thức |
 | 5. Phát hành | Bộ cài, ký số, tự cập nhật | Cài và nâng cấp được trên ba hệ điều hành |
 
@@ -273,7 +282,7 @@ Lõi hỗ trợ nhiều tài khoản từ cột mốc 1; cột mốc 3 chỉ th�
 
 1. Hồ sơ phiên máy tính làm mặc định, nên Zalo PC bị đăng xuất.
 2. Gọi điện làm sau cùng trong các tính năng.
-3. Không có tính năng xem tin đã thu hồi, dù hai dự án tham chiếu đều có.
+3. ~~Không có tính năng xem tin đã thu hồi.~~ Người dùng đã chọn có.
 4. Giao diện nhiều tài khoản ở cột mốc 3.
 5. Windows và macOS dựng trên GitHub Actions.
 

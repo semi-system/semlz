@@ -1,0 +1,276 @@
+//! Connects the feature modules and presents them to the interface.
+
+mod account;
+mod changes;
+mod demo;
+mod live;
+mod logbook;
+mod registry;
+mod view;
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use im_auth::{SecretStore, best_secret_store};
+use im_model::{AccountId, Contact, ConversationId, ConversationSummary, ErrorCode, MessageRow};
+use im_transport::{HttpClient, SessionProfile};
+use url::Url;
+
+pub use account::{AccountInfo, AccountStatus};
+pub use changes::{Change, ChangeSet, LoginId, RequestId, Waker};
+use demo::DemoSource;
+pub use im_auth::{FileSecrets, LoginState, PhoneLogin};
+use live::{Live, Method};
+pub use logbook::keep_log;
+
+/// Messages added by one load.
+pub const PAGE_SIZE: usize = 50;
+/// Messages of one conversation held in memory at a time.
+pub const WINDOW_MAX: usize = 200;
+
+pub struct EngineConfig {
+    pub data_dir: PathBuf,
+    pub auth_url: Url,
+    /// Passwords are accepted by another address than codes.
+    pub password_url: Url,
+    pub profile: SessionProfile,
+    pub secrets: Arc<dyn SecretStore>,
+    pub http: HttpClient,
+}
+
+impl EngineConfig {
+    /// For real use. `service` names the application in the system's key store. The second part
+    /// tells that this system has none, so that keys are kept in a file instead.
+    ///
+    /// # Panics
+    /// If the system's TLS certificates cannot be loaded.
+    pub fn standard(data_dir: &Path, service: &str) -> (Self, bool) {
+        let url = |text| Url::parse(text).expect("a constant address");
+        let (secrets, in_file) = best_secret_store(service, data_dir);
+        let profile = SessionProfile::default();
+        let config = Self {
+            data_dir: data_dir.into(),
+            auth_url: url("https://wpa.chat.zalo.me/"),
+            password_url: url("https://wpa.zaloapp.com/"),
+            http: HttpClient::new(&profile.user_agent),
+            profile,
+            secrets,
+        };
+        (config, in_file)
+    }
+}
+
+/// Every method returns at once. Commands answer with a [`Change::CommandDone`].
+///
+/// Dropping the engine disconnects all accounts and may take a few seconds.
+pub struct Engine {
+    changes: Arc<ChangeSet>,
+    next_request: AtomicU64,
+    source: Source,
+}
+
+enum Source {
+    Demo(DemoSource),
+    Live(Live),
+}
+
+/// Which part of a conversation to show.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Paging {
+    Newest,
+    Older,
+    Newer,
+}
+
+impl Engine {
+    /// Starts with the accounts saved earlier. They appear at once and connect in the background.
+    pub fn new(config: EngineConfig, waker: Arc<dyn Waker>) -> Result<Self, ErrorCode> {
+        let changes = Arc::new(ChangeSet::new(waker));
+        let live = Live::start(config, changes.clone())?;
+        Ok(Self {
+            changes,
+            next_request: AtomicU64::new(1),
+            source: Source::Live(live),
+        })
+    }
+
+    /// An engine that serves generated conversations and never touches the network.
+    pub fn demo(waker: Arc<dyn Waker>, conversations: usize, messages: usize) -> Self {
+        Self {
+            changes: Arc::new(ChangeSet::new(waker)),
+            next_request: AtomicU64::new(1),
+            source: Source::Demo(DemoSource::new(conversations, messages)),
+        }
+    }
+
+    pub fn accounts(&self) -> Vec<AccountId> {
+        self.account_infos().iter().map(|info| info.id).collect()
+    }
+
+    pub fn account_infos(&self) -> Vec<AccountInfo> {
+        match &self.source {
+            Source::Demo(demo) => vec![AccountInfo {
+                id: demo.account(),
+                display_name: "Dữ liệu mẫu".into(),
+                status: AccountStatus::Online,
+                unread: 0,
+                complete: true,
+            }],
+            Source::Live(live) => live.account_infos(),
+        }
+    }
+
+    /// Newest first.
+    pub fn conversations(&self, account: &AccountId) -> Arc<Vec<ConversationSummary>> {
+        match &self.source {
+            Source::Demo(demo) => demo.conversations(account),
+            Source::Live(live) => live.conversations(account),
+        }
+    }
+
+    /// Everyone the account can write to, sorted by name.
+    pub fn contacts(&self, account: &AccountId) -> Arc<Vec<Contact>> {
+        match &self.source {
+            Source::Demo(demo) => demo.contacts(account),
+            Source::Live(live) => live.contacts(account),
+        }
+    }
+
+    /// Starts over at the newest messages, also when the conversation is already open. Success
+    /// always announces the messages, because whoever opens a conversation has none yet.
+    pub fn open_conversation(&self, account: &AccountId, id: &ConversationId) -> RequestId {
+        self.page(account, id, Paging::Newest)
+    }
+
+    /// Past [`WINDOW_MAX`] the newest messages leave the window.
+    pub fn load_older(&self, account: &AccountId, id: &ConversationId) -> RequestId {
+        self.page(account, id, Paging::Older)
+    }
+
+    /// Past [`WINDOW_MAX`] the oldest messages leave the window.
+    pub fn load_newer(&self, account: &AccountId, id: &ConversationId) -> RequestId {
+        self.page(account, id, Paging::Newer)
+    }
+
+    /// Oldest first. Empty unless this is an open conversation.
+    pub fn message_window(&self, account: &AccountId, id: &ConversationId) -> Arc<Vec<MessageRow>> {
+        match &self.source {
+            Source::Demo(demo) => demo.message_window(account, id),
+            Source::Live(live) => live.message_window(account, id),
+        }
+    }
+
+    /// Shows a code to scan. `renew` is an account whose session has ended: it signs in again as
+    /// the same computer, and only its owner is accepted.
+    pub fn start_login(&self, renew: Option<&AccountId>) -> LoginId {
+        self.log_in(Method::Code, renew)
+    }
+
+    /// Like [`Self::start_login`], without a code.
+    pub fn start_password_login(&self, who: PhoneLogin, renew: Option<&AccountId>) -> LoginId {
+        self.log_in(Method::Password(who), renew)
+    }
+
+    fn log_in(&self, method: Method, renew: Option<&AccountId>) -> LoginId {
+        let id = self.next_request();
+        if let Some(live) = self.live() {
+            live.start_login(id, method, renew.copied());
+        }
+        id
+    }
+
+    /// `None` once cancelled, and for unknown logins.
+    pub fn login_state(&self, id: LoginId) -> Option<LoginState> {
+        self.live()?.login_state(id)
+    }
+
+    pub fn cancel_login(&self, id: LoginId) {
+        if let Some(live) = self.live() {
+            live.cancel_login(id);
+        }
+    }
+
+    /// Answers once the message is in the conversation. Its state then tells how sending went.
+    pub fn send_text(&self, account: &AccountId, to: &ConversationId, text: String) -> RequestId {
+        self.command(|live, request| live.send_text(request, account, to, text))
+    }
+
+    /// Sends a message again that failed or whose result is unclear.
+    pub fn retry_send(&self, account: &AccountId, local_id: i64) -> RequestId {
+        self.command(|live, request| live.retry_send(request, account, local_id))
+    }
+
+    pub fn mark_read(&self, account: &AccountId, id: &ConversationId) -> RequestId {
+        self.command(|live, request| live.mark_read(request, account, id))
+    }
+
+    /// Tries again to open an account that was unavailable.
+    pub fn reopen(&self, account: &AccountId) -> RequestId {
+        self.command(|live, request| live.reopen(request, account))
+    }
+
+    /// Who signed in, once the login is authorized.
+    pub fn login_account(&self, id: LoginId) -> Option<AccountId> {
+        self.live()?.login_account(id)
+    }
+
+    /// Ends the session on this machine. The history stays and can be read. Refused while the
+    /// account is unavailable, because its session may still be good.
+    pub fn sign_out(&self, account: &AccountId) -> RequestId {
+        self.command(|live, request| live.sign_out(request, account))
+    }
+
+    /// Removes the account with its history from this machine. If that fails the account stays,
+    /// signed out.
+    pub fn delete_data(&self, account: &AccountId) -> RequestId {
+        self.command(|live, request| live.delete_data(request, account))
+    }
+
+    /// Answers a command that could not be carried out.
+    pub fn reject(&self, error: ErrorCode) -> RequestId {
+        let request = self.next_request();
+        self.changes.mark(Change::CommandDone {
+            request,
+            result: Err(error),
+        });
+        request
+    }
+
+    pub fn take_changes(&self) -> Vec<Change> {
+        self.changes.take()
+    }
+
+    fn page(&self, account: &AccountId, id: &ConversationId, paging: Paging) -> RequestId {
+        let request = self.next_request();
+        match &self.source {
+            Source::Demo(demo) => {
+                let result = demo.page(&self.changes, account, id, paging);
+                self.changes.mark(Change::CommandDone { request, result });
+            }
+            Source::Live(live) => live.page(request, account, id, paging),
+        }
+        request
+    }
+
+    /// Commands that only make sense for real accounts.
+    fn command(&self, run: impl FnOnce(&Live, RequestId)) -> RequestId {
+        let Some(live) = self.live() else {
+            return self.reject(ErrorCode::Rejected);
+        };
+        let request = self.next_request();
+        run(live, request);
+        request
+    }
+
+    fn live(&self) -> Option<&Live> {
+        match &self.source {
+            Source::Demo(_) => None,
+            Source::Live(live) => Some(live),
+        }
+    }
+
+    fn next_request(&self) -> RequestId {
+        self.next_request.fetch_add(1, Ordering::Relaxed)
+    }
+}

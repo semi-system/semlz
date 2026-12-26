@@ -1,0 +1,377 @@
+//! Keeps an account's messages in step with the server. See docs/protocol/realtime.md.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use im_model::ConversationId;
+use im_store::{Cursor, Store, StoreError};
+use im_transport::{
+    AuthorizedSession, Backoff, Frame, HttpClient, NetError, Socket, SocketEvent, shape,
+};
+use serde_json::{Value, json};
+use tokio::sync::mpsc;
+use tokio::time::{Instant, MissedTickBehavior, interval, sleep, sleep_until};
+use tokio_util::sync::CancellationToken;
+
+use crate::parse::{id, number, parse_messages};
+
+const GREETING: u16 = 1;
+const HEARTBEAT: (u16, u8) = (2, 1);
+const HEARTBEAT_S: i64 = 90;
+const CHECK_EVERY: Duration = Duration::from_secs(5);
+const PING_AFTER: Duration = Duration::from_secs(30);
+const DEAD_AFTER: Duration = Duration::from_secs(75);
+/// How much more than expected may pass between two looks at the clock.
+const SLEEP_JUMP: Duration = Duration::from_secs(15);
+const STABLE_AFTER: Duration = Duration::from_secs(10);
+const MAX_PAGES: u32 = 150;
+/// The cursor of a queue that has been read and had nothing in it.
+const EMPTY: &str = "0";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LinkState {
+    Connecting,
+    Online,
+    Offline {
+        retry_at_ms: i64,
+    },
+    /// The server ended the session. Nothing more happens until the person signs in again.
+    Expired,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RealtimeEvent {
+    Link(LinkState),
+    /// These conversations changed in the store.
+    Stored(Vec<ConversationId>),
+}
+
+pub trait Clock: Send + Sync {
+    /// Time of day. Unlike a monotonic clock it goes on while the computer sleeps.
+    fn wall(&self) -> Duration;
+}
+
+pub struct SystemClock;
+
+impl Clock for SystemClock {
+    fn wall(&self) -> Duration {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+    }
+}
+
+/// What tests replace.
+#[derive(Clone)]
+pub struct Settings {
+    pub clock: Arc<dyn Clock>,
+    /// A number from 0 to 1.
+    pub random: Arc<dyn Fn() -> f64 + Send + Sync>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        let random = || f64::from(getrandom::u32().unwrap_or(0)) / f64::from(u32::MAX);
+        Self {
+            clock: Arc::new(SystemClock),
+            random: Arc::new(random),
+        }
+    }
+}
+
+/// Runs until cancelled or until the session has expired.
+pub async fn run(
+    http: HttpClient,
+    session: Arc<AuthorizedSession>,
+    store: Store,
+    events: mpsc::Sender<RealtimeEvent>,
+    cancel: CancellationToken,
+    settings: Settings,
+) {
+    let mut link = Link {
+        http,
+        session,
+        store,
+        events,
+        settings,
+        cursors: HashMap::new(),
+        unfinished: HashSet::new(),
+        requests: 0,
+    };
+    tokio::select! {
+        () = cancel.cancelled() => {}
+        () = link.run() => {}
+    }
+}
+
+struct Link {
+    http: HttpClient,
+    session: Arc<AuthorizedSession>,
+    store: Store,
+    events: mpsc::Sender<RealtimeEvent>,
+    settings: Settings,
+    /// The last id read from each queue, by command and sub-command.
+    cursors: HashMap<(u16, u8), String>,
+    /// Queues whose first reading was cut short, so that history still follows.
+    unfinished: HashSet<(u16, u8)>,
+    requests: u64,
+}
+
+enum End {
+    Lost,
+    /// The computer was asleep: the connection is gone, but the network is probably fine.
+    Woke,
+    Expired,
+}
+
+impl From<NetError> for End {
+    fn from(_: NetError) -> Self {
+        Self::Lost
+    }
+}
+
+impl From<StoreError> for End {
+    /// Without a saved cursor nothing is lost: the messages come again after reconnecting.
+    fn from(_: StoreError) -> Self {
+        Self::Lost
+    }
+}
+
+/// One connection's own state.
+struct Connection {
+    socket: Socket,
+    online_since: Option<Instant>,
+    heartbeat: Duration,
+    next_heartbeat: Instant,
+    /// Queues being read, with the number of pages so far and whether this is the first
+    /// time ever, in which case the content is history rather than news.
+    pulls: HashMap<(u16, u8), Pull>,
+}
+
+struct Pull {
+    pages: u32,
+    history: bool,
+}
+
+impl Link {
+    async fn run(&mut self) {
+        let mut backoff = Backoff::default();
+        let mut loaded = false;
+        for attempt in 0.. {
+            self.announce(LinkState::Connecting).await;
+            if !loaded && let Ok(cursors) = self.store.cursors().await {
+                let unfinished = cursors.iter().filter(|c| c.history);
+                self.unfinished = unfinished.map(|c| (c.cmd, c.sub)).collect();
+                self.cursors = cursors
+                    .into_iter()
+                    .map(|c| ((c.cmd, c.sub), c.last_id))
+                    .collect();
+                loaded = true;
+            }
+            let (end, online) = if loaded {
+                self.connect(attempt).await
+            } else {
+                (End::Lost, None)
+            };
+            if online.is_some_and(|since| since.elapsed() >= STABLE_AFTER) {
+                backoff.reset();
+            }
+            let wait = match end {
+                End::Expired => return self.announce(LinkState::Expired).await,
+                End::Woke => Duration::ZERO,
+                End::Lost => backoff.next((self.settings.random)()),
+            };
+            let retry_at_ms = self
+                .now_ms()
+                .saturating_add(i64::try_from(wait.as_millis()).unwrap_or(0));
+            self.announce(LinkState::Offline { retry_at_ms }).await;
+            sleep(wait).await;
+        }
+    }
+
+    /// Returns why the connection ended and since when it had been working.
+    async fn connect(&mut self, attempt: usize) -> (End, Option<Instant>) {
+        let sockets = &self.session.endpoints.sockets;
+        let Some(mut url) = sockets.get(attempt % sockets.len().max(1)).cloned() else {
+            return (End::Lost, None);
+        };
+        url.query_pairs_mut()
+            .append_pair("zpw_ver", &self.session.profile.api_version.to_string())
+            .append_pair("zpw_type", &self.session.profile.api_type.to_string())
+            .append_pair("t", &self.now_ms().to_string());
+        let Ok(socket) = self.http.open_socket(url, &self.session.credentials).await else {
+            return (End::Lost, None);
+        };
+        let heartbeat = Duration::from_secs(HEARTBEAT_S.unsigned_abs());
+        let mut connection = Connection {
+            socket,
+            online_since: None,
+            heartbeat,
+            next_heartbeat: Instant::now() + heartbeat,
+            pulls: HashMap::new(),
+        };
+        let end = self.serve(&mut connection).await.err().unwrap_or(End::Lost);
+        (end, connection.online_since)
+    }
+
+    async fn serve(&mut self, connection: &mut Connection) -> Result<(), End> {
+        let mut check = interval(CHECK_EVERY);
+        check.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        let mut heard = Instant::now();
+        let mut pinged = heard;
+        let mut looked = (self.settings.clock.wall(), heard);
+        loop {
+            tokio::select! {
+                event = connection.socket.next() => {
+                    heard = Instant::now();
+                    match event? {
+                        SocketEvent::Frame(frame) => self.handle(connection, frame).await?,
+                        SocketEvent::Alive => {}
+                        SocketEvent::Closed(_) => return Err(End::Lost),
+                    }
+                }
+                () = sleep_until(connection.next_heartbeat) => {
+                    connection.next_heartbeat += connection.heartbeat;
+                    let body = json!({"eventId": self.now_ms()});
+                    connection.socket.send(HEARTBEAT.0, HEARTBEAT.1, &body).await?;
+                }
+                now = check.tick() => {
+                    let wall = self.settings.clock.wall();
+                    if wall.saturating_sub(looked.0) > (now - looked.1) + SLEEP_JUMP {
+                        return Err(End::Woke);
+                    }
+                    looked = (wall, now);
+                    if now - heard >= DEAD_AFTER {
+                        return Err(End::Lost);
+                    }
+                    if now - heard >= PING_AFTER && now - pinged >= PING_AFTER {
+                        pinged = now;
+                        connection.socket.ping().await?;
+                    }
+                }
+            }
+        }
+    }
+
+    async fn handle(&mut self, connection: &mut Connection, frame: Frame) -> Result<(), End> {
+        match frame.body.get("error_code").and_then(number).unwrap_or(0) {
+            0 => {}
+            600 | -102 => return Err(End::Expired),
+            code => {
+                log::info!("frame {}/{} came with code {code}", frame.cmd, frame.sub);
+                return Ok(());
+            }
+        }
+        let data = &frame.body["data"];
+        if frame.cmd == GREETING {
+            return self.greet(connection, data).await;
+        }
+        let queue = (frame.cmd, frame.sub);
+        let pull = connection.pulls.get_mut(&queue);
+        let live = pull.as_ref().is_none_or(|pull| !pull.history);
+        let messages = parse_messages(data, &self.session.remote_uid, live);
+
+        // Only answers to our own requests move a cursor. An empty queue is remembered as well.
+        let known = self.cursors.contains_key(&queue);
+        let last_id = pull
+            .as_ref()
+            .and_then(|_| id(&data["lastActionId"]).or_else(|| (!known).then(|| EMPTY.to_owned())));
+        let moved = last_id.filter(|last| self.cursors.get(&queue) != Some(last));
+        let more = is_true(&data["more"]) && pull.as_ref().is_some_and(|p| p.pages + 1 < MAX_PAGES);
+        if pull.is_some() {
+            log::info!("queue {}/{}: {}", queue.0, queue.1, shape(data));
+        }
+        let history = moved.is_some() && more && !live;
+        // The end of the first reading is worth saving even if the last page was empty.
+        let finished = pull.is_some() && !history && self.unfinished.contains(&queue);
+        let moved = moved.or_else(|| self.cursors.get(&queue).filter(|_| finished).cloned());
+        if !messages.is_empty() || moved.is_some() {
+            let cursor = moved.clone().map(|last_id| Cursor {
+                cmd: queue.0,
+                sub: queue.1,
+                last_id,
+                history,
+            });
+            let changed = self.store.apply(messages, cursor).await?;
+            if !changed.is_empty() {
+                let _ = self.events.send(RealtimeEvent::Stored(changed)).await;
+            }
+        }
+        if let (Some(pull), Some(last_id)) = (pull, moved) {
+            self.cursors.insert(queue, last_id);
+            if history {
+                self.unfinished.insert(queue);
+            } else {
+                self.unfinished.remove(&queue);
+            }
+            pull.pages += 1;
+            if more && !finished {
+                self.pull(connection, queue).await?;
+            } else {
+                pull.history = false;
+            }
+        }
+        Ok(())
+    }
+
+    async fn greet(&mut self, connection: &mut Connection, data: &Value) -> Result<(), End> {
+        if let Some(ms) = number(&data["pingInterval"]) {
+            let seconds = (ms / 1000).clamp(30, 150);
+            connection.heartbeat = Duration::from_secs(seconds.unsigned_abs());
+            connection.next_heartbeat = Instant::now() + connection.heartbeat;
+        }
+        connection.online_since = Some(Instant::now());
+        self.announce(LinkState::Online).await;
+        for list in ["qCmds", "ctrl_qCmds"] {
+            for entry in data[list].as_array().into_iter().flatten() {
+                let cmd = number(&entry["cmd"]).and_then(|n| u16::try_from(n).ok());
+                let sub = number(&entry["subCmd"]).and_then(|n| u8::try_from(n).ok());
+                let (Some(cmd), sub) = (cmd, sub.unwrap_or(0)) else {
+                    continue;
+                };
+                let queue = (cmd, sub);
+                let history =
+                    !self.cursors.contains_key(&queue) || self.unfinished.contains(&queue);
+                if connection
+                    .pulls
+                    .insert((cmd, sub), Pull { pages: 0, history })
+                    .is_none()
+                {
+                    self.pull(connection, (cmd, sub)).await?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Asks for what follows the queue's cursor, or for its beginning if there is none.
+    async fn pull(&mut self, connection: &mut Connection, queue: (u16, u8)) -> Result<(), End> {
+        let cursor = self.cursors.get(&queue).filter(|last_id| *last_id != EMPTY);
+        let body = json!({
+            "first": cursor.is_none(),
+            "reqId": format!("req_{}", self.requests),
+            "lastId": cursor.map_or(json!(1), |last_id| json!(last_id)),
+            "preIds": [],
+        });
+        self.requests += 1;
+        Ok(connection.socket.send(queue.0, queue.1, &body).await?)
+    }
+
+    async fn announce(&self, state: LinkState) {
+        let _ = self.events.send(RealtimeEvent::Link(state)).await;
+    }
+
+    fn now_ms(&self) -> i64 {
+        i64::try_from(self.settings.clock.wall().as_millis()).unwrap_or(i64::MAX)
+    }
+}
+
+/// `more` comes as a boolean, a number or text.
+fn is_true(value: &Value) -> bool {
+    match value {
+        Value::Bool(value) => *value,
+        Value::String(text) if text == "true" => true,
+        value => number(value).is_some_and(|n| n != 0),
+    }
+}

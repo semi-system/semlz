@@ -1,0 +1,172 @@
+import QtQuick
+import QtQuick.Controls.Basic
+
+Rectangle {
+    id: rail
+
+    required property AccountController accounts
+    signal signOutChosen()
+    signal newAccountChosen()
+    // "chats" or "people".
+    property string section: "chats"
+
+    implicitWidth: 64
+    color: Theme.rail
+
+    readonly property bool ended: accounts.status === AccountController.Expired || accounts.status === AccountController.Unavailable
+    readonly property string statusText: {
+        switch (accounts.status) {
+        case AccountController.Online:
+            return "Trực tuyến";
+        case AccountController.Connecting:
+            return "Đang kết nối…";
+        case AccountController.Offline:
+            return "Mất kết nối";
+        case AccountController.Expired:
+            return "Đã đăng xuất";
+        default:
+            return "Không mở được dữ liệu";
+        }
+    }
+
+    Column {
+        id: people
+        y: 13
+        width: parent.width
+        spacing: 12
+
+        Repeater {
+            model: rail.accounts.all
+
+            AbstractButton {
+                id: person
+                required property var modelData
+                readonly property bool current: modelData.account === rail.accounts.current
+
+                objectName: current ? "me" : "other"
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: modelData.name || Theme.unnamed
+                contentItem: Avatar {
+                    implicitWidth: 38
+                    implicitHeight: 38
+                    name: person.text
+                }
+                background: Rectangle {
+                    radius: width / 2
+                    anchors { fill: parent; margins: -3 }
+                    color: "transparent"
+                    border {
+                        width: person.visualFocus || (person.current && (menu.active || rail.accounts.all.length > 1)) ? 2 : 0
+                        color: Theme.accent
+                    }
+                }
+                onClicked: {
+                    if (!current)
+                        rail.accounts.current = modelData.account;
+                    else
+                        menu.active = true;
+                }
+
+                Badge {
+                    anchors { right: parent.right; rightMargin: -6; top: parent.top; topMargin: -4 }
+                    count: person.current ? 0 : person.modelData.unread
+                }
+            }
+        }
+    }
+
+    Column {
+        anchors { horizontalCenter: parent.horizontalCenter; top: people.bottom; topMargin: 21 }
+        spacing: 8
+
+        Repeater {
+            model: [{ section: "chats", icon: "chat", title: "Tin nhắn" }, { section: "people", icon: "people", title: "Bạn bè" }]
+
+            AbstractButton {
+                id: place
+                required property var modelData
+                readonly property bool here: rail.section === modelData.section
+
+                objectName: "section-" + modelData.section
+                width: 46
+                height: 46
+                text: modelData.title
+                onClicked: rail.section = modelData.section
+                background: Rectangle {
+                    radius: 11
+                    color: place.here ? Theme.selected : place.hovered ? Theme.hover : "transparent"
+                    border { width: place.visualFocus ? 2 : 0; color: Theme.accent }
+                }
+                ToolTip.visible: hovered
+                ToolTip.delay: 600
+                ToolTip.text: text
+
+                Icon {
+                    anchors.centerIn: parent
+                    name: place.modelData.icon
+                    size: 24
+                    color: place.here ? Theme.accent : Theme.dim
+                }
+                Badge {
+                    anchors { left: parent.right; leftMargin: -16; top: parent.top; topMargin: -3 }
+                    count: place.modelData.section === "chats" ? rail.accounts.unread : 0
+                }
+            }
+        }
+    }
+
+    Loader {
+        id: menu
+        active: false
+        sourceComponent: Popup {
+            id: popup
+            x: rail.width + 4
+            y: 13
+            width: 260
+            padding: 16
+            visible: true
+            onClosed: menu.active = false
+            background: Rectangle {
+                radius: 14
+                color: Theme.card
+                border { width: 1; color: Theme.line }
+            }
+            contentItem: Column {
+                spacing: 8
+
+                Text {
+                    width: parent.width
+                    text: rail.accounts.name || Theme.unnamed
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
+                    color: Theme.text
+                    font { pixelSize: 16; weight: Font.DemiBold }
+                }
+                Text {
+                    text: rail.statusText
+                    color: Theme.dim
+                    bottomPadding: 6
+                    font.pixelSize: 13
+                }
+                ActionButton {
+                    objectName: "addAccount"
+                    width: parent.width
+                    text: "Thêm tài khoản"
+                    onClicked: {
+                        popup.close();
+                        rail.newAccountChosen();
+                    }
+                }
+                ActionButton {
+                    objectName: "signOut"
+                    width: parent.width
+                    text: rail.ended ? "Xóa dữ liệu trên máy này…" : "Đăng xuất…"
+                    onClicked: {
+                        popup.close();
+                        rail.signOutChosen();
+                    }
+                }
+            }
+        }
+    }
+}

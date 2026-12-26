@@ -1,0 +1,123 @@
+name: build
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+# A newer push makes the older run pointless, and minutes are limited.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  QT_VERSION: 6.10.2
+  QT_QPA_PLATFORM: offscreen
+  CARGO_TERM_COLOR: never
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      # Knowing how each system does is worth more than stopping early.
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux, runner: ubuntu-24.04, host: linux, arch: linux_gcc_64, folder: gcc_64, archives: qtbase qtdeclarative icu }
+          - { name: windows, runner: windows-2022, host: windows, arch: win64_msvc2022_64, folder: msvc2022_64, archives: qtbase qtdeclarative qttools d3dcompiler_47 }
+          - { name: macos, runner: macos-15, host: mac, arch: clang_64, folder: macos, archives: qtbase qtdeclarative }
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: System packages
+        if: matrix.name == 'linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends ninja-build libgl1-mesa-dev \
+            libegl1 libxkbcommon-dev libfontconfig1 libdbus-1-3 fonts-noto-core fonts-noto-color-emoji
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Restore Qt
+        id: qt
+        uses: actions/cache@v6
+        with:
+          path: qt
+          key: qt-${{ env.QT_VERSION }}-${{ matrix.arch }}-${{ matrix.archives }}
+
+      - name: Download Qt
+        if: steps.qt.outputs.cache-hit != 'true'
+        run: |
+          pip install -q aqtinstall==3.3.0
+          python -m aqt install-qt ${{ matrix.host }} desktop $QT_VERSION ${{ matrix.arch }} -O qt --archives ${{ matrix.archives }}
+
+      - name: Restore Rust builds
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+            out/cargo
+          key: rust-${{ matrix.name }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+
+      - name: Perl for OpenSSL
+        # The one that comes with Git, first on the path, lacks modules that are needed.
+        if: matrix.name == 'windows'
+        run: echo "OPENSSL_SRC_PERL=C:/Strawberry/perl/bin/perl.exe" >> "$GITHUB_ENV"
+
+      - name: Rust tests
+        run: cargo test --workspace --locked
+
+      - name: Lints and rules
+        if: matrix.name == 'linux'
+        run: |
+          cargo fmt --check
+          cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+          python tools/check_deps.py
+          python -m unittest discover -s tools
+          python -m unittest discover -s bench
+
+      - name: Compiler environment
+        if: matrix.name == 'windows'
+        shell: cmd
+        run: |
+          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
+          set >> %GITHUB_ENV%
+
+      - name: Application
+        run: |
+          # Bash puts its own `link` before the linker of the same name.
+          if command -v cl >/dev/null; then export PATH="$(dirname "$(command -v cl)"):$PATH"; fi
+          cmake -S . -B out -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="$PWD/qt/$QT_VERSION/${{ matrix.folder }}" \
+            -DTEST_HOOKS=${{ matrix.name == 'linux' && 'ON' || 'OFF' }}
+          cmake --build out
+
+      - name: Interface tests
+        run: |
+          export PATH="$PWD/qt/$QT_VERSION/${{ matrix.folder }}/bin:$PATH"
+          ctest --test-dir out --output-on-failure
+
+      - name: Package
+        if: matrix.name != 'linux'
+        run: python tools/package_native.py out "qt/$QT_VERSION/${{ matrix.folder }}" package
+
+      - uses: actions/upload-artifact@v7
+        if: matrix.name != 'linux'
+        with:
+          name: ${{ matrix.name }}
+          path: package
+          retention-days: 14
+          if-no-files-found: error

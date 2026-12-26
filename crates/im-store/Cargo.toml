@@ -1,0 +1,27 @@
+[package]
+name = "im-store"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[features]
+# Lets tests put a database into states the application never creates.
+test-support = []
+
+[dependencies]
+getrandom.workspace = true
+im-model.workspace = true
+rusqlite.workspace = true
+tokio = { workspace = true, features = ["sync"] }
+unicode-normalization.workspace = true
+zeroize.workspace = true
+
+[dev-dependencies]
+im-store = { path = ".", features = ["test-support"] }
+tempfile.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+
+[lints]
+workspace = true

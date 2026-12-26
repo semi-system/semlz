@@ -1,0 +1,271 @@
+import QtQuick
+import QtQuick.Controls.Basic
+
+Rectangle {
+    id: view
+
+    required property AccountController accounts
+    required property ContactModel contacts
+    required property ConversationModel conversations
+    required property MessageModel messages
+    readonly property string title: {
+        // Names can change while a conversation is open.
+        conversations.revision;
+        contacts.revision;
+        const key = messages.conversationKey;
+        return conversations.titleOf(key) || contacts.nameOf(key) || Theme.unnamed;
+    }
+    readonly property bool atPeople: rail.section === "people"
+    readonly property bool chosen: messages.conversationKey !== ""
+    readonly property bool signedOut: accounts.status === AccountController.Expired
+    readonly property bool ended: signedOut || accounts.status === AccountController.Unavailable
+    signal loginChosen()
+    signal newAccountChosen()
+    // The person ended the session and does not want to see the messages now.
+    signal signedOutHere()
+
+    color: Theme.window
+
+    Binding {
+        target: view.messages
+        property: "reading"
+        value: view.chosen && view.Window.active
+    }
+    Rail {
+        id: rail
+        height: parent.height
+        accounts: view.accounts
+        onNewAccountChosen: view.newAccountChosen()
+        onSignOutChosen: {
+            signOutQuestion.active = true;
+            signOutQuestion.item.open();
+        }
+    }
+
+    Rectangle {
+        id: sidebar
+        x: rail.width
+        width: Math.min(320, (parent.width - rail.width) * 0.42)
+        height: parent.height
+        color: Theme.sidebar
+
+        Text {
+            id: heading
+            x: 20
+            height: 64
+            verticalAlignment: Text.AlignVCenter
+            text: view.atPeople ? "Bạn bè" : "Tin nhắn"
+            color: Theme.text
+            font { pixelSize: 20; weight: Font.DemiBold }
+        }
+        ConversationList {
+            id: conversationList
+            objectName: "conversations"
+            visible: !view.atPeople
+            anchors { left: parent.left; right: parent.right; top: heading.bottom; bottom: parent.bottom }
+            model: view.conversations
+            currentKey: view.messages.conversationKey
+            reading: view.messages.reading
+            onChosen: key => view.messages.conversationKey = key
+        }
+        Loader {
+            anchors.fill: conversationList
+            active: view.atPeople
+            sourceComponent: ContactList {
+                contacts: view.contacts
+                currentKey: view.messages.conversationKey
+                onChosen: key => view.messages.conversationKey = key
+            }
+        }
+        Column {
+            anchors.centerIn: parent
+            width: parent.width - 40
+            spacing: 14
+            visible: !view.atPeople && conversationList.count === 0 && view.accounts.complete
+
+            Text {
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
+                text: "Máy này chưa có tin nhắn nào.\nTin mới sẽ hiện ở đây."
+                lineHeight: 1.2
+                color: Theme.dim
+                font.pixelSize: 14
+            }
+            ActionButton {
+                objectName: "findSomeone"
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: "Nhắn cho bạn bè"
+                onClicked: rail.section = "people"
+            }
+        }
+        Skeleton {
+            anchors.fill: conversationList
+            waiting: !view.atPeople && conversationList.count === 0 && !view.accounts.complete && !view.ended
+        }
+        Rectangle {
+            anchors.right: parent.right
+            width: 1
+            height: parent.height
+            color: Theme.line
+        }
+    }
+
+    Item {
+        anchors { left: sidebar.right; right: parent.right; top: parent.top; bottom: parent.bottom }
+
+        StatusBanner {
+            id: banner
+            width: parent.width
+            accounts: view.accounts
+            onLoginChosen: view.loginChosen()
+            onRetryChosen: view.accounts.reopen()
+        }
+        Text {
+            anchors.centerIn: parent
+            visible: !view.chosen
+            text: "Chọn một cuộc trò chuyện để bắt đầu"
+            textFormat: Text.PlainText
+            color: Theme.dim
+            font.pixelSize: 15
+        }
+
+        Item {
+            anchors { left: parent.left; right: parent.right; top: banner.bottom; bottom: parent.bottom }
+            visible: view.chosen
+
+            Item {
+                id: header
+                width: parent.width
+                height: 64
+
+                Avatar {
+                    x: 18
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 42
+                    height: 42
+                    name: view.title
+                }
+                Text {
+                    anchors { left: parent.left; leftMargin: 72; right: parent.right; rightMargin: 20; verticalCenter: parent.verticalCenter }
+                    text: view.title
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
+                    color: Theme.text
+                    font { pixelSize: 17; weight: Font.DemiBold }
+                }
+                Rectangle {
+                    anchors.bottom: parent.bottom
+                    width: parent.width
+                    height: 1
+                    color: Theme.line
+                }
+            }
+            MessageList {
+                id: list
+                anchors { left: parent.left; right: parent.right; top: header.bottom; bottom: composer.top; bottomMargin: 8 }
+                model: view.messages
+                canSend: composer.ready
+                onRetryChosen: localId => view.messages.retry(localId)
+                onRevealChosen: (localId, shown) => view.messages.reveal(localId, shown)
+                onCheckChosen: localId => {
+                    checkQuestion.localId = localId;
+                    checkQuestion.active = true;
+                    checkQuestion.item.open();
+                }
+            }
+            Text {
+                anchors.centerIn: list
+                visible: list.count === 0 && !view.messages.loading
+                text: "Chưa có tin nhắn nào trên máy này"
+                color: Theme.dim
+                font.pixelSize: 14
+            }
+            Skeleton {
+                anchors { fill: list; bottomMargin: 8 }
+                messages: true
+                waiting: list.count === 0 && view.messages.loading
+            }
+            Composer {
+                id: composer
+                objectName: "composer"
+                anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+                drafts: view.messages
+                conversation: view.messages.draftName
+                ready: !view.ended
+                placeholder: ready ? "Nhập tin nhắn tới " + view.title : "Đăng nhập lại để gửi tin"
+                onSubmitted: text => {
+                    view.messages.send(text);
+                    list.jumpToNewest();
+                }
+            }
+        }
+    }
+
+    // Created when asked and gone when answered.
+    Loader {
+        id: checkQuestion
+        property var localId
+        active: false
+        sourceComponent: Question {
+            id: check
+            title: "Gửi lại tin này?"
+            message: "Chưa rõ tin đã gửi hay chưa. Kiểm tra trên điện thoại trước khi gửi lại."
+            onClosed: checkQuestion.active = false
+            buttons: [
+                ActionButton {
+                    text: "Để sau"
+                    onClicked: check.close()
+                },
+                ActionButton {
+                    objectName: "sendAnyway"
+                    kind: "main"
+                    text: "Vẫn gửi lại"
+                    onClicked: {
+                        view.messages.retry(checkQuestion.localId);
+                        check.close();
+                    }
+                }
+            ]
+        }
+    }
+    Loader {
+        id: signOutQuestion
+        active: false
+        sourceComponent: Question {
+            id: signOut
+            title: (view.ended ? "Xóa dữ liệu của " : "Đăng xuất ") + (view.accounts.name || Theme.unnamed) + "?"
+            message: view.ended ? "Tin nhắn đã lưu trên máy này sẽ mất và không lấy lại được. Tin trên điện thoại không bị ảnh hưởng."
+                                    : "Tin nhắn vẫn được giữ trên máy này. Lần sau đăng nhập lại là thấy ngay."
+            onClosed: signOutQuestion.active = false
+            buttons: [
+                ActionButton {
+                    text: "Hủy"
+                    onClicked: signOut.close()
+                },
+                ActionButton {
+                    objectName: "confirmSignOut"
+                    kind: "danger"
+                    text: view.ended ? "Xóa" : deleteToo.checked ? "Đăng xuất và xóa" : "Đăng xuất"
+                    onClicked: {
+                        const wholly = view.ended || deleteToo.checked;
+                        signOut.close();
+                        if (wholly) {
+                            view.accounts.deleteData();
+                        } else {
+                            view.accounts.signOut();
+                            view.signedOutHere();
+                        }
+                    }
+                }
+            ]
+
+            TickBox {
+                id: deleteToo
+                visible: !view.ended
+                height: visible ? implicitHeight : 0
+                text: "Xóa luôn tin nhắn đã lưu trên máy này"
+            }
+        }
+    }
+}

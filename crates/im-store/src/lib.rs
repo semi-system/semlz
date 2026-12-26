@@ -1,0 +1,287 @@
+//! One encrypted database per account. Everything here is local; nothing knows the network.
+
+mod conversations;
+mod cursors;
+mod fold;
+mod key;
+mod messages;
+mod schema;
+mod workers;
+
+#[cfg(feature = "test-support")]
+pub mod testing;
+
+use std::fmt;
+use std::path::Path;
+use std::sync::{Arc, Mutex, PoisonError};
+
+use im_model::{
+    Contact, ConversationId, ConversationSummary, MessageKind, MessageRow, MessageState,
+};
+use rusqlite::{Connection, ErrorCode};
+
+pub use key::DbKey;
+use workers::Workers;
+
+/// Cheap to clone; all clones share the same connections. Reads do not wait for writes.
+#[derive(Clone)]
+pub struct Store(Arc<Mutex<Option<Arc<Workers>>>>);
+
+/// A message as it came from the server.
+#[derive(Clone, Debug)]
+pub struct IncomingMessage {
+    pub conversation: ConversationId,
+    pub server_id: String,
+    /// Chosen by whoever sent it. For our own messages, the one we chose.
+    pub client_id: Option<u64>,
+    pub sender_id: String,
+    pub sender_name: String,
+    pub body: String,
+    pub kind: MessageKind,
+    pub ts_ms: i64,
+    pub outgoing: bool,
+    /// The original, kept for messages this version cannot show.
+    pub raw: Option<String>,
+    /// Newly arrived, as opposed to history.
+    pub live: bool,
+    /// Not a message, but the wish to take one back.
+    pub recalls: Option<Recalled>,
+}
+
+/// Names a message in one or both of the usual ways.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Recalled {
+    pub server_id: Option<String>,
+    pub client_id: Option<u64>,
+}
+
+/// How far one of the server's queues has been read.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Cursor {
+    pub cmd: u16,
+    pub sub: u8,
+    pub last_id: String,
+    /// What follows is still the queue's old content, because its first reading was cut short.
+    pub history: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum StoreError {
+    WrongKey,
+    Corrupt,
+    Busy,
+    Full,
+    /// Written by a newer version of the application.
+    NewerSchema(u32),
+    /// A message without a usable id.
+    InvalidMessage,
+    Closed,
+    /// Only the numeric code: SQLite's texts can quote content.
+    Sqlite(i32),
+    Io,
+}
+
+impl fmt::Display for StoreError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "database: {self:?}")
+    }
+}
+
+impl std::error::Error for StoreError {}
+
+impl From<rusqlite::Error> for StoreError {
+    fn from(error: rusqlite::Error) -> Self {
+        let Some(sqlite) = error.sqlite_error() else {
+            return Self::Io;
+        };
+        match sqlite.code {
+            ErrorCode::NotADatabase => Self::WrongKey,
+            ErrorCode::DatabaseCorrupt => Self::Corrupt,
+            ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked => Self::Busy,
+            ErrorCode::DiskFull => Self::Full,
+            _ => Self::Sqlite(sqlite.extended_code),
+        }
+    }
+}
+
+impl Store {
+    /// Creates the database if there is none. An existing one is left untouched on failure.
+    pub fn open(path: &Path, key: &DbKey) -> Result<Self, StoreError> {
+        let workers = Workers::start(path, key)?;
+        Ok(Self(Arc::new(Mutex::new(Some(Arc::new(workers))))))
+    }
+
+    /// Saves messages and the cursor that follows them, all or nothing. Returns the
+    /// conversations that changed; messages already present change nothing.
+    pub async fn apply(
+        &self,
+        batch: Vec<IncomingMessage>,
+        cursor: Option<Cursor>,
+    ) -> Result<Vec<ConversationId>, StoreError> {
+        self.write(move |db| {
+            let transaction = db.transaction()?;
+            let changed = messages::apply(&transaction, batch)?;
+            if let Some(cursor) = cursor {
+                cursors::save(&transaction, &cursor)?;
+            }
+            transaction.commit()?;
+            Ok(changed)
+        })
+        .await
+    }
+
+    /// Adds a message we are about to send and returns its local id.
+    pub async fn insert_outgoing(
+        &self,
+        conversation: &ConversationId,
+        client_id: u64,
+        body: &str,
+        ts_ms: i64,
+    ) -> Result<i64, StoreError> {
+        let (conversation, body) = (conversation.clone(), body.to_owned());
+        self.write(move |db| {
+            let transaction = db.transaction()?;
+            let id =
+                messages::insert_outgoing(&transaction, &conversation, client_id, &body, ts_ms)?;
+            transaction.commit()?;
+            Ok(id)
+        })
+        .await
+    }
+
+    /// Has no effect once the server has confirmed the message.
+    pub async fn set_outgoing_state(
+        &self,
+        client_id: u64,
+        state: MessageState,
+        server_id: Option<&str>,
+    ) -> Result<(), StoreError> {
+        let server_id = server_id.map(str::to_owned);
+        self.write(move |db| {
+            let transaction = db.transaction()?;
+            messages::set_outgoing_state(&transaction, client_id, state, server_id.as_deref())?;
+            transaction.commit()?;
+            Ok(())
+        })
+        .await
+    }
+
+    /// The newest messages older than `before`, a time and local id. Oldest first.
+    pub async fn window(
+        &self,
+        conversation: &ConversationId,
+        before: Option<(i64, i64)>,
+        limit: usize,
+    ) -> Result<Vec<MessageRow>, StoreError> {
+        let conversation = conversation.clone();
+        self.read(move |db| messages::window(db, &conversation, before, limit))
+            .await
+    }
+
+    /// The oldest messages newer than `after`, a time and local id. Oldest first.
+    pub async fn window_after(
+        &self,
+        conversation: &ConversationId,
+        after: (i64, i64),
+        limit: usize,
+    ) -> Result<Vec<MessageRow>, StoreError> {
+        let conversation = conversation.clone();
+        self.read(move |db| messages::window_after(db, &conversation, after, limit))
+            .await
+    }
+
+    /// Prepares a message that did not certainly arrive for being sent again, under a new
+    /// client id. `None` if there is nothing to retry.
+    pub async fn retry(
+        &self,
+        local_id: i64,
+        client_id: u64,
+    ) -> Result<Option<(ConversationId, String)>, StoreError> {
+        self.write(move |db| messages::retry(db, local_id, client_id))
+            .await
+    }
+
+    /// Whatever was being sent may or may not arrive: nobody is waiting for the answer now.
+    /// Only `in_flight` had been handed to the server; the others certainly did not arrive.
+    pub async fn interrupt_sends(&self, in_flight: Option<u64>) -> Result<(), StoreError> {
+        self.write(move |db| messages::interrupt_sends(db, in_flight))
+            .await
+    }
+
+    /// The stored original of a message that could not be shown.
+    pub async fn raw(&self, local_id: i64) -> Result<Option<String>, StoreError> {
+        self.read(move |db| messages::raw(db, local_id)).await
+    }
+
+    /// Conversations with at least one message, latest first.
+    pub async fn conversations(&self) -> Result<Vec<ConversationSummary>, StoreError> {
+        self.read(conversations::list).await
+    }
+
+    /// Everyone with a name, whether or not there are messages. Sorted the Vietnamese way, by the
+    /// last word of the name.
+    pub async fn contacts(&self) -> Result<Vec<Contact>, StoreError> {
+        self.read(conversations::contacts).await
+    }
+
+    pub async fn upsert_titles(
+        &self,
+        titles: Vec<(ConversationId, String)>,
+    ) -> Result<(), StoreError> {
+        self.write(move |db| {
+            let transaction = db.transaction()?;
+            conversations::upsert_titles(&transaction, &titles)?;
+            transaction.commit()?;
+            Ok(())
+        })
+        .await
+    }
+
+    pub async fn mark_read(&self, conversation: &ConversationId) -> Result<(), StoreError> {
+        let conversation = conversation.clone();
+        self.write(move |db| conversations::mark_read(db, &conversation))
+            .await
+    }
+
+    pub async fn cursors(&self) -> Result<Vec<Cursor>, StoreError> {
+        self.read(cursors::list).await
+    }
+
+    /// Messages with words that begin like those in `query`, without regard to accents.
+    /// Newest first.
+    pub async fn search(&self, query: &str, limit: usize) -> Result<Vec<MessageRow>, StoreError> {
+        let Some(query) = fold::match_expression(query) else {
+            return Ok(Vec::new());
+        };
+        self.read(move |db| messages::search(db, &query, limit))
+            .await
+    }
+
+    /// Finishes what was started, then closes the database for every clone.
+    pub async fn close(self) -> Result<(), StoreError> {
+        let workers = self.0.lock().unwrap_or_else(PoisonError::into_inner).take();
+        if let Some(workers) = workers {
+            workers.finish().await;
+        }
+        Ok(())
+    }
+
+    async fn write<T: Send + 'static>(
+        &self,
+        job: impl FnOnce(&mut Connection) -> Result<T, StoreError> + Send + 'static,
+    ) -> Result<T, StoreError> {
+        self.workers()?.write(job).await
+    }
+
+    async fn read<T: Send + 'static>(
+        &self,
+        job: impl FnOnce(&Connection) -> Result<T, StoreError> + Send + 'static,
+    ) -> Result<T, StoreError> {
+        self.workers()?.read(|db| job(db)).await
+    }
+
+    fn workers(&self) -> Result<Arc<Workers>, StoreError> {
+        let workers = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        workers.clone().ok_or(StoreError::Closed)
+    }
+}

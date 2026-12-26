@@ -1,0 +1,322 @@
+#include "CoreClient.h"
+
+#include "UiWaker.h"
+#include "im_bridge_cxx/lib.h"
+#include "rust/cxx.h"
+
+#include <QDebug>
+
+#include <optional>
+
+namespace ffi = im::ffi;
+
+namespace {
+
+QString toQt(const rust::String &text)
+{
+    return QString::fromUtf8(text.data(), qsizetype(text.size()));
+}
+
+// Keeps the UTF-8 bytes alive for the duration of a call.
+class Utf8
+{
+public:
+    explicit Utf8(const QString &text) : m_bytes(text.toUtf8()) {}
+    operator rust::Str() const { return {m_bytes.constData(), size_t(m_bytes.size())}; }
+
+private:
+    QByteArray m_bytes;
+};
+
+MessageRow::State toQt(ffi::MessageState state)
+{
+    switch (state) {
+    case ffi::MessageState::Sending:
+        return MessageRow::Sending;
+    case ffi::MessageState::Sent:
+        return MessageRow::Sent;
+    case ffi::MessageState::Failed:
+        return MessageRow::Failed;
+    case ffi::MessageState::Uncertain:
+        return MessageRow::Uncertain;
+    }
+    Q_UNREACHABLE_RETURN(MessageRow::Uncertain);
+}
+
+AccountRow::Status toQt(ffi::AccountStatus status)
+{
+    switch (status) {
+    case ffi::AccountStatus::Connecting:
+        return AccountRow::Connecting;
+    case ffi::AccountStatus::Online:
+        return AccountRow::Online;
+    case ffi::AccountStatus::Offline:
+        return AccountRow::Offline;
+    case ffi::AccountStatus::Expired:
+        return AccountRow::Expired;
+    case ffi::AccountStatus::Unavailable:
+        return AccountRow::Unavailable;
+    }
+    Q_UNREACHABLE_RETURN(AccountRow::Unavailable);
+}
+
+LoginStatus::Step toQt(ffi::LoginStep step)
+{
+    switch (step) {
+    case ffi::LoginStep::Gone:
+        return LoginStatus::Gone;
+    case ffi::LoginStep::Requesting:
+        return LoginStatus::Requesting;
+    case ffi::LoginStep::WaitingScan:
+        return LoginStatus::WaitingScan;
+    case ffi::LoginStep::WaitingConfirm:
+        return LoginStatus::WaitingConfirm;
+    case ffi::LoginStep::Authorized:
+        return LoginStatus::Authorized;
+    case ffi::LoginStep::Expired:
+        return LoginStatus::Expired;
+    case ffi::LoginStep::Limited:
+        return LoginStatus::Limited;
+    case ffi::LoginStep::Refused:
+        return LoginStatus::Refused;
+    case ffi::LoginStep::Failed:
+        return LoginStatus::Failed;
+    }
+    Q_UNREACHABLE_RETURN(LoginStatus::Failed);
+}
+
+} // namespace
+
+struct CoreClient::Private
+{
+    std::shared_ptr<UiWaker::Target> wakeTarget;
+    std::optional<rust::Box<ffi::Core>> core;
+};
+
+CoreClient::CoreClient() : d(std::make_unique<Private>())
+{
+    d->wakeTarget = std::make_shared<UiWaker::Target>(this, [this] { deliverChanges(); });
+}
+
+CoreClient::~CoreClient()
+{
+    d->wakeTarget->detach();
+}
+
+template<typename Start>
+std::unique_ptr<CoreClient> CoreClient::create(Start start)
+{
+    std::unique_ptr<CoreClient> client(new CoreClient);
+    try {
+        client->d->core.emplace(start(std::make_unique<UiWaker>(client->d->wakeTarget)));
+    } catch (const rust::Error &error) {
+        qCritical() << "Cannot start the engine:" << error.what();
+        return nullptr;
+    }
+    return client;
+}
+
+std::unique_ptr<CoreClient> CoreClient::demo(int conversations, int messages)
+{
+    return create([=](std::unique_ptr<UiWaker> waker) {
+        return ffi::new_demo_core(std::move(waker), quint32(qMax(0, conversations)),
+                                  quint32(qMax(0, messages)));
+    });
+}
+
+std::unique_ptr<CoreClient> CoreClient::open(const QString &dataFolder)
+{
+    return create([&](std::unique_ptr<UiWaker> waker) {
+        return ffi::new_core(std::move(waker), Utf8(dataFolder), Utf8(QStringLiteral(APP_ID)));
+    });
+}
+
+std::unique_ptr<CoreClient> CoreClient::fake(const QString &dataFolder)
+{
+    return create([&](std::unique_ptr<UiWaker> waker) {
+        return ffi::new_fake_core(std::move(waker), Utf8(dataFolder));
+    });
+}
+
+QList<AccountRow> CoreClient::accounts() const
+{
+    QList<AccountRow> rows;
+    for (const ffi::AccountItem &item : (*d->core)->accounts()) {
+        rows.append({.id = toQt(item.id),
+                     .name = toQt(item.name),
+                     .status = toQt(item.status),
+                     .unread = item.unread,
+                     .complete = item.complete});
+    }
+    return rows;
+}
+
+bool CoreClient::keysInFile() const
+{
+    return (*d->core)->keys_in_file();
+}
+
+quint64 CoreClient::startLogin(const QString &renew)
+{
+    return (*d->core)->start_login(Utf8(renew));
+}
+
+quint64 CoreClient::startPasswordLogin(const QString &phone, const QString &password,
+                                       const QString &renew)
+{
+    return (*d->core)->start_password_login(Utf8(phone), Utf8(password), Utf8(renew));
+}
+
+LoginStatus CoreClient::login(quint64 id) const
+{
+    const ffi::LoginItem item = (*d->core)->login(id);
+    return {.step = toQt(item.step),
+            .png = QByteArray(reinterpret_cast<const char *>(item.png.data()), qsizetype(item.png.size())),
+            .expiresAt = item.expires_at_ms,
+            .name = toQt(item.name),
+            .retryAfter = item.retry_after_s,
+            .code = item.code,
+            .account = toQt(item.account),
+            .again = item.again};
+}
+
+void CoreClient::cancelLogin(quint64 id)
+{
+    (*d->core)->cancel_login(id);
+}
+
+quint64 CoreClient::signOut(const QString &account)
+{
+    return (*d->core)->sign_out(Utf8(account));
+}
+
+quint64 CoreClient::reopen(const QString &account)
+{
+    return (*d->core)->reopen(Utf8(account));
+}
+
+quint64 CoreClient::deleteData(const QString &account)
+{
+    return (*d->core)->delete_data(Utf8(account));
+}
+
+QList<ConversationRow> CoreClient::conversations(const QString &account) const
+{
+    const auto items = (*d->core)->conversations(Utf8(account));
+    QList<ConversationRow> rows;
+    rows.reserve(qsizetype(items.size()));
+    for (const ffi::ConversationItem &item : items) {
+        rows.append({.key = toQt(item.key),
+                     .title = toQt(item.title),
+                     .preview = toQt(item.preview),
+                     .previewOutgoing = item.preview_outgoing,
+                     .previewSender = toQt(item.preview_sender),
+                     .previewRecalled = item.preview_recalled,
+                     .timestamp = item.last_ts_ms,
+                     .unread = item.unread});
+    }
+    return rows;
+}
+
+QList<ContactRow> CoreClient::contacts(const QString &account) const
+{
+    QList<ContactRow> rows;
+    for (const ffi::ContactItem &item : (*d->core)->contacts(Utf8(account)))
+        rows.append({.key = toQt(item.key), .name = toQt(item.name)});
+    return rows;
+}
+
+QList<MessageRow> CoreClient::messageWindow(const QString &account,
+                                            const QString &conversationKey) const
+{
+    const auto items = (*d->core)->message_window(Utf8(account), Utf8(conversationKey));
+    QList<MessageRow> rows;
+    rows.reserve(qsizetype(items.size()));
+    for (const ffi::MessageItem &item : items) {
+        rows.append({.localId = item.local_id,
+                     .senderId = toQt(item.sender_id),
+                     .senderName = toQt(item.sender_name),
+                     .body = toQt(item.body),
+                     .timestamp = item.ts_ms,
+                     .outgoing = item.outgoing,
+                     .supported = item.supported,
+                     .state = toQt(item.state),
+                     .recalled = item.recalled});
+    }
+    return rows;
+}
+
+quint64 CoreClient::openConversation(const QString &account, const QString &conversationKey)
+{
+    return (*d->core)->open_conversation(Utf8(account), Utf8(conversationKey));
+}
+
+quint64 CoreClient::loadOlder(const QString &account, const QString &conversationKey)
+{
+    return (*d->core)->load_older(Utf8(account), Utf8(conversationKey));
+}
+
+quint64 CoreClient::loadNewer(const QString &account, const QString &conversationKey)
+{
+    return (*d->core)->load_newer(Utf8(account), Utf8(conversationKey));
+}
+
+quint64 CoreClient::sendText(const QString &account, const QString &conversationKey,
+                             const QString &text)
+{
+    return (*d->core)->send_text(Utf8(account), Utf8(conversationKey), Utf8(text));
+}
+
+quint64 CoreClient::retrySend(const QString &account, qint64 localId)
+{
+    return (*d->core)->retry_send(Utf8(account), localId);
+}
+
+quint64 CoreClient::markRead(const QString &account, const QString &conversationKey)
+{
+    return (*d->core)->mark_read(Utf8(account), Utf8(conversationKey));
+}
+
+void CoreClient::tellFakeServer(const QString &action, const QString &argument)
+{
+    (*d->core)->tell_fake_server(Utf8(action), Utf8(argument));
+}
+
+quint64 CoreClient::runTestHook(TestHook hook)
+{
+    switch (hook) {
+    case TestHook::Panic:
+        return (*d->core)->run_test_hook(ffi::TestHook::Panic);
+    case TestHook::KeepMarking:
+        return (*d->core)->run_test_hook(ffi::TestHook::KeepMarking);
+    case TestHook::OutliveClient:
+        return (*d->core)->run_test_hook(ffi::TestHook::OutliveClient);
+    }
+    Q_UNREACHABLE_RETURN(0);
+}
+
+void CoreClient::deliverChanges()
+{
+    for (const ffi::ChangeItem &change : (*d->core)->take_changes()) {
+        switch (change.kind) {
+        case ffi::ChangeKind::Accounts:
+            emit accountsChanged();
+            break;
+        case ffi::ChangeKind::Login:
+            emit loginChanged(change.request);
+            break;
+        case ffi::ChangeKind::Conversations:
+            emit conversationsChanged(toQt(change.account));
+            break;
+        case ffi::ChangeKind::Contacts:
+            emit contactsChanged(toQt(change.account));
+            break;
+        case ffi::ChangeKind::Messages:
+            emit messagesChanged(toQt(change.account), toQt(change.conversation));
+            break;
+        case ffi::ChangeKind::CommandDone:
+            emit commandDone(change.request, change.error);
+            break;
+        }
+    }
+}

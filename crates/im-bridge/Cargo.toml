@@ -1,0 +1,30 @@
+[package]
+name = "im-bridge"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["staticlib"]
+# Links only together with the C++ side; app/tests covers it.
+test = false
+doctest = false
+
+[features]
+# Never in a build that ships.
+test-hooks = ["dep:im-testserver"]
+
+[dependencies]
+cxx.workspace = true
+log.workspace = true
+im-engine.workspace = true
+im-model.workspace = true
+im-testserver = { workspace = true, optional = true }
+
+# Not the workspace lints: this is the one crate that needs `unsafe`.
+[lints.clippy]
+dbg_macro = "deny"
+todo = "deny"
+undocumented_unsafe_blocks = "deny"

@@ -1,0 +1,352 @@
+#include "AccountController.h"
+#include "ContactModel.h"
+#include "ConversationModel.h"
+#include "MessageModel.h"
+#include "RegisterTypes.h"
+
+#include <QQmlComponent>
+#include <QQmlEngine>
+#include <QQuickItem>
+#include <QQuickView>
+#include <QSignalSpy>
+#include <QTest>
+
+#include <functional>
+#include <QPointer>
+
+using namespace Qt::StringLiterals;
+
+class UiTest : public QObject
+{
+    Q_OBJECT
+
+    QStringList m_warnings;
+
+    static QList<MessageRow> messages(qint64 first, qint64 last)
+    {
+        QList<MessageRow> rows;
+        for (qint64 id = first; id <= last; ++id) {
+            // Uneven heights are what makes keeping the place hard.
+            const QString body = QString(u"dòng %1 "_s).arg(id).repeated(1 + int(id * 7 % 23));
+            rows.append({.localId = id, .senderName = id % 3 ? u"Ánh"_s : QString(), .body = body,
+                         .timestamp = 1'766'700'000'000 + id * 60'000, .outgoing = id % 3 == 0});
+        }
+        return rows;
+    }
+
+    std::unique_ptr<QQuickView> show(const QString &component, const QVariantMap &properties)
+    {
+        auto view = std::make_unique<QQuickView>();
+        connect(view->engine(), &QQmlEngine::warnings, this, [this](const QList<QQmlError> &errors) {
+            for (const QQmlError &error : errors)
+                m_warnings.append(error.toString());
+        });
+        view->setInitialProperties(properties);
+        view->setResizeMode(QQuickView::SizeRootObjectToView);
+        view->resize(600, 700);
+        view->loadFromModule("App", component);
+        view->show();
+        if (!QTest::qWaitForWindowExposed(view.get()) || !view->rootObject())
+            return nullptr;
+        return view;
+    }
+
+    static QQuickItem *itemAt(QQuickItem *list, int index)
+    {
+        QQuickItem *item = nullptr;
+        QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, item), Q_ARG(int, index));
+        return item;
+    }
+
+    static int rowOf(const MessageModel &model, qint64 localId)
+    {
+        for (int row = 0; row < model.rowCount(); ++row) {
+            if (model.index(row).data(MessageModel::LocalIdRole).toLongLong() == localId)
+                return row;
+        }
+        return -1;
+    }
+
+    static qreal topInView(QQuickItem *list, const MessageModel &model, qint64 localId)
+    {
+        QMetaObject::invokeMethod(list, "forceLayout");
+        QQuickItem *item = itemAt(list, rowOf(model, localId));
+        return item ? item->mapToItem(list, QPointF()).y() : qQNaN();
+    }
+
+    static void centre(QQuickItem *list, int row)
+    {
+        QMetaObject::invokeMethod(list, "positionViewAtIndex", Q_ARG(int, row), Q_ARG(int, 1));
+        QMetaObject::invokeMethod(list, "forceLayout");
+    }
+
+private slots:
+    void initTestCase()
+    {
+        qml_register_types_App();
+    }
+
+    void cleanup()
+    {
+        QCOMPARE(m_warnings, QStringList());
+    }
+
+    void opensAtTheNewestMessage()
+    {
+        MessageModel model;
+        model.setRows(messages(0, 49));
+        const auto view = show(u"MessageList"_s, {{u"model"_s, QVariant::fromValue(&model)}});
+        QVERIFY(view);
+        QQuickItem *newest = itemAt(view->rootObject(), 0);
+
+        QVERIFY(newest);
+        const qreal bottom = newest->mapToItem(view->rootObject(), QPointF(0, newest->height())).y();
+        QVERIFY(bottom <= 700 && bottom > 650);
+    }
+
+    void loadingOlderKeepsTheReadersPlace()
+    {
+        MessageModel model;
+        model.setRows(messages(600, 649));
+        const auto view = show(u"MessageList"_s, {{u"model"_s, QVariant::fromValue(&model)}});
+        QVERIFY(view);
+        QQuickItem *list = view->rootObject();
+
+        // The window grows to 200 rows and then slides, as the engine does it.
+        for (qint64 first = 550; first >= 300; first -= 50) {
+            const qint64 reading = first + 55;
+            centre(list, rowOf(model, reading));
+            const qreal before = topInView(list, model, reading);
+
+            model.setRows(messages(first, qMin<qint64>(649, first + 199)));
+
+            const qreal after = topInView(list, model, reading);
+            QVERIFY2(qAbs(after - before) < 1, qPrintable(u"%1 → %2"_s.arg(before).arg(after)));
+        }
+    }
+
+    void loadingNewerKeepsTheReadersPlace()
+    {
+        MessageModel model;
+        model.setRows(messages(0, 199));
+        const auto view = show(u"MessageList"_s, {{u"model"_s, QVariant::fromValue(&model)}});
+        QVERIFY(view);
+        QQuickItem *list = view->rootObject();
+
+        for (qint64 last = 249; last <= 449; last += 50) {
+            const qint64 reading = last - 55;
+            centre(list, rowOf(model, reading));
+            const qreal before = topInView(list, model, reading);
+
+            model.setRows(messages(last - 199, last));
+
+            const qreal after = topInView(list, model, reading);
+            QVERIFY2(qAbs(after - before) < 1, qPrintable(u"%1 → %2"_s.arg(before).arg(after)));
+        }
+    }
+
+    void aNewMessageShowsOnlyIfTheReaderIsAtTheBottom()
+    {
+        MessageModel model;
+        model.setRows(messages(0, 99));
+        const auto view = show(u"MessageList"_s, {{u"model"_s, QVariant::fromValue(&model)}});
+        QVERIFY(view);
+        QQuickItem *list = view->rootObject();
+
+        model.setRows(messages(0, 100));
+        QTRY_VERIFY(topInView(list, model, 100) < 700);
+
+        centre(list, 50);
+        const qreal before = topInView(list, model, 50);
+        model.setRows(messages(0, 101));
+        QVERIFY(qAbs(topInView(list, model, 50) - before) < 1);
+    }
+
+    void jumpingToTheEndsReachesTheFirstAndTheNewestMessage()
+    {
+        const auto core = CoreClient::demo(2, 1000);
+        MessageModel model(core.get());
+        model.setAccount(core->accounts().first().id);
+        model.setConversationKey(u"d:0"_s);
+        const auto view = show(u"MessageList"_s, {{u"model"_s, QVariant::fromValue(&model)}});
+        QVERIFY(view);
+        QQuickItem *list = view->rootObject();
+        QTRY_VERIFY(model.rowCount() >= 50);
+        const auto idAt = [&](int row) { return model.index(row).data(MessageModel::LocalIdRole).toLongLong(); };
+
+        const auto isAtTheTop = [&] { return idAt(model.rowCount() - 1) == 0; };
+        const auto isAtTheBottom = [&] {
+            QQuickItem *newest = idAt(0) == 999 ? itemAt(list, 0) : nullptr;
+            return newest && qAbs(newest->mapToItem(list, QPointF(0, newest->height())).y() - 700) < 0.5;
+        };
+        // The reader keeps their place when rows arrive, so every push reveals some more.
+        const auto pushTowards = [&](const char *end, const std::function<bool()> &reached) {
+            return QTest::qWaitFor([&] {
+                if (!model.loading() && !reached())
+                    QMetaObject::invokeMethod(list, end);
+                return reached();
+            }, 15'000);
+        };
+        QVERIFY(pushTowards("positionViewAtEnd", isAtTheTop));
+
+        // One jump has to end exactly at the newest message, and so does going there step by step.
+        QMetaObject::invokeMethod(list, "jumpToNewest");
+        QTRY_VERIFY(isAtTheBottom());
+        QVERIFY(pushTowards("positionViewAtEnd", isAtTheTop));
+        QVERIFY(pushTowards("positionViewAtBeginning", isAtTheBottom));
+        QTest::qWait(50);
+        QVERIFY(isAtTheBottom());
+        QTRY_VERIFY(!model.property("loading").toBool());
+    }
+
+    void changingTheConversationKeepsNoOldRows()
+    {
+        const auto core = CoreClient::demo(40, 200);
+        MessageModel model(core.get());
+        model.setAccount(core->accounts().first().id);
+        const auto view = show(u"MessageList"_s, {{u"model"_s, QVariant::fromValue(&model)}});
+        QVERIFY(view);
+        auto *content = view->rootObject()->property("contentItem").value<QQuickItem *>();
+
+        QSet<QQuickItem *> known;
+        QList<QPointer<QQuickItem>> seen;
+        for (int n = 0; n < 80; ++n) {
+            model.setConversationKey((n % 40 % 4 == 3 ? u"g:%1"_s : u"d:%1"_s).arg(n % 40));
+            QTRY_VERIFY(model.rowCount() > 0 && !model.loading());
+            QTest::qWait(1);
+            for (QQuickItem *row : content->childItems()) {
+                if (!known.contains(row)) {
+                    known.insert(row);
+                    seen.append(row);
+                }
+            }
+        }
+        QTest::qWait(50);
+        const auto alive = seen.size() - seen.count(nullptr);
+        QVERIFY2(alive < 150, qPrintable(u"%1 of %2 rows are still there"_s.arg(alive).arg(seen.size())));
+    }
+
+    void aShortConversationStopsLoading()
+    {
+        const auto core = CoreClient::demo(2, 3);
+        MessageModel model(core.get());
+        model.setAccount(core->accounts().first().id);
+        model.setConversationKey(u"d:0"_s);
+        const auto view = show(u"MessageList"_s, {{u"model"_s, QVariant::fromValue(&model)}});
+        QVERIFY(view);
+        QTRY_COMPARE(model.rowCount(), 3);
+        QTest::qWait(100);
+        QSignalSpy done(core.get(), &CoreClient::commandDone);
+        QTest::qWait(200);
+        QCOMPARE(done.size(), 0);
+    }
+
+    void onlyVisibleRowsAreInstantiated()
+    {
+        MessageModel model;
+        model.setRows(messages(0, 199));
+        const auto view = show(u"MessageList"_s, {{u"model"_s, QVariant::fromValue(&model)}});
+        QVERIFY(view);
+        int created = 0;
+        for (int row = 0; row < model.rowCount(); ++row)
+            created += itemAt(view->rootObject(), row) != nullptr;
+        QVERIFY2(created > 3 && created < 60, qPrintable(QString::number(created)));
+    }
+
+    void textIsNeverInterpretedAsMarkup()
+    {
+        MessageModel model;
+        model.setRows({{.localId = 1, .senderName = u"<i>x</i>"_s, .body = u"<img src='http://x/y.png'><b>hi</b>"_s}});
+        const auto view = show(u"MessageList"_s, {{u"model"_s, QVariant::fromValue(&model)}});
+        QVERIFY(view);
+        int texts = 0;
+        QList<QQuickItem *> items{view->rootObject()};
+        while (!items.isEmpty()) {
+            QQuickItem *item = items.takeLast();
+            items.append(item->childItems());
+            if (const QVariant format = item->property("textFormat"); format.isValid()) {
+                ++texts;
+                QCOMPARE(format.toInt(), int(Qt::PlainText));
+            }
+        }
+        QVERIFY(texts >= 2);
+    }
+
+    void theHeaderNamesTheOpenConversation()
+    {
+        const auto core = CoreClient::demo(30, 20);
+        AccountController accounts(core.get());
+        ContactModel contacts(core.get());
+        ConversationModel conversations(core.get());
+        MessageModel messages(core.get());
+        conversations.setAccount(core->accounts().first().id);
+        messages.setAccount(core->accounts().first().id);
+        messages.setConversationKey(u"g:3"_s);
+        const auto view = show(u"ChatView"_s, {{u"accounts"_s, QVariant::fromValue(&accounts)},
+                                               {u"contacts"_s, QVariant::fromValue(&contacts)},
+                                               {u"conversations"_s, QVariant::fromValue(&conversations)},
+                                               {u"messages"_s, QVariant::fromValue(&messages)}});
+        QVERIFY(view);
+        QCOMPARE(view->rootObject()->property("title"), u"Nhóm 1 · Lê Hoàng Phượng"_s);
+
+        messages.setConversationKey(u"d:2"_s);
+        QCOMPARE(view->rootObject()->property("title"), u"Người dùng không tên"_s);
+    }
+
+    void shapesAppearOnlyAfterAWhile()
+    {
+        const auto view = show(u"Skeleton"_s, {{u"waiting"_s, true}, {u"messages"_s, true}});
+        QVERIFY(view);
+        QVERIFY(!view->rootObject()->property("shown").toBool());
+        QTRY_VERIFY(view->rootObject()->property("shown").toBool());
+        QTRY_VERIFY(view->rootObject()->childItems().size() > 0);
+        view->rootObject()->setProperty("waiting", false);
+        QVERIFY(!view->rootObject()->property("shown").toBool());
+    }
+
+    void darkAndLightCanBeForced()
+    {
+        AccountController accounts;
+        ContactModel contacts;
+        ConversationModel conversations;
+        MessageModel messages;
+        const auto view = show(u"ChatView"_s, {{u"accounts"_s, QVariant::fromValue(&accounts)},
+                                               {u"contacts"_s, QVariant::fromValue(&contacts)},
+                                               {u"conversations"_s, QVariant::fromValue(&conversations)},
+                                               {u"messages"_s, QVariant::fromValue(&messages)}});
+        QVERIFY(view);
+        auto *theme = view->engine()->singletonInstance<QObject *>("App", "Theme");
+        QVERIFY(theme);
+        const auto background = [&] { return view->rootObject()->property("color").value<QColor>(); };
+
+        theme->setProperty("choice", u"dark"_s);
+        QVERIFY(background().lightnessF() < 0.2);
+        theme->setProperty("choice", u"light"_s);
+        QVERIFY(background().lightnessF() > 0.9);
+    }
+
+    void choosingAConversationOpensIt()
+    {
+        const auto core = CoreClient::demo(30, 200);
+        AccountController accounts(core.get());
+        ContactModel contacts(core.get());
+        ConversationModel conversations(core.get());
+        MessageModel messages(core.get());
+        conversations.setAccount(core->accounts().first().id);
+        messages.setAccount(core->accounts().first().id);
+        const auto view = show(u"ChatView"_s, {{u"accounts"_s, QVariant::fromValue(&accounts)},
+                                               {u"contacts"_s, QVariant::fromValue(&contacts)},
+                                               {u"conversations"_s, QVariant::fromValue(&conversations)},
+                                               {u"messages"_s, QVariant::fromValue(&messages)}});
+        QVERIFY(view);
+        QCOMPARE(messages.conversationKey(), QString());
+
+        QTest::mouseClick(view.get(), Qt::LeftButton, {}, QPoint(64 + 100, 64 + 70 + 30));
+
+        QTRY_COMPARE(messages.conversationKey(), u"d:1"_s);
+        QTRY_COMPARE(messages.rowCount(), 50);
+    }
+};
+
+QTEST_MAIN(UiTest)
+#include "tst_ui.moc"
