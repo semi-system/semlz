@@ -1,0 +1,2 @@
+{"error_code": 0, "data": {"qCmds": [{"cmd": 510, "subCmd": 1, "queueName": "old_msg_1on1"}, {"cmd": 511, "subCmd": 1, "queueName": "old_msg_group"}],
+ "ctrl_qCmds": [{"cmd": 603, "subCmd": 1}], "pingInterval": 60000}}

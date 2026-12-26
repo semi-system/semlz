@@ -1,0 +1,4 @@
+{"error_code": 0, "error_message": "Successful.", "data": {
+  "token_id": "XFAKE.1.2.3", "base64_qr": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==",
+  "chk_wait_scan": "https://qr.id.zalo.me/polling/scan?code=XFAKE", "chk_wait_cfirm": "https://qr.id.zalo.me/polling/confirm?code=XFAKE",
+  "qr_timeout": 180, "qr_retry": 3}}
