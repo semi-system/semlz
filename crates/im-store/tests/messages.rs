@@ -239,6 +239,17 @@ async fn conversations_show_the_latest_message_first() {
         (direct("7"), "mới", 30)
     );
     assert_eq!((&*list[1].title, &*list[1].preview), ("Nhóm Thử", "nhóm"));
+    assert!(!list[1].preview_outgoing && !list[1].preview_sender.is_empty());
+
+    f.store
+        .insert_outgoing(&group("9"), 77, "của ta", 40)
+        .await
+        .unwrap();
+    let list = f.store.conversations().await.unwrap();
+    assert_eq!(
+        (&*list[0].preview, list[0].preview_outgoing),
+        ("của ta", true)
+    );
 }
 
 #[tokio::test]

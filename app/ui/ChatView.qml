@@ -201,14 +201,12 @@ Rectangle {
             }
         ]
 
-        CheckBox {
+        TickBox {
             id: deleteToo
             objectName: "deleteToo"
             visible: !view.signedOut
             height: visible ? implicitHeight : 0
             text: "Xóa luôn tin nhắn đã lưu trên máy này"
-            palette.windowText: Theme.text
-            font.pixelSize: 14
         }
     }
 }

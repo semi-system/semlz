@@ -20,6 +20,8 @@ mod ffi {
         key: String,
         title: String,
         preview: String,
+        preview_outgoing: bool,
+        preview_sender: String,
         last_ts_ms: i64,
         unread: u32,
     }

@@ -127,7 +127,11 @@ class ScreensTest : public QObject
     };
 
 private slots:
-    void initTestCase() { qml_register_types_App(); }
+    void initTestCase()
+    {
+        qml_register_types_App();
+        QGuiApplication::setApplicationDisplayName(u"Semlz"_s);
+    }
 
     void theCodeLeadsToTheMessages()
     {

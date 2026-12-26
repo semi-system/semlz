@@ -4,6 +4,18 @@
 
 #include <algorithm>
 
+using namespace Qt::StringLiterals;
+
+// On one line, and with the writer where it is not obvious.
+static QString previewOf(const ConversationRow &row)
+{
+    const QString text = row.preview.simplified();
+    if (row.previewOutgoing)
+        return u"Bạn: "_s + text;
+    const bool group = row.key.startsWith(u"g:");
+    return group && !row.previewSender.isEmpty() ? row.previewSender + u": "_s + text : text;
+}
+
 ConversationModel::ConversationModel(CoreClient *core, QObject *parent)
     : RowModel(parent), m_core(core)
 {
@@ -49,7 +61,7 @@ QVariant ConversationModel::data(const QModelIndex &index, int role) const
     case Qt::DisplayRole:
         return row->title;
     case PreviewRole:
-        return row->preview;
+        return previewOf(*row);
     case TimestampRole:
         return row->timestamp;
     case TimeRole:

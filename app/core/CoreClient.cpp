@@ -201,6 +201,8 @@ QList<ConversationRow> CoreClient::conversations(const QString &account) const
         rows.append({.key = toQt(item.key),
                      .title = toQt(item.title),
                      .preview = toQt(item.preview),
+                     .previewOutgoing = item.preview_outgoing,
+                     .previewSender = toQt(item.preview_sender),
                      .timestamp = item.last_ts_ms,
                      .unread = item.unread});
     }

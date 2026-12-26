@@ -157,11 +157,16 @@ impl Demo {
     fn summaries(&self) -> Vec<ConversationSummary> {
         (0..self.conversations)
             .map(|index| {
-                let last = self.messages.checked_sub(1);
+                let latest = self.messages.checked_sub(1).map(|n| self.row(index, n));
+                let (outgoing, sender) = latest
+                    .as_ref()
+                    .map_or((false, ""), |row| (row.outgoing, &*row.sender_name));
                 ConversationSummary {
                     id: conversation_id(index),
                     title: title(index),
-                    preview: last.map(|n| phrase(index, n).into()).unwrap_or_default(),
+                    preview_outgoing: outgoing,
+                    preview_sender: sender.into(),
+                    preview: latest.map(|row| row.body).unwrap_or_default(),
                     last_ts_ms: last_ts_ms(index),
                     unread: if mix(index, 0).is_multiple_of(5) {
                         (mix(index, 1) % 120) as u32

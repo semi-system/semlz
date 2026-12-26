@@ -58,8 +58,10 @@ pub(crate) fn mark_read(db: &Connection, id: &ConversationId) -> Result<(), Stor
 
 pub(crate) fn list(db: &Connection) -> Result<Vec<ConversationSummary>, StoreError> {
     let mut query = db.prepare_cached(
-        "SELECT kind, remote_id, iif(title <> '', title, peer_name), preview, last_ts_ms, unread
-         FROM conversations WHERE last_message IS NOT NULL ORDER BY last_ts_ms DESC, id DESC",
+        "SELECT c.kind, c.remote_id, iif(c.title <> '', c.title, c.peer_name), c.preview, c.last_ts_ms,
+                c.unread, m.outgoing, m.sender_name
+         FROM conversations c JOIN messages m ON m.id = c.last_message
+         ORDER BY c.last_ts_ms DESC, c.id DESC",
     )?;
     let rows = query.query_map([], |row| {
         let kind = kind_from(row.get(0)?);
@@ -72,6 +74,8 @@ pub(crate) fn list(db: &Connection) -> Result<Vec<ConversationSummary>, StoreErr
             preview: row.get(3)?,
             last_ts_ms: row.get(4)?,
             unread: row.get(5)?,
+            preview_outgoing: row.get(6)?,
+            preview_sender: row.get(7)?,
         })
     })?;
     Ok(rows.collect::<Result<_, _>>()?)

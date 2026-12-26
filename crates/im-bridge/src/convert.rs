@@ -31,6 +31,8 @@ pub(crate) fn conversation_item(summary: &ConversationSummary) -> ffi::Conversat
         key: key(&summary.id),
         title: summary.title.clone(),
         preview: summary.preview.clone(),
+        preview_outgoing: summary.preview_outgoing,
+        preview_sender: summary.preview_sender.clone(),
         last_ts_ms: summary.last_ts_ms,
         unread: summary.unread,
     }

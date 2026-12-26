@@ -217,6 +217,17 @@ private slots:
         QCOMPARE(shape(7), u"last"_s);
     }
 
+    void thePreviewTellsWhoWroteIt()
+    {
+        ConversationModel model;
+        model.setRows({{.key = u"d:1"_s, .preview = u"một\nhai"_s, .previewSender = u"Ánh"_s},
+                       {.key = u"d:2"_s, .preview = u"x"_s, .previewOutgoing = true},
+                       {.key = u"g:3"_s, .preview = u"x"_s, .previewSender = u"Quang"_s},
+                       {.key = u"g:4"_s, .preview = u"x"_s}});
+        QCOMPARE(keys(model, ConversationModel::PreviewRole),
+                 QStringList({u"một hai"_s, u"Bạn: x"_s, u"Quang: x"_s, u"x"_s}));
+    }
+
     void theTitleFollowsARename()
     {
         ConversationModel model;

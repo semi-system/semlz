@@ -35,6 +35,8 @@ struct ConversationRow
     QString key;
     QString title;
     QString preview;
+    bool previewOutgoing = false;
+    QString previewSender;
     qint64 timestamp = 0;
     quint32 unread = 0;
 

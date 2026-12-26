@@ -26,9 +26,9 @@ start rust rust
 start rules rules
 start cpp-dev cpp dev
 start cpp-asan cpp asan
-# The Windows tests cannot run here, but the code must keep compiling.
+# In WSL the Windows tests run as well. Elsewhere the code must at least keep compiling.
 if compgen -G "$HOME/build/semlz/tools/qt-win/*/mingw_64" >/dev/null; then
-  start cpp-windows eval "cmake --preset windows && cmake --build --preset windows"
+  start cpp-windows eval "cmake --preset windows && cmake --build --preset windows && bash tools/test_windows_ui.sh"
 fi
 
 failed=0
