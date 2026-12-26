@@ -348,7 +348,9 @@ async fn cancel_stops_polling() {
     let (server, url) = start(server).await;
     let cancel = CancellationToken::new();
     let task = tokio::spawn(login(url, cancel.clone()));
-    tokio::time::sleep(Duration::from_millis(300)).await;
+    while *server.requests.lock().unwrap() == 0 {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
     cancel.cancel();
     let (_, result) = tokio::time::timeout(Duration::from_secs(1), task)
         .await
@@ -357,7 +359,6 @@ async fn cancel_stops_polling() {
     assert!(result.is_err());
 
     let polled = *server.requests.lock().unwrap();
-    assert!(polled >= 1);
     tokio::time::sleep(Duration::from_millis(1_200)).await;
     assert_eq!(*server.requests.lock().unwrap(), polled);
 }

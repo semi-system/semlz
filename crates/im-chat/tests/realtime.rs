@@ -28,6 +28,7 @@ struct Peer(WebSocketStream<TcpStream>);
 impl Server {
     async fn accept(&self) -> Peer {
         let (stream, _) = self.0.accept().await.unwrap(); // No timer: it would run ahead of the paused clock.
+        stream.set_nodelay(true).unwrap();
         Peer(accept_async(stream).await.unwrap())
     }
 
@@ -263,6 +264,8 @@ async fn a_cursor_that_does_not_move_ends_the_paging() {
             .await
             .is_err()
     );
+    // The page was empty, but how far we have read must survive a restart all the same.
+    assert_eq!(c.store.cursors().await.unwrap()[0].last_id, "50");
 }
 
 #[tokio::test]
@@ -388,7 +391,7 @@ async fn heartbeats_follow_the_servers_wish_within_limits() {
             times.push(start.elapsed().as_secs_f64().round());
         }
         assert_eq!(times[1], f64::from(wanted), "{greeting}");
-        // A loop left running would push the simulated clock ahead of the next one.
+        // Two loops at once would share the simulated clock.
         c.cancel.cancel();
         c.task.await.unwrap();
     }

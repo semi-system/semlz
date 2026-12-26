@@ -8,12 +8,14 @@ use tokio::net::TcpStream;
 use tokio::time::timeout;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
-use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async};
+use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async_with_config};
 use url::Url;
 
 use crate::{Credentials, Frame, FrameCodec, NetError, encode_frame};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
+/// Send small frames at once. The system would otherwise hold them back to combine them.
+const NO_DELAY: bool = true;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum SocketEvent {
@@ -48,7 +50,12 @@ impl Socket {
         cookie.set_sensitive(true);
         headers.insert(COOKIE, cookie);
 
-        match timeout(CONNECT_TIMEOUT, connect_async(request)).await {
+        match timeout(
+            CONNECT_TIMEOUT,
+            connect_async_with_config(request, None, NO_DELAY),
+        )
+        .await
+        {
             Ok(Ok((stream, _))) => Ok(Self {
                 stream,
                 codec: FrameCodec::default(),

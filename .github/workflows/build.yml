@@ -36,7 +36,7 @@ jobs:
           - { name: macos, runner: macos-15, host: mac, arch: clang_64, folder: macos, archives: qtbase qtdeclarative }
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: System packages
         if: matrix.name == 'linux'
@@ -45,13 +45,13 @@ jobs:
           sudo apt-get install -y -qq --no-install-recommends ninja-build libgl1-mesa-dev \
             libegl1 libxkbcommon-dev libfontconfig1 libdbus-1-3 fonts-noto-core fonts-noto-color-emoji
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
 
       - name: Restore Qt
         id: qt
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: qt
           key: qt-${{ env.QT_VERSION }}-${{ matrix.arch }}-${{ matrix.archives }}
@@ -63,13 +63,18 @@ jobs:
           python -m aqt install-qt ${{ matrix.host }} desktop $QT_VERSION ${{ matrix.arch }} -O qt --archives ${{ matrix.archives }}
 
       - name: Restore Rust builds
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             target
           key: rust-${{ matrix.name }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+
+      - name: Perl for OpenSSL
+        # The one that comes with Git, first on the path, lacks modules that are needed.
+        if: matrix.name == 'windows'
+        run: echo "OPENSSL_SRC_PERL=C:/Strawberry/perl/bin/perl.exe" >> "$GITHUB_ENV"
 
       - name: Rust tests
         run: cargo test --workspace --locked
@@ -106,7 +111,7 @@ jobs:
         if: matrix.name != 'linux'
         run: python tools/package_native.py out "qt/$QT_VERSION/${{ matrix.folder }}" package
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: matrix.name != 'linux'
         with:
           name: ${{ matrix.name }}
