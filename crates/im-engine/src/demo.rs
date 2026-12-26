@@ -1,0 +1,152 @@
+//! Deterministic sample data, generated on demand so that size costs no memory.
+
+use std::ops::Range;
+
+use im_model::{
+    AccountId, ConversationId, ConversationKind, ConversationSummary, MessageKind, MessageRow,
+    MessageState,
+};
+
+const NOW_MS: i64 = 1_766_700_000_000;
+const MINUTE_MS: i64 = 60_000;
+
+const NAMES: [&str; 8] = [
+    "Trần Thị Mỹ Duyên",
+    "Nguyễn Đức 👨‍👩‍👧",
+    "", // Deleted accounts really come without a name.
+    "Lê Hoàng Phượng",
+    "Phạm Quỳnh Như",
+    "Đỗ Ngọc Ánh",
+    "Võ Tường Vy",
+    "Bùi Khắc Huy",
+];
+
+const PHRASES: [&str; 8] = [
+    "Chiều nay mấy giờ họp vậy?",
+    "Ok",
+    "Để mình kiểm tra lại rồi báo bạn sau nhé 👍",
+    "Đường Nguyễn Huệ đang kẹt xe, chắc trễ khoảng mười lăm phút.",
+    "Bản mới chạy mượt hơn hẳn.\nMình đã thử trên cả hai máy.",
+    "😂😂😂",
+    "Gửi giúp mình địa chỉ với, mình đặt xe qua luôn cho tiện chứ chờ lâu quá rồi, trời lại sắp mưa nữa.",
+    "Cảm ơn nhiều!",
+];
+
+pub(crate) struct Demo {
+    account: AccountId,
+    conversations: usize,
+    messages: usize,
+}
+
+impl Demo {
+    pub(crate) fn new(conversations: usize, messages: usize) -> Self {
+        Self {
+            account: AccountId::from_bytes(*b"semlz demo data."),
+            conversations,
+            messages,
+        }
+    }
+
+    pub(crate) fn account(&self) -> AccountId {
+        self.account
+    }
+
+    pub(crate) fn message_count(&self) -> usize {
+        self.messages
+    }
+
+    pub(crate) fn position(&self, account: &AccountId, id: &ConversationId) -> Option<usize> {
+        let index = id
+            .remote_id
+            .parse()
+            .ok()
+            .filter(|i| *i < self.conversations)?;
+        (*account == self.account && conversation_id(index) == *id).then_some(index)
+    }
+
+    pub(crate) fn summaries(&self) -> Vec<ConversationSummary> {
+        (0..self.conversations)
+            .map(|index| {
+                let last = self.messages.checked_sub(1);
+                ConversationSummary {
+                    id: conversation_id(index),
+                    title: title(index),
+                    preview: last.map(|n| phrase(index, n).into()).unwrap_or_default(),
+                    last_ts_ms: last_ts_ms(index),
+                    unread: if mix(index, 0).is_multiple_of(5) {
+                        (mix(index, 1) % 120) as u32
+                    } else {
+                        0
+                    },
+                }
+            })
+            .collect()
+    }
+
+    pub(crate) fn rows(&self, index: usize, range: Range<usize>) -> Vec<MessageRow> {
+        range.map(|n| self.row(index, n)).collect()
+    }
+
+    fn row(&self, index: usize, n: usize) -> MessageRow {
+        let outgoing = mix(index, n).is_multiple_of(3);
+        let sender = match conversation_id(index).kind {
+            _ if outgoing => 0,
+            ConversationKind::Direct => index,
+            ConversationKind::Group => index + 1 + (mix(n, index) % 5) as usize,
+        };
+        MessageRow {
+            local_id: n as i64,
+            server_id: Some(format!("{index}-{n}")),
+            client_id: None,
+            sender_id: sender.to_string(),
+            sender_name: if outgoing {
+                String::new()
+            } else {
+                name(sender).into()
+            },
+            body: phrase(index, n).into(),
+            kind: MessageKind::Text,
+            ts_ms: last_ts_ms(index) - (self.messages - 1 - n) as i64 * MINUTE_MS,
+            outgoing,
+            state: MessageState::Sent,
+        }
+    }
+}
+
+fn conversation_id(index: usize) -> ConversationId {
+    ConversationId {
+        kind: if index % 4 == 3 {
+            ConversationKind::Group
+        } else {
+            ConversationKind::Direct
+        },
+        remote_id: index.to_string(),
+    }
+}
+
+fn title(index: usize) -> String {
+    match conversation_id(index).kind {
+        ConversationKind::Group => format!("Nhóm {} · {}", index / 4 + 1, name(index)),
+        ConversationKind::Direct => name(index).into(),
+    }
+}
+
+fn last_ts_ms(index: usize) -> i64 {
+    NOW_MS - index as i64 * 17 * MINUTE_MS
+}
+
+fn name(index: usize) -> &'static str {
+    NAMES[index % NAMES.len()]
+}
+
+fn phrase(index: usize, n: usize) -> &'static str {
+    PHRASES[(mix(n, index) >> 8) as usize % PHRASES.len()]
+}
+
+/// Scrambles two indices into a repeatable pseudo-random number.
+fn mix(a: usize, b: usize) -> u64 {
+    let mut x = (a as u64) << 32 ^ b as u64;
+    x = (x ^ x >> 31).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    x = (x ^ x >> 29).wrapping_mul(0xd6e8_feb8_6659_fd93);
+    x ^ x >> 32
+}

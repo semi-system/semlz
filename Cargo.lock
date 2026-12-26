@@ -20,6 +20,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "im-engine"
+version = "0.1.0"
+dependencies = [
+ "im-model",
+]
+
+[[package]]
 name = "im-model"
 version = "0.1.0"
 dependencies = [

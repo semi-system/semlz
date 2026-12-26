@@ -1,5 +1,5 @@
 /// Why a command failed. The numbers cross the language boundary; 0 is reserved for success.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[repr(u8)]
 pub enum ErrorCode {
     Internal = 1,
