@@ -3,6 +3,7 @@
 
 mod backoff;
 mod credentials;
+mod envelope;
 mod frame;
 mod hosts;
 mod http;
@@ -13,6 +14,7 @@ use std::fmt;
 
 pub use backoff::Backoff;
 pub use credentials::Credentials;
+pub use envelope::{ServiceError, open_reply};
 pub use frame::{Frame, FrameCodec, encode_frame};
 pub use hosts::is_trusted;
 pub use http::{HttpClient, Reply};

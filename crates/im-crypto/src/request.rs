@@ -21,6 +21,11 @@ impl RequestCipher {
     pub fn new(api_type: u32, device_id: &str, first_launch_ms: i64, ext: &str) -> Self {
         let identity = format!("{api_type},{device_id},{first_launch_ms}");
         let zcid = hex_upper(&cbc_mode::seal(STATIC_KEY, identity.as_bytes()));
+        Self::from_parts(&zcid, ext)
+    }
+
+    /// Rebuilds the cipher from the parts that travel with a request, as the server does.
+    pub fn from_parts(zcid: &str, ext: &str) -> Self {
         let hash = hex_upper(&Md5::digest(ext));
 
         // Both are ASCII and long enough: 32 digits, and at least one 16-byte block as 32 digits.
@@ -30,7 +35,7 @@ impl RequestCipher {
         let key = Zeroizing::new(hash_even.chain(id_even).chain(id_odd).collect());
 
         Self {
-            zcid,
+            zcid: zcid.to_owned(),
             ext: ext.to_owned(),
             key,
         }

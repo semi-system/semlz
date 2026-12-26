@@ -14,7 +14,7 @@ const REPLY_TIMEOUT: Duration = Duration::from_secs(20);
 #[derive(Clone)]
 pub struct HttpClient {
     client: Client,
-    any_host: bool,
+    allow_loopback: bool,
 }
 
 #[derive(Debug)]
@@ -33,7 +33,7 @@ impl HttpClient {
         Self::build(user_agent, CONNECT_TIMEOUT, REPLY_TIMEOUT, false)
     }
 
-    /// Accepts any address, including plain HTTP on this machine.
+    /// Also accepts servers on this machine, without encryption.
     #[cfg(feature = "test-support")]
     pub fn for_tests(user_agent: &str, reply_timeout: Duration) -> Self {
         Self::build(user_agent, reply_timeout / 2, reply_timeout, true)
@@ -45,7 +45,7 @@ impl HttpClient {
         user_agent: &str,
         connect_timeout: Duration,
         reply_timeout: Duration,
-        any_host: bool,
+        allow_loopback: bool,
     ) -> Self {
         let mut headers = HeaderMap::new();
         headers.insert(ORIGIN, HeaderValue::from_static(crate::ORIGIN));
@@ -60,7 +60,10 @@ impl HttpClient {
             .http1_only()
             .build()
             .expect("TLS could not be set up");
-        Self { client, any_host }
+        Self {
+            client,
+            allow_loopback,
+        }
     }
 
     pub async fn get(
@@ -82,8 +85,13 @@ impl HttpClient {
         send(self.client.post(url).form(form), credentials).await
     }
 
+    /// Whether this client would send credentials to the address.
+    pub fn trusts(&self, url: &Url) -> bool {
+        is_trusted(url) || (self.allow_loopback && url.host_str() == Some("127.0.0.1"))
+    }
+
     fn check(&self, url: &Url) -> Result<(), NetError> {
-        if self.any_host || is_trusted(url) {
+        if self.trusts(url) {
             Ok(())
         } else {
             Err(NetError::BlockedHost)

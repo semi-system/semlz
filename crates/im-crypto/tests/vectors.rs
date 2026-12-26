@@ -241,3 +241,9 @@ fn inflate_bomb_stops_at_limit() {
         MAX_INFLATED
     );
 }
+
+#[test]
+fn a_cipher_can_be_rebuilt_from_what_was_sent() {
+    let rebuilt = RequestCipher::from_parts(cipher().zcid(), cipher().ext());
+    assert_eq!(rebuilt.open(&cipher().seal("{}")).unwrap(), b"{}");
+}
