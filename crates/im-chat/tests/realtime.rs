@@ -27,9 +27,15 @@ struct Peer(WebSocketStream<TcpStream>);
 
 impl Server {
     async fn accept(&self) -> Peer {
-        let (stream, _) = self.0.accept().await.unwrap(); // No timer: it would run ahead of the paused clock.
-        stream.set_nodelay(true).unwrap();
-        Peer(accept_async(stream).await.unwrap())
+        loop {
+            let (stream, _) = self.0.accept().await.unwrap(); // No timer: it would run ahead of the paused clock.
+            stream.set_nodelay(true).unwrap();
+            // The client's own timer may run ahead as well while the network is slow. It gives up
+            // then and comes again.
+            if let Ok(socket) = accept_async(stream).await {
+                return Peer(socket);
+            }
+        }
     }
 
     async fn accept_nothing_for(&self, time: Duration) {
