@@ -15,6 +15,8 @@ class LoginController : public QObject
     Q_PROPERTY(State state READ state NOTIFY changed)
     // An address that an Image can show. Only while waiting for the scan.
     Q_PROPERTY(QString codeImage READ codeImage NOTIFY changed)
+    // Whether this is not the first code, so that it has to be scanned once more.
+    Q_PROPERTY(bool codeChanged READ codeChanged NOTIFY changed)
     // Who scanned the code.
     Q_PROPERTY(QString scannedName READ scannedName NOTIFY changed)
     // Until the code ends, or until another attempt is allowed.
@@ -35,6 +37,7 @@ public:
 
     State state() const { return m_state; }
     QString codeImage() const { return m_codeImage; }
+    bool codeChanged() const { return m_codeChanged; }
     QString scannedName() const { return m_scannedName; }
     int secondsLeft() const { return m_secondsLeft; }
     qint64 serverCode() const { return m_serverCode; }
@@ -61,6 +64,7 @@ private:
     qint64 m_deadline = 0;
     State m_state = Idle;
     QString m_codeImage;
+    bool m_codeChanged = false;
     QString m_scannedName;
     int m_secondsLeft = 0;
     qint64 m_serverCode = 0;

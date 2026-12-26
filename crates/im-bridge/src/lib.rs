@@ -83,6 +83,8 @@ mod ffi {
         name: String,
         retry_after_s: u32,
         code: i64,
+        /// The code has changed and has to be scanned once more.
+        again: bool,
         /// Who signed in, once `step` is `Authorized`.
         account: String,
     }

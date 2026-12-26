@@ -176,7 +176,8 @@ LoginStatus CoreClient::login(quint64 id) const
             .name = toQt(item.name),
             .retryAfter = item.retry_after_s,
             .code = item.code,
-            .account = toQt(item.account)};
+            .account = toQt(item.account),
+            .again = item.again};
 }
 
 void CoreClient::cancelLogin(quint64 id)

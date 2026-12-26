@@ -456,9 +456,73 @@ async fn unclear_answers_mean_waiting() {
 }
 
 #[tokio::test]
-async fn a_code_that_changes_without_a_picture_is_renewed() {
-    let changed =
-        json!({"error_code": -20, "data": {"ntk": "X", "base64_qr": "", "chk_wait_scan": "x"}});
+async fn a_scan_may_be_answered_with_another_code_to_scan() {
+    let server = Server {
+        scan: pages(vec![
+            (
+                200,
+                json!({"error_code": -20, "data": {"ntk": "zaloqr:v2_X", "base64_qr": ""}}),
+            ),
+            scanned(),
+        ]),
+        ..Server::default()
+    };
+    let (server, url) = start(server).await;
+    {
+        let mut scan = server.scan.lock().unwrap();
+        scan[0].1["data"]["chk_wait_scan"] = json!(format!("{}/scan", server.base));
+        scan[0].1["data"]["chk_wait_cfirm"] = json!(format!("{}/confirm", server.base));
+    }
+    let (states, session) = login(url, CancellationToken::new()).await;
+    session.unwrap();
+    let codes: Vec<_> = states
+        .iter()
+        .filter_map(|state| match state {
+            LoginState::WaitingScan { png, again, .. } => Some((png.len(), *again)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(codes.len(), 2);
+    assert!(!codes[0].1 && codes[1].1);
+    assert!(codes[1].0 > 200, "a picture of our own");
+    assert_eq!(
+        server.devices.lock().unwrap().len(),
+        1,
+        "the same attempt goes on"
+    );
+}
+
+#[tokio::test]
+async fn a_dead_code_is_renewed() {
+    let dead = json!({"error_code": 18012, "error_message": "Invalid status"});
+    for answers in [
+        vec![
+            (
+                200,
+                json!({"error_code": 18010, "error_message": "Expired"}),
+            ),
+            scanned(),
+        ],
+        vec![
+            (200, dead.clone()),
+            (200, dead.clone()),
+            (200, dead),
+            scanned(),
+        ],
+    ] {
+        let server = Server {
+            scan: pages(answers),
+            ..Server::default()
+        };
+        let (server, url) = start(server).await;
+        login(url, CancellationToken::new()).await.1.unwrap();
+        assert_eq!(server.devices.lock().unwrap().len(), 2);
+    }
+}
+
+#[tokio::test]
+async fn a_code_that_changes_with_nothing_to_draw_is_renewed() {
+    let changed = json!({"error_code": -20, "data": {"base64_qr": "", "chk_wait_scan": "x"}});
     let server = Server {
         scan: pages(vec![(200, changed), scanned()]),
         ..Server::default()

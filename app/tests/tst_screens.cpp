@@ -163,6 +163,21 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void aChangedCodeAsksToBeScannedToo()
+    {
+        World world;
+        QTRY_VERIFY(world.find(u"code"_s));
+        world.core->tellFakeServer(u"change code"_s);
+        world.core->tellFakeServer(u"scan"_s);
+        QTRY_VERIFY(world.text(u"codeHint"_s).startsWith(u"Zalo vừa đổi mã"_s));
+        QVERIFY(world.find(u"code"_s));
+        world.picture(u"login-changed"_s);
+
+        world.core->tellFakeServer(u"scan"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(world.find(u"conversations"_s), 10'000);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
     void aDeclinedCodeOffersANewOne()
     {
         World world;

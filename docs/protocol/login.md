@@ -42,8 +42,15 @@ miền tin cậy. Phản hồi là JSON không mã hóa.
 
 Máy chủ giữ mỗi lần hỏi khá lâu; đặt thời gian chờ ít nhất 60 giây để không bỏ lỡ lúc quét. **[một nguồn]**
 
-Khi mã đổi mà không có ảnh mới (`base64_qr` trống), ảnh phải tự vẽ từ `ntk`. **[chưa rõ]** Ta xin mã mới, tối đa 5
-lần, rồi coi là hết hạn.
+**Khi mã đổi:** ngay sau lần quét đầu, máy chủ có thể trả -20 kèm mã mới, và điện thoại phải quét tiếp mã đó.
+**[thật, 2026-12-26: -20 ngay sau khi quét]** Phải giữ nguyên phiên này và chỉ đổi ảnh cùng hai địa chỉ chờ. Xin một mã khác
+bằng `reqqr` thì lần quét sau lại bị đổi, cứ thế mãi, rồi bị 18012.
+
+Mã mới thường không kèm ảnh (`base64_qr` trống). Tự vẽ mã QR với nội dung `http://zaloapp.com/qr/l?tk={ntk}`.
+**[một nguồn: zalux-r]**
+
+Mã đã đổi có thể chỉ sống khoảng 15 giây, rồi trả 18010, hoặc 18012 khi chưa ai quét. **[một nguồn]** Khi đó, hoặc khi
+thiếu dữ liệu để vẽ, ta xin mã mới, tối đa 5 lần, cách nhau 2 giây.
 
 Cookie đến qua `Set-Cookie` ở bất kỳ bước nào, nên gom từ mọi phản hồi. Cookie có `Max-Age=0`, ngày hết
 hạn đã qua, hoặc giá trị `EXPIRED` nghĩa là xóa.

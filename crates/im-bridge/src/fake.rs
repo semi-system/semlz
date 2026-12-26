@@ -46,6 +46,7 @@ pub(crate) fn tell(server: &TestServer, action: &str, argument: &str) {
         "write to other" => {
             server.push(OTHER, FRIEND, argument);
         }
+        "change code" => server.change_code(),
         "decline" => server.decline_codes(argument == "yes"),
         // `<sender>:<text>`, or only a text from the usual friend.
         "write" => {

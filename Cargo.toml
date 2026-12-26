@@ -32,6 +32,8 @@ hkdf = "0.12"
 log = { version = "0.4", features = ["std"] }
 keyring = { version = "3", default-features = false, features = ["apple-native", "windows-native", "async-secret-service", "async-io", "crypto-rust"] }
 md-5 = "0.10"
+qrcodegen = "1.8"
+rqrr = { version = "0.9", default-features = false }
 zeroize = { version = "1", features = ["serde"] }
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "original-uri", "query", "tokio"] }
 bytes = "1"

@@ -4,6 +4,7 @@
 mod identity;
 mod info;
 mod password;
+mod picture;
 mod qr;
 mod secrets;
 mod vault;

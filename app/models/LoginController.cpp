@@ -64,6 +64,7 @@ void LoginController::follow()
         return;
     }
     m_codeImage.clear();
+    m_codeChanged = status.again;
     m_scannedName = status.name;
     m_serverCode = 0;
     m_deadline = 0;

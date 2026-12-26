@@ -42,6 +42,8 @@ struct Inner {
     /// Who will scan the next code; codes wait until someone does.
     scanning: Option<String>,
     declining: bool,
+    /// Whether the next scan is answered with another code.
+    changing: bool,
     requests: Vec<Request>,
     devices: HashMap<String, String>,
     next_id: u64,
@@ -141,6 +143,11 @@ impl TestServer {
     /// Whoever looks at a code from now on refuses it.
     pub fn decline_codes(&self, decline: bool) {
         self.shared.lock().declining = decline;
+    }
+
+    /// The next scan is answered with another code, without a picture, that has to be scanned too.
+    pub fn change_code(&self) {
+        self.shared.lock().changing = true;
     }
 
     /// Lets the user sign in without a code. Other passwords are refused with code 9001.
@@ -379,7 +386,15 @@ async fn request_code(State(shared): State<Arc<Shared>>, Query(params): Query<Pa
 }
 
 async fn scan(State(shared): State<Arc<Shared>>) -> Response {
-    let state = shared.lock();
+    let mut state = shared.lock();
+    if state.changing && state.scanning.take().is_some() {
+        state.changing = false;
+        return Json(json!({"error_code": -20, "data": {
+            "ntk": "zaloqr:v2_another", "base64_qr": "",
+            "chk_wait_scan": shared.at("scan"), "chk_wait_cfirm": shared.at("confirm"),
+        }}))
+        .into_response();
+    }
     if state.declining {
         return Json(json!({"error_code": -13, "error_message": "User reject"})).into_response();
     }

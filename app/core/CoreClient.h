@@ -30,6 +30,7 @@ struct LoginStatus
     quint32 retryAfter = 0; // seconds
     qint64 code = 0;        // the server's when refused, the engine's when failed
     QString account;        // who signed in, once authorized
+    bool again = false;     // the code has changed and has to be scanned once more
 };
 
 struct ConversationRow

@@ -14,12 +14,16 @@ use url::Url;
 
 use crate::identity::now_ms;
 use crate::info::{authorize, fetch, signed_get};
+use crate::picture::code_picture;
 
 const POLL_PAUSE: Duration = Duration::from_millis(800);
 const SETTLE_PAUSE: Duration = Duration::from_millis(450);
 const DEFAULT_LIFETIME_S: u64 = 180;
 /// How often a code is renewed for someone who does not scan.
 const MAX_RENEWALS: u32 = 5;
+const RENEWAL_PAUSE: Duration = Duration::from_secs(2);
+/// So many answers in a row that nobody can be waiting for this code any more.
+const DEAD_AFTER: u32 = 3;
 /// The server may need a moment before it knows a session that was just confirmed.
 const NOT_YET: i64 = 102;
 pub(crate) const SESSION_COOKIE: &str = "zpw_sek";
@@ -30,6 +34,8 @@ pub enum LoginState {
     WaitingScan {
         png: Vec<u8>,
         expires_at_ms: i64,
+        /// The code has changed, perhaps after a scan, so this one has to be scanned as well.
+        again: bool,
     },
     WaitingConfirm {
         name: String,
@@ -144,8 +150,10 @@ enum Poll {
     Scanned(String),
     Confirmed,
     Replaced(Code),
-    /// The code has changed, but the new one came without a picture.
+    /// The code no longer works, and what replaces it is not known.
     Outdated,
+    /// Nobody has scanned the code, or it is dead. The server says the same to both.
+    NotWaiting,
     Declined,
 }
 
@@ -153,13 +161,26 @@ impl Attempt<'_> {
     /// Runs until the phone has confirmed, and returns the session's details.
     async fn run(&mut self) -> Result<Value, End> {
         let mut code = self.request_code().await?;
-        let mut deadline = self.show(&code);
+        let mut deadline = self.show(&code, false);
         let mut scanned = false;
         let mut renewals = 0;
+        let mut unanswered = 0;
         loop {
             let url = if scanned { &code.confirm } else { &code.scan };
             let answer = timeout_at(deadline, self.poll(url.clone(), scanned));
-            match answer.await.map_err(|_| End::TimedOut)? {
+            let answer = answer.await.map_err(|_| End::TimedOut)?;
+            let answer = match answer {
+                Poll::NotWaiting if unanswered + 1 >= DEAD_AFTER => Poll::Outdated,
+                Poll::NotWaiting => {
+                    unanswered += 1;
+                    Poll::Pending
+                }
+                answer => {
+                    unanswered = 0;
+                    answer
+                }
+            };
+            match answer {
                 Poll::Pending => sleep(POLL_PAUSE).await,
                 Poll::Scanned(name) => {
                     scanned = true;
@@ -169,16 +190,18 @@ impl Attempt<'_> {
                 Poll::Confirmed => break,
                 Poll::Replaced(new) => {
                     scanned = false;
-                    deadline = self.show(&new);
+                    deadline = self.show(&new, true);
                     code = new;
                 }
                 Poll::Outdated if renewals < MAX_RENEWALS => {
                     renewals += 1;
+                    unanswered = 0;
                     scanned = false;
+                    sleep(RENEWAL_PAUSE).await;
                     code = self.request_code().await?;
-                    deadline = self.show(&code);
+                    deadline = self.show(&code, true);
                 }
-                Poll::Outdated | Poll::Declined => return Err(End::Declined),
+                Poll::Outdated | Poll::NotWaiting | Poll::Declined => return Err(End::Declined),
             }
         }
         for attempt in 1.. {
@@ -229,23 +252,28 @@ impl Attempt<'_> {
             let url = Url::parse(data[name].as_str()?).ok()?;
             self.http.trusts(&url).then_some(url)
         };
-        let png = BASE64.decode(data["base64_qr"].as_str()?.trim()).ok()?;
+        let given = data["base64_qr"].as_str().unwrap_or_default().trim();
+        let png = match BASE64.decode(given) {
+            Ok(png) if !png.is_empty() => png,
+            _ => code_picture(data["ntk"].as_str()?)?,
+        };
         Some(Code {
             scan: url("chk_wait_scan")?,
             confirm: url("chk_wait_cfirm")?,
             lifetime: Duration::from_secs(
                 data["qr_timeout"].as_u64().unwrap_or(DEFAULT_LIFETIME_S),
             ),
-            png: (!png.is_empty()).then_some(png)?,
+            png,
         })
     }
 
     /// Returns the moment at which the code stops working.
-    fn show(&self, code: &Code) -> Instant {
+    fn show(&self, code: &Code, again: bool) -> Instant {
         let lifetime_ms = i64::try_from(code.lifetime.as_millis()).unwrap_or(i64::MAX);
         self.states.send_replace(LoginState::WaitingScan {
             png: code.png.clone(),
             expires_at_ms: now_ms().saturating_add(lifetime_ms),
+            again,
         });
         Instant::now() + code.lifetime
     }
@@ -275,7 +303,15 @@ impl Attempt<'_> {
         log::info!("the code was answered with {code:?}, session: {signed_in}");
         let new = |name: &str| data[name].as_str().is_some_and(|text| !text.is_empty());
         if code == Some(-20) || (new("chk_wait_scan") && (new("ntk") || new("base64_qr"))) {
-            return self.read_code(data).map_or(Poll::Outdated, Poll::Replaced);
+            let next = self.read_code(data);
+            log::info!(
+                "the code has changed: picture {}, token {}, addresses {}, usable {}",
+                new("base64_qr"),
+                new("ntk"),
+                new("chk_wait_scan") && new("chk_wait_cfirm"),
+                next.is_some()
+            );
+            return next.map_or(Poll::Outdated, Poll::Replaced);
         }
         let message = answer["error_message"].as_str().unwrap_or_default();
         let message = message.to_lowercase();
@@ -285,6 +321,8 @@ impl Attempt<'_> {
             Some(0) if !scanned && data.is_object() => {
                 Poll::Scanned(data["display_name"].as_str().unwrap_or_default().to_owned())
             }
+            Some(18010) if !scanned => Poll::Outdated,
+            Some(18012) if !scanned => Poll::NotWaiting,
             Some(0 | 8 | 18012) => Poll::Pending,
             _ if waiting => Poll::Pending,
             _ => Poll::Declined,

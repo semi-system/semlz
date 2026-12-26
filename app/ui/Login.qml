@@ -225,10 +225,10 @@ Rectangle {
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
                 text: view.problem || (view.login.state === LoginController.WaitingConfirm ? "Bấm Đăng nhập trên điện thoại để tiếp tục"
-                      : view.login.state === LoginController.CodeEnded ? "Mỗi mã chỉ dùng được trong vài phút" : "Mở Zalo trên điện thoại, chọn biểu tượng quét mã")
+                      : view.login.state === LoginController.CodeEnded ? "Mỗi mã chỉ dùng được trong vài phút" : view.login.codeChanged ? "Zalo vừa đổi mã. Hãy quét tiếp mã mới này" : "Mở Zalo trên điện thoại, chọn biểu tượng quét mã")
                 textFormat: Text.PlainText
-                color: view.problem ? Theme.error : Theme.text
-                font.pixelSize: 15
+                color: view.problem ? Theme.error : view.login.codeChanged && code.visible ? Theme.warning : Theme.text
+                font { pixelSize: 15; weight: view.login.codeChanged && code.visible ? Font.DemiBold : Font.Normal }
             }
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter

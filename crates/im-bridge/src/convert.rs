@@ -64,12 +64,18 @@ pub(crate) fn login_item(state: Option<LoginState>) -> ffi::LoginItem {
         retry_after_s: 0,
         code: 0,
         account: String::new(),
+        again: false,
     };
     item.step = match state {
         None => ffi::LoginStep::Gone,
         Some(LoginState::Requesting) => ffi::LoginStep::Requesting,
-        Some(LoginState::WaitingScan { png, expires_at_ms }) => {
+        Some(LoginState::WaitingScan {
+            png,
+            expires_at_ms,
+            again,
+        }) => {
             item.png = png;
+            item.again = again;
             item.expires_at_ms = expires_at_ms;
             ffi::LoginStep::WaitingScan
         }
