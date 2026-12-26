@@ -30,23 +30,30 @@ impl HttpClient {
     /// # Panics
     /// If the system's TLS certificates cannot be loaded.
     pub fn new(user_agent: &str) -> Self {
-        Self::build(user_agent, REPLY_TIMEOUT, false)
+        Self::build(user_agent, CONNECT_TIMEOUT, REPLY_TIMEOUT, false)
     }
 
     /// Accepts any address, including plain HTTP on this machine.
     #[cfg(feature = "test-support")]
     pub fn for_tests(user_agent: &str, reply_timeout: Duration) -> Self {
-        Self::build(user_agent, reply_timeout, true)
+        Self::build(user_agent, reply_timeout / 2, reply_timeout, true)
     }
 
-    fn build(user_agent: &str, reply_timeout: Duration, any_host: bool) -> Self {
+    /// `connect_timeout` has to be the shorter one: a request that runs out of time while still
+    /// connecting must be reported as never sent.
+    fn build(
+        user_agent: &str,
+        connect_timeout: Duration,
+        reply_timeout: Duration,
+        any_host: bool,
+    ) -> Self {
         let mut headers = HeaderMap::new();
         headers.insert(ORIGIN, HeaderValue::from_static(crate::ORIGIN));
         headers.insert(REFERER, HeaderValue::from_static(crate::REFERER));
         let client = Client::builder()
             .user_agent(user_agent)
             .default_headers(headers)
-            .connect_timeout(CONNECT_TIMEOUT)
+            .connect_timeout(connect_timeout)
             .timeout(reply_timeout)
             // Following one could carry an account's cookies to another address.
             .redirect(redirect::Policy::none())

@@ -1,0 +1,436 @@
+mod common;
+
+use common::{direct, echo, fixture, group, message};
+use im_model::{MessageKind, MessageState};
+use im_store::{Cursor, IncomingMessage};
+
+fn cursor(last_id: &str) -> Cursor {
+    Cursor {
+        cmd: 510,
+        sub: 1,
+        last_id: last_id.into(),
+    }
+}
+
+#[tokio::test]
+async fn same_server_id_twice_is_one_row() {
+    let f = fixture();
+    let a = direct("7");
+    let first = f
+        .store
+        .apply(vec![message(&a, "1", 10, "hi")], None)
+        .await
+        .unwrap();
+    let again = f
+        .store
+        .apply(vec![message(&a, "1", 10, "hi")], None)
+        .await
+        .unwrap();
+
+    assert_eq!(first, std::slice::from_ref(&a));
+    assert!(again.is_empty(), "nothing changed, so nothing is announced");
+    assert_eq!(f.store.window(&a, None, 10).await.unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn same_text_and_time_with_different_ids_are_two_rows() {
+    let f = fixture();
+    let a = direct("7");
+    f.store
+        .apply(
+            vec![message(&a, "1", 10, "ok"), message(&a, "2", 10, "ok")],
+            None,
+        )
+        .await
+        .unwrap();
+    assert_eq!(f.store.window(&a, None, 10).await.unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn same_server_id_in_two_conversations_are_two_rows() {
+    let f = fixture();
+    let batch = vec![
+        message(&direct("7"), "1", 10, "a"),
+        message(&group("7"), "1", 10, "b"),
+    ];
+    assert_eq!(f.store.apply(batch, None).await.unwrap().len(), 2);
+    assert_eq!(
+        f.store.window(&direct("7"), None, 10).await.unwrap()[0].body,
+        "a"
+    );
+    assert_eq!(
+        f.store.window(&group("7"), None, 10).await.unwrap()[0].body,
+        "b"
+    );
+}
+
+#[tokio::test]
+async fn sending_goes_through_its_states() {
+    let f = fixture();
+    let a = direct("7");
+    let local_id = f.store.insert_outgoing(&a, 99, "Chào", 500).await.unwrap();
+    let row = f.store.window(&a, None, 10).await.unwrap().remove(0);
+    assert_eq!(
+        (row.local_id, row.client_id, row.state),
+        (local_id, Some(99), MessageState::Sending)
+    );
+    assert!(row.outgoing && row.server_id.is_none());
+
+    f.store
+        .set_outgoing_state(99, MessageState::Sent, Some("5001"))
+        .await
+        .unwrap();
+    let row = f.store.window(&a, None, 10).await.unwrap().remove(0);
+    assert_eq!(
+        (row.server_id.as_deref(), row.state),
+        (Some("5001"), MessageState::Sent)
+    );
+}
+
+#[tokio::test]
+async fn echo_merges_whether_it_comes_before_or_after_the_reply() {
+    for echo_first in [true, false] {
+        let f = fixture();
+        let a = direct("7");
+        let local_id = f.store.insert_outgoing(&a, 99, "Chào", 500).await.unwrap();
+        for step in 0..2 {
+            if (step == 0) == echo_first {
+                f.store
+                    .apply(vec![echo(&a, "5001", 99, "Chào")], None)
+                    .await
+                    .unwrap();
+            } else {
+                f.store
+                    .set_outgoing_state(99, MessageState::Sent, Some("5001"))
+                    .await
+                    .unwrap();
+            }
+        }
+        let rows = f.store.window(&a, None, 10).await.unwrap();
+        assert_eq!(rows.len(), 1, "echo_first = {echo_first}");
+        assert_eq!(
+            (rows[0].local_id, rows[0].state),
+            (local_id, MessageState::Sent)
+        );
+        assert_eq!(rows[0].server_id.as_deref(), Some("5001"));
+    }
+}
+
+#[tokio::test]
+async fn a_late_failure_does_not_undo_a_confirmed_message() {
+    let f = fixture();
+    let a = direct("7");
+    f.store.insert_outgoing(&a, 99, "Chào", 500).await.unwrap();
+    f.store
+        .apply(vec![echo(&a, "5001", 99, "Chào")], None)
+        .await
+        .unwrap();
+    f.store
+        .set_outgoing_state(99, MessageState::Uncertain, None)
+        .await
+        .unwrap();
+    assert_eq!(
+        f.store.window(&a, None, 10).await.unwrap()[0].state,
+        MessageState::Sent
+    );
+}
+
+#[tokio::test]
+async fn someone_elses_client_id_never_merges_with_ours() {
+    let f = fixture();
+    let a = direct("7");
+    f.store.insert_outgoing(&a, 99, "Chào", 500).await.unwrap();
+    let theirs = IncomingMessage {
+        client_id: Some(99),
+        ..message(&a, "5002", 501, "Chào")
+    };
+    f.store.apply(vec![theirs], None).await.unwrap();
+    f.store
+        .apply(vec![echo(&group("7"), "5003", 99, "Chào")], None)
+        .await
+        .unwrap();
+    assert_eq!(f.store.window(&a, None, 10).await.unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn interrupted_sends_become_uncertain_when_reopened() {
+    let f = fixture();
+    let a = direct("7");
+    f.store.insert_outgoing(&a, 99, "Chào", 500).await.unwrap();
+    f.store.close().await.unwrap();
+    let store = im_store::Store::open(&f.folder.path().join("store.db"), &f.key).unwrap();
+    assert_eq!(
+        store.window(&a, None, 10).await.unwrap()[0].state,
+        MessageState::Uncertain
+    );
+}
+
+#[tokio::test]
+async fn window_orders_by_time_then_arrival() {
+    let f = fixture();
+    let a = direct("7");
+    let batch = vec![
+        message(&a, "3", 30, "c"),
+        message(&a, "1", 10, "a"),
+        message(&a, "2", 10, "b"),
+    ];
+    f.store.apply(batch, None).await.unwrap();
+    let bodies: Vec<_> = f
+        .store
+        .window(&a, None, 10)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|r| r.body)
+        .collect();
+    assert_eq!(bodies, ["a", "b", "c"]);
+}
+
+#[tokio::test]
+async fn window_pages_without_gap_or_overlap() {
+    let f = fixture();
+    let a = direct("7");
+    // Many messages share a timestamp, which is where paging usually goes wrong.
+    let batch = (0..10_000)
+        .map(|n| message(&a, &(n + 1).to_string(), i64::from(n / 70), "x"))
+        .collect();
+    f.store.apply(batch, None).await.unwrap();
+
+    let (mut seen, mut before) = (Vec::new(), None);
+    loop {
+        let page = f.store.window(&a, before, 50).await.unwrap();
+        let Some(oldest) = page.first() else { break };
+        before = Some((oldest.ts_ms, oldest.local_id));
+        seen.splice(
+            0..0,
+            page.into_iter()
+                .map(|r| r.server_id.unwrap().parse::<u32>().unwrap()),
+        );
+    }
+    assert_eq!(seen, (1..=10_000).collect::<Vec<_>>());
+}
+
+#[tokio::test]
+async fn conversations_show_the_latest_message_first() {
+    let f = fixture();
+    let batch = vec![
+        message(&direct("7"), "1", 10, "cũ"),
+        message(&group("9"), "2", 20, "nhóm"),
+        message(&direct("7"), "3", 30, "mới"),
+        message(&direct("7"), "4", 5, "đến muộn"),
+    ];
+    f.store.apply(batch, None).await.unwrap();
+    f.store
+        .upsert_titles(vec![
+            (group("9"), "Nhóm Thử".into()),
+            (direct("8"), "Chưa nhắn".into()),
+        ])
+        .await
+        .unwrap();
+
+    let list = f.store.conversations().await.unwrap();
+    assert_eq!(
+        list.len(),
+        2,
+        "a contact without messages is not a conversation"
+    );
+    assert_eq!(
+        (list[0].id.clone(), &*list[0].preview, list[0].last_ts_ms),
+        (direct("7"), "mới", 30)
+    );
+    assert_eq!((&*list[1].title, &*list[1].preview), ("Nhóm Thử", "nhóm"));
+}
+
+#[tokio::test]
+async fn a_person_without_a_known_title_is_named_by_their_messages() {
+    let f = fixture();
+    f.store
+        .apply(vec![message(&direct("7"), "1", 10, "a")], None)
+        .await
+        .unwrap();
+    f.store
+        .apply(vec![echo(&direct("8"), "2", 1, "b")], None)
+        .await
+        .unwrap();
+    f.store
+        .apply(vec![message(&group("9"), "3", 30, "c")], None)
+        .await
+        .unwrap();
+    let title = |id| {
+        let list = f.store.conversations();
+        async move {
+            list.await
+                .unwrap()
+                .into_iter()
+                .find(|c| c.id == id)
+                .unwrap()
+                .title
+        }
+    };
+    assert_eq!(title(direct("7")).await, "Đỗ Ngọc Ánh");
+    assert_eq!(title(direct("8")).await, "", "our own name is not theirs");
+    assert_eq!(
+        title(group("9")).await,
+        "",
+        "a member's name is not the group's"
+    );
+}
+
+#[tokio::test]
+async fn unread_counts_only_new_live_messages_from_others() {
+    let f = fixture();
+    let a = direct("7");
+    let old = IncomingMessage {
+        live: false,
+        ..message(&a, "1", 1, "lịch sử")
+    };
+    let new = message(&a, "2", 2, "mới");
+    f.store
+        .apply(
+            vec![old, new.clone(), new, echo(&a, "3", 1, "của ta")],
+            None,
+        )
+        .await
+        .unwrap();
+    let unread = || async { f.store.conversations().await.unwrap()[0].unread };
+    assert_eq!(
+        unread().await,
+        0,
+        "answering from another device means it was read"
+    );
+
+    f.store
+        .apply(
+            vec![message(&a, "4", 4, "x"), message(&a, "5", 5, "y")],
+            None,
+        )
+        .await
+        .unwrap();
+    assert_eq!(unread().await, 2);
+    f.store.mark_read(&a).await.unwrap();
+    assert_eq!(unread().await, 0);
+}
+
+#[tokio::test]
+async fn unsupported_messages_keep_their_original() {
+    let f = fixture();
+    let a = direct("7");
+    let photo = IncomingMessage {
+        kind: MessageKind::Unsupported,
+        raw: Some(r#"{"msgType":"chat.photo"}"#.into()),
+        ..message(&a, "1", 1, "Tin nhắn chưa được hỗ trợ")
+    };
+    f.store.apply(vec![photo], None).await.unwrap();
+    let row = f.store.window(&a, None, 1).await.unwrap().remove(0);
+    assert_eq!(row.kind, MessageKind::Unsupported);
+    assert_eq!(
+        f.store.raw(row.local_id).await.unwrap().as_deref(),
+        Some(r#"{"msgType":"chat.photo"}"#)
+    );
+}
+
+#[tokio::test]
+async fn cursors_are_saved_with_their_messages() {
+    let f = fixture();
+    f.store
+        .apply(vec![message(&direct("7"), "1", 1, "a")], Some(cursor("50")))
+        .await
+        .unwrap();
+    f.store.apply(vec![], Some(cursor("60"))).await.unwrap();
+    f.store
+        .apply(
+            vec![],
+            Some(Cursor {
+                sub: 2,
+                ..cursor("9")
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        f.store.cursors().await.unwrap(),
+        [
+            cursor("60"),
+            Cursor {
+                sub: 2,
+                ..cursor("9")
+            }
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_failed_batch_leaves_nothing_behind() {
+    let f = fixture();
+    let a = direct("7");
+    f.store
+        .apply(vec![message(&a, "1", 1, "a")], Some(cursor("50")))
+        .await
+        .unwrap();
+    // An empty id identifies nothing and is refused; the good message before it must go too.
+    let result = f
+        .store
+        .apply(
+            vec![message(&a, "2", 2, "b"), message(&a, "", 3, "c")],
+            Some(cursor("70")),
+        )
+        .await;
+    assert!(result.is_err());
+    assert_eq!(f.store.window(&a, None, 10).await.unwrap().len(), 1);
+    assert_eq!(f.store.cursors().await.unwrap(), [cursor("50")]);
+}
+
+#[tokio::test]
+async fn search_ignores_accents_and_case() {
+    let f = fixture();
+    let a = direct("7");
+    let batch = vec![
+        message(&a, "1", 1, "Đường Nguyễn Huệ đông quá"),
+        message(&a, "2", 2, "không liên quan"),
+        message(&a, "3", 3, "con đường khác"),
+    ];
+    f.store.apply(batch, None).await.unwrap();
+    let found = |query: &'static str| {
+        let rows = f.store.search(query, 10);
+        async move {
+            rows.await
+                .unwrap()
+                .into_iter()
+                .map(|r| r.server_id.unwrap())
+                .collect::<Vec<_>>()
+        }
+    };
+    assert_eq!(found("duong").await, ["3", "1"], "newest first");
+    assert_eq!(found("ĐƯỜNG hue").await, ["1"]);
+    assert_eq!(found("ngu").await, ["1"], "a beginning is enough");
+    // Decomposed letters, as macOS keyboards may produce them.
+    assert_eq!(found("Nguye\u{302}\u{303}n").await, ["1"]);
+}
+
+#[tokio::test]
+async fn search_survives_any_input() {
+    let f = fixture();
+    f.store
+        .apply(vec![message(&direct("7"), "1", 1, "a OR b \"c\"")], None)
+        .await
+        .unwrap();
+    for query in [
+        "",
+        "   ",
+        "\"",
+        "\"a\" OR *",
+        "a*",
+        "-a",
+        "NEAR(",
+        "a:b",
+        "'; DROP TABLE messages; --",
+        "\0",
+        "👍",
+    ] {
+        f.store
+            .search(query, 10)
+            .await
+            .unwrap_or_else(|e| panic!("{query:?}: {e}"));
+    }
+    assert_eq!(f.store.search("a or", 10).await.unwrap().len(), 1);
+}

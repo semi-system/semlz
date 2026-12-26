@@ -1,0 +1,5 @@
+# Used when building for Windows from Linux; see tools/setup-windows-cross.sh.
+[target.x86_64-pc-windows-gnu]
+linker = "x86_64-w64-mingw32-gcc-posix"
+# OpenSSL, inside SQLCipher, needs it but does not say so. It has to come last.
+rustflags = ["-C", "link-arg=-lbcrypt"]

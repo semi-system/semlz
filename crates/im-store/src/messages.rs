@@ -1,0 +1,296 @@
+use im_model::{ConversationId, ConversationKind, MessageKind, MessageRow, MessageState};
+use rusqlite::{Connection, OptionalExtension, Row, params};
+
+use crate::conversations::{find, find_or_create};
+use crate::fold::fold;
+use crate::{IncomingMessage, StoreError};
+
+const COLUMNS: &str =
+    "m.id, m.server_id, m.client_id, m.sender_id, m.sender_name, m.body, m.kind, m.ts_ms,
+    m.outgoing, m.state";
+
+pub(crate) fn state_number(state: MessageState) -> i64 {
+    match state {
+        MessageState::Sending => 0,
+        MessageState::Sent => 1,
+        MessageState::Failed => 2,
+        MessageState::Uncertain => 3,
+    }
+}
+
+/// Follows "Nhận diện trùng" in docs/protocol/messages.md.
+pub(crate) fn apply(
+    db: &Connection,
+    batch: Vec<IncomingMessage>,
+) -> Result<Vec<ConversationId>, StoreError> {
+    let mut changed = Vec::new();
+    for message in batch {
+        if message.server_id.is_empty() || message.server_id == "0" {
+            return Err(StoreError::InvalidMessage);
+        }
+        let conversation = find_or_create(db, &message.conversation)?;
+        if has_server_id(db, conversation, &message.server_id)? {
+            continue;
+        }
+        let row = match confirm(db, conversation, &message)? {
+            Some(row) => row,
+            None => insert(db, conversation, &message)?,
+        };
+        update_summary(db, conversation, row, &message)?;
+        if !changed.contains(&message.conversation) {
+            changed.push(message.conversation);
+        }
+    }
+    Ok(changed)
+}
+
+fn has_server_id(db: &Connection, conversation: i64, server_id: &str) -> Result<bool, StoreError> {
+    let mut query =
+        db.prepare_cached("SELECT 1 FROM messages WHERE conversation = ?1 AND server_id = ?2")?;
+    Ok(query.exists(params![conversation, server_id])?)
+}
+
+/// Joins the server's copy of our message with the row that is waiting for it.
+fn confirm(
+    db: &Connection,
+    conversation: i64,
+    message: &IncomingMessage,
+) -> Result<Option<i64>, StoreError> {
+    let Some(client_id) = message.client_id.filter(|_| message.outgoing) else {
+        return Ok(None);
+    };
+    let mut update = db.prepare_cached(
+        "UPDATE messages SET server_id = ?1, state = ?2, ts_ms = ?3
+         WHERE conversation = ?4 AND client_id = ?5 AND outgoing = 1 AND server_id IS NULL RETURNING id",
+    )?;
+    let sent = state_number(MessageState::Sent);
+    let row = update.query_row(
+        params![
+            message.server_id,
+            sent,
+            message.ts_ms,
+            conversation,
+            client_id.cast_signed()
+        ],
+        |row| row.get(0),
+    );
+    Ok(row.optional()?)
+}
+
+fn insert(
+    db: &Connection,
+    conversation: i64,
+    message: &IncomingMessage,
+) -> Result<i64, StoreError> {
+    db.prepare_cached(
+        "INSERT INTO messages (conversation, server_id, client_id, sender_id, sender_name, body, kind,
+             ts_ms, outgoing, state, raw)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+    )?
+    .execute(params![
+        conversation,
+        message.server_id,
+        message.client_id.map(u64::cast_signed),
+        message.sender_id,
+        message.sender_name,
+        message.body,
+        kind_number(message.kind),
+        message.ts_ms,
+        message.outgoing,
+        state_number(MessageState::Sent),
+        message.raw,
+    ])?;
+    let row = db.last_insert_rowid();
+    if message.kind == MessageKind::Text {
+        index_text(db, row, &message.body)?;
+    }
+    Ok(row)
+}
+
+fn index_text(db: &Connection, row: i64, body: &str) -> Result<(), StoreError> {
+    db.prepare_cached("INSERT INTO messages_text (rowid, body) VALUES (?1, ?2)")?
+        .execute(params![row, fold(body)])?;
+    Ok(())
+}
+
+fn update_summary(
+    db: &Connection,
+    conversation: i64,
+    row: i64,
+    message: &IncomingMessage,
+) -> Result<(), StoreError> {
+    let from_other = !message.outgoing;
+    if from_other
+        && message.conversation.kind == ConversationKind::Direct
+        && !message.sender_name.is_empty()
+    {
+        db.prepare_cached(
+            "UPDATE conversations SET peer_name = ?1 WHERE id = ?2 AND peer_name <> ?1",
+        )?
+        .execute(params![message.sender_name, conversation])?;
+    }
+    let latest = set_latest(db, conversation, row, message.ts_ms, &message.body)?;
+    if message.live && from_other {
+        db.prepare_cached("UPDATE conversations SET unread = unread + 1 WHERE id = ?1")?
+            .execute([conversation])?;
+    } else if message.live && latest {
+        // We answered, here or on another device, so everything before has been read.
+        db.prepare_cached("UPDATE conversations SET unread = 0 WHERE id = ?1")?
+            .execute([conversation])?;
+    }
+    Ok(())
+}
+
+/// Whether the message is now the conversation's latest.
+fn set_latest(
+    db: &Connection,
+    conversation: i64,
+    row: i64,
+    ts_ms: i64,
+    body: &str,
+) -> Result<bool, StoreError> {
+    let changed = db
+        .prepare_cached(
+            "UPDATE conversations SET last_message = ?1, last_ts_ms = ?2, preview = ?3
+             WHERE id = ?4 AND (last_message IS NULL OR last_message = ?1 OR last_ts_ms <= ?2)",
+        )?
+        .execute(params![row, ts_ms, body, conversation])?;
+    Ok(changed > 0)
+}
+
+pub(crate) fn insert_outgoing(
+    db: &Connection,
+    id: &ConversationId,
+    client_id: u64,
+    body: &str,
+    ts_ms: i64,
+) -> Result<i64, StoreError> {
+    let conversation = find_or_create(db, id)?;
+    db.prepare_cached(
+        "INSERT INTO messages (conversation, client_id, sender_id, sender_name, body, kind, ts_ms, outgoing, state)
+         VALUES (?1, ?2, '', '', ?3, ?4, ?5, 1, ?6)",
+    )?
+    .execute(params![
+        conversation,
+        client_id.cast_signed(),
+        body,
+        kind_number(MessageKind::Text),
+        ts_ms,
+        state_number(MessageState::Sending),
+    ])?;
+    let row = db.last_insert_rowid();
+    index_text(db, row, body)?;
+    set_latest(db, conversation, row, ts_ms, body)?;
+    Ok(row)
+}
+
+pub(crate) fn set_outgoing_state(
+    db: &Connection,
+    client_id: u64,
+    state: MessageState,
+    server_id: Option<&str>,
+) -> Result<(), StoreError> {
+    let waiting = db
+        .prepare_cached(
+            "SELECT id, conversation FROM messages WHERE client_id = ?1 AND outgoing = 1 AND server_id IS NULL",
+        )?
+        .query_row([client_id.cast_signed()], |row| Ok((row.get(0)?, row.get(1)?)))
+        .optional()?;
+    let Some((row, conversation)): Option<(i64, i64)> = waiting else {
+        return Ok(());
+    };
+    let server_id = server_id.filter(|id| !id.is_empty() && *id != "0");
+    if let Some(server_id) = server_id
+        && has_server_id(db, conversation, server_id)?
+    {
+        // The server's copy came first and did not name our id, so it got a row of its own.
+        db.execute("DELETE FROM messages_text WHERE rowid = ?1", [row])?;
+        db.execute("DELETE FROM messages WHERE id = ?1", [row])?;
+        db.execute(
+            "UPDATE conversations SET last_message =
+                 (SELECT id FROM messages WHERE conversation = ?1 ORDER BY ts_ms DESC, id DESC LIMIT 1)
+             WHERE id = ?1 AND last_message = ?2",
+            [conversation, row],
+        )?;
+        return Ok(());
+    }
+    db.prepare_cached("UPDATE messages SET state = ?1, server_id = ?2 WHERE id = ?3")?
+        .execute(params![state_number(state), server_id, row])?;
+    Ok(())
+}
+
+pub(crate) fn window(
+    db: &Connection,
+    id: &ConversationId,
+    before: Option<(i64, i64)>,
+    limit: usize,
+) -> Result<Vec<MessageRow>, StoreError> {
+    let Some(conversation) = find(db, id)? else {
+        return Ok(Vec::new());
+    };
+    let (ts_ms, row) = before.unwrap_or((i64::MAX, i64::MAX));
+    let mut query = db.prepare_cached(&format!(
+        "SELECT {COLUMNS} FROM messages m WHERE m.conversation = ?1 AND (m.ts_ms, m.id) < (?2, ?3)
+         ORDER BY m.ts_ms DESC, m.id DESC LIMIT ?4"
+    ))?;
+    let rows = query.query_map(params![conversation, ts_ms, row, as_limit(limit)], read_row)?;
+    let mut rows: Vec<_> = rows.collect::<Result<_, _>>()?;
+    rows.reverse();
+    Ok(rows)
+}
+
+pub(crate) fn search(
+    db: &Connection,
+    expression: &str,
+    limit: usize,
+) -> Result<Vec<MessageRow>, StoreError> {
+    let mut query = db.prepare_cached(&format!(
+        "SELECT {COLUMNS} FROM messages_text t JOIN messages m ON m.id = t.rowid
+         WHERE messages_text MATCH ?1 ORDER BY m.ts_ms DESC, m.id DESC LIMIT ?2"
+    ))?;
+    let rows = query.query_map(params![expression, as_limit(limit)], read_row)?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+pub(crate) fn raw(db: &Connection, row: i64) -> Result<Option<String>, StoreError> {
+    let mut query = db.prepare_cached("SELECT raw FROM messages WHERE id = ?1")?;
+    Ok(query
+        .query_row([row], |row| row.get(0))
+        .optional()?
+        .flatten())
+}
+
+fn read_row(row: &Row<'_>) -> rusqlite::Result<MessageRow> {
+    Ok(MessageRow {
+        local_id: row.get(0)?,
+        server_id: row.get(1)?,
+        client_id: row.get::<_, Option<i64>>(2)?.map(i64::cast_unsigned),
+        sender_id: row.get(3)?,
+        sender_name: row.get(4)?,
+        body: row.get(5)?,
+        kind: if row.get::<_, i64>(6)? == 0 {
+            MessageKind::Text
+        } else {
+            MessageKind::Unsupported
+        },
+        ts_ms: row.get(7)?,
+        outgoing: row.get(8)?,
+        state: match row.get::<_, i64>(9)? {
+            0 => MessageState::Sending,
+            1 => MessageState::Sent,
+            2 => MessageState::Failed,
+            _ => MessageState::Uncertain,
+        },
+    })
+}
+
+fn kind_number(kind: MessageKind) -> i64 {
+    match kind {
+        MessageKind::Text => 0,
+        MessageKind::Unsupported => 1,
+    }
+}
+
+fn as_limit(limit: usize) -> i64 {
+    i64::try_from(limit).unwrap_or(i64::MAX)
+}
