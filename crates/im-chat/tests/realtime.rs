@@ -405,9 +405,12 @@ async fn heartbeats_follow_the_servers_wish_within_limits() {
             let start = Instant::now();
             let (cmd, sub, body) = peer.receive().await;
             assert_eq!((cmd, sub, body["eventId"].is_i64()), (2, 1, true));
-            times.push(start.elapsed().as_secs_f64().round());
+            times.push(start.elapsed().as_secs_f64());
         }
-        assert_eq!(times[1], f64::from(wanted), "{greeting}");
+        // The simulated clock moves on in steps while real bytes are under way. The limits are
+        // at least 30 seconds apart, so half of that still tells them from each other.
+        let off = (times[1] - f64::from(wanted)).abs();
+        assert!(off < 15.0, "{greeting}: {} instead of {wanted}", times[1]);
         // Two loops at once would share the simulated clock.
         c.cancel.cancel();
         c.task.await.unwrap();
