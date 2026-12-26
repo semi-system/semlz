@@ -38,7 +38,13 @@ fn main() {
     let (config, _) = EngineConfig::standard(Path::new(folder), service);
     im_engine::keep_log(&Path::new(folder).join("log.txt"));
     let engine = Engine::new(config, Arc::new(NoWaker)).expect("the data can be opened");
-    let info = || engine.account_infos().into_iter().next().expect("an account");
+    let info = || {
+        engine
+            .account_infos()
+            .into_iter()
+            .next()
+            .expect("an account")
+    };
     if !wait("online", || info().status == AccountStatus::Online) {
         println!("{:?}", info().status);
         return;
