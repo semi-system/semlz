@@ -10,10 +10,18 @@ publish = false
 
 [workspace.dependencies]
 im-model = { path = "crates/im-model" }
+im-crypto = { path = "crates/im-crypto" }
 im-engine = { path = "crates/im-engine" }
 im-bridge = { path = "crates/im-bridge" }
 cxx = "=1.0.206"
 getrandom = "0.4"
+aes = "0.8"
+aes-gcm = "0.10"
+base64 = "0.22"
+cbc = { version = "0.1", features = ["alloc"] }
+flate2 = "1"
+md-5 = "0.10"
+zeroize = "1"
 
 [workspace.lints.rust]
 unsafe_code = "deny"
