@@ -4,7 +4,8 @@ use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
 use flate2::{Compression, write::GzEncoder};
 use futures_util::{SinkExt, StreamExt};
 use im_transport::{
-    Backoff, Credentials, Frame, FrameCodec, NetError, Socket, SocketEvent, encode_frame,
+    Backoff, Credentials, Frame, FrameCodec, HttpClient, NetError, Socket, SocketEvent,
+    encode_frame,
 };
 use serde_json::{Value, json};
 use std::io::Write;
@@ -124,16 +125,16 @@ fn unusable_frames_are_skipped() {
     );
 }
 
+fn tests_client() -> HttpClient {
+    HttpClient::for_tests("TestAgent/1", Duration::from_secs(5))
+}
+
 async fn pair() -> (Socket, WebSocketStream<TcpStream>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = Url::parse(&format!("ws://{}/", listener.local_addr().unwrap())).unwrap();
     let mut credentials = Credentials::default();
     credentials.set("zpw_sek", "abc");
-    let client = async {
-        Socket::connect_for_tests(url, &credentials, "TestAgent/1")
-            .await
-            .unwrap()
-    };
+    let client = async { tests_client().open_socket(url, &credentials).await.unwrap() };
     let server = async {
         accept_async(listener.accept().await.unwrap().0)
             .await
@@ -202,7 +203,8 @@ async fn untrusted_or_unreachable_sockets_fail() {
     let connect = |url: &str| {
         let url = Url::parse(url).unwrap();
         async move {
-            Socket::connect(url, &Credentials::default(), "TestAgent/1")
+            HttpClient::new("TestAgent/1")
+                .open_socket(url, &Credentials::default())
                 .await
                 .map(|_| ())
         }
@@ -216,7 +218,9 @@ async fn untrusted_or_unreachable_sockets_fail() {
         Err(NetError::BlockedHost)
     );
     let closed = Url::parse("ws://127.0.0.1:1/").unwrap();
-    let result = Socket::connect_for_tests(closed, &Credentials::default(), "TestAgent/1").await;
+    let result = tests_client()
+        .open_socket(closed, &Credentials::default())
+        .await;
     assert_eq!(result.map(|_| ()), Err(NetError::Offline));
 }
 

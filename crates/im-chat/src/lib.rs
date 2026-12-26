@@ -2,6 +2,7 @@
 
 mod history;
 mod parse;
+pub mod realtime;
 mod send;
 
 pub use history::{group_history, preload};

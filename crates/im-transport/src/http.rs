@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use std::time::Duration;
 
 use bytes::{Bytes, BytesMut};
@@ -5,7 +6,7 @@ use reqwest::header::{COOKIE, HeaderMap, HeaderValue, ORIGIN, REFERER};
 use reqwest::{Client, RequestBuilder, redirect};
 use url::Url;
 
-use crate::{Credentials, NetError, is_trusted};
+use crate::{Credentials, NetError, Socket, is_trusted};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 const REPLY_TIMEOUT: Duration = Duration::from_secs(20);
@@ -14,6 +15,7 @@ const REPLY_TIMEOUT: Duration = Duration::from_secs(20);
 #[derive(Clone)]
 pub struct HttpClient {
     client: Client,
+    user_agent: Arc<str>,
     allow_loopback: bool,
 }
 
@@ -62,6 +64,7 @@ impl HttpClient {
             .expect("TLS could not be set up");
         Self {
             client,
+            user_agent: user_agent.into(),
             allow_loopback,
         }
     }
@@ -88,6 +91,15 @@ impl HttpClient {
     /// Whether this client would send credentials to the address.
     pub fn trusts(&self, url: &Url) -> bool {
         is_trusted(url) || (self.allow_loopback && url.host_str() == Some("127.0.0.1"))
+    }
+
+    pub async fn open_socket(
+        &self,
+        url: Url,
+        credentials: &Credentials,
+    ) -> Result<Socket, NetError> {
+        self.check(&url)?;
+        Socket::open(url, credentials, &self.user_agent).await
     }
 
     fn check(&self, url: &Url) -> Result<(), NetError> {

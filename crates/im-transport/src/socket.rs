@@ -11,7 +11,7 @@ use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async};
 use url::Url;
 
-use crate::{Credentials, Frame, FrameCodec, NetError, encode_frame, is_trusted};
+use crate::{Credentials, Frame, FrameCodec, NetError, encode_frame};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 
@@ -29,28 +29,12 @@ pub struct Socket {
 }
 
 impl Socket {
-    pub async fn connect(
+    /// Whoever calls this has checked the address.
+    pub(crate) async fn open(
         url: Url,
         credentials: &Credentials,
         user_agent: &str,
     ) -> Result<Self, NetError> {
-        if !is_trusted(&url) {
-            return Err(NetError::BlockedHost);
-        }
-        Self::open(url, credentials, user_agent).await
-    }
-
-    /// Accepts any address, including an unencrypted one on this machine.
-    #[cfg(feature = "test-support")]
-    pub async fn connect_for_tests(
-        url: Url,
-        credentials: &Credentials,
-        user_agent: &str,
-    ) -> Result<Self, NetError> {
-        Self::open(url, credentials, user_agent).await
-    }
-
-    async fn open(url: Url, credentials: &Credentials, user_agent: &str) -> Result<Self, NetError> {
         let mut request = url
             .as_str()
             .into_client_request()
