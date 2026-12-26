@@ -62,7 +62,7 @@ qt_add_qml_module(app_models URI App NO_PLUGIN OUTPUT_DIRECTORY "${CMAKE_BINARY_
     app/ui/Main.qml app/ui/MessageList.qml app/ui/Theme.qml)
 target_link_libraries(app_models PUBLIC Qt6::Quick Qt6::QuickControls2)
 
-qt_add_executable(${APP_ID} WIN32 MACOSX_BUNDLE app/main.cpp)
+qt_add_executable(${APP_ID} WIN32 MACOSX_BUNDLE app/main.cpp app/Bench.cpp app/Bench.h)
 target_link_libraries(${APP_ID} PRIVATE app_models)
 # Qt is linked dynamically, so there are no static QML plugins to look for.
 set_target_properties(${APP_ID} PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)

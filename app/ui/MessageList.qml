@@ -4,6 +4,7 @@ import QtQuick.Controls.Basic
 // Row 0 is the newest message and sits at the bottom.
 ListView {
     id: list
+    objectName: "messageList"
 
     readonly property real toOldest: contentY - originY
     readonly property real toNewest: originY + contentHeight - contentY - height

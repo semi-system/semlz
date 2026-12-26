@@ -1,0 +1,8 @@
+{
+  "private_mb_active": 150,
+  "private_mb_hidden": 60,
+  "startup_ms": 1000,
+  "switch_p95_ms": 100,
+  "scroll_p95_frame_ms": 16.7,
+  "idle_cpu_percent": 0.5
+}
