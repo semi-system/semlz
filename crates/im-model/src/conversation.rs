@@ -1,0 +1,22 @@
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum ConversationKind {
+    Direct,
+    Group,
+}
+
+/// People and groups have separate id spaces on the server, so the kind is part of the identity.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ConversationId {
+    pub kind: ConversationKind,
+    pub remote_id: String,
+}
+
+/// One row of the conversation list.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ConversationSummary {
+    pub id: ConversationId,
+    pub title: String,
+    pub preview: String,
+    pub last_ts_ms: i64,
+    pub unread: u32,
+}

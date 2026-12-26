@@ -1,0 +1,12 @@
+/// Why a command failed. The numbers cross the language boundary; 0 is reserved for success.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum ErrorCode {
+    Internal = 1,
+    Network = 2,
+    Timeout = 3,
+    SessionExpired = 4,
+    RateLimited = 5,
+    Rejected = 6,
+    NotFound = 7,
+}
