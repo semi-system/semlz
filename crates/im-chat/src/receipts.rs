@@ -2,7 +2,7 @@
 
 use im_model::{ConversationId, ConversationKind, ErrorCode, MessageKind, MessageRow};
 use im_store::{Progress, Receipt};
-use im_transport::{AuthorizedSession, HttpClient, Method, Service};
+use im_transport::{AuthorizedSession, HttpClient, Method, Service, shape};
 use serde_json::{Value, json};
 
 use crate::content::unfold;
@@ -12,10 +12,22 @@ use crate::parse::{id, number};
 /// latter. `cmd` and `sub` are those of the frame.
 pub fn parse_receipts(cmd: u16, sub: u8, data: &Value, self_uid: &str) -> Vec<Receipt> {
     let list = |name: &str| data[name].as_array().into_iter().flatten();
+    let listed = |entry: &Value, name: &str| {
+        let list = entry[name].as_array().into_iter().flatten();
+        list.filter_map(id).find(|uid| uid != self_uid)
+    };
     let person = |entry: &Value| {
         let ids = [&entry["uidFrom"], &entry["idTo"]];
-        let other = ids.into_iter().filter_map(id).find(|uid| uid != self_uid)?;
+        let named = ids.into_iter().filter_map(id).find(|uid| uid != self_uid);
+        let other = named
+            .or_else(|| listed(entry, "deliveredUids"))
+            .or_else(|| listed(entry, "seenUids"))?;
         Some(direct(other))
+    };
+    let group = |entry: &Value| {
+        ["groupId", "grid"]
+            .iter()
+            .find_map(|name| id(&entry[*name]))
     };
     let receipt = |entry: &Value, progress, conversation| {
         let named = ["realMsgId", "lastMsgId", "msgId"];
@@ -38,15 +50,25 @@ pub fn parse_receipts(cmd: u16, sub: u8, data: &Value, self_uid: &str) -> Vec<Re
     let theirs = theirs.into_iter().flat_map(|(name, progress)| {
         list(name).filter_map(move |entry| {
             let entry = unfold(entry);
-            receipt(&entry, progress, person(&entry)?)
+            if group(&entry).is_some() {
+                return None;
+            }
+            let seen = number(&entry["seen"]).is_some_and(|seen| seen > 0);
+            let progress = if seen || listed(&entry, "seenUids").is_some() {
+                Progress::Seen
+            } else {
+                progress
+            };
+            let read = person(&entry).and_then(|person| receipt(&entry, progress, person));
+            if read.is_none() {
+                log::info!("{name} {cmd}/{sub} not understood: {}", shape(&entry));
+            }
+            read
         })
     });
     let ours = list("clearUnreads").filter_map(|entry| {
         let entry = unfold(entry);
-        let group = ["groupId", "grid"]
-            .iter()
-            .find_map(|name| id(&entry[*name]));
-        let conversation = match group {
+        let conversation = match group(&entry) {
             Some(remote_id) => ConversationId {
                 kind: ConversationKind::Group,
                 remote_id,

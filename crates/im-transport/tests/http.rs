@@ -6,6 +6,7 @@ use axum::extract::{Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::IntoResponse;
 use axum::routing::{get, post};
+use futures_util::FutureExt;
 use im_transport::{Credentials, HttpClient, NetError};
 use tokio::net::TcpListener;
 use url::Url;
@@ -359,11 +360,9 @@ async fn a_download_ends_for_a_reason() {
 #[tokio::test]
 async fn tests_cannot_reach_the_real_service() {
     let real = Url::parse("https://chat.zalo.me/").unwrap();
-    assert!(client().trusts(&real));
-    let start = std::time::Instant::now();
-    assert_eq!(
-        client().get(real, None).await.unwrap_err(),
-        NetError::Offline
-    );
-    assert!(start.elapsed() < Duration::from_millis(100));
+    let client = client();
+    assert!(client.trusts(&real));
+    // Refused at once: looking up the name alone would have to wait for something.
+    let answer = client.get(real, None).now_or_never();
+    assert_eq!(answer.unwrap().unwrap_err(), NetError::Offline);
 }

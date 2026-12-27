@@ -318,3 +318,36 @@ fn passwords_are_never_written_to_disk() {
         }
     }
 }
+
+#[test]
+fn a_conversation_can_be_opened_right_after_the_start() {
+    let mut world = World::new();
+    let account = world.sign_in("1000001");
+    let text = world
+        .engine()
+        .send_text(&account, &with(ANH), "chào".into(), None, vec![]);
+    world.answer(text).unwrap();
+
+    // The data of the account is still being opened. What was asked for last is what is shown.
+    world.restart();
+    let first = world.engine().open_conversation(&account, &with(ANH));
+    let last = world.engine().open_conversation(&account, &with("1000009"));
+    assert_eq!(world.answer(first), Err(ErrorCode::NotFound));
+    assert_eq!(world.answer(last), Ok(()));
+    assert!(
+        world
+            .engine()
+            .message_window(&account, &with(ANH))
+            .is_empty()
+    );
+
+    world.restart();
+    assert_eq!(world.open(account, &with(ANH)).len(), 1);
+
+    // No answer may be missing if there is nothing to open.
+    world.stop();
+    world.secrets.lock(true);
+    world.start();
+    let request = world.engine().open_conversation(&account, &with(ANH));
+    assert_eq!(world.answer(request), Err(ErrorCode::Internal));
+}

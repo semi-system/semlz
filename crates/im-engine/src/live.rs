@@ -45,6 +45,15 @@ struct Shared {
     /// Held while an account is added, replaced or removed, so that these never overlap.
     changing: tokio::sync::Mutex<()>,
     view: View,
+    /// The conversation to show as soon as the data of its account is open.
+    wanted: Mutex<Option<Wanted>>,
+}
+
+struct Wanted {
+    request: RequestId,
+    account: AccountId,
+    conversation: ConversationId,
+    paging: Paging,
 }
 
 pub(crate) enum Method {
@@ -98,12 +107,14 @@ impl Live {
             gates: Arc::default(),
             changing: tokio::sync::Mutex::default(),
             view,
+            wanted: Mutex::default(),
         });
         for entry in entries {
             if let Some(id) = entry.id() {
                 let account = shared.account(id, entry.name);
                 lock(&shared.accounts).push(account.clone());
-                runtime.spawn(account.restore());
+                let shared = shared.clone();
+                runtime.spawn(async move { shared.restore(account).await });
             }
         }
         shared.changes.mark(Change::Accounts);
@@ -149,15 +160,17 @@ impl Live {
         id: &ConversationId,
         paging: Paging,
     ) {
-        match self.shared.find(account).map(|account| account.store()) {
-            Some(Some(store)) => {
-                self.shared
-                    .view
-                    .page(request, *account, id.clone(), store, paging)
-            }
-            Some(None) => self.shared.done(request, Err(ErrorCode::Internal)),
-            None => self.shared.done(request, Err(ErrorCode::NotFound)),
+        let wanted = Wanted {
+            request,
+            account: *account,
+            conversation: id.clone(),
+            paging,
+        };
+        // Only what was asked for last will be shown.
+        if let Some(older) = lock(&self.shared.wanted).replace(wanted) {
+            self.shared.done(older.request, Err(ErrorCode::NotFound));
         }
+        self.shared.show_wanted();
     }
 
     pub(crate) fn send(
@@ -303,7 +316,7 @@ impl Live {
                 return Ok(());
             }
             account.set_status(AccountStatus::Connecting);
-            account.clone().restore().await;
+            shared.restore(account.clone()).await;
             match account.info().status {
                 AccountStatus::Unavailable => Err(ErrorCode::Unavailable),
                 _ => Ok(()),
@@ -619,6 +632,42 @@ impl Shared {
     }
 
     /// Goes through the view, so that whatever the command changed there is visible first.
+    async fn restore(&self, account: Arc<Account>) {
+        account.restore().await;
+        self.show_wanted();
+    }
+
+    /// Shows what was asked for, unless the data of the account is still being opened.
+    fn show_wanted(&self) {
+        // Held until the order is given, so that orders keep their sequence.
+        let mut waiting = lock(&self.wanted);
+        let Some(wanted) = waiting.as_ref() else {
+            return;
+        };
+        let account = self.find(&wanted.account);
+        let store = account.as_ref().and_then(|account| account.store());
+        let opening = account
+            .as_ref()
+            .is_some_and(|account| account.info().status == AccountStatus::Connecting);
+        if store.is_none() && opening {
+            return;
+        }
+        let Some(wanted) = waiting.take() else {
+            return;
+        };
+        match store {
+            Some(store) => self.view.page(
+                wanted.request,
+                wanted.account,
+                wanted.conversation,
+                store,
+                wanted.paging,
+            ),
+            None if account.is_some() => self.done(wanted.request, Err(ErrorCode::Internal)),
+            None => self.done(wanted.request, Err(ErrorCode::NotFound)),
+        }
+    }
+
     fn done(&self, request: RequestId, result: Result<(), ErrorCode>) {
         self.view.answer(request, result);
     }

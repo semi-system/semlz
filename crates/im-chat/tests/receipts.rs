@@ -55,6 +55,43 @@ fn reads_who_got_how_far() {
 }
 
 #[test]
+fn reads_receipts_that_list_their_people() {
+    let entry = |delivered: Value, seen: Value, id: &str| json!({"msgId": "0", "realMsgId": id, "deliveredUids": delivered, "seenUids": seen, "seen": 0, "mSTs": 5});
+    let mut flagged = entry(json!(["1000004"]), json!([]), "4");
+    flagged["seen"] = json!(1);
+    let mut group = entry(json!(["1000002"]), json!([]), "5");
+    group["groupId"] = json!("2000001");
+    let data = json!({
+        "delivereds": [
+            entry(json!(["1000002"]), json!([]), "1"),
+            entry(json!([1000003]), json!(["1000003"]), "2"),
+            entry(json!([ME]), json!([]), "3"),
+            flagged,
+            group,
+        ],
+        "seens": [{"idTo": "1000002", "msgId": "6", "realMsgId": "0"}],
+    });
+    let read = parse_receipts(502, 0, &data, ME);
+    let short: Vec<_> = read
+        .iter()
+        .map(|r| {
+            let id = r.server_id.as_deref().unwrap_or_default();
+            (&*r.conversation.remote_id, r.progress, id)
+        })
+        .collect();
+    use Progress::*;
+    assert_eq!(
+        short,
+        [
+            ("1000002", Delivered, "1"),
+            ("1000003", Seen, "2"),
+            ("1000004", Seen, "4"),
+            ("1000002", Seen, "6"),
+        ]
+    );
+}
+
+#[test]
 fn reads_who_is_writing() {
     let data = json!({"actions": [
         {"act_type": "typing", "data": "{\"uid\":\"1000002\",\"ts\":\"1\"}"},

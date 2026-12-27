@@ -119,8 +119,11 @@ Semlz lưu mỗi người một lần cho mỗi biểu tượng, nên xử lý l
   `"0"`, `msgType`, thời gian. **[đối chiếu]**
 - Báo đang nhập: `…/api/message/typing` hoặc `…/api/group/typing` với `toid, destType: 3, imei` hoặc `grid, imei`. Tối đa 4 giây một
   lần. **[đối chiếu]**
-- Người khác đã nhận, đã xem: cmd 502 và 522, mảng `delivereds`, `seens`. Mỗi mục là đối tượng hoặc chuỗi JSON: người ở `uidFrom`
-  (của ta thì ở `idTo`), mốc là `realMsgId`, không có thì `msgId`, không có nữa thì `ts`. Cmd 502 với sub 2 nghĩa là đã xem dù nằm
-  trong `delivereds`. **[một nguồn: zalux-r]**
+- Người khác đã nhận, đã xem: cmd 502, mảng `delivereds`, `seens`. Mỗi mục là đối tượng hoặc chuỗi JSON. Mục trong `delivereds` là
+  `{msgId, realMsgId, deliveredUids[], seenUids[], seen, mSTs}`, người nhận là phần tử của `deliveredUids`; đã xem khi `seen` khác 0
+  hoặc có trong `seenUids`. Mục trong `seens` là `{idTo, msgId, realMsgId}`, `idTo` là người đã xem. **[một nguồn: zca-js]**
+  Có nguồn khác ghi người ở `uidFrom` và mốc ở `ts`, và sub 2 nghĩa là đã xem dù nằm trong `delivereds`; Semlz đọc cả hai cách.
+  Mốc là `realMsgId`, không có thì `msgId`.
+- Với nhóm: cmd 522, mảng `delivereds` và `groupSeens`, mỗi mục có thêm `groupId`. Semlz chưa hiện, nên bỏ qua.
 - Người khác đang nhập: `data.actions[]` với `act_type: "typing"`, `data` là chuỗi JSON có `uid`, và `gid` khi là nhóm.
   **[chưa rõ với nhóm]**
