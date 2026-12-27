@@ -2398,6 +2398,13 @@ private slots:
         QTRY_VERIFY(cover() && cover()->activeFocusItem());
         QTest::keyClick(cover(), Qt::Key_Escape);
         QTRY_VERIFY(!cover());
+        world.view.requestActivate();
+        QSignalSpy refused(grab, &ScreenGrab::refused);
+        world.press(Qt::Key_S, Qt::ControlModifier | Qt::ShiftModifier);
+        // There may be no screen to take here, which is also an answer.
+        QTRY_VERIFY(cover() || !refused.isEmpty());
+        grab->forget();
+        QTRY_VERIFY(!cover());
         QVERIFY(!world.find(u"sendTitle"_s));
 
         grab->show({screen}, {QGuiApplication::primaryScreen()});
