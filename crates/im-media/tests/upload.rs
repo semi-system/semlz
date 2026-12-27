@@ -119,8 +119,9 @@ async fn a_large_file_goes_in_pieces_that_make_up_the_whole() {
     let (fake, session, http) =
         start(json!({"error_code": 0, "data": {"fileId": 55, "clientFileId": "123"}})).await;
     let content: Vec<u8> = (0..5_000_000_u32).map(|n| (n % 251) as u8).collect();
-    let (_folder, mut file) = file("a.zip", &content);
-    file.name = "Dự án \"A\".zip".into(); // Not every system can have such a file.
+    // Windows cannot have the first one.
+    let names = ["Dự án \"A\".zip", "Dự án _A_.zip"];
+    let (_folder, file) = file(names[usize::from(cfg!(windows))], &content);
     let mut heard = Vec::new();
     let done = upload(
         &http,
