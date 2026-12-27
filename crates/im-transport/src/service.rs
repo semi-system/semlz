@@ -115,8 +115,14 @@ impl HttpClient {
             .append_pair("zpw_ver", &session.profile.api_version.to_string())
             .append_pair("zpw_type", &session.profile.api_type.to_string())
             .append_pair("params", &session.key.seal(params.to_string().as_bytes()));
+        // Pictures of groups and people come without a kind, and in another field.
+        let field = if kind.is_some() {
+            "chunkContent"
+        } else {
+            "fileContent"
+        };
         let reply = self
-            .post_piece(url, file_name, piece, &session.credentials)
+            .post_piece(url, field, file_name, piece, &session.credentials)
             .await?;
         let result = open_reply(&reply, |data| session.key.open(data));
         let request = || json!({"service": "file", "method": "POST", "path": path, "query": {"type": kind}, "params": params});

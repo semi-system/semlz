@@ -10,7 +10,8 @@ class People : public QObject
     Q_OBJECT
     QML_ELEMENT
     Q_PROPERTY(MessageModel *messages READ messages WRITE setMessages NOTIFY messagesChanged REQUIRED)
-    // Who was looked for: `id`, `key`, `name`, `ownName`, `avatar`, `about`, `birthday`, `isFriend`, `isBlocked`,
+    // Who was looked for: `id`, `key`, `name`, `ownName`, `avatar`, `about`, `birthday`, `gender` and `phone` in words,
+    // `cover`, `groups` with their keys, `isFriend`, `isBlocked`,
     // `isSelf`, `asked` by us, `asking` themselves with `words`. Empty if there is nobody.
     Q_PROPERTY(QVariantMap person READ person NOTIFY personChanged)
     Q_PROPERTY(bool loading READ loading NOTIFY personChanged)
@@ -36,9 +37,13 @@ public:
 
     // Whether this could be a whole phone number. Only then it is worth a question.
     Q_INVOKABLE static bool isPhone(const QString &text);
+    // "+84 900 000 001", or as it is if it comes from elsewhere.
+    static QString phoneText(const QString &phone);
     Q_INVOKABLE void find(const QString &phone);
     Q_INVOKABLE void show(const QString &id);
     Q_INVOKABLE void close();
+    // Sends the card of someone to these conversations.
+    Q_INVOKABLE void share(const QString &id, const QStringList &conversationKeys);
     // `words` go with Ask, and are the name for Rename.
     Q_INVOKABLE void act(const QString &id, Deed deed, const QString &words = {});
 
@@ -51,6 +56,8 @@ signals:
     void lookingFailed();
     void failed(Deed deed);
     void done(Deed deed);
+    void shared();
+    void sharingFailed();
 
 private:
     CoreClient *core() const { return m_messages ? m_messages->core() : nullptr; }
@@ -67,5 +74,6 @@ private:
     quint64 m_looking = 0;
     quint64 m_requests = 0;
     bool m_known = false;
+    QSet<quint64> m_cards;
     QHash<quint64, QPair<Deed, QString>> m_deeds;
 };

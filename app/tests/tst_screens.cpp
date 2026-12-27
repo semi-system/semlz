@@ -1039,6 +1039,12 @@ private slots:
         QTRY_COMPARE(world.text(u"personName"_s), u"Đỗ Ngọc Ánh"_s);
         QVERIFY(!world.find(u"personAsk"_s));
         world.picture(u"person-friend"_s);
+        QVERIFY(world.click(u"commonGroups"_s));
+        QTRY_VERIFY(world.find(u"common g:9000001"_s));
+        QVERIFY(world.click(u"personShare"_s));
+        QVERIFY(world.click(u"recipient d:1000003"_s));
+        QVERIFY(world.click(u"sendToRecipients"_s));
+        QTRY_COMPARE(world.conversations.index(0).data(ConversationModel::KeyRole), u"d:1000003"_s);
         QVERIFY(world.click(u"personRename"_s));
         QTRY_VERIFY(world.view.focusObject() == world.find(u"personWords"_s));
         world.type(u"Co Anh"_s);
@@ -1052,9 +1058,9 @@ private slots:
         QVERIFY(world.click(u"personBlock"_s));
         QTRY_COMPARE(world.text(u"personBlock"_s), block);
 
-        QVERIFY(world.click(u"sure personRemove"_s));
+        QVERIFY(world.click(u"personRemove"_s));
         QVERIFY2(world.find(u"personRename"_s), "one press removes nobody");
-        QVERIFY(world.click(u"yes personRemove"_s));
+        QVERIFY(world.click(u"personRemove"_s));
         QTRY_VERIFY(world.find(u"personAsk"_s));
         QVERIFY(world.click(u"personWrite"_s));
         QTRY_VERIFY(!world.find(u"personName"_s));
@@ -1067,14 +1073,13 @@ private slots:
         World world;
         QVERIFY(world.open());
         world.messages.setConversationKey(u"g:9000001"_s);
-        QVERIFY(world.click(u"groupDetails"_s));
+        QVERIFY(world.click(u"showDetails"_s));
         QTRY_COMPARE(world.text(u"groupName"_s), u"Nhóm Dự án"_s);
         world.core->tellFakeServer(u"knock"_s, u"1000009:Bùi Gia Hân"_s);
         QTRY_VERIFY(world.find(u"letIn 1000009"_s));
         world.picture(u"group"_s);
         QVERIFY(world.click(u"letIn 1000009"_s));
         QTRY_VERIFY(!world.find(u"letIn 1000009"_s));
-        QTRY_VERIFY(world.find(u"member 1000009"_s));
 
         QVERIFY(world.click(u"renameGroup"_s));
         QTRY_VERIFY(world.view.focusObject() == world.find(u"groupNewName"_s));
@@ -1088,6 +1093,8 @@ private slots:
         QVERIFY(world.click(u"copyLink"_s));
         QCOMPARE(QGuiApplication::clipboard()->text(), world.text(u"groupLink"_s));
 
+        QVERIFY(world.click(u"showMembers"_s));
+        QTRY_VERIFY(world.find(u"member 1000009"_s));
         QVERIFY(world.click(u"member 1000005"_s));
         QTRY_VERIFY(world.find(u"menu promote"_s));
         world.picture(u"group-member"_s);
@@ -1103,8 +1110,8 @@ private slots:
         QVERIFY(world.click(u"sendToRecipients"_s));
         QTRY_VERIFY(world.find(u"member 1000003"_s));
 
-        auto *members = world.find(u"members"_s);
-        QMetaObject::invokeMethod(members, "positionViewAtEnd");
+        QVERIFY(world.click(u"detailsBack"_s));
+        QVERIFY(world.click(u"manageGroup"_s));
         const QString approval = u"setting 4"_s;
         QTRY_VERIFY(world.find(approval));
         QVERIFY(!world.find(approval)->property("checked").toBool());
@@ -1120,17 +1127,53 @@ private slots:
         world.core->tellFakeServer(u"hand over"_s, u"1000002,1000005"_s);
         QVERIFY(world.open());
         world.messages.setConversationKey(u"g:9000001"_s);
-        QVERIFY(world.click(u"groupDetails"_s));
+        QVERIFY(world.click(u"showDetails"_s));
         QTRY_COMPARE(world.text(u"groupName"_s), u"Nhóm Dự án"_s);
-        QVERIFY(world.find(u"addMembers"_s));
-        for (const QString &name : {u"openLink"_s, u"dissolveGroup"_s, u"setting 0"_s, u"member 1000006"_s})
+        QTRY_VERIFY(world.find(u"showMembers"_s));
+        for (const QString &name : {u"openLink"_s, u"manageGroup"_s})
             QVERIFY2(!world.find(name), qPrintable(name));
+        QVERIFY(world.click(u"showMembers"_s));
+        QTRY_VERIFY(world.find(u"addMembers"_s));
+        QVERIFY(!world.find(u"member 1000006"_s));
+        QVERIFY(world.click(u"detailsBack"_s));
+        QMetaObject::invokeMethod(world.find(u"details"_s), "flick", Q_ARG(double, 0), Q_ARG(double, -9000));
         QVERIFY(world.click(u"leaveGroup"_s));
         QTRY_VERIFY(world.find(u"silently"_s));
         world.picture(u"group-leave"_s);
         QVERIFY(world.click(u"confirmLeave"_s));
-        QTRY_VERIFY(!world.find(u"groupPanel"_s));
+        QTRY_VERIFY(!world.find(u"showMembers"_s));
         QTRY_VERIFY(world.contacts.nameOf(u"g:9000001"_s).isEmpty());
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void whatWasSharedIsListed()
+    {
+        World world;
+        QImage photo(320, 240, QImage::Format_RGB32);
+        photo.fill(QColor(80, 160, 90));
+        const QString path = world.ownFolder.filePath(u"photo.png"_s);
+        QVERIFY(photo.save(path));
+        for (int i = 1; i <= 8; ++i)
+            world.core->tellFakeServer(u"offer file"_s, u"p%1:"_s.arg(i) + path);
+        QVERIFY(world.open());
+        world.core->tellFakeServer(u"send pictures"_s, u"p1@320x240,p2@320x240,p3@320x240,p4@320x240,p5@320x240,p6@320x240,p7@320x240,p8@320x240"_s);
+        world.core->tellFakeServer(u"write"_s, u"1000002:Xem https://example.com/bai-viet?id=1. nhé"_s);
+        world.core->tellFakeServer(u"send other"_s, u"share.file:{\"title\":\"Kế hoạch.pdf\",\"href\":\"https://f.zdn.vn/k.pdf\",\"params\":{\"fileSize\":48000}}"_s);
+        QTRY_VERIFY(world.messages.rowCount() >= 4);
+        QVERIFY(world.click(u"showDetails"_s));
+        QTRY_VERIFY(world.find(u"allPictures"_s));
+        QTest::qWait(300);
+        world.picture(u"details"_s);
+        QVERIFY(world.click(u"allPictures"_s));
+        QTRY_VERIFY(world.find(u"sharedGrid"_s));
+        QTRY_COMPARE(world.find(u"sharedGrid"_s)->property("count").toInt(), 8);
+        QTest::qWait(300);
+        world.picture(u"shared-pictures"_s);
+        QVERIFY(world.click(u"option 1"_s));
+        QTRY_COMPARE(world.find(u"sharedList"_s)->property("count").toInt(), 1);
+        QVERIFY(world.click(u"option 2"_s));
+        QTRY_COMPARE(world.find(u"sharedList"_s)->property("count").toInt(), 1);
+        world.picture(u"shared-links"_s);
         QCOMPARE(world.warnings, QStringList());
     }
 

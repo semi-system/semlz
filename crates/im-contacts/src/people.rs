@@ -1,6 +1,6 @@
 //! Finding people, and becoming friends. See `contract/http/friend`.
 
-use im_model::{ErrorCode, FriendRequest, FriendRequests, Person, clean_name};
+use im_model::{ErrorCode, FriendRequest, FriendRequests, Gender, Person, clean_name};
 use im_transport::{AuthorizedSession, HttpClient, Method, Service, ServiceError, shape};
 use serde_json::{Value, json};
 
@@ -71,6 +71,18 @@ pub async fn profile(
         .call(session, Service::Profile, Method::Post, path, Some(&body))
         .await?;
     read_person(&data["changed_profiles"][id]).ok_or(ErrorCode::NotFound)
+}
+
+/// The ids of groups that someone is in as well. They are extra, so failing to get them does no harm.
+pub async fn groups_with(http: &HttpClient, session: &AuthorizedSession, id: &str) -> Vec<String> {
+    let body = json!({
+        "friend_ids": json!([id]).to_string(), "imei": session.identity.device_id,
+    });
+    let path = "/api/friend/group/related";
+    let answer = http.call(session, Service::Friend, Method::Post, path, Some(&body));
+    let data = answer.await.unwrap_or_default();
+    let groups = data["groupRelateds"][id].as_array().into_iter().flatten();
+    groups.filter_map(crate::text).collect()
 }
 
 /// Both kinds. If one of them cannot be had, it is empty.
@@ -209,6 +221,14 @@ fn read_person(value: &Value) -> Option<Person> {
         avatar: crate::text(&value["avatar"]).unwrap_or_default(),
         about: crate::text(&value["status"]).unwrap_or_default(),
         birthday: crate::text(&value["sdob"]).unwrap_or_default(),
+        gender: match value["gender"].as_i64() {
+            Some(0) => Gender::Male,
+            Some(1) => Gender::Female,
+            _ => Gender::Unknown,
+        },
+        cover: crate::text(&value["cover"]).unwrap_or_default(),
+        phone: text(["phoneNumber", "phone_number"]).unwrap_or_default(),
+        groups: Vec::new(),
         is_friend: is("isFr"),
         is_blocked: is("isBlocked"),
     })

@@ -5,7 +5,7 @@ use im_model::{
     Attachment, Content, ConversationId, Label, Mention, MessageKind, MessageRow, MessageState,
     Quote, Reached, Reaction, StickerId,
 };
-use im_store::{IncomingMessage, Progress, ReactionEvent, Receipt, Store};
+use im_store::{IncomingMessage, Progress, ReactionEvent, Receipt, Shared, Store};
 
 fn photo() -> Attachment {
     Attachment {
@@ -152,6 +152,63 @@ async fn names_of_files_can_be_searched() {
     };
     f.store.apply(vec![file], None).await.unwrap();
     assert_eq!(f.store.search("ke hoach", None, 5).await.unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn what_was_shared_is_found_by_its_kind() {
+    let f = fixture();
+    let (a, b) = (direct("7"), direct("8"));
+    let of = |to, id: &str, ts, kind, body: &str| IncomingMessage {
+        kind,
+        attachment: (kind != MessageKind::Text).then(photo),
+        ..message(to, id, ts, body)
+    };
+    let recall = IncomingMessage {
+        recalls: Some(im_store::Recalled {
+            server_id: Some("5".into()),
+            client_id: None,
+        }),
+        ..message(&a, "9", 9, "")
+    };
+    let all = vec![
+        of(&a, "1", 1, MessageKind::Photo, ""),
+        of(
+            &a,
+            "2",
+            2,
+            MessageKind::Text,
+            "xem https://example.com/x nhé",
+        ),
+        of(&a, "3", 3, MessageKind::Video, ""),
+        of(&a, "4", 4, MessageKind::File, "a.pdf"),
+        of(&a, "5", 5, MessageKind::Photo, "sẽ thu hồi"),
+        of(&a, "6", 6, MessageKind::Link, "Báo"),
+        of(&a, "7", 7, MessageKind::Text, "http là gì"),
+        of(&b, "8", 8, MessageKind::File, "khác.pdf"),
+        recall,
+    ];
+    f.store.apply(all, None).await.unwrap();
+    let ids = async |what, limit| {
+        let rows = f.store.shared(&a, what, limit).await.unwrap();
+        rows.into_iter()
+            .map(|row| row.server_id.unwrap())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        ids(Shared::Pictures, 9).await,
+        ["3", "1"],
+        "the newest first"
+    );
+    assert_eq!(ids(Shared::Pictures, 1).await, ["3"]);
+    assert_eq!(ids(Shared::Files, 9).await, ["4"]);
+    assert_eq!(ids(Shared::Links, 9).await, ["6", "2"]);
+    assert!(
+        f.store
+            .shared(&direct("none"), Shared::Files, 9)
+            .await
+            .unwrap()
+            .is_empty()
+    );
 }
 
 #[tokio::test]

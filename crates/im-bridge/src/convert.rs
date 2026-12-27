@@ -1,6 +1,6 @@
 use im_engine::{AccountInfo, AccountStatus, Change, LoginState};
 use im_model::{
-    Attachment, Contact, ConversationId, ConversationKind, ConversationSummary, GroupInfo,
+    Attachment, Contact, ConversationId, ConversationKind, ConversationSummary, Gender, GroupInfo,
     GroupSetting, Label, Member, MessageKind, MessageRow, MessageState, Person, Quote, Reached,
     Role,
 };
@@ -99,6 +99,14 @@ pub(crate) fn person_item(person: &Person, words: &str, received: bool) -> ffi::
         avatar: person.avatar.clone(),
         about: person.about.clone(),
         birthday: person.birthday.clone(),
+        gender: match person.gender {
+            Gender::Unknown => ffi::Gender::Unknown,
+            Gender::Male => ffi::Gender::Male,
+            Gender::Female => ffi::Gender::Female,
+        },
+        cover: person.cover.clone(),
+        phone: person.phone.clone(),
+        groups: person.groups.clone(),
         is_friend: person.is_friend,
         is_blocked: person.is_blocked,
         words: words.into(),

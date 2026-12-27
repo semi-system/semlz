@@ -90,6 +90,8 @@ public:
     // Has `BankCardRole` filled.
     Q_INVOKABLE void loadBankCard(const QString &url);
     Q_INVOKABLE void saveFile(qint64 localId);
+    // The same for a message that may not be loaded.
+    void saveFileOf(const MessageRow &message);
     // With whatever the system uses for it. Programs are only shown in their folder.
     Q_INVOKABLE static void openFile(const QString &path);
     // What an answer to this message shows of it: `localId`, `name` and `text`.

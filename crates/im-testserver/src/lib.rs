@@ -1180,7 +1180,7 @@ fn acquaint(user: &mut User, path: &str, body: &Value) -> Option<Value> {
         let name = friend
             .map(|(_, name)| name)
             .or(stranger.map(|(_, name, _)| name));
-        json!({"userId": id, "displayName": name, "zaloName": name, "avatar": "", "status": "Xin chào", "sdob": "01/02/1990",
+        json!({"userId": id, "displayName": name, "zaloName": name, "avatar": "", "status": "Xin chào", "sdob": "01/02/1990", "gender": 1, "phoneNumber": "84900000002",
             "isFr": i32::from(friend.is_some()), "isBlocked": i32::from(user.blocked.iter().any(|one| one == id))})
     };
     let done = json!({"error_code": 0, "data": ""});
@@ -1214,6 +1214,13 @@ fn acquaint(user: &mut User, path: &str, body: &Value) -> Option<Value> {
                 (id.clone(), person)
             });
             json!({"error_code": 0, "data": Value::Object(entries.collect())})
+        }
+        "/api/friend/group/related" => {
+            let ids: Vec<String> =
+                serde_json::from_str(body["friend_ids"].as_str().unwrap()).unwrap();
+            let has = |group: &&Group| group.members.iter().any(|(id, _)| *id == ids[0]);
+            let groups = user.groups.iter().filter(has).map(|group| &group.id);
+            json!({"error_code": 0, "data": {"groupRelateds": {&ids[0]: Vec::from_iter(groups)}}})
         }
         "/api/friend/sendreq" => {
             let words = body["msg"].as_str().unwrap().to_owned();
@@ -1378,6 +1385,8 @@ async fn service(
                     if swallow {
                         json!({})
                     } else if path == "/api/group/upavatar" {
+                        let head = String::from_utf8_lossy(&raw[..200.min(raw.len())]).into_owned();
+                        assert!(head.contains("name=\"fileContent\""), "{head}");
                         // The picture is between the first empty line and the last boundary.
                         let start =
                             raw.windows(4).position(|four| four == b"\r\n\r\n").unwrap() + 4;

@@ -1,0 +1,22 @@
+{
+  "what": "Removes people from a group",
+  "seen": null,
+  "request": {
+    "method": "POST",
+    "params": {
+      "grid": "1000000000000000095",
+      "members": [
+        "1000000000000000012"
+      ],
+      "imei": "<text 69>"
+    },
+    "path": "/api/group/kickout",
+    "service": "group"
+  },
+  "response": {
+    "errorMembers": []
+  },
+  "notes": [
+    "The request is what Semlz sends to the fake server; there is no real answer yet."
+  ]
+}

@@ -610,8 +610,14 @@ QVariantList MessageModel::allPictures() const
 
 void MessageModel::saveFile(qint64 localId)
 {
-    const MessageRow *row = find(localId);
-    if (!m_core || !row || row->attachment.url.isEmpty())
+    if (const MessageRow *row = find(localId))
+        saveFileOf(*row);
+}
+
+void MessageModel::saveFileOf(const MessageRow &message)
+{
+    const MessageRow *row = &message;
+    if (!m_core || row->attachment.url.isEmpty())
         return;
     QString name = row->attachment.name;
     if (row->kind != MessageKind::File) {
@@ -784,7 +790,7 @@ QVariant MessageModel::data(const QModelIndex &index, int role) const
     case ReachedRole:
         return int(row->reached);
     case StyledRole:
-        return (row->mentions.isEmpty() && row->styles.isEmpty()) || row->recalled || row->kind != MessageKind::Text
+        return row->recalled || row->kind != MessageKind::Text
                    ? QString()
                    : styledText(row->body, row->mentions, row->styles);
     case FirstInGroupRole:

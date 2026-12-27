@@ -264,6 +264,18 @@ QString ConversationModel::titleOf(const QString &key) const
     return row == m_all.end() ? QString() : nameText(row->title);
 }
 
+bool ConversationModel::isPinned(const QString &key) const
+{
+    const auto row = std::ranges::find(m_all, key, &ConversationRow::key);
+    return row != m_all.end() && row->pinned;
+}
+
+bool ConversationModel::isMuted(const QString &key) const
+{
+    const auto row = std::ranges::find(m_all, key, &ConversationRow::key);
+    return row != m_all.end() && row->mutedUntil > QDateTime::currentMSecsSinceEpoch();
+}
+
 QString ConversationModel::avatarOf(const QString &key) const
 {
     const auto row = std::ranges::find(m_all, key, &ConversationRow::key);

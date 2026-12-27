@@ -18,7 +18,9 @@ pub use arrangement::{
 pub use groups::{
     GroupAct, act as group_act, create as create_group, join, load_group, look_at_link,
 };
-pub use people::{FriendAct, act as befriend, find_by_phone, profile, requests as friend_requests};
+pub use people::{
+    FriendAct, act as befriend, find_by_phone, groups_with, profile, requests as friend_requests,
+};
 
 const GROUPS_PER_REQUEST: usize = 50;
 

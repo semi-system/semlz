@@ -12,6 +12,8 @@ Question {
     property string confirm
     // Asks for a name too, if this says what for.
     property string nameHint
+    // Chosen from the beginning.
+    property var first: []
     signal decided(var keys, string name)
 
     function submit() {
@@ -26,6 +28,7 @@ Question {
     }
 
     objectName: "recipients"
+    Component.onCompleted: first.forEach(key => people.toggle(key))
     onOpened: (nameHint !== "" ? name : search).forceActiveFocus()
 
     RecipientModel {

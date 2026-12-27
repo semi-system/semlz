@@ -73,6 +73,10 @@ struct Person
     QString avatar;
     QString about;
     QString birthday;
+    enum Gender { Unknown, Male, Female } gender = Unknown;
+    QString cover;
+    QString phone;
+    QStringList groups; // the ids of those that both of us are in
     bool isFriend = false;
     bool isBlocked = false;
     QString words; // said with a request
@@ -312,6 +316,10 @@ public:
     quint64 search(const QString &account, const QString &words, const QString &within = {});
     QList<HitRow> takeHits(quint64 request);
     // How much space the pictures on this machine take, in bytes.
+    // What was shared in a conversation, the newest first.
+    enum class Shared { Pictures, Files, Links };
+    quint64 loadShared(const QString &account, const QString &conversationKey, Shared what, int limit);
+    QList<MessageRow> takeShared(quint64 request);
     quint64 measurePictures(const QString &account);
     quint64 takeSize(quint64 request);
     quint64 clearPictures(const QString &account);

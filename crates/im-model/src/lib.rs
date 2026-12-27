@@ -18,5 +18,5 @@ pub use message::{
     Reached, Reaction, StickerId, StickerPack, Style, Upload,
 };
 pub use name::{OWN_NOTES, clean_name};
-pub use person::{FriendRequest, FriendRequests, Person};
+pub use person::{FriendRequest, FriendRequests, Gender, Person};
 pub use reminder::{Reminder, Repeat};

@@ -1,0 +1,22 @@
+{
+  "what": "Joins a group with a link",
+  "seen": null,
+  "request": {
+    "method": "GET",
+    "params": {
+      "link": "https://x.zalo.me/x.jpg",
+      "clientLang": "vi"
+    },
+    "path": "/api/group/link/join",
+    "service": "group"
+  },
+  "response": "",
+  "errors": {
+    "178": "We are in it already",
+    "227": "There is no such link, or not any more",
+    "240": "Someone in the group has to agree first"
+  },
+  "notes": [
+    "The request is what Semlz sends to the fake server; there is no real answer yet."
+  ]
+}

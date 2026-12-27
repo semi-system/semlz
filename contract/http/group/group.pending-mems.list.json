@@ -1,0 +1,28 @@
+{
+  "what": "Those who wait to be let into a group",
+  "seen": null,
+  "request": {
+    "method": "GET",
+    "params": {
+      "grid": "1000000000000000095",
+      "imei": "<text 69>"
+    },
+    "path": "/api/group/pending-mems/list",
+    "service": "group"
+  },
+  "response": {
+    "time": 1700000000004,
+    "users": [
+      {
+        "uid": "1000000000000000012",
+        "dpn": "<text 5>",
+        "avatar": "https://x.zadn.vn/x.jpg",
+        "user_submit": null
+      }
+    ]
+  },
+  "notes": [
+    "The request is what Semlz sends to the fake server; there is no real answer yet.",
+    "Only the owner and the deputies may ask."
+  ]
+}

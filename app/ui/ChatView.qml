@@ -58,6 +58,12 @@ Rectangle {
     }
     // The list of people has a filter of its own.
     onAtPeopleChanged: endSearch()
+    function openLink(url) {
+        if (groups.isLink(url))
+            groups.look(url);
+        else
+            Qt.openUrlExternally(url);
+    }
     function chooseFiles(picturesOnly) {
         chooser.picturesOnly = picturesOnly;
         chooser.active = true;
@@ -75,6 +81,8 @@ Rectangle {
             if (deed === People.Ask)
                 view.toldOf("person.asked");
         }
+        onShared: view.toldOf("person.shared")
+        onSharingFailed: view.toldOf("message.failed.contact")
     }
     readonly property Groups groups: Groups {
         messages: view.messages
@@ -92,6 +100,11 @@ Rectangle {
     }
     PersonCard {
         people: view.finder
+        contacts: view.contacts
+        onShareChosen: id => {
+            shareDialog.person = id;
+            shareDialog.active = true;
+        }
         onWriteChosen: key => {
             rail.section = "chats";
             view.messages.conversationKey = key;
@@ -205,7 +218,10 @@ Rectangle {
                 contacts: view.contacts
                 finder: view.finder
                 onPersonChosen: id => view.finder.show(id)
-                onNewGroupChosen: newGroupDialog.active = true
+                onNewGroupChosen: {
+                    newGroupDialog.first = [];
+                    newGroupDialog.active = true;
+                }
                 currentKey: view.messages.conversationKey
                 onChosen: key => view.messages.conversationKey = key
             }
@@ -302,7 +318,7 @@ Rectangle {
                 }
                 Text {
                     id: name
-                    anchors { left: parent.left; leftMargin: 72; right: details.visible ? details.left : seek.left; rightMargin: 12; verticalCenter: parent.verticalCenter; verticalCenterOffset: view.messages.typing ? -9 : 0 }
+                    anchors { left: parent.left; leftMargin: 72; right: details.left; rightMargin: 12; verticalCenter: parent.verticalCenter; verticalCenterOffset: view.messages.typing ? -9 : 0 }
                     text: view.title
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
@@ -319,12 +335,11 @@ Rectangle {
                 }
                 IconButton {
                     id: details
-                    objectName: "groupDetails"
-                    visible: view.messages.conversationKey.startsWith("g:")
+                    objectName: "showDetails"
                     anchors { right: seek.left; rightMargin: 4; verticalCenter: parent.verticalCenter }
-                    drawing: "people"
+                    drawing: "info"
                     ink: panel.active ? Theme.accent : Theme.dim
-                    text: Words.of("group.title")
+                    text: Words.of("details.title")
                     onClicked: panel.wanted = !panel.wanted
                 }
                 IconButton {
@@ -395,12 +410,7 @@ Rectangle {
                 }
                 onBankCardAsked: url => view.messages.loadBankCard(url)
                 onWordsCopied: words => view.messages.copyWords(words)
-                onLinkChosen: url => {
-                    if (view.groups.isLink(url))
-                        view.groups.look(url);
-                    else
-                        Qt.openUrlExternally(url);
-                }
+                onLinkChosen: url => view.openLink(url)
                 onPersonChosen: url => {
                     const [page, uid] = url.split("#uid=");
                     if (uid)
@@ -410,6 +420,7 @@ Rectangle {
                 }
                 onSenderChosen: id => view.finder.show(id)
                 onPictureChosen: localId => {
+                    viewer.keeper = view.messages;
                     viewer.pictures = view.messages.allPictures();
                     viewer.start = viewer.pictures.findIndex(picture => picture.localId === localId);
                     viewer.active = viewer.start >= 0;
@@ -417,6 +428,7 @@ Rectangle {
                 onFileChosen: localId => view.messages.saveFile(localId)
                 onFilmChosen: (localId, url) => {
                     voicePlayer.stop();
+                    filmViewer.keeper = view.messages;
                     filmViewer.localId = localId;
                     filmViewer.url = url;
                     filmViewer.active = true;
@@ -493,21 +505,61 @@ Rectangle {
 
     Loader {
         id: panel
-        // Stays open when another group is chosen.
+        // Stays open when another conversation is chosen.
         property bool wanted
         readonly property bool beside: active && view.width >= 940
-        active: wanted && !view.atSettings && view.messages.conversationKey.startsWith("g:")
+        active: wanted && !view.atSettings && view.chosen
         anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
         width: 300
-        sourceComponent: GroupPanel {
+        sourceComponent: DetailsPanel {
+            messages: view.messages
+            conversations: view.conversations
             groups: view.groups
+            title: view.title
+            face: view.face
             onCloseChosen: panel.wanted = false
             onPersonChosen: id => view.finder.show(id)
-            onAddChosen: addDialog.active = true
+            onAddChosen: {
+                newGroupDialog.first = [view.messages.conversationKey];
+                (isGroup ? addDialog : newGroupDialog).active = true;
+            }
+            onClearChosen: {
+                clearQuestion.key = view.messages.conversationKey;
+                clearQuestion.active = true;
+            }
+            onPicturesChosen: (shared, localId) => {
+                viewer.keeper = shared;
+                viewer.pictures = shared.allPictures();
+                viewer.start = viewer.pictures.findIndex(picture => picture.localId === localId);
+                viewer.active = viewer.start >= 0;
+            }
+            onFilmChosen: (shared, localId, url) => {
+                voicePlayer.stop();
+                filmViewer.keeper = shared;
+                filmViewer.localId = localId;
+                filmViewer.url = url;
+                filmViewer.active = true;
+            }
+            onLinkChosen: url => view.openLink(url)
+            onMessageChosen: localId => view.messages.openAt(view.messages.conversationKey, localId)
             onTextCopied: text => {
                 view.messages.copyWords(text);
                 view.toldOf("group.linkCopied");
             }
+        }
+    }
+    Loader {
+        id: shareDialog
+        property string person
+        active: false
+        sourceComponent: RecipientDialog {
+            conversations: view.conversations
+            contacts: view.contacts
+            title: Words.of("person.share")
+            confirm: Words.of("app.send")
+            visible: true
+            onDecided: keys => view.finder.share(shareDialog.person, keys)
+            onClosed: shareDialog.active = false
         }
     }
     Loader {
@@ -527,12 +579,14 @@ Rectangle {
     }
     Loader {
         id: newGroupDialog
+        property var first: []
         active: false
         sourceComponent: RecipientDialog {
             contacts: view.contacts
             conversations: null
             peopleOnly: true
             without: [view.contacts.notesKey]
+            first: newGroupDialog.first
             nameHint: Words.of("group.name")
             title: Words.of("group.new")
             confirm: Words.of("group.create")
@@ -594,6 +648,8 @@ Rectangle {
     }
     Loader {
         id: filmViewer
+        // Whoever knows the message, to save its file.
+        property var keeper
         property var localId
         property string url
         active: false
@@ -603,11 +659,12 @@ Rectangle {
             localId: filmViewer.localId
             visible: true
             onClosed: filmViewer.active = false
-            onSaveChosen: view.messages.saveFile(filmViewer.localId)
+            onSaveChosen: filmViewer.keeper.saveFile(filmViewer.localId)
         }
     }
     Loader {
         id: viewer
+        property var keeper
         property var pictures: []
         property int start
         active: false
@@ -616,7 +673,7 @@ Rectangle {
             current: viewer.start
             visible: true
             onClosed: viewer.active = false
-            onSaveChosen: localId => view.messages.saveFile(localId)
+            onSaveChosen: localId => viewer.keeper.saveFile(localId)
         }
     }
     Loader {

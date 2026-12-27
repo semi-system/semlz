@@ -1,0 +1,23 @@
+{
+  "what": "Lets someone into a group, or not",
+  "seen": null,
+  "request": {
+    "method": "GET",
+    "params": {
+      "grid": "1000000000000000095",
+      "members": [
+        "1000000000000000012"
+      ],
+      "isApprove": 1
+    },
+    "path": "/api/group/pending-mems/review",
+    "service": "group"
+  },
+  "response": {
+    "1000000000000000012": 0
+  },
+  "notes": [
+    "The request is what Semlz sends to the fake server; there is no real answer yet.",
+    "Each person has a code of their own: 0 done, 166 not allowed, 170 not waiting any more, 178 in the group already."
+  ]
+}

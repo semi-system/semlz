@@ -36,6 +36,7 @@ pub use im_media::{Frame, Picture};
 pub use im_model::{
     FriendRequest, FriendRequests, GroupInfo, GroupSetting, Member, Person, Reminder, Repeat, Role,
 };
+pub use im_store::Shared;
 use live::{Fetched, Knock, Live, Method, Reminding};
 pub use logbook::keep_log;
 pub use stickers::StickerChoice;
@@ -197,6 +198,25 @@ impl Engine {
         within: Option<&ConversationId>,
     ) -> RequestId {
         self.command(|live, request| live.search(request, account, words, within))
+    }
+
+    /// Pictures, files or links of a conversation on this machine, the newest first. Collect them with
+    /// [`Self::take_shared`].
+    pub fn load_shared(
+        &self,
+        account: &AccountId,
+        id: &ConversationId,
+        what: Shared,
+        limit: usize,
+    ) -> RequestId {
+        self.command(|live, request| live.load_shared(request, account, id, what, limit))
+    }
+
+    pub fn take_shared(&self, request: RequestId) -> Option<Vec<MessageRow>> {
+        match self.live()?.take_result(request)? {
+            Fetched::Shared(rows) => Some(rows),
+            _ => None,
+        }
     }
 
     pub fn take_hits(&self, request: RequestId) -> Option<Vec<(ConversationId, MessageRow)>> {

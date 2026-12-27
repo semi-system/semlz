@@ -1,0 +1,21 @@
+{
+  "what": "Makes a link for joining a group",
+  "seen": null,
+  "request": {
+    "method": "GET",
+    "params": {
+      "grid": "1000000000000000095",
+      "imei": "<text 69>"
+    },
+    "path": "/api/group/link/new",
+    "service": "group"
+  },
+  "response": {
+    "link": "https://x.zalo.me/x.jpg",
+    "expiration_date": 1700000000003,
+    "enabled": 1
+  },
+  "notes": [
+    "The request is what Semlz sends to the fake server; there is no real answer yet."
+  ]
+}

@@ -5,8 +5,6 @@ Item {
     id: sure
 
     property string text
-    // On the button that does it.
-    property string sureText: Words.of("app.delete")
     property bool asking
     signal confirmed()
 
@@ -32,7 +30,7 @@ Item {
         anchors.centerIn: parent
         implicitHeight: 34
         kind: "danger"
-        text: sure.sureText
+        text: Words.of("app.delete")
         onClicked: {
             sure.asking = false;
             sure.confirmed();

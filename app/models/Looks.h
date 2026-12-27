@@ -21,5 +21,13 @@ struct Look
 // One for each letter of a text of this length.
 QList<Look> looksOf(const QList<Style> &styles, qsizetype length);
 QList<Style> stylesOf(const QList<Look> &looks);
+struct WebLink
+{
+    qsizetype start = 0;
+    qsizetype length = 0;
+    QString url; // always with http: or https:
+};
+// Addresses of pages in a text, in their order.
+QList<WebLink> linksIn(const QString &text);
 // For an element that shows Qt's small set of tags. Empty if there is nothing special about the text.
 QString styledText(const QString &text, const QList<Mention> &mentions, const QList<Style> &styles);

@@ -1,8 +1,8 @@
 mod common;
 
 use common::{Answer, client, start};
-use im_contacts::{FriendAct, befriend, find_by_phone, friend_requests, profile};
-use im_model::ErrorCode;
+use im_contacts::{FriendAct, befriend, find_by_phone, friend_requests, groups_with, profile};
+use im_model::{ErrorCode, Gender};
 use serde_json::json;
 
 const FIND: &str = "/api/friend/profile/get";
@@ -49,7 +49,8 @@ async fn someone_is_found_by_their_number_or_not() {
 async fn a_profile_says_how_we_stand() {
     let (fake, session) = start().await;
     let path = "/api/social/friend/getprofiles/v2";
-    let about = json!({"userId": "1000002", "displayName": "Chị Ánh", "zaloName": "Ngọc Ánh", "isFr": 1, "isBlocked": 0});
+    let about = json!({"userId": "1000002", "displayName": "Chị Ánh", "zaloName": "Ngọc Ánh", "isFr": 1, "isBlocked": 0,
+        "gender": 1, "cover": "https://a.zdn.vn/c", "phoneNumber": "84900000001"});
     fake.answer(
         path,
         Answer::Data(json!({"changed_profiles": {"1000002": about}})),
@@ -57,8 +58,25 @@ async fn a_profile_says_how_we_stand() {
     let person = profile(&client(), &session, "1000002").await.unwrap();
     assert_eq!((&*person.name, &*person.own_name), ("Chị Ánh", "Ngọc Ánh"));
     assert!(person.is_friend && !person.is_blocked);
+    assert_eq!(
+        (person.gender, &*person.cover, &*person.phone),
+        (Gender::Female, "https://a.zdn.vn/c", "84900000001")
+    );
     let nobody = profile(&client(), &session, "5").await;
     assert_eq!(nobody, Err(ErrorCode::NotFound));
+}
+
+#[tokio::test]
+async fn groups_in_common_are_extra() {
+    let (fake, session) = start().await;
+    assert!(groups_with(&client(), &session, "7").await.is_empty());
+    let path = "/api/friend/group/related";
+    fake.answer(
+        path,
+        Answer::Data(json!({"groupRelateds": {"7": ["91", "92"]}})),
+    );
+    assert_eq!(groups_with(&client(), &session, "7").await, ["91", "92"]);
+    assert_eq!(fake.bodies(path)[1]["friend_ids"], "[\"7\"]");
 }
 
 #[tokio::test]

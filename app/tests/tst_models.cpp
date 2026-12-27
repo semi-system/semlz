@@ -62,6 +62,33 @@ class ModelsTest : public QObject
     Q_OBJECT
 
 private slots:
+    void addressesAreFoundInTexts()
+    {
+        const auto found = [](const QString &text) {
+            QStringList urls;
+            for (const WebLink &link : linksIn(text))
+                urls.append(text.sliced(link.start, link.length) + u" → "_s + link.url);
+            return urls;
+        };
+        QCOMPARE(found(u"Xem https://example.com/a?b=1&c=2, rồi www.example.org."_s),
+                 QStringList({u"https://example.com/a?b=1&c=2 → https://example.com/a?b=1&c=2"_s, u"www.example.org → https://www.example.org"_s}));
+        QCOMPARE(found(u"(http://vi.wikipedia.org/wiki/Hà_Nội_(tỉnh))"_s).size(), 1);
+        QVERIFY(found(u"(http://vi.wikipedia.org/wiki/Hà_Nội_(tỉnh))"_s).first().startsWith(u"http://vi.wikipedia.org/wiki/Hà_Nội_(tỉnh) "));
+        QCOMPARE(found(u"zalo.me/g/abc123"_s), QStringList(u"zalo.me/g/abc123 → https://zalo.me/g/abc123"_s));
+        // Nothing but pages is ever opened.
+        for (const QString &text : {u"javascript://example.com/x"_s, u"file:///c:/x.exe"_s, u"mail@www.example.com"_s, u"http://"_s, u"a.b"_s, u"https://localhost"_s})
+            QCOMPARE(found(text), QStringList());
+    }
+
+    void addressesInTextsAreLinks()
+    {
+        QCOMPARE(styledText(u"a www.b.vn/?x=1&y=2 c"_s, {}, {}), u"a <a href=\"https://www.b.vn/?x=1&amp;y=2\">www.b.vn/?x=1&amp;y=2</a> c"_s);
+        // A style that begins in the middle does not break the address.
+        QCOMPARE(styledText(u"www.b.vn"_s, {}, {{.start = 4, .length = 4, .look = u"b"_s}}),
+                 u"<a href=\"https://www.b.vn\">www.</a><a href=\"https://www.b.vn\"><b>b.vn</b></a>"_s);
+        QCOMPARE(styledText(u"nothing. here"_s, {}, {}), QString());
+    }
+
     void init() { Preferences::instance().setProperty("language", u"vi"_s); }
 
     void textsComeInTheChosenLanguage()

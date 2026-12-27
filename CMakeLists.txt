@@ -119,6 +119,7 @@ qt_add_library(app_models STATIC
   app/models/StickerPicker.cpp app/models/StickerPicker.h
   app/models/VoicePlayer.cpp app/models/VoicePlayer.h
   app/models/VoiceRecorder.cpp app/models/VoiceRecorder.h
+  app/models/SharedModel.cpp app/models/SharedModel.h
   app/models/TimeText.cpp app/models/TimeText.h
   app/models/RowModel.h app/models/RowSync.h)
 target_include_directories(app_models PUBLIC app/models)
@@ -126,7 +127,7 @@ target_link_libraries(app_models PUBLIC app_core Qt6::Gui Qt6::Qml Qt6::Quick)
 
 set_source_files_properties(app/ui/Theme.qml app/ui/Words.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set(qml_files)
-foreach(file ActionButton Avatar Badge BankCard ChatView Composer ContactList CutView ConversationList ConversationMenu FileCard FilmViewer FormatBar GroupPanel Icon LabelsDialog LanguageButton ListTabs LockScreen PasscodeDialog PersonCard IconButton Login Main MentionList MenuList
+foreach(file ActionButton Avatar Badge BankCard ChatView Composer ContactList CutView ConversationList ConversationMenu FileCard FilmViewer FormatBar DetailsPanel Icon LabelsDialog LanguageButton ListTabs LockScreen PasscodeDialog PersonCard IconButton Login Main MentionList MenuList
              MessageList MessageMenu MovingSticker Notice PictureGrid PictureViewer PopupMenu Question Rail RecipientDialog ReactionPill ReminderCard ReminderDialog ReminderStrip RequestList Root ScreenCutter SearchResults Segmented SendDialog SendingRing SettingRow SettingsView Skeleton StatusBanner SureButton StickerPanel TextInputField
              RecordingBar OverlayButton Theme TickBox Toast ToggleSwitch VoiceCard Words)
   set_source_files_properties(app/ui/${file}.qml PROPERTIES QT_RESOURCE_ALIAS ${file}.qml)

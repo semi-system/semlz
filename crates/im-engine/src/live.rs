@@ -99,6 +99,7 @@ pub(crate) enum Fetched {
     Stickers(Vec<StickerId>),
     Members(Vec<Contact>),
     Hits(Vec<(ConversationId, MessageRow)>),
+    Shared(Vec<MessageRow>),
     Size(u64),
     Settings(AccountSettings),
     Reminders(Vec<Reminder>),
@@ -410,7 +411,12 @@ impl Live {
         let id = id.to_owned();
         self.start_job(request, account, async move |_, account| {
             let session = account.session()?;
-            let mut person = im_contacts::profile(&account.http, &session, &id).await?;
+            let (profile, groups) = tokio::join!(
+                im_contacts::profile(&account.http, &session, &id),
+                im_contacts::groups_with(&account.http, &session, &id)
+            );
+            let mut person = profile?;
+            person.groups = groups;
             // The list knows the name we gave them.
             let known = account.contacts();
             let ours = known.iter().find(|contact| {
@@ -984,6 +990,22 @@ impl Live {
             let store = account.store().ok_or(ErrorCode::Unavailable)?;
             let hits = store.search(&words, within.as_ref(), HITS).await;
             Ok(Fetched::Hits(hits.map_err(|_| ErrorCode::Internal)?))
+        });
+    }
+
+    pub(crate) fn load_shared(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        id: &ConversationId,
+        what: im_store::Shared,
+        limit: usize,
+    ) {
+        let id = id.clone();
+        self.start_job(request, account, async move |_, account| {
+            let store = account.store().ok_or(ErrorCode::Unavailable)?;
+            let rows = store.shared(&id, what, limit).await;
+            Ok(Fetched::Shared(rows.map_err(|_| ErrorCode::Internal)?))
         });
     }
 

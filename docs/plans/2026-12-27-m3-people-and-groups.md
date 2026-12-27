@@ -34,9 +34,12 @@ checked in a group made for testing on 2026-12-27.
 
 `im_model::{GroupInfo, Role}`; `im_contacts::groups::{info, act, GroupAct, create, link}`; `Engine::{load_group, group_act, create_group}`.
 
-- [ ] A side panel with members and their roles, pictures and files of the conversation, reminders and settings.
-- [ ] Creating a group, adding and removing people, renaming, a picture, deputies, handing it over, leaving, dissolving.
-- [ ] The link for joining: switching it on and off, copying it, and joining with one after a look at the group.
+- [x] A side panel with members and their roles, pictures and files of the conversation, reminders and settings.
+- [x] Creating a group, adding and removing people, renaming, a picture, deputies, handing it over, leaving, dissolving.
+- [x] The link for joining: switching it on and off, copying it, and joining with one after a look at the group.
+- [x] The card of a person and the panel beside the messages follow the official client: cover, facts, groups in common; pictures, files and links of the conversation.
+- [x] Addresses in texts can be clicked. Links to groups open here, after a look at the group.
+- [ ] What only an owner or a deputy can do was tried against the fake server only. `try_group` does the rest in a group that belongs to the account.
 
 ## Task 4: polls and notes of a group
 

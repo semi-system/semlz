@@ -1,6 +1,8 @@
 #include "Looks.h"
 
 #include <QHash>
+#include <QRegularExpression>
+#include <QUrl>
 
 using namespace Qt::StringLiterals;
 
@@ -90,6 +92,30 @@ static QHash<qsizetype, QString> marksOf(const QString &text, const QList<Style>
     return marks;
 }
 
+QList<WebLink> linksIn(const QString &text)
+{
+    // Most texts have none, and this is asked for every text on the screen.
+    if (!text.contains(u'.') && !text.contains(u"://"))
+        return {};
+    static const QRegularExpression address(uR"((?<![\w@./])(?:https?://|www\.|zalo\.me/)[^\s<>"“”]+)"_s,
+                                            QRegularExpression::CaseInsensitiveOption);
+    QList<WebLink> links;
+    for (auto found = address.globalMatch(text); found.hasNext();) {
+        const QRegularExpressionMatch match = found.next();
+        QStringView page = match.capturedView();
+        // What ends the sentence does not belong to the address, nor does a bracket opened before it.
+        while (!page.isEmpty()
+               && (QStringView(u".,;:!?'…").contains(page.back()) || (page.back() == u')' && page.count(u')') > page.count(u'('))
+                   || (page.back() == u']' && page.count(u']') > page.count(u'['))))
+            page.chop(1);
+        const bool whole = page.startsWith(u"http", Qt::CaseInsensitive);
+        const QUrl url(whole ? page.toString() : u"https://"_s + page.toString(), QUrl::StrictMode);
+        if (url.isValid() && url.host().contains(u'.'))
+            links.append({match.capturedStart(), page.size(), url.toString(QUrl::FullyEncoded)});
+    }
+    return links;
+}
+
 QString styledText(const QString &text, const QList<Mention> &mentions, const QList<Style> &styles)
 {
     QList<Look> looks = looksOf(styles, text.size());
@@ -104,18 +130,24 @@ QString styledText(const QString &text, const QList<Mention> &mentions, const QL
         named = end;
     }
     const QHash<qsizetype, QString> marks = marksOf(text, styles);
-    if (marks.isEmpty() && std::ranges::all_of(looks, &Look::isPlain))
+    const QList<WebLink> links = linksIn(text);
+    if (links.isEmpty() && marks.isEmpty() && std::ranges::all_of(looks, &Look::isPlain))
         return {};
     QString result;
+    auto link = links.begin();
     for (qsizetype start = 0, end = 0; start < text.size(); start = end) {
         const Look look = looks[start];
-        for (end = start + 1; end < text.size() && looks[end] == look && !marks.contains(end); ++end) { }
+        const bool linked = link != links.end() && start >= link->start;
+        const qsizetype limit = link == links.end() ? text.size() : linked ? link->start + link->length : link->start;
+        for (end = start + 1; end < limit && looks[end] == look && !marks.contains(end); ++end) { }
         result += marks.value(start);
         QString open, close;
         const auto tag = [&](const QString &name, const QString &more = {}) {
             open += u'<' + name + more + u'>';
             close.prepend(u"</"_s + name + u'>');
         };
+        if (linked)
+            tag(u"a"_s, u" href=\""_s + link->url.toHtmlEscaped() + u'"');
         if (look.flags & Look::Bold)
             tag(u"b"_s);
         if (look.flags & Look::Italic)
@@ -129,6 +161,8 @@ QString styledText(const QString &text, const QList<Mention> &mentions, const QL
                                + (look.size ? u" size=\""_s + QString::number(look.size < 0 ? 2 : look.size + 3) + u'"' : QString()));
         }
         result += open + text.sliced(start, end - start).toHtmlEscaped().replace(u'\n', u"<br>"_s) + close;
+        if (linked && end == limit)
+            ++link;
     }
     return result;
 }

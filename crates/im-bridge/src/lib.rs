@@ -11,7 +11,7 @@ use std::sync::{Arc, Once};
 use cxx::UniquePtr;
 use im_engine::{
     Engine, EngineConfig, Frame, FriendAct, FriendRequest, GroupAct, GroupSetting, LabelChange,
-    LoginId, PhoneLogin, Repeat, RequestId, StickerChoice, Waker, keep_log, sticker_url,
+    LoginId, PhoneLogin, Repeat, RequestId, Shared, StickerChoice, Waker, keep_log, sticker_url,
 };
 use im_model::{AccountId, ConversationId, ErrorCode, Label, Mention, StickerId, Style};
 
@@ -50,6 +50,18 @@ mod ffi {
         duration_ms: u32,
     }
 
+    enum Gender {
+        Unknown,
+        Male,
+        Female,
+    }
+
+    enum Shared {
+        Pictures,
+        Files,
+        Links,
+    }
+
     #[derive(Clone)]
     struct PersonItem {
         /// Empty if there is nobody.
@@ -59,6 +71,11 @@ mod ffi {
         avatar: String,
         about: String,
         birthday: String,
+        gender: Gender,
+        cover: String,
+        phone: String,
+        /// The ids of groups that both of us are in.
+        groups: Vec<String>,
         is_friend: bool,
         is_blocked: bool,
         /// What was said with a request.
@@ -600,6 +617,15 @@ mod ffi {
         /// `within` is a conversation, or empty for all.
         fn search(self: &Core, account: &str, words: &str, within: &str) -> u64;
         fn take_hits(self: &Core, request: u64) -> Vec<HitItem>;
+        /// The newest first.
+        fn load_shared(
+            self: &Core,
+            account: &str,
+            conversation: &str,
+            what: Shared,
+            limit: usize,
+        ) -> u64;
+        fn take_shared(self: &Core, request: u64) -> Vec<MessageItem>;
         fn measure_pictures(self: &Core, account: &str) -> u64;
         fn take_size(self: &Core, request: u64) -> u64;
         fn clear_pictures(self: &Core, account: &str) -> u64;
@@ -1460,6 +1486,29 @@ impl Core {
         let hits = guard(|| self.engine.take_hits(request)).flatten();
         let hits = hits.unwrap_or_default().into_iter();
         hits.map(hit_item).collect()
+    }
+
+    fn load_shared(
+        &self,
+        account: &str,
+        conversation: &str,
+        what: ffi::Shared,
+        limit: usize,
+    ) -> RequestId {
+        let what = match what {
+            ffi::Shared::Files => Shared::Files,
+            ffi::Shared::Links => Shared::Links,
+            _ => Shared::Pictures,
+        };
+        self.account_command(account, |engine, account| match parse_key(conversation) {
+            Some(id) => engine.load_shared(account, &id, what, limit),
+            None => engine.reject(ErrorCode::NotFound),
+        })
+    }
+
+    fn take_shared(&self, request: RequestId) -> Vec<ffi::MessageItem> {
+        let rows = guard(|| self.engine.take_shared(request)).flatten();
+        rows.unwrap_or_default().iter().map(message_item).collect()
     }
 
     fn measure_pictures(&self, account: &str) -> RequestId {

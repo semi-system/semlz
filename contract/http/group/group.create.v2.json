@@ -1,0 +1,38 @@
+{
+  "what": "Creates a group",
+  "seen": null,
+  "request": {
+    "method": "POST",
+    "params": {
+      "clientId": 1700000000001,
+      "gname": "<text 7>",
+      "gdesc": null,
+      "members": [
+        "1000000000000000012"
+      ],
+      "membersTypes": [
+        -1
+      ],
+      "nameChanged": 1,
+      "createLink": 1,
+      "clientLang": "vi",
+      "imei": "<text 69>",
+      "zsource": 601
+    },
+    "path": "/api/group/create/v2",
+    "service": "group"
+  },
+  "response": {
+    "groupId": "1000000000000000095",
+    "groupType": 1,
+    "sucessMembers": [
+      "1000000000000000012"
+    ],
+    "errorMembers": [],
+    "error_data": {}
+  },
+  "notes": [
+    "The request is what Semlz sends to the fake server; there is no real answer yet.",
+    "`errorMembers` holds those who could not be added, and the answer is a success even then."
+  ]
+}

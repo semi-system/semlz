@@ -1,5 +1,6 @@
 #include "People.h"
 
+#include "Language.h"
 #include "PictureProvider.h"
 
 using namespace Qt::StringLiterals;
@@ -50,6 +51,11 @@ void People::setMessages(MessageModel *messages)
                 emit lookingFailed();
             else if (m_found.id.isEmpty())
                 emit nobodyFound();
+        } else if (m_cards.remove(request)) {
+            if (errorCode)
+                emit sharingFailed();
+            else if (m_cards.isEmpty())
+                emit shared();
         } else if (const auto deed = m_deeds.constFind(request); deed != m_deeds.constEnd()) {
             const auto [what, id] = *deed;
             m_deeds.erase(deed);
@@ -121,8 +127,26 @@ void People::act(const QString &id, Deed deed, const QString &words)
     emit busyChanged();
 }
 
+void People::share(const QString &id, const QStringList &conversationKeys)
+{
+    if (!core())
+        return;
+    for (const QString &key : conversationKeys)
+        m_cards.insert(core()->sendContact(m_messages->account(), key, id));
+}
+
+QString People::phoneText(const QString &phone)
+{
+    if (!phone.startsWith(u"84") || phone.size() != 11)
+        return phone;
+    return u"+84 "_s + phone.sliced(2, 3) + u' ' + phone.sliced(5, 3) + u' ' + phone.sliced(8);
+}
+
 QVariantMap People::toMap(const Person &person) const
 {
+    QStringList groups;
+    for (const QString &group : person.groups)
+        groups.append(u"g:"_s + group);
     return {{u"id"_s, person.id},
             {u"key"_s, u"d:"_s + person.id},
             {u"name"_s, person.name},
@@ -130,6 +154,12 @@ QVariantMap People::toMap(const Person &person) const
             {u"avatar"_s, PictureProvider::source(m_messages->account(), person.avatar)},
             {u"about"_s, person.about},
             {u"birthday"_s, person.birthday},
+            {u"gender"_s, person.gender == Person::Male     ? words(u"person.male"_s)
+                          : person.gender == Person::Female ? words(u"person.female"_s)
+                                                            : QString()},
+            {u"cover"_s, PictureProvider::source(m_messages->account(), person.cover)},
+            {u"phone"_s, phoneText(person.phone)},
+            {u"groups"_s, groups},
             {u"isFriend"_s, person.isFriend},
             {u"isBlocked"_s, person.isBlocked},
             {u"words"_s, person.words}};

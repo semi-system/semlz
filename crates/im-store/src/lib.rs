@@ -25,6 +25,7 @@ use im_model::{
 use rusqlite::{Connection, ErrorCode};
 
 pub use key::DbKey;
+pub use messages::Shared;
 use workers::Workers;
 
 /// Cheap to clone; all clones share the same connections. Reads do not wait for writes.
@@ -480,6 +481,18 @@ impl Store {
         };
         let within = within.cloned();
         self.read(move |db| messages::search(db, &query, within.as_ref(), limit))
+            .await
+    }
+
+    /// Pictures, files or links of a conversation, the newest first.
+    pub async fn shared(
+        &self,
+        conversation: &ConversationId,
+        what: Shared,
+        limit: usize,
+    ) -> Result<Vec<MessageRow>, StoreError> {
+        let conversation = conversation.clone();
+        self.read(move |db| messages::shared(db, &conversation, what, limit))
             .await
     }
 

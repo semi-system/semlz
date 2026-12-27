@@ -323,10 +323,8 @@ QList<ContactRow> CoreClient::contacts(const QString &account) const
     return rows;
 }
 
-QList<MessageRow> CoreClient::messageWindow(const QString &account,
-                                            const QString &conversationKey) const
+static QList<MessageRow> toRows(const rust::Vec<ffi::MessageItem> &items)
 {
-    const auto items = (*d->core)->message_window(Utf8(account), Utf8(conversationKey));
     QList<MessageRow> rows;
     rows.reserve(qsizetype(items.size()));
     for (const ffi::MessageItem &item : items) {
@@ -352,6 +350,21 @@ QList<MessageRow> CoreClient::messageWindow(const QString &account,
                      .reactions = toQt(item.reactions)});
     }
     return rows;
+}
+
+QList<MessageRow> CoreClient::messageWindow(const QString &account, const QString &conversationKey) const
+{
+    return toRows((*d->core)->message_window(Utf8(account), Utf8(conversationKey)));
+}
+
+quint64 CoreClient::loadShared(const QString &account, const QString &conversationKey, Shared what, int limit)
+{
+    return (*d->core)->load_shared(Utf8(account), Utf8(conversationKey), ffi::Shared(quint8(what)), size_t(limit));
+}
+
+QList<MessageRow> CoreClient::takeShared(quint64 request)
+{
+    return toRows((*d->core)->take_shared(request));
 }
 
 quint64 CoreClient::openConversation(const QString &account, const QString &conversationKey)
@@ -579,11 +592,15 @@ void CoreClient::stopVoice()
     (*d->core)->stop_voice();
 }
 
-static Person toQt(const ffi::PersonItem &item)
+static Person personFrom(const ffi::PersonItem &item)
 {
-    return {.id = toQt(item.id), .name = toQt(item.name), .ownName = toQt(item.own_name), .avatar = toQt(item.avatar),
-            .about = toQt(item.about), .birthday = toQt(item.birthday), .isFriend = item.is_friend,
-            .isBlocked = item.is_blocked, .words = toQt(item.words), .received = item.received};
+    Person person{.id = toQt(item.id), .name = toQt(item.name), .ownName = toQt(item.own_name), .avatar = toQt(item.avatar),
+                  .about = toQt(item.about), .birthday = toQt(item.birthday), .gender = Person::Gender(quint8(item.gender)),
+                  .cover = toQt(item.cover), .phone = toQt(item.phone), .groups = {}, .isFriend = item.is_friend,
+                  .isBlocked = item.is_blocked, .words = toQt(item.words), .received = item.received};
+    for (const rust::String &group : item.groups)
+        person.groups.append(toQt(group));
+    return person;
 }
 
 quint64 CoreClient::findPerson(const QString &account, const QString &phone)
@@ -598,7 +615,7 @@ quint64 CoreClient::loadPerson(const QString &account, const QString &id)
 
 Person CoreClient::takePerson(quint64 request)
 {
-    return ::toQt((*d->core)->take_person(request));
+    return personFrom((*d->core)->take_person(request));
 }
 
 quint64 CoreClient::loadFriendRequests(const QString &account)
@@ -610,7 +627,7 @@ QList<Person> CoreClient::takeFriendRequests(quint64 request)
 {
     QList<Person> people;
     for (const ffi::PersonItem &item : (*d->core)->take_friend_requests(request))
-        people.append(::toQt(item));
+        people.append(personFrom(item));
     return people;
 }
 
