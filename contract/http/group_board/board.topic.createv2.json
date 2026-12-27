@@ -1,5 +1,5 @@
 {
-  "what": "Tạo lời nhắc trong nhóm",
+  "what": "Makes a reminder in a group",
   "seen": null,
   "request": {
     "service": "group_board",
@@ -9,18 +9,18 @@
       "grid": "1000000000000000068",
       "type": 0,
       "color": -16245706,
-      "emoji": "<chuỗi 1>",
+      "emoji": "<text 1>",
       "startTime": 1700000000001,
       "duration": -1,
-      "params": "{\"title\":\"<chuỗi 5>\"}",
+      "params": "{\"title\":\"<text 5>\"}",
       "repeat": 0,
       "src": 1,
-      "imei": "<chuỗi 69>",
+      "imei": "<text 69>",
       "pinAct": 0
     }
   },
   "notes": [
-    "Chưa gọi thật: request lấy từ một nguồn tham chiếu.",
-    "`params` bên trong là chuỗi JSON."
+    "Never called: the request comes from a reference project.",
+    "The inner `params` is JSON as text."
   ]
 }

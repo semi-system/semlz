@@ -1,15 +1,15 @@
 {
-  "what": "Gửi chữ có nhắc tên vào nhóm",
+  "what": "Sends text that mentions someone to a group",
   "seen": null,
   "request": {
     "method": "POST",
     "params": {
       "clientId": 9,
       "grid": "7",
-      "imei": "<chuỗi 11>",
+      "imei": "<text 11>",
       "language": "vi",
-      "mentionInfo": "[{\"len\":4,\"pos\":0,\"type\":1,\"uid\":\"<chuỗi 2>\"},{\"len\":5,\"pos\":5,\"type\":0,\"uid\":\"1000004\"}]",
-      "message": "<chuỗi 11>",
+      "mentionInfo": "[{\"len\":4,\"pos\":0,\"type\":1,\"uid\":\"<text 2>\"},{\"len\":5,\"pos\":5,\"type\":0,\"uid\":\"1000004\"}]",
+      "message": "<text 11>",
       "ttl": 0,
       "visibility": 0
     },
@@ -17,7 +17,7 @@
     "service": "group"
   },
   "notes": [
-    "Request lấy từ mã của Semlz khi chạy với máy chủ giả; chưa có response thật.",
-    "Mã hội thoại ngắn (`7`) là của máy chủ giả."
+    "The request is what Semlz sends to the fake server; there is no real answer yet.",
+    "Short conversation ids (`7`) belong to the fake server."
   ]
 }

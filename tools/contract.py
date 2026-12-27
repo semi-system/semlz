@@ -14,7 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 CONTRACT = ROOT / "contract"
-BEGIN, END = "<!-- bắt đầu mục lục -->", "<!-- hết mục lục -->"
+BEGIN, END = "<!-- index -->", "<!-- end of index -->"
 ORDER = ["what", "seen", "code", "request", "sent", "response", "received", "errors", "notes"]
 URL_HOSTS = re.compile(r"(?:https?|wss?)://([^/\"\\ ]+)")
 OWN_HOSTS = re.compile(r"example\.com$|x\.(zalo\.me|zaloapp\.com|zdn\.vn|zadn\.vn|dlfl\.vn)$")
@@ -97,13 +97,13 @@ def index(all_entries, code, contract=CONTRACT):
         place = file.relative_to(contract)
         if place.parent != group:
             group = place.parent
-            title = "Khung WebSocket" if group.name == "socket" else f"HTTP, dịch vụ `{group.name}`"
-            lines += ["", f"### {title}", "", "| Mẫu | Việc | Đã thấy thật | Mã |", "|---|---|---|---|"]
+            title = "WebSocket frames" if group.name == "socket" else f"HTTP, service `{group.name}`"
+            lines += ["", f"### {title}", "", "| Sample | What for | Seen for real | Code |", "|---|---|---|---|"]
         request = entry.get("request", {})
         name = place.stem if group.name == "socket" else f"{request['method']} {request['path']}"
         used = entry.get("code") or code.get(request.get("path"), [])
-        used = ", ".join(f"[{Path(path).name}](../{path})" for path in used) or "chưa dùng"
-        lines.append(f"| [{name}]({place.as_posix()}) | {entry['what']} | {entry['seen'] or 'chưa'} | {used} |")
+        used = ", ".join(f"[{Path(path).name}](../{path})" for path in used) or "not used yet"
+        lines.append(f"| [{name}]({place.as_posix()}) | {entry['what']} | {entry['seen'] or 'no'} | {used} |")
     return "\n".join([*lines, "", END])
 
 

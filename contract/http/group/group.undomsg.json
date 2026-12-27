@@ -1,5 +1,5 @@
 {
-  "what": "Thu hồi tin của mình trong nhóm",
+  "what": "Recalls a message of ours in a group",
   "seen": null,
   "request": {
     "method": "POST",
@@ -7,7 +7,7 @@
       "cliMsgIdUndo": "1001",
       "clientId": 6,
       "grid": "7",
-      "imei": "<chuỗi 11>",
+      "imei": "<text 11>",
       "msgId": "1002",
       "visibility": 0
     },
@@ -15,7 +15,7 @@
     "service": "group"
   },
   "notes": [
-    "Request lấy từ mã của Semlz khi chạy với máy chủ giả; chưa có response thật.",
-    "Mã hội thoại ngắn (`7`) là của máy chủ giả."
+    "The request is what Semlz sends to the fake server; there is no real answer yet.",
+    "Short conversation ids (`7`) belong to the fake server."
   ]
 }

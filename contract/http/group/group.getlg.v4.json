@@ -1,5 +1,5 @@
 {
-  "what": "Mã và phiên bản của các nhóm đang tham gia",
+  "what": "Ids and versions of the groups we are in",
   "seen": "2026-12-27",
   "request": {
     "method": "GET",

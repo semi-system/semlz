@@ -307,7 +307,7 @@ fn file_name(name: &str, extension: Option<&str>) -> String {
     }
 }
 
-/// Numbers that stand for kinds in quotes: see "Loại tin" in docs/protocol/media.md. The first
+/// Numbers that stand for kinds in quotes: see "Kinds of messages" in docs/protocol/media.md. The first
 /// of several is the one we send.
 const KINDS: [(u32, MessageKind); 10] = [
     (1, MessageKind::Text),

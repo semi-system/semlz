@@ -1,53 +1,55 @@
 # Semlz
 
-Ứng dụng nhắn tin cho Windows, Linux và macOS, dùng tài khoản Zalo. Lõi viết bằng Rust, giao diện bằng C++ và Qt 6.
+A messenger for Windows, Linux and macOS that works with Zalo accounts. The core is written in Rust, the interface in C++ and Qt 6.
 
-**Không chính thức.** Semlz không liên quan đến VNG hay Zalo và không được họ xác nhận. Nó nói chuyện với một dịch vụ không công bố
-giao thức: có thể ngừng chạy bất cứ lúc nào, và tài khoản dùng nó có thể bị hạn chế. Hãy thử bằng tài khoản phụ trước.
+**Unofficial.** Semlz is not affiliated with or endorsed by VNG or Zalo. It talks to a service that does not publish its protocol: it may stop working at any
+time, and accounts that use it may be restricted. Try it with a spare account first.
 
-Dự án đang được phát triển, chưa có bản phát hành.
+The project is under development, and nothing has been released yet.
 
-## Đã làm được
+## What works
 
-- Đăng nhập bằng mã QR hoặc số điện thoại, nhiều tài khoản cùng lúc
-- Nhắn riêng và nhắn nhóm: chữ, ảnh, tệp, nhãn dán, trả lời, nhắc tên, cảm xúc, thu hồi
-- Nghe tin thoại và chuyển thành chữ; hiện danh thiếp, vị trí, tài khoản ngân hàng; tạo nhắc hẹn
-- Đã nhận, đã xem, đang nhập; tắt được phần báo cho người khác
-- Xem lại tin người khác đã thu hồi, nếu tin đã tới máy
-- Tìm kiếm không cần dấu, ghim, nhãn, tắt thông báo
-- Thu xuống khay hệ thống; giao diện sáng và tối
+- Signing in with a QR code or a phone number, with several accounts at once
+- Conversations and groups: text, pictures, files, stickers, replies, mentions, reactions, recalling
+- Listening to voice messages and turning them into text; contact cards, places and bank accounts; making reminders
+- Received, seen and typing; what others learn can be switched off
+- Seeing what a recalled message said, if it had reached this computer
+- Search that ignores accents, pins, labels, silenced conversations
+- Staying in the system tray; light and dark
 
-Chưa có: gửi tin thoại, phát video trong ứng dụng, gọi điện, quản lý nhóm, đồng bộ lịch sử từ điện thoại, trò chuyện mã hóa đầu cuối.
+Not yet: sending voice messages, playing videos inside the application, calls, managing groups, syncing history from the phone, end-to-end encrypted
+conversations.
 
-## Riêng tư
+## Privacy
 
-Tin nhắn, ảnh và phiên đăng nhập chỉ nằm trên máy bạn và được mã hóa; khóa nằm trong kho khóa của hệ điều hành. Semlz không có máy
-chủ riêng, không thu thập gì, và chỉ kết nối tới máy chủ của dịch vụ. Nhật ký không ghi nội dung, tên hay mã người dùng.
+Messages, pictures and sessions stay on your computer and are encrypted; the keys are in the system's key store. Semlz has no servers of its own, collects nothing
+and only connects to the servers of the service. The log holds no messages, names or user ids.
 
-## Dựng
+## Building
 
-Trên Ubuntu, hoặc WSL:
+On Ubuntu, or WSL:
 
 ```bash
-bash tools/setup-wsl.sh            # công cụ và Qt 6.10
+bash tools/setup-wsl.sh            # tools and Qt 6.10
 cmake --preset dev && cmake --build --preset dev
 ctest --preset dev
-bash tools/check.sh                # mọi kiểm tra
+bash tools/check.sh                # every check
 ```
 
-Dựng cho Windows từ Linux: `bash tools/setup-windows-cross.sh`, rồi `cmake --preset windows`. CI dựng và kiểm tra trên cả ba hệ điều hành,
-xem [build.yml](.github/workflows/build.yml).
+For Windows from Linux: `bash tools/setup-windows-cross.sh`, then `cmake --preset windows`. CI builds and tests on all three systems, see
+[build.yml](.github/workflows/build.yml).
 
-## Tìm đường trong mã
+## Finding your way
 
-| Nơi | Có gì |
+| Where | What |
 |---|---|
-| [crates](crates) | Lõi, mỗi việc một thư viện; tầng dưới không biết tầng trên |
-| [app](app) | Giao diện |
-| [contract](contract/README.md) | Mẫu của từng yêu cầu, phản hồi và khung trao đổi với máy chủ, đã ẩn danh |
-| [docs/protocol](docs/protocol/README.md) | Giải thích giao thức |
-| [docs/specs](docs/specs), [docs/plans](docs/plans) | Thiết kế và kế hoạch |
+| [crates](crates) | The core, one library for each task; lower layers know nothing of higher ones |
+| [app](app) | The interface |
+| [contract](contract/README.md) | Samples of every request, answer and frame exchanged with the service, with everything personal replaced |
+| [docs/protocol](docs/protocol/README.md) | The protocol explained |
+| [docs/specs](docs/specs), [docs/plans](docs/plans) | Design and plans |
 
-## Giấy phép
+## Licence
 
-[Apache 2.0](LICENSE). Qt được dùng theo LGPL 3.0, FFmpeg theo LGPL 2.1. "Zalo" là nhãn hiệu của chủ sở hữu, chỉ nhắc tới để nói về khả năng tương thích.
+[Apache 2.0](LICENSE). Qt is used under the LGPL 3.0 and FFmpeg under the LGPL 2.1. "Zalo" is a trademark of its owner and is only mentioned to describe
+compatibility.

@@ -1,5 +1,5 @@
 {
-  "what": "Tải một tệp cho nhóm",
+  "what": "Uploads a file for a group",
   "seen": null,
   "code": [
     "crates/im-media/src/upload.rs"
@@ -9,9 +9,9 @@
     "params": {
       "chunkId": 1,
       "clientId": 99,
-      "fileName": "<chuỗi 13>",
+      "fileName": "<text 13>",
       "grid": "7",
-      "imei": "<chuỗi 11>",
+      "imei": "<text 11>",
       "isE2EE": 0,
       "jxl": 0,
       "totalChunk": 3,
@@ -24,8 +24,8 @@
     "service": "file"
   },
   "notes": [
-    "Request lấy từ mã của Semlz khi chạy với máy chủ giả; chưa có response thật.",
-    "Mã hội thoại ngắn (`7`) là của máy chủ giả.",
-    "`type=11` với nhóm."
+    "The request is what Semlz sends to the fake server; there is no real answer yet.",
+    "Short conversation ids (`7`) belong to the fake server.",
+    "`type=11` for groups."
   ]
 }

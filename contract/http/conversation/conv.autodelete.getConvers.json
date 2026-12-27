@@ -1,5 +1,5 @@
 {
-  "what": "Các hội thoại có tin tự xóa",
+  "what": "Conversations whose messages delete themselves",
   "seen": "2026-12-27",
   "request": {
     "method": "GET",
@@ -11,6 +11,6 @@
     "convers": []
   },
   "notes": [
-    "Chưa có hội thoại nào như vậy, nên chưa biết hình dạng của một mục."
+    "There was no such conversation yet, so the form of an entry is unknown."
   ]
 }

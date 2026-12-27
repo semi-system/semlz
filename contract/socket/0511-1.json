@@ -1,5 +1,5 @@
 {
-  "what": "Tin đã lỡ trong nhóm",
+  "what": "Missed messages of groups",
   "seen": "2026-12-27",
   "code": [
     "crates/im-chat/src/realtime.rs"
@@ -29,8 +29,8 @@
           "at": 0,
           "cliMsgId": "1700000000196",
           "cmd": 511,
-          "content": "<chuỗi 14>",
-          "dName": "<chuỗi 22>",
+          "content": "<text 14>",
+          "dName": "<text 22>",
           "idTo": "1000000000000000197",
           "mentions": [
             {

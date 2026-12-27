@@ -1,10 +1,10 @@
 {
-  "what": "Các hội thoại đã lưu trữ",
+  "what": "Archived conversations",
   "seen": "2026-12-27",
   "request": {
     "method": "GET",
     "params": {
-      "imei": "<chuỗi 69>",
+      "imei": "<text 69>",
       "version": 1
     },
     "path": "/api/archivedchat/list",
@@ -20,6 +20,6 @@
     "version": 1700000000081
   },
   "notes": [
-    "`type`: 0 là một người; nhóm chưa thấy."
+    "`type`: 0 is one person; no group was seen yet."
   ]
 }

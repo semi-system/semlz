@@ -1,5 +1,5 @@
 {
-  "what": "Tải một tệp lên, từng mảnh",
+  "what": "Uploads a file, piece by piece",
   "seen": "2026-12-27",
   "code": [
     "crates/im-media/src/upload.rs"
@@ -9,8 +9,8 @@
     "params": {
       "chunkId": 1,
       "clientId": 1700000000354,
-      "fileName": "<chuỗi 11>",
-      "imei": "<chuỗi 69>",
+      "fileName": "<text 11>",
+      "imei": "<text 69>",
       "isE2EE": 0,
       "jxl": 0,
       "toid": "1000000000000000012",
@@ -26,10 +26,10 @@
   "response": {
     "chunkId": 1,
     "clientFileId": 1700000000354,
-    "fileId": "<chuỗi 2>",
+    "fileId": "<text 2>",
     "finished": 0
   },
   "notes": [
-    "`fileId` là -1 cho đến mảnh cuối. Địa chỉ của tệp đến sau, qua khung 601 với `file_done`."
+    "`fileId` is -1 until the last piece. The file's address comes later, in frame 601 with `file_done`."
   ]
 }

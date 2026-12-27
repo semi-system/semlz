@@ -1,5 +1,5 @@
 {
-  "what": "Chuyển một tin thoại thành chữ",
+  "what": "Turns a voice message into text",
   "seen": "2026-12-27",
   "request": {
     "method": "POST",
@@ -10,10 +10,10 @@
     "service": "ai_features"
   },
   "response": {
-    "req_id": "<chuỗi 36>"
+    "req_id": "<text 36>"
   },
   "notes": [
-    "`url` là địa chỉ của tin thoại, như trong tin.",
-    "Chữ đến sau qua khung 601 hoặc hàng đợi 603: `act_type` là `voice2text`, `act` là `convert_finish`, `data` là chuỗi JSON `{err, has_more, req_id, text, url}`. Xem socket/0603-1.json."
+    "`url` is the address of the voice message, as in the message.",
+    "The text comes later, in frame 601 or queue 603: `act_type` is `voice2text`, `act` is `convert_finish`, `data` is JSON as text: `{err, has_more, req_id, text, url}`. See socket/0603-1.json."
   ]
 }

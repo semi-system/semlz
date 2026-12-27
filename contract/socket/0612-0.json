@@ -1,5 +1,5 @@
 {
-  "what": "Cảm xúc mới",
+  "what": "New reactions",
   "seen": "2026-12-27",
   "code": [
     "crates/im-chat/src/reactions.rs"
@@ -35,7 +35,7 @@
           "actionId": "1700000000321",
           "cliMsgId": "1700000000319",
           "content": "{\"rIcon\":\"/-heart\",\"rMsg\":[{\"cMsgID\":1700000000311,\"gMsgID\":1000000000312,\"msgType\":1}],\"rType\":5,\"source\":6}",
-          "dName": "<chuỗi 13>",
+          "dName": "<text 13>",
           "idTo": "1000000000000000012",
           "msgId": "1000000000320",
           "msgType": "chat.reaction",
@@ -49,6 +49,6 @@
     "error_message": ""
   },
   "notes": [
-    "`content` là chuỗi JSON; `rMsg[0].gMsgID` là tin được thả."
+    "`content` is JSON as text; `rMsg[0].gMsgID` is the message."
   ]
 }

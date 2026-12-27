@@ -1,18 +1,18 @@
 {
-  "what": "Báo đã xem",
+  "what": "Tells that we have seen a message",
   "seen": null,
   "request": {
     "method": "POST",
     "params": {
-      "imei": "<chuỗi 11>",
+      "imei": "<text 11>",
       "msgInfos": "{\"data\":[{\"at\":0,\"cmd\":0,\"cmi\":\"1001\",\"di\":\"0\",\"gmi\":\"1002\",\"mt\":\"chat.photo\",\"si\":\"1000003\",\"st\":0,\"ts\":5}],\"senderId\":\"7\"}"
     },
     "path": "/api/message/seenv2",
     "service": "chat"
   },
   "notes": [
-    "Request lấy từ mã của Semlz khi chạy với máy chủ giả; chưa có response thật.",
-    "Mã hội thoại ngắn (`7`) là của máy chủ giả.",
-    "Đã gọi thật ngày 2026-12-27, máy chủ nhận (HTTP 200); chưa ghi mẫu response."
+    "The request is what Semlz sends to the fake server; there is no real answer yet.",
+    "Short conversation ids (`7`) belong to the fake server.",
+    "Called for real on 2026-12-27 and accepted (HTTP 200); the answer was not recorded."
   ]
 }

@@ -80,7 +80,7 @@ impl ClientIds {
     }
 }
 
-/// See "Gửi chữ", "Trả lời" in docs/protocol/messages.md and "Nhãn dán" in media.md.
+/// See "Sending text", "Replying" in docs/protocol/messages.md and "Stickers" in media.md.
 fn request(
     session: &AuthorizedSession,
     message: &Outgoing<'_>,
@@ -167,7 +167,7 @@ fn request(
     Some((service, paths[usize::from(!direct)], body))
 }
 
-/// See "Tải lên" in docs/protocol/media.md.
+/// See "Uploading" in docs/protocol/media.md.
 fn add_photo(
     body: &mut Value,
     client_id: u64,

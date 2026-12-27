@@ -1,10 +1,10 @@
 {
-  "what": "Các hội thoại đã ghim",
+  "what": "Pinned conversations",
   "seen": "2026-12-27",
   "request": {
     "method": "GET",
     "params": {
-      "imei": "<chuỗi 69>"
+      "imei": "<text 69>"
     },
     "path": "/api/pinconvers/list",
     "service": "conversation"
@@ -17,6 +17,6 @@
     "version": 1700000000068
   },
   "notes": [
-    "Tiền tố của mã: `u` là một người, `g` là nhóm."
+    "Prefix of the id: `u` for one person, `g` for a group."
   ]
 }

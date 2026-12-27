@@ -1,5 +1,5 @@
 {
-  "what": "Tin đã lỡ, trò chuyện hai người",
+  "what": "Missed messages of conversations of two",
   "seen": "2026-12-27",
   "code": [
     "crates/im-chat/src/realtime.rs"
@@ -42,8 +42,8 @@
           "at": 5,
           "cliMsgId": "1700000000387",
           "cmd": 510,
-          "content": "<chuỗi 34>",
-          "dName": "<chuỗi 13>",
+          "content": "<text 34>",
+          "dName": "<text 13>",
           "idTo": "1000000000000000012",
           "msgId": "1000000000386",
           "msgType": "webchat",
@@ -64,9 +64,9 @@
             "attach": "",
             "cliMsgId": "1700000000315",
             "cliMsgType": 1,
-            "fromD": "<chuỗi 13>",
+            "fromD": "<text 13>",
             "globalMsgId": "1000000000316",
-            "msg": "<chuỗi 19>",
+            "msg": "<text 19>",
             "ownerId": "100000000000000067",
             "ts": 1700000000392,
             "ttl": 0
@@ -95,7 +95,7 @@
             "globalMsgId": 1000000000316,
             "srcId": 0
           },
-          "dName": "<chuỗi 13>",
+          "dName": "<text 13>",
           "idTo": "1000000000000000012",
           "msgId": "1000000000396",
           "msgType": "chat.undo",
@@ -119,12 +119,12 @@
             "childnumber": 0,
             "description": "",
             "href": "https://x.zdn.vn/x.jpg",
-            "params": "{\"contentId\":\"1000000438\",\"convertible\":\"<chuỗi 3>\",\"group_layout_id\":1700000000401,\"hd\":\"https://x.zdn.vn/x.jpg\",\"hdSize\":10206,\"height\":740,\"id_in_group\":0,\"is_group_layout\":1,\"is_original\":0,\"rawUrl\":\"https://x.zdn.vn/x.jpg\",\"total_item_in_group\":2,\"width\":1207}",
+            "params": "{\"contentId\":\"1000000438\",\"convertible\":\"<text 3>\",\"group_layout_id\":1700000000401,\"hd\":\"https://x.zdn.vn/x.jpg\",\"hdSize\":10206,\"height\":740,\"id_in_group\":0,\"is_group_layout\":1,\"is_original\":0,\"rawUrl\":\"https://x.zdn.vn/x.jpg\",\"total_item_in_group\":2,\"width\":1207}",
             "thumb": "https://x.zdn.vn/x.jpg",
-            "title": "<chuỗi 22>",
+            "title": "<text 22>",
             "type": ""
           },
-          "dName": "<chuỗi 13>",
+          "dName": "<text 13>",
           "extraData": "{\"groupMediaMsg\":{\"groupLayoutId\":\"1700000000401\"}}",
           "idTo": "1000000000000000012",
           "msgId": "1000000000399",
@@ -135,7 +135,7 @@
             "countUnread": 1,
             "platformType": 2
           },
-          "previewThumb": "<chuỗi 256>",
+          "previewThumb": "<text 256>",
           "realMsgId": "0",
           "st": 3,
           "status": 1,
@@ -158,12 +158,12 @@
             "childnumber": 0,
             "description": "",
             "href": "https://x.zdn.vn/x",
-            "params": "{\"checksum\":\"<chuỗi 32>\",\"checksumSha\":\"<chuỗi 4>\",\"duration\":0,\"fType\":1,\"fdata\":\"{}\",\"fileExt\":\"<chuỗi 3>\",\"fileSize\":\"1000407\",\"tHeight\":386,\"tWidth\":516}",
+            "params": "{\"checksum\":\"<text 32>\",\"checksumSha\":\"<text 4>\",\"duration\":0,\"fType\":1,\"fdata\":\"{}\",\"fileExt\":\"<text 3>\",\"fileSize\":\"1000407\",\"tHeight\":386,\"tWidth\":516}",
             "thumb": "https://x.zdn.vn/x.jpg",
-            "title": "<chuỗi 11>",
+            "title": "<text 11>",
             "type": ""
           },
-          "dName": "<chuỗi 13>",
+          "dName": "<text 13>",
           "idTo": "1000000000000000012",
           "msgId": "1000000000355",
           "msgType": "share.file",
@@ -201,7 +201,7 @@
               "uidTo": 1000000000000000012
             }
           ],
-          "dName": "<chuỗi 13>",
+          "dName": "<text 13>",
           "idTo": "1000000000000000012",
           "msgId": "1000000000412",
           "msgType": "chat.delete",
@@ -225,7 +225,7 @@
             "id": 10425,
             "type": 7
           },
-          "dName": "<chuỗi 13>",
+          "dName": "<text 13>",
           "idTo": "1000000000000000012",
           "msgId": "1000000000422",
           "msgType": "chat.sticker",
@@ -262,7 +262,7 @@
             "title": "",
             "type": ""
           },
-          "dName": "<chuỗi 22>",
+          "dName": "<text 22>",
           "idTo": "0",
           "msgId": "1000000000466",
           "msgType": "chat.voice",
@@ -299,14 +299,14 @@
           "content": {
             "action": "show.profile",
             "childnumber": 0,
-            "description": "<chuỗi 31>",
+            "description": "<text 31>",
             "href": "https://x.zadn.vn/x.png",
-            "params": "{\"actions\":[{\"actionId\":\"<chuỗi 20>\",\"data\":\"{\\\"act\\\":\\\"create_reminder11\\\",\\\"act_type\\\":\\\"oneone\\\",\\\"data\\\":\\\"{\\\\\\\"color\\\\\\\":-10000575,\\\\\\\"createTime\\\\\\\":1700000000576,\\\\\\\"creatorUid\\\\\\\":\\\\\\\"0\\\\\\\",\\\\\\\"editTime\\\\\\\":1700000000576,\\\\\\\"editorUid\\\\\\\":\\\\\\\"0\\\\\\\",\\\\\\\"emoji\\\\\\\":\\\\\\\"<chuỗi 1>\\\\\\\",\\\\\\\"mode\\\\\\\":1,\\\\\\\"onlyMe\\\\\\\":0,\\\\\\\"params\\\\\\\":{\\\\\\\"title\\\\\\\":\\\\\\\"<chuỗi 18>\\\\\\\"},\\\\\\\"reminderId\\\\\\\":\\\\\\\"100000000000000577\\\\\\\",\\\\\\\"repeat\\\\\\\":0,\\\\\\\"repeatRule\\\\\\\":[],\\\\\\\"startTime\\\\\\\":1700000000578,\\\\\\\"toUid\\\\\\\":\\\\\\\"0\\\\\\\",\\\\\\\"type\\\\\\\":0}\\\"}\",\"data_popup\":null,\"id_tracking\":1700000000641,\"isMain\":0,\"is_tracking\":true,\"name\":\"\"}],\"header\":\"\",\"isMain\":0,\"layoutType\":2,\"notifyTxt\":\"<chuỗi 20>\",\"previewTxt\":\"<chuỗi 20>\"}",
+            "params": "{\"actions\":[{\"actionId\":\"<text 20>\",\"data\":\"{\\\"act\\\":\\\"create_reminder11\\\",\\\"act_type\\\":\\\"oneone\\\",\\\"data\\\":\\\"{\\\\\\\"color\\\\\\\":-10000575,\\\\\\\"createTime\\\\\\\":1700000000576,\\\\\\\"creatorUid\\\\\\\":\\\\\\\"0\\\\\\\",\\\\\\\"editTime\\\\\\\":1700000000576,\\\\\\\"editorUid\\\\\\\":\\\\\\\"0\\\\\\\",\\\\\\\"emoji\\\\\\\":\\\\\\\"<text 1>\\\\\\\",\\\\\\\"mode\\\\\\\":1,\\\\\\\"onlyMe\\\\\\\":0,\\\\\\\"params\\\\\\\":{\\\\\\\"title\\\\\\\":\\\\\\\"<text 18>\\\\\\\"},\\\\\\\"reminderId\\\\\\\":\\\\\\\"100000000000000577\\\\\\\",\\\\\\\"repeat\\\\\\\":0,\\\\\\\"repeatRule\\\\\\\":[],\\\\\\\"startTime\\\\\\\":1700000000578,\\\\\\\"toUid\\\\\\\":\\\\\\\"0\\\\\\\",\\\\\\\"type\\\\\\\":0}\\\"}\",\"data_popup\":null,\"id_tracking\":1700000000641,\"isMain\":0,\"is_tracking\":true,\"name\":\"\"}],\"header\":\"\",\"isMain\":0,\"layoutType\":2,\"notifyTxt\":\"<text 20>\",\"previewTxt\":\"<text 20>\"}",
             "thumb": "https://x.zadn.vn/x.png",
-            "title": "<chuỗi 20>",
+            "title": "<text 20>",
             "type": "8"
           },
-          "dName": "<chuỗi 13>",
+          "dName": "<text 13>",
           "idTo": "1000000000000000012",
           "msgId": "1000000000640",
           "msgType": "chat.ecard",
@@ -336,14 +336,14 @@
           "content": {
             "action": "",
             "childnumber": 0,
-            "description": "<chuỗi 63>",
+            "description": "<text 63>",
             "href": "",
             "params": "{\"isUserLocation\":1,\"latitude\":\"21.0245\",\"longitude\":\"105.857\",\"placeId\":\"\"}",
             "thumb": "",
             "title": "",
             "type": ""
           },
-          "dName": "<chuỗi 22>",
+          "dName": "<text 22>",
           "idTo": "0",
           "msgId": "1000000000652",
           "msgType": "chat.location.new",
@@ -377,10 +377,10 @@
             "href": "https://x.zalo.me/x",
             "params": "100000000000000067",
             "thumb": "https://x.zadn.vn/x.jpg",
-            "title": "<chuỗi 13>",
+            "title": "<text 13>",
             "type": ""
           },
-          "dName": "<chuỗi 22>",
+          "dName": "<text 22>",
           "idTo": "0",
           "msgId": "1000000000660",
           "msgType": "chat.recommended",
@@ -412,12 +412,12 @@
             "childnumber": 0,
             "description": "",
             "href": "",
-            "params": "{\"bubbleItem\":{\"checksum\":\"<chuỗi 32>\",\"content_time\":1700000000674,\"data_type\":2,\"data_url\":\"https://x.zadn.vn/x\",\"version\":25,\"zinstantdata_id\":\"<chuỗi 16>\",\"zit\":\"<chuỗi 162>\"},\"canPin\":1,\"canUndo\":1,\"customMsg\":{\"highLightsV2\":[],\"msg\":{\"en\":\"<chuỗi 14>\",\"vi\":\"<chuỗi 21>\"}},\"item\":{\"checksum\":\"<chuỗi 32>\",\"content_time\":1700000000674,\"data_type\":2,\"data_url\":\"https://x.zadn.vn/x\",\"version\":25,\"zinstantdata_id\":\"<chuỗi 16>\",\"zit\":\"<chuỗi 162>\"},\"layoutType\":2,\"metaData\":\"{\\\"<chuỗi 8>\\\":0,\\\"a\\\":0,\\\"c\\\":1,\\\"p\\\":\\\"<chuỗi 7>\\\",\\\"pars_v\\\":0,\\\"s\\\":2}\",\"pcItem\":{\"checksum\":\"<chuỗi 32>\",\"content_time\":1700000000674,\"data_type\":4,\"data_url\":\"https://x.zadn.vn/x\",\"version\":25,\"zinstantdata_id\":\"<chuỗi 16>\",\"zit\":\"<chuỗi 162>\"},\"type\":0}",
+            "params": "{\"bubbleItem\":{\"checksum\":\"<text 32>\",\"content_time\":1700000000674,\"data_type\":2,\"data_url\":\"https://x.zadn.vn/x\",\"version\":25,\"zinstantdata_id\":\"<text 16>\",\"zit\":\"<text 162>\"},\"canPin\":1,\"canUndo\":1,\"customMsg\":{\"highLightsV2\":[],\"msg\":{\"en\":\"<text 14>\",\"vi\":\"<text 21>\"}},\"item\":{\"checksum\":\"<text 32>\",\"content_time\":1700000000674,\"data_type\":2,\"data_url\":\"https://x.zadn.vn/x\",\"version\":25,\"zinstantdata_id\":\"<text 16>\",\"zit\":\"<text 162>\"},\"layoutType\":2,\"metaData\":\"{\\\"<text 8>\\\":0,\\\"a\\\":0,\\\"c\\\":1,\\\"p\\\":\\\"<text 7>\\\",\\\"pars_v\\\":0,\\\"s\\\":2}\",\"pcItem\":{\"checksum\":\"<text 32>\",\"content_time\":1700000000674,\"data_type\":4,\"data_url\":\"https://x.zadn.vn/x\",\"version\":25,\"zinstantdata_id\":\"<text 16>\",\"zit\":\"<text 162>\"},\"type\":0}",
             "thumb": "",
             "title": "",
             "type": ""
           },
-          "dName": "<chuỗi 22>",
+          "dName": "<text 22>",
           "idTo": "0",
           "msgId": "1000000000672",
           "msgType": "chat.webcontent",
@@ -449,12 +449,12 @@
             "childnumber": 0,
             "description": "",
             "href": "",
-            "params": "{\"actions\":[{\"actionColor\":-10000206,\"actionData\":\"{\\\"mode\\\":1,\\\"onlyMe\\\":0,\\\"openTimePicker\\\":1,\\\"topicId\\\":100000000000000612}\",\"actionLabelv2\":{\"en\":\"<chuỗi 4>\",\"my\":\"<chuỗi 4>\",\"vi\":\"<chuỗi 3>\"},\"actionType\":\"<chuỗi 29>\"}],\"highLightsV2\":[{\"dpn\":\"<chuỗi 13>\",\"ignoreNickname\":0,\"ts\":0,\"type\":0,\"uid\":100000000000000067},{\"dpn\":\"<chuỗi 18>\",\"ignoreNickname\":0,\"ts\":0,\"type\":1,\"uid\":1000000000000000207}],\"iconUrl\":\"https://x.zadn.vn/x.png\",\"msg\":{\"en\":\"<chuỗi 45>\",\"my\":\"<chuỗi 45>\",\"vi\":\"<chuỗi 34>\"},\"totalUpdateMem\":0}",
+            "params": "{\"actions\":[{\"actionColor\":-10000206,\"actionData\":\"{\\\"mode\\\":1,\\\"onlyMe\\\":0,\\\"openTimePicker\\\":1,\\\"topicId\\\":100000000000000612}\",\"actionLabelv2\":{\"en\":\"<text 4>\",\"my\":\"<text 4>\",\"vi\":\"<text 3>\"},\"actionType\":\"<text 29>\"}],\"highLightsV2\":[{\"dpn\":\"<text 13>\",\"ignoreNickname\":0,\"ts\":0,\"type\":0,\"uid\":100000000000000067},{\"dpn\":\"<text 18>\",\"ignoreNickname\":0,\"ts\":0,\"type\":1,\"uid\":1000000000000000207}],\"iconUrl\":\"https://x.zadn.vn/x.png\",\"msg\":{\"en\":\"<text 45>\",\"my\":\"<text 45>\",\"vi\":\"<text 34>\"},\"totalUpdateMem\":0}",
             "thumb": "",
-            "title": "<chuỗi 58>",
+            "title": "<text 58>",
             "type": ""
           },
-          "dName": "<chuỗi 11>",
+          "dName": "<text 11>",
           "idTo": "0",
           "msgId": "1000000000645",
           "msgType": "webchat",
@@ -495,7 +495,7 @@
     "error_message": ""
   },
   "notes": [
-    "Kéo bằng `lastActionId` của lần trước. Mỗi loại tin có một mẫu trong `msgs`.",
-    "`chat.location.new` vị trí; `chat.recommended` với `recommened.user` danh thiếp, `params` là mã người đó; `chat.ecard` báo nhắc hẹn; `chat.webcontent` nội dung do dịch vụ tự vẽ, như thẻ ngân hàng (`zinstant.bankcard`), chỉ có `customMsg.msg` là chữ; `webchat` với `msginfo.actionlist` là thông báo."
+    "Pull with the last `lastActionId`. `msgs` has a sample of each kind.",
+    "`chat.location.new` is a place; `chat.recommended` with `recommened.user` a contact card, whose `params` is that person's id; `chat.ecard` announces a reminder; `chat.webcontent` is drawn by the service, such as a bank card (`zinstant.bankcard`), with only `customMsg.msg` as words; `webchat` with `msginfo.actionlist` is a notice."
   ]
 }

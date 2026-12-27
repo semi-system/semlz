@@ -1,22 +1,22 @@
 {
-  "what": "Lưu lại mọi thẻ phân loại",
+  "what": "Saves all labels",
   "seen": "2026-12-27",
   "request": {
     "service": "label",
     "method": "POST",
     "path": "/api/convlabel/update",
     "params": {
-      "labelData": "[{\"color\":\"<chuỗi 7>\",\"conversations\":[],\"createTime\":1700000000069,\"emoji\":\"\",\"id\":1,\"offset\":1,\"text\":\"<chuỗi 10>\",\"textKey\":\"\"}]",
+      "labelData": "[{\"color\":\"<text 7>\",\"conversations\":[],\"createTime\":1700000000069,\"emoji\":\"\",\"id\":1,\"offset\":1,\"text\":\"<text 10>\",\"textKey\":\"\"}]",
       "version": 1,
-      "imei": "<chuỗi 69>"
+      "imei": "<text 69>"
     }
   },
   "response": {
-    "labelData": "[{\"color\":\"<chuỗi 7>\",\"conversations\":[\"u1000000000000000012\"],\"createTime\":1700000000611,\"emoji\":\"\",\"id\":1,\"offset\":1,\"text\":\"<chuỗi 10>\",\"textKey\":\"\"}]",
+    "labelData": "[{\"color\":\"<text 7>\",\"conversations\":[\"u1000000000000000012\"],\"createTime\":1700000000611,\"emoji\":\"\",\"id\":1,\"offset\":1,\"text\":\"<text 10>\",\"textKey\":\"\"}]",
     "lastUpdateTime": 1700000000617,
     "version": 2
   },
   "notes": [
-    "Gửi cả danh sách, kèm `version` vừa đọc; `version` tăng 1 sau mỗi lần. Đọc lại ngay trước khi gửi để không ghi đè thay đổi từ điện thoại, và giữ nguyên trường không hiểu."
+    "Send the whole list with the `version` that was just read; each time it grows by 1. Read again right before sending, so that changes from the phone are not lost, and keep fields that are not understood."
   ]
 }

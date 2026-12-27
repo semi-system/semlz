@@ -1,5 +1,5 @@
 {
-  "what": "Gửi nhãn dán vào nhóm",
+  "what": "Sends a sticker to a group",
   "seen": null,
   "request": {
     "method": "POST",
@@ -7,7 +7,7 @@
       "cateId": 10006,
       "clientId": 99,
       "grid": "7",
-      "imei": "<chuỗi 11>",
+      "imei": "<text 11>",
       "stickerId": 10007,
       "ttl": 0,
       "type": 3,
@@ -17,7 +17,7 @@
     "service": "group"
   },
   "notes": [
-    "Request lấy từ mã của Semlz khi chạy với máy chủ giả; chưa có response thật.",
-    "Mã hội thoại ngắn (`7`) là của máy chủ giả."
+    "The request is what Semlz sends to the fake server; there is no real answer yet.",
+    "Short conversation ids (`7`) belong to the fake server."
   ]
 }

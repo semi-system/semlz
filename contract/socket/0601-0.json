@@ -1,5 +1,5 @@
 {
-  "what": "Báo việc xong: ảnh, tệp đã sẵn sàng",
+  "what": "Something was done, such as an upload",
   "seen": "2026-12-27",
   "code": [
     "crates/im-chat/src/realtime.rs",
@@ -81,6 +81,6 @@
     "error_message": ""
   },
   "notes": [
-    "Mọi loại `act_type` đã thấy nằm ở 0603-1."
+    "Every `act_type` seen so far is in 0603-1."
   ]
 }

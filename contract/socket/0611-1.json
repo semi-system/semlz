@@ -1,5 +1,5 @@
 {
-  "what": "Cảm xúc đã lỡ trong nhóm",
+  "what": "Missed reactions of groups",
   "seen": "2026-12-27",
   "code": [
     "crates/im-chat/src/reactions.rs"

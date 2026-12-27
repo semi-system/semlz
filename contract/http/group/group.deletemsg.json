@@ -1,5 +1,5 @@
 {
-  "what": "Xóa tin trong nhóm ở phía mình",
+  "what": "Deletes messages of a group on our side",
   "seen": null,
   "request": {
     "method": "POST",
@@ -20,7 +20,7 @@
     "service": "group"
   },
   "notes": [
-    "Request lấy từ mã của Semlz khi chạy với máy chủ giả; chưa có response thật.",
-    "Mã hội thoại ngắn (`7`) là của máy chủ giả."
+    "The request is what Semlz sends to the fake server; there is no real answer yet.",
+    "Short conversation ids (`7`) belong to the fake server."
   ]
 }

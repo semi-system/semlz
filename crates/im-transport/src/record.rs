@@ -167,7 +167,7 @@ mod on {
             {
                 return masked_url(&url, host);
             }
-            format!("<chuỗi {}>", text.chars().count())
+            format!("<text {}>", text.chars().count())
         }
 
         /// As many digits as before. Times stay times.

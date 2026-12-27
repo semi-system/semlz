@@ -9,7 +9,7 @@ const QUIET_ZONE: usize = 4;
 /// A multiple of eight, so that every module fills whole bytes at one bit per point.
 const POINTS_PER_MODULE: usize = 8;
 
-/// Draws a sign-in code as a PNG: see "Khi mã đổi" in docs/protocol/login.md. Tokens consist of
+/// Draws a sign-in code as a PNG: see "When the code changes" in docs/protocol/login.md. Tokens consist of
 /// letters, digits and a few signs; anything else is not one and gives `None`.
 ///
 /// The code lives for about ten seconds, so it carries as little error correction as possible:

@@ -1,5 +1,5 @@
 {
-  "what": "Gửi ảnh đã tải lên vào nhóm",
+  "what": "Sends an uploaded picture to a group",
   "seen": null,
   "request": {
     "method": "POST",
@@ -13,9 +13,9 @@
       "hdUrl": "https://x.zdn.vn/x",
       "height": 8,
       "idInGroup": 1,
-      "imei": "<chuỗi 11>",
+      "imei": "<text 11>",
       "isGroupLayout": 1,
-      "jcp": "{\"convertible\":\"<chuỗi 3>\"}",
+      "jcp": "{\"convertible\":\"<text 3>\"}",
       "oriUrl": "https://x.zdn.vn/x",
       "photoId": 77,
       "rawUrl": "https://x.zdn.vn/x",
@@ -29,7 +29,7 @@
     "service": "file"
   },
   "notes": [
-    "Request lấy từ mã của Semlz khi chạy với máy chủ giả; chưa có response thật.",
-    "Mã hội thoại ngắn (`7`) là của máy chủ giả."
+    "The request is what Semlz sends to the fake server; there is no real answer yet.",
+    "Short conversation ids (`7`) belong to the fake server."
   ]
 }

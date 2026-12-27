@@ -1,10 +1,10 @@
 {
-  "what": "Lời nhắc trong cuộc trò chuyện hai người",
+  "what": "Reminders of a conversation of two",
   "seen": "2026-12-27",
   "request": {
     "method": "GET",
     "params": {
-      "imei": "<chuỗi 69>",
+      "imei": "<text 69>",
       "objectData": "{\"board_type\":1,\"count\":20,\"last_id\":0,\"last_type\":0,\"page\":1,\"uid\":\"1000000000000000012\"}"
     },
     "path": "/api/board/oneone/list",
@@ -16,12 +16,12 @@
       "createTime": 1700000000070,
       "creatorUid": "100000000000000067",
       "editTime": 1700000000070,
-      "emoji": "<chuỗi 1>",
+      "emoji": "<text 1>",
       "endTime": 0,
       "onlyMe": 0,
       "params": {
         "setTitle": true,
-        "title": "<chuỗi 18>"
+        "title": "<text 18>"
       },
       "reminderId": "100000000000000071",
       "repeat": 0,
@@ -32,9 +32,9 @@
     }
   ],
   "errors": {
-    "-1": "không có lời nhắc nào"
+    "-1": "there are none"
   },
   "notes": [
-    "Trả về danh sách trần."
+    "The answer is a bare list."
   ]
 }

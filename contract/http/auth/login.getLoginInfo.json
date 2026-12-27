@@ -1,11 +1,11 @@
 {
-  "what": "Khóa phiên, danh sách máy chủ, cấu hình",
+  "what": "Session key, list of servers, configuration",
   "seen": "2026-12-27",
   "request": {
     "method": "GET",
     "params": {
-      "computer_name": "<chuỗi 2>",
-      "imei": "<chuỗi 69>",
+      "computer_name": "<text 2>",
+      "imei": "<text 69>",
       "language": "vi",
       "ts": 1700000000001
     },
@@ -14,8 +14,8 @@
   },
   "response": {
     "auth_ext_info": {
-      "enk": "<chuỗi 24>",
-      "viewer_key": "<chuỗi 334>"
+      "enk": "<text 24>",
+      "viewer_key": "<text 334>"
     },
     "config_pages": {
       "popup_pages": [
@@ -30,9 +30,9 @@
       "https://x.zdn.vn/x.jpg",
       "https://x.zdn.vn/x.jpg"
     ],
-    "dkey": "<chuỗi 32>",
+    "dkey": "<text 32>",
     "extra_ver": {
-      "alias": "<chuỗi 2>",
+      "alias": "<text 2>",
       "friend": "1700000000006",
       "phonebook": 0,
       "ver_giphy_cate": 0,
@@ -46,7 +46,7 @@
     "need_update_account": 0,
     "oa_push_what_new": "1000000000000000003",
     "phone_number": "10000000009",
-    "public_ip": "<chuỗi 14>",
+    "public_ip": "<text 14>",
     "qos_interval": 1010,
     "qos_setting": {
       "apiUrl": "https://example.com/x",
@@ -63,14 +63,14 @@
     "qos_url": "https://example.com/x",
     "send2me_id": "1000000000000000012",
     "send2me_legacyName": {
-      "EN": "<chuỗi 8>",
-      "MY": "<chuỗi 8>",
-      "VI": "<chuỗi 13>"
+      "EN": "<text 8>",
+      "MY": "<text 8>",
+      "VI": "<text 13>"
     },
     "send2me_name": {
-      "EN": "<chuỗi 12>",
-      "MY": "<chuỗi 12>",
-      "VI": "<chuỗi 12>"
+      "EN": "<text 12>",
+      "MY": "<text 12>",
+      "VI": "<text 12>"
     },
     "session_to_web": {
       "enable": 0
@@ -487,9 +487,9 @@
             },
             "cate_shop": [
               {
-                "en": "<chuỗi 30>",
+                "en": "<text 30>",
                 "id": 0,
-                "vi": "<chuỗi 29>"
+                "vi": "<text 29>"
               }
             ],
             "enable_bt_upgrade_ba": 1,
@@ -533,13 +533,13 @@
             },
             "ttl_duration_badges": {
               "1000018": {
-                "bg_color": "<chuỗi 7>",
+                "bg_color": "<text 7>",
                 "label": {
-                  "en": "<chuỗi 13>",
-                  "vi": "<chuỗi 13>"
+                  "en": "<text 13>",
+                  "vi": "<text 13>"
                 },
                 "link": "https://example.com/x",
-                "title_color": "<chuỗi 7>"
+                "title_color": "<text 7>"
               }
             }
           }
@@ -569,7 +569,7 @@
           "enableOverQueue": true,
           "enableResume": true,
           "isMobileSupport": true,
-          "useTheme": "<chuỗi 2>"
+          "useTheme": "<text 2>"
         },
         "db_migrate": {
           "auto_remind_modal_timeout": 10000026,
@@ -582,7 +582,7 @@
             {
               "enable": 1,
               "run": 1,
-              "src": "<chuỗi 4>"
+              "src": "<text 4>"
             }
           ]
         },
@@ -597,13 +597,13 @@
               "max_byte": 1000027,
               "max_req": 10,
               "min_reset_time": 10028,
-              "src": "<chuỗi 4>"
+              "src": "<text 4>"
             }
           ],
           "ticks": [
             {
               "min_tick_ts": 10021,
-              "src": "<chuỗi 4>"
+              "src": "<text 4>"
             }
           ]
         },
@@ -623,7 +623,7 @@
           "enable": true,
           "force_reset": false,
           "group": {
-            "<chuỗi 30>": false,
+            "<text 30>": false,
             "ack_group_sessions_stale": false,
             "enable_grlist_sync_check": false
           },
@@ -688,24 +688,24 @@
                 "desc": {
                   "pc": [
                     {
-                      "text": "<chuỗi 109>"
+                      "text": "<text 109>"
                     }
                   ],
                   "web": [
                     {
-                      "text": "<chuỗi 112>"
+                      "text": "<text 112>"
                     }
                   ]
                 },
                 "suggestion": {
                   "pc": [
                     {
-                      "text": "<chuỗi 63>"
+                      "text": "<text 63>"
                     }
                   ],
                   "web": [
                     {
-                      "text": "<chuỗi 84>"
+                      "text": "<text 84>"
                     }
                   ]
                 }
@@ -714,12 +714,12 @@
                 "desc": {
                   "pc": [
                     {
-                      "text": "<chuỗi 61>"
+                      "text": "<text 61>"
                     }
                   ],
                   "web": [
                     {
-                      "text": "<chuỗi 105>"
+                      "text": "<text 105>"
                     }
                   ]
                 }
@@ -728,7 +728,7 @@
                 "suggestion": {
                   "web": [
                     {
-                      "text": "<chuỗi 89>"
+                      "text": "<text 89>"
                     }
                   ]
                 }
@@ -737,12 +737,12 @@
                 "desc": {
                   "pc": [
                     {
-                      "text": "<chuỗi 61>"
+                      "text": "<text 61>"
                     }
                   ],
                   "web": [
                     {
-                      "text": "<chuỗi 77>"
+                      "text": "<text 77>"
                     }
                   ]
                 }
@@ -751,12 +751,12 @@
                 "desc": {
                   "pc": [
                     {
-                      "text": "<chuỗi 77>"
+                      "text": "<text 77>"
                     }
                   ],
                   "web": [
                     {
-                      "text": "<chuỗi 77>"
+                      "text": "<text 77>"
                     }
                   ]
                 }
@@ -765,12 +765,12 @@
                 "desc": {
                   "pc": [
                     {
-                      "text": "<chuỗi 61>"
+                      "text": "<text 61>"
                     }
                   ],
                   "web": [
                     {
-                      "text": "<chuỗi 77>"
+                      "text": "<text 77>"
                     }
                   ]
                 }
@@ -779,21 +779,21 @@
                 "desc": {
                   "pc": [
                     {
-                      "text": "<chuỗi 100>"
+                      "text": "<text 100>"
                     }
                   ]
                 },
                 "suggestion": {
                   "pc": [
                     {
-                      "text": "<chuỗi 65>"
+                      "text": "<text 65>"
                     }
                   ]
                 },
                 "title": {
                   "pc": [
                     {
-                      "text": "<chuỗi 30>"
+                      "text": "<text 30>"
                     }
                   ]
                 }
@@ -836,8 +836,8 @@
           "link_regist_catalog": "https://x.zalo.me/x",
           "link_tutorial_catalog": "https://x.zalo.me/x",
           "list_keyword_suggest": [
-            "<chuỗi 3>",
-            "<chuỗi 5>"
+            "<text 3>",
+            "<text 5>"
           ]
         },
         "quick_message": {
@@ -1053,18 +1053,18 @@
             "popover": {
               "contentUrl": "",
               "cta": {
-                "en": "<chuỗi 18>",
+                "en": "<text 18>",
                 "link": "https://example.com/x",
-                "vi": "<chuỗi 20>"
+                "vi": "<text 20>"
               },
               "description": {
-                "en": "<chuỗi 113>",
-                "vi": "<chuỗi 118>"
+                "en": "<text 113>",
+                "vi": "<text 118>"
               },
               "imageUrl": "",
               "title": {
-                "en": "<chuỗi 41>",
-                "vi": "<chuỗi 32>"
+                "en": "<text 41>",
+                "vi": "<text 32>"
               }
             }
           },
@@ -1091,7 +1091,7 @@
       "gif": {
         "enable_gif": 1,
         "enable_warning_gif": 1,
-        "google_key": "<chuỗi 39>",
+        "google_key": "<text 39>",
         "max_gif_size": 1055,
         "max_height": 480,
         "max_width": 640
@@ -1102,8 +1102,8 @@
             "avt_template": [
               "https://x.zaloapp.com/x.jpg"
             ],
-            "title_en": "<chuỗi 6>",
-            "title_vn": "<chuỗi 8>"
+            "title_en": "<text 6>",
+            "title_vn": "<text 8>"
           }
         ],
         "enable_media_store": 1,
@@ -1116,8 +1116,8 @@
           -1000057
         ],
         "topic_emojies": [
-          "<chuỗi 1>",
-          "<chuỗi 1>"
+          "<text 1>",
+          "<text 1>"
         ]
       },
       "group_poll": {
@@ -1126,8 +1126,8 @@
         "min_options": 2
       },
       "invitation": {
-        "text_buttuon_csc": "<chuỗi 8>",
-        "text_show_csc": "<chuỗi 93>"
+        "text_buttuon_csc": "<text 8>",
+        "text_show_csc": "<text 93>"
       },
       "keepalive": {
         "alway_keepalive": 1,
@@ -1161,7 +1161,7 @@
         "max_size_share_file_v2": 300,
         "max_size_share_file_v3": 1066,
         "next_file_time": 1023,
-        "restricted_ext": "<chuỗi 19>"
+        "restricted_ext": "<text 19>"
       },
       "sticker": {
         "avt_group_template": [
@@ -1169,8 +1169,8 @@
             "avt_template": [
               "https://x.zaloapp.com/x.jpg"
             ],
-            "title_en": "<chuỗi 6>",
-            "title_vn": "<chuỗi 8>"
+            "title_en": "<text 6>",
+            "title_vn": "<text 8>"
           }
         ],
         "enable_media_store": 1,
@@ -1183,8 +1183,8 @@
           -1000057
         ],
         "topic_emojies": [
-          "<chuỗi 1>",
-          "<chuỗi 1>"
+          "<text 1>",
+          "<text 1>"
         ]
       }
     },
@@ -1194,7 +1194,7 @@
     },
     "uid": "100000000000000067",
     "user_mode": 0,
-    "viewerkey": "<chuỗi 66>",
+    "viewerkey": "<text 66>",
     "zalo_cloud": {
       "z_cloud": {}
     },
@@ -1205,12 +1205,12 @@
       "min_time_submit": 1010
     },
     "zcloud": {
-      "enk": "<chuỗi 44>",
-      "viewer_key": "<chuỗi 216>"
+      "enk": "<text 44>",
+      "viewer_key": "<text 216>"
     },
     "zfamily": {
-      "enk": "<chuỗi 44>",
-      "viewer_key": "<chuỗi 216>"
+      "enk": "<text 44>",
+      "viewer_key": "<text 216>"
     },
     "zpw_cht": "https://x.zalo.me/x",
     "zpw_chts": [
@@ -1243,7 +1243,7 @@
       "https://x.zalo.me/x",
       "https://x.zalo.me/x"
     ],
-    "zpw_enk": "<chuỗi 24>",
+    "zpw_enk": "<text 24>",
     "zpw_service_map": {
       "chat_lp": "https://x.zalo.me/x",
       "chat_photo": "https://x.zalo.me/x",
@@ -1412,19 +1412,19 @@
         "https://x.zalo.me/x"
       ]
     },
-    "zpw_wpsk": "<chuỗi 87>",
+    "zpw_wpsk": "<text 87>",
     "zpw_ws": [
       "wss://x.zalo.me/x",
       "wss://x.zalo.me/x"
     ]
   },
   "errors": {
-    "600": "hết phiên",
-    "102": "phiên vừa xác nhận chưa kịp ghi nhận, thử lại",
-    "-102": "hết phiên"
+    "600": "the session has ended",
+    "102": "the session was only just confirmed, try again",
+    "-102": "the session has ended"
   },
   "notes": [
-    "Trước khi có phiên: tham số niêm phong theo envelope.md, mục \"Trước khi đăng nhập\".",
-    "Semlz chỉ dùng `uid`, `zpw_enk`, `zpw_ws`, `zpw_service_map_v3`, `send2me_id`, `display_name`."
+    "Before there is a session: parameters are sealed as in envelope.md, \"Before signing in\".",
+    "Semlz only uses `uid`, `zpw_enk`, `zpw_ws`, `zpw_service_map_v3`, `send2me_id`, `display_name`."
   ]
 }

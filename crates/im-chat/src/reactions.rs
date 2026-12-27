@@ -7,7 +7,7 @@ use crate::content::unfold;
 use crate::parse::{id, number};
 use crate::send::wire_id;
 
-/// The server's codes for icons and their numbers: see "Cảm xúc" in docs/protocol/messages.md.
+/// The server's codes for icons and their numbers: see "Reactions" in docs/protocol/messages.md.
 // One of them ends with a space on the wire, but nowhere else.
 const ICONS: [(&str, i64); 6] = [
     ("/-heart", 5),

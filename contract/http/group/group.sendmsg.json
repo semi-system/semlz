@@ -1,20 +1,20 @@
 {
-  "what": "Gửi chữ vào nhóm",
+  "what": "Sends text to a group",
   "seen": null,
   "request": {
     "method": "POST",
     "params": {
       "clientId": 100,
       "grid": "7",
-      "imei": "<chuỗi 11>",
-      "message": "<chuỗi 4>",
+      "imei": "<text 11>",
+      "message": "<text 4>",
       "visibility": 0
     },
     "path": "/api/group/sendmsg",
     "service": "group"
   },
   "notes": [
-    "Request lấy từ mã của Semlz khi chạy với máy chủ giả; chưa có response thật.",
-    "Mã hội thoại ngắn (`7`) là của máy chủ giả."
+    "The request is what Semlz sends to the fake server; there is no real answer yet.",
+    "Short conversation ids (`7`) belong to the fake server."
   ]
 }

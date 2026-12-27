@@ -1,4 +1,4 @@
-//! See "Nhãn dán" in docs/protocol/media.md.
+//! See "Stickers" in docs/protocol/media.md.
 
 use std::io::Read;
 

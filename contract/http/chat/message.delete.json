@@ -1,11 +1,11 @@
 {
-  "what": "Xóa tin ở phía mình",
+  "what": "Deletes messages on our side",
   "seen": "2026-12-27",
   "request": {
     "method": "POST",
     "params": {
       "cliMsgId": 1700000000485,
-      "imei": "<chuỗi 69>",
+      "imei": "<text 69>",
       "msgs": [
         {
           "cliMsgId": 1700000000481,

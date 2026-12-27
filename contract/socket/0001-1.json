@@ -1,5 +1,5 @@
 {
-  "what": "Khung đầu tiên: khóa của kết nối và các hàng đợi",
+  "what": "The first frame: the connection's key and its queues",
   "seen": "2026-12-27",
   "code": [
     "crates/im-chat/src/realtime.rs"
@@ -11,53 +11,53 @@
   "received": {
     "data": {
       "bk_cmds": {
-        "510_1": "<chuỗi 5>",
-        "511_1": "<chuỗi 5>",
-        "603_1": "<chuỗi 5>",
-        "610_1": "<chuỗi 5>",
-        "611_1": "<chuỗi 5>"
+        "510_1": "<text 5>",
+        "511_1": "<text 5>",
+        "603_1": "<text 5>",
+        "610_1": "<text 5>",
+        "611_1": "<text 5>"
       },
       "ctrl_qCmds": [
         {
           "cmd": 610,
-          "queueName": "<chuỗi 5>",
+          "queueName": "<text 5>",
           "subCmd": 1
         },
         {
           "cmd": 611,
-          "queueName": "<chuỗi 5>",
+          "queueName": "<text 5>",
           "subCmd": 1
         },
         {
           "cmd": 603,
-          "queueName": "<chuỗi 5>",
+          "queueName": "<text 5>",
           "subCmd": 1
         }
       ],
       "qCmds": [
         {
           "cmd": 513,
-          "queueName": "<chuỗi 5>",
+          "queueName": "<text 5>",
           "subCmd": 0
         },
         {
           "cmd": 516,
-          "queueName": "<chuỗi 5>",
+          "queueName": "<text 5>",
           "subCmd": 0
         },
         {
           "cmd": 518,
-          "queueName": "<chuỗi 5>",
+          "queueName": "<text 5>",
           "subCmd": 0
         },
         {
           "cmd": 510,
-          "queueName": "<chuỗi 5>",
+          "queueName": "<text 5>",
           "subCmd": 1
         },
         {
           "cmd": 511,
-          "queueName": "<chuỗi 5>",
+          "queueName": "<text 5>",
           "subCmd": 1
         }
       ]
@@ -66,6 +66,6 @@
     "error_message": ""
   },
   "notes": [
-    "`key` đã được bộ giải mã lấy ra. Chỉ kéo những hàng đợi được liệt kê."
+    "The decoder has already taken out `key`. Only pull the listed queues."
   ]
 }

@@ -1,5 +1,5 @@
 {
-  "what": "Xóa lời nhắc trong nhóm",
+  "what": "Removes a reminder in a group",
   "seen": null,
   "request": {
     "service": "group_board",
@@ -8,10 +8,10 @@
     "params": {
       "grid": "1000000000000000068",
       "topicId": "100000000000000071",
-      "imei": "<chuỗi 69>"
+      "imei": "<text 69>"
     }
   },
   "notes": [
-    "Chưa gọi thật: request lấy từ một nguồn tham chiếu."
+    "Never called: the request comes from a reference project."
   ]
 }

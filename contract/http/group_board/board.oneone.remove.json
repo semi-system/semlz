@@ -1,5 +1,5 @@
 {
-  "what": "Xóa lời nhắc của hai người",
+  "what": "Removes a reminder of two people",
   "seen": "2026-12-27",
   "request": {
     "method": "POST",
@@ -12,6 +12,6 @@
   },
   "response": 100000072,
   "notes": [
-    "Trả về một số, chưa rõ nghĩa."
+    "Answers with a number whose meaning is unknown."
   ]
 }

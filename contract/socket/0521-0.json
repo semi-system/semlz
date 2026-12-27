@@ -1,5 +1,5 @@
 {
-  "what": "Tin mới trong nhóm",
+  "what": "New messages of groups",
   "seen": null,
   "code": [
     "crates/im-chat/src/realtime.rs"
@@ -9,6 +9,6 @@
     "sub": 0
   },
   "notes": [
-    "Tin nằm ở `data.groupMsgs`, từng tin như ở 0511-1. Chưa ghi được khung thật."
+    "They are in `data.groupMsgs`, each as in 0511-1. No real frame was recorded yet."
   ]
 }

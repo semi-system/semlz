@@ -1,10 +1,10 @@
 {
-  "what": "Lời mời kết bạn",
+  "what": "Requests to become friends",
   "seen": "2026-12-27",
   "request": {
     "method": "GET",
     "params": {
-      "imei": "<chuỗi 69>"
+      "imei": "<text 69>"
     },
     "path": "/api/friend/requested/list",
     "service": "friend"
@@ -14,26 +14,26 @@
       "avatar": "https://x.zadn.vn/x.jpg",
       "bizPkg": {
         "label": {
-          "EN": "<chuỗi 8>",
-          "VI": "<chuỗi 8>",
+          "EN": "<text 8>",
+          "VI": "<text 8>",
           "bg_color": "",
           "title_color": ""
         },
         "pkgId": 0
       },
-      "displayName": "<chuỗi 13>",
+      "displayName": "<text 13>",
       "fReqInfo": {
-        "message": "<chuỗi 31>",
+        "message": "<text 31>",
         "src": -1,
         "time": -1
       },
-      "globalId": "<chuỗi 32>",
+      "globalId": "<text 32>",
       "isEnterpriseAccount": 0,
       "userId": "1000000000000000085",
-      "zaloName": "<chuỗi 13>"
+      "zaloName": "<text 13>"
     }
   },
   "notes": [
-    "Khóa của mỗi mục là mã người dùng."
+    "The key of each entry is the user's id."
   ]
 }

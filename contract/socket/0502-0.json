@@ -1,5 +1,5 @@
 {
-  "what": "Người kia đã nhận, đã xem",
+  "what": "The other side has received or seen something",
   "seen": "2026-12-27",
   "code": [
     "crates/im-chat/src/receipts.rs"
@@ -41,7 +41,7 @@
     "error_message": ""
   },
   "notes": [
-    "Người nằm ở `deliveredUids`, `seenUids`, hoặc `idTo` trong `seens`. Mốc là `realMsgId`, là \"0\" thì dùng `msgId`.",
-    "Không có \"đã xem\" khi một trong hai bên tắt `display_seen_status` (xem http/auth/setting.me.json)."
+    "The person is in `deliveredUids`, `seenUids`, or `idTo` within `seens`. The message is `realMsgId`, or `msgId` if that is \"0\".",
+    "There is no \"seen\" if either side has switched off `display_seen_status` (see http/auth/setting.me.json)."
   ]
 }

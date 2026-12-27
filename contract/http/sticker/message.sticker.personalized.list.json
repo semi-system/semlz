@@ -1,5 +1,5 @@
 {
-  "what": "Các bộ nhãn dán của tài khoản",
+  "what": "Sticker packs of the account",
   "seen": "2026-12-27",
   "code": [
     "crates/im-chat/src/stickers.rs"

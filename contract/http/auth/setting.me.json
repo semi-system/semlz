@@ -1,5 +1,5 @@
 {
-  "what": "Cài đặt của tài khoản, chung cho mọi thiết bị",
+  "what": "Settings of the account, for all of its devices",
   "seen": "2026-12-27",
   "request": {
     "method": "GET",
@@ -24,7 +24,7 @@
     "view_birthday": 0
   },
   "notes": [
-    "Gọi ở máy chủ đăng nhập (`wpa.chat.zalo.me`), dùng khóa phiên như các dịch vụ khác.",
-    "`display_seen_status` là 0 thì tài khoản không gửi và cũng không nhận \"đã xem\"."
+    "Asked where one signs in (`wpa.chat.zalo.me`), with the session key like other services.",
+    "With `display_seen_status` 0 the account neither sends nor gets \"seen\"."
   ]
 }

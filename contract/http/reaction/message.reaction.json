@@ -1,5 +1,5 @@
 {
-  "what": "Thả, gỡ cảm xúc",
+  "what": "Reacts, or takes it back",
   "seen": "2026-12-27",
   "request": {
     "method": "POST",
@@ -19,6 +19,6 @@
     "msgIds": "[1000000000320]"
   },
   "notes": [
-    "`rType` -1 và `rIcon` trống là gỡ."
+    "`rType` -1 with an empty `rIcon` takes it back."
   ]
 }

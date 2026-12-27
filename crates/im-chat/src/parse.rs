@@ -4,7 +4,7 @@ use serde_json::Value;
 
 use crate::content;
 
-/// Reads `msgs` and `groupMsgs`: see "Tin đến" in docs/protocol/messages.md. Entries that make
+/// Reads `msgs` and `groupMsgs`: see "Incoming messages" in docs/protocol/messages.md. Entries that make
 /// no sense are left out. `live` tells newly arrived messages from history.
 pub fn parse_messages(data: &Value, self_uid: &str, live: bool) -> Vec<IncomingMessage> {
     let list = |name: &str, kind| {
@@ -63,7 +63,7 @@ fn parse(
     })
 }
 
-/// See "Thu hồi" in docs/protocol/messages.md.
+/// See "Recalling" in docs/protocol/messages.md.
 fn recalls(entry: &Value) -> Option<Recalled> {
     if entry["msgType"] != "chat.undo" {
         return None;

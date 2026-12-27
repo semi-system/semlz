@@ -1,90 +1,92 @@
-# Ảnh, tệp và nhãn dán
+# Pictures, files and stickers
 
-## Loại tin
+## Kinds of messages
 
-`msgType` cho biết loại. `content` là đối tượng hoặc chuỗi JSON; `content.params` cũng vậy. **[đối chiếu]**
+`msgType` tells the kind. `content` is an object or JSON as text, and so is `content.params`. **[agreed]**
 
-| `msgType` | Loại | Số khi trích dẫn |
+| `msgType` | Kind | Number in quotes |
 |---|---|---|
-| `webchat`, `chat.text` | chữ | 1 |
-| `chat.photo` | ảnh | 32 |
-| `chat.sticker` | nhãn dán | 36 |
-| `chat.doodle` | ảnh vẽ tay, xử lý như ảnh | 37 |
-| `chat.recommended` | liên kết, danh thiếp, hoặc thông báo cuộc gọi | 38 |
-| `chat.link` | liên kết | 40 |
+| `webchat`, `chat.text` | text | 1 |
+| `chat.photo` | picture | 32 |
+| `chat.sticker` | sticker | 36 |
+| `chat.doodle` | drawing by hand, treated as a picture | 37 |
+| `chat.recommended` | link, contact card, or a notice about a call | 38 |
+| `chat.link` | link | 40 |
 | `chat.video.msg`, `chat.video` | video | 44 |
-| `chat.voice` | tin thoại | 31 |
-| `share.file`, `chat.file` | tệp | 46 |
-| `chat.gif` | ảnh động | 49 |
+| `chat.voice` | voice message | 31 |
+| `share.file`, `chat.file` | file | 46 |
+| `chat.gif` | animated picture | 49 |
+| `chat.location.new` | place | |
+| `chat.ecard` | reminder or another notice | |
+| `chat.webcontent` | drawn by the service, such as a bank card | |
 
-Loại khác lưu nguyên văn và hiện dòng thay thế.
+Other kinds are kept as they came and shown as a line that says so.
 
-### Trường trong `content`
+### Fields in `content`
 
-| Thứ cần | Lấy từ, theo thứ tự |
+| What we need | Where from, in this order |
 |---|---|
-| Địa chỉ | `href`, `normalUrl`, `hdUrl`, `oriUrl` |
-| Bản xem trước | `thumb`, `thumbUrl` |
-| Bản nét của ảnh | `params.hd`, `hdUrl`. Bong bóng hiện `href`, vì `thumb` quá nhỏ |
-| Lời kèm ảnh | `title`, rồi `description`. Bỏ qua khi trùng tên tệp trong địa chỉ **[một nguồn]** |
-| Tên tệp | `title`; thiếu đuôi thì thêm `params.fileExt` |
-| Cỡ tệp | `params.fileSize`, `params.totalSize` (số hoặc chuỗi) |
-| Rộng, cao | `params.width`, `params.height` |
-| Thời lượng | `params.duration`, mili giây **[một nguồn]** |
-| Âm thanh của tin thoại | `params.m4a`, rồi `href` |
+| Address | `href`, `normalUrl`, `hdUrl`, `oriUrl` |
+| Preview | `thumb`, `thumbUrl` |
+| Sharp version of a picture | `params.hd`, `hdUrl`. Bubbles show `href`, because `thumb` is too small |
+| Words with a picture | `title`, then `description`. Skipped if they equal the file name in the address **[one source]** |
+| File name | `title`; `params.fileExt` is added if the ending is missing |
+| File size | `params.fileSize`, `params.totalSize` (number or text) |
+| Width, height | `params.width`, `params.height` |
+| Duration | `params.duration`, in ms **[live, 2026-12-27]** |
+| Sound of a voice message | `params.m4a`, then `href`. AAC-LC, 16 kHz, one channel, bare (ADTS) **[live, 2026-12-27]** |
 
-Nhãn dán: `content` là `{"id": n, "catId": n, "type": n}`. Ảnh tĩnh ở
-`https://zalo-api.zadn.vn/api/emoticon/sticker/webpc?eid={id}&size=130`. **[đối chiếu]**
+Stickers: `content` is `{"id": n, "catId": n, "type": n}`. The still picture is at
+`https://zalo-api.zadn.vn/api/emoticon/sticker/webpc?eid={id}&size=130`. **[agreed]**
 
-### Nhóm ảnh
+### Albums
 
-Ảnh gửi cùng lúc có chung `params.group_layout_id`, kèm `id_in_group` (từ 0) và `total_item_in_group`. **[đối chiếu]**
+Pictures that were sent together share `params.group_layout_id`, with `id_in_group` (from 0) and `total_item_in_group`. **[agreed]**
 
-## Tải về
+## Downloading
 
-GET thẳng địa chỉ trong tin, chỉ khi là HTTPS tới tên miền tin cậy hoặc `dlfl.vn`, nơi giữ tệp người khác gửi
-**[thật, 2026-12-27]**. Không gửi cookie. Chạy được với cả ảnh lẫn tệp. **[thật, 2026-12-27]**
+GET the address in the message directly, but only over HTTPS and only from trusted domains or `dlfl.vn`, where files from others are kept
+**[live, 2026-12-27]**. Send no cookies. This works for pictures as well as files. **[live, 2026-12-27]**
 
-## Tải lên
+## Uploading
 
-Dịch vụ `file`, dự phòng `https://tt-files-wpa.chat.zalo.me`. **[thật với tin riêng, 2026-12-27]** Hai bước.
+The service is `file`, otherwise `https://tt-files-wpa.chat.zalo.me`. **[live for one person, 2026-12-27]** Two steps.
 
-**1. Từng mảnh 2 MB.** `POST` dạng multipart, trường `chunkContent` mang tên tệp; `params` mã hóa nằm trên query cùng
-`type` = 2 (riêng) hoặc 11 (nhóm).
+**1. Pieces of 2 MB.** A multipart `POST` whose field `chunkContent` carries the file name; the sealed `params` are in the query, with
+`type` = 2 (one person) or 11 (group).
 
-| | Riêng | Nhóm |
+| | One person | Group |
 |---|---|---|
-| Ảnh | `/api/message/photo_original/upload` | `/api/group/photo_original/upload` |
-| Tệp, video | `/api/message/asyncfile/upload` | `/api/group/asyncfile/upload` |
+| Picture | `/api/message/photo_original/upload` | `/api/group/photo_original/upload` |
+| File, video | `/api/message/asyncfile/upload` | `/api/group/asyncfile/upload` |
 
 `{"totalChunk", "fileName", "clientId", "totalSize", "imei", "isE2EE": 0, "jxl": 0, "chunkId": 1…, "toid" | "grid"}`
 
-`clientId` giống nhau ở mọi mảnh. Phản hồi của mảnh cuối có `photoId, normalUrl, hdUrl, thumbUrl` (ảnh) hoặc `fileId`,
-`clientFileId` (tệp).
+`clientId` is the same for all pieces. The answer to the last one has `photoId, normalUrl, hdUrl, thumbUrl` (picture) or `fileId`,
+`clientFileId` (file).
 
-**2. Gửi tin.**
+**2. Sending the message.**
 
-- Ảnh: `…/photo_original/send` với `photoId, clientId (chuỗi), desc, width, height, rawUrl, hdUrl, thumbUrl, hdSize (chuỗi), imei,
-  zsource: -1, ttl: 0, jcp: "{\"convertible\":\"jxl\"}"`; riêng thêm `toid, normalUrl`; nhóm thêm `grid, oriUrl`.
-  Nhiều ảnh thì mỗi ảnh thêm `groupLayoutId, isGroupLayout: 1, idInGroup, totalItemInGroup, extMsgProp:
-  "{\"groupMediaMsg\":{\"groupLayoutId\":…}}"`, và `desc` phải trống: lời kèm gửi thành tin chữ riêng.
-- Tệp: `…/asyncfile/msg` với `fileId, checksum (MD5 hex), checksumSha: "", extention, fileExt, totalSize, fileSize (chuỗi), fileName,
-  clientId, fType: 1, fileCount: 0, fdata: "{}", fileUrl, zsource: -1, ttl: 0`, cùng `toid` hoặc `grid`.
+- Picture: `…/photo_original/send` with `photoId, clientId (text), desc, width, height, rawUrl, hdUrl, thumbUrl, hdSize (text), imei,
+  zsource: -1, ttl: 0, jcp: "{\"convertible\":\"jxl\"}"`; for one person also `toid, normalUrl`; for a group `grid, oriUrl`.
+  With several pictures each one adds `groupLayoutId, isGroupLayout: 1, idInGroup, totalItemInGroup, extMsgProp:
+  "{\"groupMediaMsg\":{\"groupLayoutId\":…}}"`, and `desc` has to be empty: the words go as a message of their own.
+- File: `…/asyncfile/msg` with `fileId, checksum (MD5 in hex), checksumSha: "", extention, fileExt, totalSize, fileSize (text), fileName,
+  clientId, fType: 1, fileCount: 0, fdata: "{}", fileUrl, zsource: -1, ttl: 0`, and `toid` or `grid`.
 
-`fileUrl` của tệp đến sau, qua WebSocket: `data.controls[].content` có `act_type: "file_done"`, `fileId`, và
-`data.url` (`data` là đối tượng hoặc chuỗi JSON). Có thể tới trước khi phản hồi tải lên về đến nơi. Chờ tối đa 30 giây.
-**[đối chiếu]**
+A file's `fileUrl` comes later, over the socket: `data.controls[].content` has `act_type: "file_done"`, `fileId`, and `data.url` (`data` is an
+object or JSON as text). It may arrive before the answer to the upload. Wait for at most 30 seconds. **[agreed]**
 
-## Nhãn dán
+## Stickers
 
-Dịch vụ `sticker`, dự phòng `https://tt-sticker-wpa.chat.zalo.me`. Mọi yêu cầu là GET. **[một nguồn]**
+The service is `sticker`, otherwise `https://tt-sticker-wpa.chat.zalo.me`. Every request is a GET. **[live, 2026-12-27]**
 
-| Điểm cuối `/api/message/sticker/…` | Thân | Kết quả |
+| Address `/api/message/sticker/…` | Body | Result |
 |---|---|---|
-| `category/list/v2` | chuỗi rỗng | `dataUrl`: địa chỉ một tệp JSON, có thể nén gzip, liệt kê mọi bộ: `id, name, iconUrl, totalImage` |
-| `personalized/list` | chuỗi rỗng | `sticker_cates`: các bộ của tài khoản, là số hoặc `{cate_id}` |
-| `category/sticker_detail` | `{"cid": "<id>"}` | mảng `id, cateId, type, stickerWebpUrl, stickerUrl` |
-| `search` | `{"keyword", "imei"}` | mảng `cate_id, sticker_id, type` |
+| `category/list/v2` | empty text | `dataUrl`: the address of a JSON file, maybe compressed with gzip, that lists all packs: `id, name, iconUrl, totalImage` |
+| `personalized/list` | empty text | `sticker_cates`: the packs of the account, numbers or `{cate_id}` |
+| `category/sticker_detail` | `{"cid": "<id>"}` | an array of `id, cateId, type, stickerWebpUrl, stickerUrl` |
+| `search` | `{"keyword", "imei"}` | an array of `cate_id, sticker_id, type` |
 
-Gửi: `POST {chat}/api/message/sticker` hoặc `{group}/api/group/sticker` với `stickerId, cateId, type, clientId, imei, ttl: 0, zsource: -1`,
-cùng `toid` hoặc `grid`. Thiếu `type` thì dùng 7. **[đối chiếu]**
+Sending: `POST {chat}/api/message/sticker` or `{group}/api/group/sticker` with `stickerId, cateId, type, clientId, imei, ttl: 0, zsource: -1`, and
+`toid` or `grid`. Without a `type`, use 7. **[agreed]**

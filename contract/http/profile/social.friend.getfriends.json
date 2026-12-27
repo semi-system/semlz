@@ -1,5 +1,5 @@
 {
-  "what": "Danh sách bạn bè",
+  "what": "The list of friends",
   "seen": "2026-12-27",
   "request": {
     "method": "GET",
@@ -7,7 +7,7 @@
       "actiontime": 0,
       "avatar_size": 160,
       "count": 10210,
-      "imei": "<chuỗi 69>",
+      "imei": "<text 69>",
       "incInvalid": 1,
       "page": 1
     },
@@ -21,8 +21,8 @@
       "bgavatar": "",
       "bizPkg": {
         "label": {
-          "EN": "<chuỗi 8>",
-          "VI": "<chuỗi 8>",
+          "EN": "<text 8>",
+          "VI": "<text 8>",
           "bg_color": "",
           "title_color": ""
         },
@@ -30,10 +30,10 @@
       },
       "cover": "https://x.zadn.vn/x.jpg",
       "createdTs": 0,
-      "displayName": "<chuỗi 2>",
+      "displayName": "<text 2>",
       "dob": 0,
       "gender": 1,
-      "globalId": "<chuỗi 32>",
+      "globalId": "<text 32>",
       "isActive": 1,
       "isActivePC": 0,
       "isActiveWeb": 0,
@@ -47,14 +47,14 @@
       "oaInfo": null,
       "oa_status": null,
       "phoneNumber": "",
-      "sdob": "<chuỗi 10>",
+      "sdob": "<text 10>",
       "status": "0",
       "type": 0,
       "userId": "1000000000000000116",
       "userKey": "1000000000000000116",
       "user_mode": 0,
-      "username": "<chuỗi 12>",
-      "zaloName": "<chuỗi 2>"
+      "username": "<text 12>",
+      "zaloName": "<text 2>"
     },
     {
       "accountStatus": 0,
@@ -66,10 +66,10 @@
       },
       "cover": "https://x.zadn.vn/x.jpg",
       "createdTs": 0,
-      "displayName": "<chuỗi 4>",
+      "displayName": "<text 4>",
       "dob": 1000000283,
       "gender": 0,
-      "globalId": "<chuỗi 32>",
+      "globalId": "<text 32>",
       "isActive": 1,
       "isActivePC": 0,
       "isActiveWeb": 0,
@@ -83,14 +83,14 @@
       "oaInfo": null,
       "oa_status": null,
       "phoneNumber": "",
-      "sdob": "<chuỗi 10>",
+      "sdob": "<text 10>",
       "status": "",
       "type": 7,
       "userId": "1000000000000000003",
       "userKey": "1000000000000000003",
       "user_mode": 0,
-      "username": "<chuỗi 12>",
-      "zaloName": "<chuỗi 4>"
+      "username": "<text 12>",
+      "zaloName": "<text 4>"
     }
   ]
 }

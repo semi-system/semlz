@@ -53,8 +53,8 @@ fn the_form_stays() {
         masked,
         json!({
             "error_code": 0, "more": true, "nothing": null, "empty": "", "status": 1,
-            "msgType": "webchat", "rIcon": "/-heart", "dName": "<chuỗi 7>",
-            "content": "{\"n\":3,\"title\":\"<chuỗi 2>\"}",
+            "msgType": "webchat", "rIcon": "/-heart", "dName": "<text 7>",
+            "content": "{\"n\":3,\"title\":\"<text 2>\"}",
             "href": "https://x.zadn.vn/x.jpg", "size": 10002, "ts": "1700000000003", "at": 1700000001,
         })
     );
@@ -127,7 +127,7 @@ fn exchanges_are_written_with_their_place_but_without_their_content() {
     assert_eq!(
         written,
         json!({
-            "request": {"service": "chat", "path": "/api/message/sms", "params": {"toid": "1000000000001", "message": "<chuỗi 6>"}},
+            "request": {"service": "chat", "path": "/api/message/sms", "params": {"toid": "1000000000001", "message": "<text 6>"}},
             "response": {"msgId": "1000000000002", "queue": {"510_1": 1}}, "errors": [-1],
         })
     );

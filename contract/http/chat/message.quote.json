@@ -1,13 +1,13 @@
 {
-  "what": "Trả lời một tin",
+  "what": "Replies to a message",
   "seen": "2026-12-27",
   "request": {
     "method": "POST",
     "params": {
       "clientId": 1700000000315,
-      "imei": "<chuỗi 69>",
-      "message": "<chuỗi 22>",
-      "qmsg": "<chuỗi 13>",
+      "imei": "<text 69>",
+      "message": "<text 22>",
+      "qmsg": "<text 13>",
       "qmsgCliId": 1700000000311,
       "qmsgId": 1000000000312,
       "qmsgOwner": 100000000000000067,
@@ -23,6 +23,6 @@
     "msgId": "1000000000316"
   },
   "notes": [
-    "`qmsgType` là số ứng với loại tin gốc, `qmsgAttach` là phần đính kèm của tin gốc."
+    "`qmsgType` is the number for the kind of the original, `qmsgAttach` its attachment."
   ]
 }

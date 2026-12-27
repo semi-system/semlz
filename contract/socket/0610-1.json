@@ -1,5 +1,5 @@
 {
-  "what": "Cảm xúc đã lỡ, trò chuyện hai người",
+  "what": "Missed reactions of conversations of two",
   "seen": "2026-12-27",
   "code": [
     "crates/im-chat/src/reactions.rs"

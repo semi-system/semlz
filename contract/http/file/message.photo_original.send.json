@@ -1,5 +1,5 @@
 {
-  "what": "Gửi ảnh đã tải lên",
+  "what": "Sends an uploaded picture",
   "seen": "2026-12-27",
   "request": {
     "method": "POST",
@@ -12,9 +12,9 @@
       "hdUrl": "https://x.zdn.vn/x.jpg",
       "height": 740,
       "idInGroup": 0,
-      "imei": "<chuỗi 69>",
+      "imei": "<text 69>",
       "isGroupLayout": 1,
-      "jcp": "{\"convertible\":\"<chuỗi 3>\"}",
+      "jcp": "{\"convertible\":\"<text 3>\"}",
       "normalUrl": "https://x.zdn.vn/x.jpg",
       "photoId": 100000000332,
       "rawUrl": "https://x.zdn.vn/x.jpg",
@@ -32,6 +32,6 @@
     "msgId": "1000000000334"
   },
   "notes": [
-    "Ảnh gửi cùng lúc có chung `groupLayoutId`."
+    "Pictures sent together share a `groupLayoutId`."
   ]
 }

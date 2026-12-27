@@ -1,4 +1,4 @@
-//! See "Đã xem và đang nhập" in docs/protocol/messages.md.
+//! See "Seen and typing" in docs/protocol/messages.md.
 
 use im_model::{ConversationId, ConversationKind, ErrorCode, MessageKind, MessageRow};
 use im_store::{Progress, Receipt};
