@@ -1,0 +1,31 @@
+{
+  "what": "Turns the numbers of phones with Android into ids",
+  "seen": "2026-12-27",
+  "request": {
+    "service": "zwid",
+    "method": "POST",
+    "path": "/api/znoise",
+    "params": {
+      "fids": [
+        1
+      ],
+      "gids": [
+        1
+      ]
+    }
+  },
+  "response": {
+    "fids": [
+      "1000000000000000068"
+    ],
+    "gids": [
+      "1000000000000000068"
+    ]
+  },
+  "errors": {
+    "114": "both lists are empty"
+  },
+  "notes": [
+    "The answers are in the order of the questions. A list that was empty is missing."
+  ]
+}

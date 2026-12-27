@@ -162,6 +162,7 @@
     "history.stop": "Stop",
     "history.calling": "Calling the phone…",
     "history.asking": "Open Zalo on the phone and agree to the transfer.",
+    "history.packing": "The phone is putting the messages together. This may take a few minutes; leave Zalo open there.",
     "history.receiving.one": "Receiving… {count} message",
     "history.receiving.other": "Receiving… {count} messages",
     "history.done.one": "Done: {count} message from the phone.",

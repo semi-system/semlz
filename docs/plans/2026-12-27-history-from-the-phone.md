@@ -11,3 +11,5 @@ phone has everything, but someone has to agree there, so it can only be tried to
 - [x] A page in the settings and an offer after the first sign-in: how far back, what the phone waits for, how much has arrived, and a way to stop. Nothing is asked for without a click.
 - [x] The phone of the test account was reached on 2026-12-27 and asked its owner to agree. The cipher opens what the library of the official client has sealed, with values recorded by another project.
 - [x] Tried to the end with the user's phone: 411 messages of 17 conversations in three seconds, four of them of a kind that cannot be shown.
+- [x] Phones with Android, which hand over one archive instead (2026-12-28). Tested with an archive made by the test server; the turning of numbers was seen live.
+- [ ] Tried with a real phone with Android.

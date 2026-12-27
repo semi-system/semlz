@@ -162,6 +162,7 @@
     "history.stop": "Dừng",
     "history.calling": "Đang gọi điện thoại…",
     "history.asking": "Mở Zalo trên điện thoại và xác nhận đồng bộ.",
+    "history.packing": "Điện thoại đang gom tin nhắn. Có thể mất vài phút, hãy để Zalo mở trên điện thoại.",
     "history.receiving.one": "Đang nhận… {count} tin nhắn",
     "history.receiving.other": "Đang nhận… {count} tin nhắn",
     "history.done.one": "Xong: {count} tin nhắn từ điện thoại.",
