@@ -45,6 +45,7 @@ For Windows from Linux: `bash tools/setup-windows-cross.sh`, then `cmake --prese
 |---|---|
 | [crates](crates) | The core, one library for each task; lower layers know nothing of higher ones |
 | [app](app) | The interface |
+| [docs/languages.md](docs/languages.md) | How to translate the interface or change its words, with a JSON file |
 | [contract](contract/README.md) | Samples of every request, answer and frame exchanged with the service, with everything personal replaced |
 | [docs/protocol](docs/protocol/README.md) | The protocol explained |
 | [docs/specs](docs/specs), [docs/plans](docs/plans) | Design and plans |

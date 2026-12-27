@@ -2,7 +2,7 @@ mod common;
 
 use common::{Answer, client, start};
 use im_contacts::fetch_directory;
-use im_model::{Contact, ConversationId, ConversationKind, ErrorCode};
+use im_model::{Contact, ConversationId, ConversationKind, ErrorCode, OWN_NOTES};
 use serde_json::{Value, json};
 
 const FRIENDS: &str = "/api/social/friend/getfriends";
@@ -139,7 +139,7 @@ async fn the_place_for_ones_own_notes_has_a_name_of_ours() {
         .filter(|contact| contact.id.remote_id == "1000003")
         .map(|contact| &*contact.name)
         .collect();
-    assert_eq!(notes, ["Tài liệu của tôi"]);
+    assert_eq!(notes, [OWN_NOTES]);
 }
 
 #[tokio::test]

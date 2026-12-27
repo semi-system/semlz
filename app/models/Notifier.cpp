@@ -1,7 +1,7 @@
 #include "Notifier.h"
 
 #include "ContentText.h"
-#include "TimeText.h"
+#include "Language.h"
 
 #include <QDateTime>
 
@@ -56,9 +56,9 @@ void Notifier::tell()
         return;
     const News &latest = *std::ranges::max_element(news, {}, [](const News &one) { return one.row.timestamp; });
     const ConversationRow &row = latest.row;
-    const QString text = row.previewRecalled ? RecalledText : contentText(row.previewKind, row.preview).simplified();
+    const QString text = row.previewRecalled ? words(u"content.recalled"_s) : contentText(row.previewKind, row.preview).simplified();
     const bool group = row.key.startsWith(u"g:") && !row.previewSender.isEmpty();
-    emit arrived(latest.account, row.key, row.title, group ? row.previewSender + u": "_s + text : text, int(news.size()) - 1);
+    emit arrived(latest.account, row.key, nameText(row.title), group ? row.previewSender + u": "_s + text : text, int(news.size()) - 1);
 }
 
 int Notifier::unread() const

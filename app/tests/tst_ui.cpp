@@ -2,6 +2,7 @@
 #include "ContactModel.h"
 #include "ConversationModel.h"
 #include "MessageModel.h"
+#include "Preferences.h"
 #include "RegisterTypes.h"
 
 #include <QQmlComponent>
@@ -83,6 +84,7 @@ class UiTest : public QObject
 private slots:
     void initTestCase()
     {
+        Preferences::instance().setProperty("language", u"vi"_s);
         qml_register_types_App();
     }
 

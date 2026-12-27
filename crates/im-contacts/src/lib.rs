@@ -2,15 +2,13 @@
 
 mod arrangement;
 
-use im_model::{Contact, ConversationId, ConversationKind, ErrorCode};
+use im_model::{Contact, ConversationId, ConversationKind, ErrorCode, OWN_NOTES, clean_name};
 use im_transport::{AuthorizedSession, HttpClient, Method, Service, ServiceError, shape};
 use serde_json::{Map, Value, json};
 
 pub use arrangement::{Arrangement, fetch_arrangement, mute, set_label, set_pinned};
 
 const GROUPS_PER_REQUEST: usize = 50;
-/// The conversation with oneself.
-const NOTES: &str = "Tài liệu của tôi";
 
 /// Everyone with a name. If only friends or only groups can be had, returns those.
 pub async fn fetch_directory(
@@ -35,7 +33,7 @@ pub async fn fetch_directory(
                 };
                 named.push(Contact {
                     id,
-                    name: NOTES.into(),
+                    name: OWN_NOTES.into(),
                     avatar: String::new(),
                 });
             }
@@ -60,7 +58,7 @@ async fn friends(
     let named = list.into_iter().flatten().filter_map(|friend| {
         let name = ["displayName", "zaloName"]
             .iter()
-            .find_map(|key| text(&friend[key]))?;
+            .find_map(|key| name(&friend[key]))?;
         Some(Contact {
             id: id(ConversationKind::Direct, &friend["userId"])?,
             name,
@@ -109,7 +107,7 @@ async fn groups(
             .unwrap_or_default();
         for (group, info) in data["gridInfoMap"].as_object().into_iter().flatten() {
             let group = json!(group);
-            if let (false, Some(name)) = (left.contains(&group), text(&info["name"])) {
+            if let (false, Some(name)) = (left.contains(&group), name(&info["name"])) {
                 named.extend(id(ConversationKind::Group, &group).map(|id| Contact {
                     id,
                     name,
@@ -124,6 +122,11 @@ async fn groups(
 fn text(value: &Value) -> Option<String> {
     let text = value.as_str()?.trim();
     (!text.is_empty()).then(|| text.to_owned())
+}
+
+fn name(value: &Value) -> Option<String> {
+    let name = clean_name(value.as_str()?);
+    (!name.is_empty()).then_some(name)
 }
 
 fn id(kind: ConversationKind, value: &Value) -> Option<ConversationId> {
@@ -166,7 +169,7 @@ pub async fn fetch_members(
         for user in portion {
             let profile = &data["profiles"][*user];
             let names = ["displayName", "zaloName"];
-            let name = names.iter().find_map(|key| text(&profile[key]));
+            let name = names.iter().find_map(|key| name(&profile[key]));
             members.extend(name.map(|name| Contact {
                 id: ConversationId {
                     kind: ConversationKind::Direct,

@@ -1,6 +1,7 @@
 #include "MessageModel.h"
 
 #include "ContentText.h"
+#include "Language.h"
 #include "PictureProvider.h"
 #include "TimeText.h"
 
@@ -23,6 +24,10 @@ static constexpr qint64 GroupGapMs = 5 * 60 * 1000;
 
 MessageModel::MessageModel(CoreClient *core, QObject *parent) : RowModel(parent), m_core(core)
 {
+    connect(&Language::instance(), &Language::changed, this, [this] {
+        if (!m_pictureSpace.isEmpty())
+            measurePictures();
+    });
     m_typing.setSingleShot(true);
     m_typing.setInterval(6000);
     connect(&m_typing, &QTimer::timeout, this, &MessageModel::typingChanged);
@@ -328,7 +333,7 @@ QList<QUrl> MessageModel::copiedFiles()
         if (old.lastModified().daysTo(now) > 7)
             QFile::remove(old.filePath());
     }
-    const QString path = folder.filePath(now.toString(u"'Ảnh' yyyy-MM-dd HH-mm-ss-zzz'.png'"_s));
+    const QString path = folder.filePath(now.toString(u"'Picture' yyyy-MM-dd HH-mm-ss-zzz'.png'"_s));
     return !image.isNull() && image.save(path) ? QList<QUrl>{QUrl::fromLocalFile(path)} : QList<QUrl>{};
 }
 
@@ -373,7 +378,7 @@ QVariantMap MessageModel::quoted(qint64 localId) const
     if (!row)
         return {};
     return {{u"localId"_s, localId},
-            {u"name"_s, row->outgoing ? u"chính mình"_s : row->senderName},
+            {u"name"_s, row->outgoing ? words(u"person.yourself"_s) : row->senderName},
             {u"text"_s, contentText(row->kind, row->body).simplified()}};
 }
 
@@ -420,7 +425,7 @@ static QString withNames(const QString &text, const QList<Mention> &mentions)
 QString MessageModel::textOf(const MessageRow &row) const
 {
     if (row.recalled && !isRevealed(row))
-        return RecalledText;
+        return words(u"content.recalled"_s);
     switch (row.kind) {
     case MessageKind::File:
     case MessageKind::Voice:
@@ -434,6 +439,8 @@ QString MessageModel::textOf(const MessageRow &row) const
     case MessageKind::Photo:
     case MessageKind::Video:
         return row.body;
+    case MessageKind::Drawn:
+        return row.body + u'\n' + words(u"content.onThePhone"_s);
     default:
         return contentText(row.kind, row.body);
     }
@@ -681,7 +688,7 @@ QVariant MessageModel::data(const QModelIndex &index, int role) const
     case KindRole:
         return int(row->kind);
     case NameRole:
-        return row->kind == MessageKind::Voice ? u"Tin thoại"_s : row->attachment.name;
+        return row->kind == MessageKind::Voice ? words(u"content.voice"_s) : row->attachment.name;
     case DetailRole:
         switch (row->kind) {
         case MessageKind::File:
@@ -692,9 +699,9 @@ QVariant MessageModel::data(const QModelIndex &index, int role) const
         case MessageKind::Link:
             return QUrl(row->attachment.url).host();
         case MessageKind::Contact:
-            return u"Danh thiếp"_s;
+            return words(u"content.contact"_s);
         case MessageKind::Location:
-            return u"Vị trí"_s;
+            return words(u"content.location"_s);
         default:
             return QString();
         }

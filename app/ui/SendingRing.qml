@@ -12,7 +12,7 @@ AbstractButton {
     objectName: "stopSending"
     implicitWidth: 44
     implicitHeight: 44
-    text: "Dừng gửi"
+    text: Words.of("files.stop")
     background: Rectangle {
         radius: width / 2
         color: "#99000000"

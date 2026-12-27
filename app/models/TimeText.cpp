@@ -1,8 +1,16 @@
 #include "TimeText.h"
 
+#include "Language.h"
+
 #include <QTimeZone>
 
 using namespace Qt::StringLiterals;
+
+// `format` names one of the language's formats.
+static QString written(const QDateTime &time, const QString &format)
+{
+    return Language::instance().locale().toString(time, words(u"time.format."_s + format));
+}
 
 QString listTime(qint64 timestampMs, const QDateTime &now)
 {
@@ -11,42 +19,40 @@ QString listTime(qint64 timestampMs, const QDateTime &now)
     const QDateTime time = QDateTime::fromMSecsSinceEpoch(timestampMs, now.timeZone());
     const qint64 days = time.date().daysTo(now.date());
     if (days <= 0)
-        return time.toString(u"HH:mm"_s);
+        return written(time, u"clock"_s);
     if (days == 1)
-        return u"Hôm qua"_s;
-    return time.toString(time.date().year() == now.date().year() ? u"dd/MM"_s : u"dd/MM/yyyy"_s);
+        return words(u"time.yesterday"_s);
+    return written(time, time.date().year() == now.date().year() ? u"day"_s : u"dayAndYear"_s);
 }
 
 QString dayText(qint64 timestampMs, const QDateTime &now)
 {
-    static constexpr const char16_t *names[] = {u"Thứ hai", u"Thứ ba",  u"Thứ tư", u"Thứ năm",
-                                                u"Thứ sáu", u"Thứ bảy", u"Chủ nhật"};
-    const QDate day = QDateTime::fromMSecsSinceEpoch(timestampMs, now.timeZone()).date();
-    const qint64 ago = day.daysTo(now.date());
+    const QDateTime time = QDateTime::fromMSecsSinceEpoch(timestampMs, now.timeZone());
+    const qint64 ago = time.date().daysTo(now.date());
     if (ago == 0)
-        return u"Hôm nay"_s;
+        return words(u"time.today"_s);
     if (ago == 1)
-        return u"Hôm qua"_s;
-    return QString::fromUtf16(names[day.dayOfWeek() - 1]) + u", "_s
-        + day.toString(day.year() == now.date().year() ? u"dd/MM"_s : u"dd/MM/yyyy"_s);
+        return words(u"time.yesterday"_s);
+    if (ago == -1)
+        return words(u"time.tomorrow"_s);
+    return written(time, time.date().year() == now.date().year() ? u"weekday"_s : u"weekdayAndYear"_s);
 }
 
 QString momentText(qint64 timestampMs, const QDateTime &now)
 {
     const QDateTime time = QDateTime::fromMSecsSinceEpoch(timestampMs, now.timeZone());
-    const bool tomorrow = now.date().daysTo(time.date()) == 1;
-    return (tomorrow ? u"Ngày mai"_s : dayText(timestampMs, now)) + time.toString(u" 'lúc' H:mm"_s);
+    return words(u"time.at"_s, {{u"day"_s, dayText(timestampMs, now)}, {u"time"_s, written(time, u"clock"_s)}});
 }
 
 QVariantMap momentParts(qint64 timestampMs)
 {
-    const QDate day = QDateTime::fromMSecsSinceEpoch(timestampMs).date();
-    return {{u"month"_s, u"TH%1"_s.arg(day.month())},
-            {u"day"_s, QString::number(day.day())},
+    const QDateTime time = QDateTime::fromMSecsSinceEpoch(timestampMs);
+    return {{u"month"_s, written(time, u"month"_s).toUpper()},
+            {u"day"_s, QString::number(time.date().day())},
             {u"when"_s, momentText(timestampMs, QDateTime::currentDateTime())}};
 }
 
 QString messageTime(qint64 timestampMs)
 {
-    return QDateTime::fromMSecsSinceEpoch(timestampMs).toString(u"HH:mm"_s);
+    return written(QDateTime::fromMSecsSinceEpoch(timestampMs), u"clock"_s);
 }

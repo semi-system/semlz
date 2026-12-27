@@ -202,6 +202,7 @@ fn kind_item(kind: MessageKind) -> ffi::MessageKind {
         MessageKind::Location => ffi::MessageKind::Location,
         MessageKind::Reminder => ffi::MessageKind::Reminder,
         MessageKind::BankCard => ffi::MessageKind::BankCard,
+        MessageKind::Drawn => ffi::MessageKind::Drawn,
     }
 }
 

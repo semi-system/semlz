@@ -26,5 +26,5 @@ QtObject {
     readonly property color alert: "#d93a3a"
     readonly property var avatars: ["#b4552d", "#5a7d2a", "#23788a", "#4763b8", "#8a4fa3", "#a8456b"]
 
-    readonly property string unnamed: "Người dùng không tên"
+    readonly property string unnamed: Words.of("person.unnamed")
 }

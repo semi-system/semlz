@@ -1,38 +1,50 @@
 #include "ContentText.h"
 
+#include "Language.h"
+
 #include <QFileInfo>
 #include <QHash>
 #include <QLocale>
 
 using namespace Qt::StringLiterals;
 
+QString nameText(const QString &name)
+{
+    return name == u"\u0001notes" ? words(u"person.ownNotes"_s) : name;
+}
+
 QString contentText(MessageKind kind, const QString &body)
 {
+    const auto with = [&](const QString &bare, const QString &full, const QString &name) {
+        return body.isEmpty() ? words(bare) : words(full, {{name, body}});
+    };
     switch (kind) {
     case MessageKind::File:
-        return u"Tệp: "_s + body;
+        return words(u"content.file"_s, {{u"name"_s, body}});
     case MessageKind::Photo:
-        return body.isEmpty() ? u"Hình ảnh"_s : u"Hình ảnh: "_s + body;
+        return with(u"content.picture"_s, u"content.pictureWith"_s, u"text"_s);
     case MessageKind::Video:
-        return body.isEmpty() ? u"Video"_s : u"Video: "_s + body;
+        return with(u"content.video"_s, u"content.videoWith"_s, u"text"_s);
     case MessageKind::Sticker:
-        return u"Nhãn dán"_s;
+        return words(u"content.sticker"_s);
     case MessageKind::Voice:
-        return u"Tin thoại"_s;
+        return words(u"content.voice"_s);
     case MessageKind::Gif:
-        return u"Ảnh động"_s;
+        return words(u"content.gif"_s);
     case MessageKind::Contact:
-        return u"Danh thiếp: "_s + body;
+        return with(u"content.contact"_s, u"content.contactOf"_s, u"name"_s);
     case MessageKind::Location:
-        return body.isEmpty() ? u"Vị trí"_s : u"Vị trí: "_s + body;
+        return with(u"content.location"_s, u"content.locationAt"_s, u"name"_s);
     case MessageKind::Reminder:
-        return u"Nhắc hẹn: "_s + body;
+        return words(u"content.reminder"_s, {{u"title"_s, body}});
     case MessageKind::BankCard:
-        return u"Tài khoản ngân hàng"_s;
+        return words(u"content.bankAccount"_s);
+    case MessageKind::Unsupported:
+        return words(body == u"end-to-end" ? u"content.endToEnd"_s : u"content.unsupported"_s);
     case MessageKind::Text:
     case MessageKind::Link:
     case MessageKind::Notice:
-    case MessageKind::Unsupported:
+    case MessageKind::Drawn:
         break;
     }
     return body;
@@ -50,9 +62,9 @@ QString fileDetail(const QString &name, quint64 size)
 
 QString sizeText(quint64 bytes)
 {
-    static const QLocale vietnamese(QLocale::Vietnamese, QLocale::Vietnam);
+    const QLocale &locale = Language::instance().locale();
     if (bytes < 1024)
-        return vietnamese.toString(bytes) + u" B"_s;
+        return locale.toString(bytes) + u" B"_s;
     double value = double(bytes) / 1024;
     QString unit = u"KB"_s;
     for (const QString &next : {u"MB"_s, u"GB"_s}) {
@@ -63,8 +75,8 @@ QString sizeText(quint64 bytes)
     }
     // One decimal only where it says something.
     const bool exact = unit != u"KB"_s && value < 100;
-    QString number = vietnamese.toString(value, 'f', exact ? 1 : 0);
-    if (exact && number.endsWith(u",0"_s))
+    QString number = locale.toString(value, 'f', exact ? 1 : 0);
+    if (exact && number.endsWith(locale.decimalPoint() + locale.zeroDigit()))
         number.chop(2);
     return number + u' ' + unit;
 }

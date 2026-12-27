@@ -11,6 +11,7 @@ pub enum MessageState {
 pub enum MessageKind {
     #[default]
     Text,
+    /// Cannot be shown. The text is empty, or [`END_TO_END`].
     Unsupported,
     Photo,
     Sticker,
@@ -29,7 +30,12 @@ pub enum MessageKind {
     Reminder,
     /// An account at a bank. What it says is at the address.
     BankCard,
+    /// Only the service can draw what it shows. In words there is only what it is.
+    Drawn,
 }
+
+/// The text of an unsupported message that only its two devices can read.
+pub const END_TO_END: &str = "end-to-end";
 
 /// What a message says, without who said it and when.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

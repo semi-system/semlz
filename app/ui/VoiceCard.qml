@@ -27,7 +27,7 @@ Item {
         objectName: "playVoice"
         width: 44
         height: 44
-        text: card.current && card.voices.playing ? "Tạm dừng" : "Nghe tin thoại"
+        text: card.current && card.voices.playing ? Words.of("voice.pause") : Words.of("voice.play")
         onClicked: card.voices.toggle(card.url)
         background: Rectangle {
             radius: 22
@@ -103,7 +103,7 @@ Item {
         height: 34
         enabled: card.ready && !card.busy
         opacity: enabled || card.busy ? 1 : 0.4
-        text: "Chuyển thành chữ"
+        text: Words.of("voice.toText")
         onClicked: card.voices.read(card.localId)
         background: Rectangle {
             radius: 9
@@ -112,7 +112,7 @@ Item {
         }
         ToolTip.visible: hovered
         ToolTip.delay: 600
-        ToolTip.text: text + ". Máy chủ của dịch vụ sẽ nghe tin này."
+        ToolTip.text: Words.of("voice.toTextHint")
         Text {
             anchors.centerIn: parent
             visible: !card.busy

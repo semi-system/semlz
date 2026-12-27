@@ -48,11 +48,11 @@ Popup {
 
             Tab {
                 target: "stickers"
-                text: "Nhãn dán"
+                text: Words.of("stickers.title")
             }
             Tab {
                 target: "emoji"
-                text: "Emoji"
+                text: Words.of("composer.emoji")
             }
         }
         Loader {
@@ -74,7 +74,7 @@ Popup {
                 objectName: "stickerSearch"
                 anchors { left: parent.left; right: parent.right; leftMargin: 14; rightMargin: 14 }
                 implicitHeight: 36
-                placeholderText: "Tìm nhãn dán"
+                placeholderText: Words.of("stickers.search")
                 Accessible.name: placeholderText
                 onTextEdited: later.restart()
 
@@ -103,7 +103,7 @@ Popup {
                     objectName: "sticker"
                     width: GridView.view.cellWidth
                     height: GridView.view.cellHeight
-                    text: "Gửi nhãn dán"
+                    text: Words.of("stickers.send")
                     onClicked: {
                         picker.send(index);
                         panel.close();
@@ -128,9 +128,9 @@ Popup {
                 visible: grid.count === 0 && !picker.loading
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
-                text: picker.failed ? "Không tải được nhãn dán. Hãy thử lại sau."
-                      : search.text.trim() ? "Không tìm thấy nhãn dán nào"
-                      : "Nhãn dán đã gửi sẽ hiện ở đây.\nChọn một bộ bên dưới để bắt đầu."
+                text: picker.failed ? Words.of("stickers.failed")
+                      : search.text.trim() ? Words.of("stickers.notFound")
+                      : Words.of("stickers.none")
                 color: Theme.dim
                 font.pixelSize: 14
                 lineHeight: 1.2
@@ -156,7 +156,7 @@ Popup {
                     width: 38
                     height: 38
                     drawing: "clock"
-                    text: "Dùng gần đây"
+                    text: Words.of("stickers.recent")
                     ink: picker.pack === 0 ? Theme.accent : Theme.dim
                     onClicked: {
                         search.clear();

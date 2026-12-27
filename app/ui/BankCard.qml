@@ -26,7 +26,7 @@ Rectangle {
         x: 18
         y: 16
         width: parent.width - 36
-        text: card.details?.bank ?? "Tài khoản ngân hàng"
+        text: card.details?.bank ?? Words.of("content.bankAccount")
         textFormat: Text.PlainText
         elide: Text.ElideRight
         color: "#ffffff"
@@ -35,7 +35,7 @@ Rectangle {
     Text {
         visible: !card.details
         anchors { left: bank.left; bottom: parent.bottom; bottomMargin: 18 }
-        text: card.failed ? "Không tải được. Bấm để thử lại." : "Đang tải…"
+        text: card.failed ? Words.of("app.retryLoading") : Words.of("app.loading")
         color: "#c9dff0"
         font.pixelSize: 13
         TapHandler { enabled: card.failed; onTapped: card.retryChosen() }
@@ -68,7 +68,7 @@ Rectangle {
             id: copy
             objectName: "copyNumber"
             topPadding: 4
-            text: "Sao chép số"
+            text: Words.of("bankCard.copy")
             onClicked: card.copyChosen(card.details.number)
             contentItem: Text {
                 text: copy.text
@@ -92,7 +92,7 @@ Rectangle {
             source: card.details?.code ?? ""
             smooth: false
             fillMode: Image.PreserveAspectFit
-            Accessible.name: "Mã QR chuyển khoản"
+            Accessible.name: Words.of("bankCard.code")
         }
     }
 }

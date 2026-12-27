@@ -1,5 +1,6 @@
 #include "ReminderModel.h"
 
+#include "Language.h"
 #include "TimeText.h"
 
 using namespace Qt::StringLiterals;
@@ -12,6 +13,8 @@ void ReminderModel::setMessages(MessageModel *messages)
         disconnect(m_messages, nullptr, this, nullptr);
         disconnect(m_messages->core(), nullptr, this, nullptr);
     }
+    disconnect(&Language::instance(), nullptr, this, nullptr);
+    connect(&Language::instance(), &Language::changed, this, &ReminderModel::load);
     m_messages = messages;
     emit messagesChanged();
     CoreClient *core = messages ? messages->core() : nullptr;
@@ -55,7 +58,7 @@ void ReminderModel::load()
 
 void ReminderModel::show(const QList<ReminderRow> &reminders)
 {
-    static const QStringList repeats{QString(), u"Hằng ngày"_s, u"Hằng tuần"_s, u"Hằng tháng"_s};
+    static const QStringList repeats{QString(), u"reminder.daily"_s, u"reminder.weekly"_s, u"reminder.monthly"_s};
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     QVariantList coming;
     for (const ReminderRow &reminder : reminders) {
@@ -63,7 +66,7 @@ void ReminderModel::show(const QList<ReminderRow> &reminders)
             continue;
         coming.append(QVariantMap{{u"id"_s, reminder.id},
                                   {u"title"_s, reminder.title},
-                                  {u"repeat"_s, repeats.value(reminder.repeat)},
+                                  {u"repeat"_s, reminder.repeat ? words(repeats.value(reminder.repeat)) : QString()},
                                   {u"moment"_s, momentParts(reminder.start)}});
     }
     if (coming == m_coming)
@@ -74,7 +77,9 @@ void ReminderModel::show(const QList<ReminderRow> &reminders)
 
 qint64 ReminderModel::timeOf(const QString &day, const QString &time)
 {
-    const QDate date = QDate::fromString(day.trimmed(), u"d/M/yyyy"_s);
+    // Zeros in front may be left out.
+    const QString format = words(u"time.format.entry"_s).replace(u"dd"_s, u"d"_s).replace(u"MM"_s, u"M"_s);
+    const QDate date = QDate::fromString(day.trimmed(), format);
     const QTime clock = QTime::fromString(time.trimmed(), u"H:m"_s);
     if (!date.isValid() || !clock.isValid())
         return 0;
@@ -89,7 +94,7 @@ QString ReminderModel::inWords(qint64 time)
 
 QString ReminderModel::dayOf(qint64 time)
 {
-    return QDateTime::fromMSecsSinceEpoch(time).toString(u"dd/MM/yyyy"_s);
+    return QDateTime::fromMSecsSinceEpoch(time).toString(words(u"time.format.entry"_s));
 }
 
 qint64 ReminderModel::soon()

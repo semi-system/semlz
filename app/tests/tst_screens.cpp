@@ -146,6 +146,7 @@ class ScreensTest : public QObject
 private slots:
     void initTestCase()
     {
+        Preferences::instance().setProperty("language", u"vi"_s);
         qml_register_types_App();
         QGuiApplication::setApplicationDisplayName(u"Semlz"_s);
     }
@@ -1027,6 +1028,28 @@ private slots:
         QTRY_VERIFY(world.find(u"messageList"_s));
         world.picture(u"large-text"_s);
         Preferences::instance().reset();
+        Preferences::instance().setProperty("language", u"vi"_s);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void theLanguageCanBeChangedAtAnyTime()
+    {
+        World world;
+        QTRY_VERIFY(world.find(u"language"_s));
+        world.picture(u"login-languages"_s);
+        QVERIFY(world.click(u"language"_s));
+        QVERIFY(world.click(u"menu language en"_s));
+        QTRY_COMPARE(world.text(u"language"_s), u"English"_s);
+        world.picture(u"login-english"_s);
+        QVERIFY(world.open());
+        world.picture(u"chat-english"_s);
+        QVERIFY(world.click(u"section-settings"_s));
+        QTRY_COMPARE(world.text(u"openLanguages"_s), u"Open the folder"_s);
+        world.picture(u"settings-english"_s);
+        QVERIFY(world.click(u"language"_s));
+        QVERIFY(world.click(u"menu language vi"_s));
+        QTRY_COMPARE(world.text(u"openLanguages"_s), u"Mở thư mục"_s);
+        QCOMPARE(world.text(u"language"_s), u"Tiếng Việt"_s);
         QCOMPARE(world.warnings, QStringList());
     }
 

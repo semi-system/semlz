@@ -1,6 +1,7 @@
 #include "SearchModel.h"
 
 #include "ContentText.h"
+#include "Language.h"
 #include "Names.h"
 #include "TimeText.h"
 
@@ -11,6 +12,7 @@ SearchModel::SearchModel(QObject *parent) : QObject(parent)
     m_later.setSingleShot(true);
     m_later.setInterval(180);
     connect(&m_later, &QTimer::timeout, this, &SearchModel::look);
+    connect(&Language::instance(), &Language::changed, this, &SearchModel::look);
 }
 
 SearchModel::~SearchModel()
@@ -63,15 +65,16 @@ void SearchModel::show(quint64 request)
     m_hits.clear();
     const QDateTime now = QDateTime::currentDateTime();
     for (const HitRow &hit : m_conversations->core()->takeHits(request)) {
-        const QString who = hit.outgoing ? u"Bạn: "_s
-                            : hit.conversationKey.startsWith(u"g:") && !hit.senderName.isEmpty() ? hit.senderName + u": "_s
-                                                                                                : QString();
-        const QString text = contentText(hit.kind, hit.body).simplified();
+        const QString text = marked(contentText(hit.kind, hit.body).simplified(), m_words);
+        const QString line = hit.outgoing ? ::words(u"content.mine"_s, {{u"text"_s, text}})
+                             : hit.conversationKey.startsWith(u"g:") && !hit.senderName.isEmpty()
+                                 ? hit.senderName.toHtmlEscaped() + u": "_s + text
+                                 : text;
         m_hits.append(QVariantMap{{u"key"_s, hit.conversationKey},
                                   {u"localId"_s, hit.localId},
                                   {u"title"_s, m_conversations->titleOf(hit.conversationKey)},
                                   {u"avatar"_s, m_conversations->avatarOf(hit.conversationKey)},
-                                  {u"text"_s, who.toHtmlEscaped() + marked(text, m_words)},
+                                  {u"text"_s, line},
                                   {u"time"_s, listTime(hit.timestamp, now)}});
     }
     emit hitsChanged();

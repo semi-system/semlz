@@ -17,10 +17,10 @@ Popup {
 
     readonly property bool settled: ready && message.onServer && !message.recalled
     readonly property var actions: [
-        { name: "reply", icon: "reply", text: "Trả lời", shown: settled && message.answerable, run: menu.replyChosen },
-        { name: "copy", icon: "copy", text: "Sao chép", shown: message.words, run: menu.copyChosen },
-        { name: "recall", icon: "undo", text: "Thu hồi với mọi người", danger: true, shown: settled && message.outgoing && message.answerable, run: menu.recallChosen },
-        { name: "hide", icon: "trash", text: "Xóa ở phía tôi", danger: true, shown: (ready || !message.onServer) && !message.sending, run: menu.hideChosen }
+        { name: "reply", icon: "reply", text: Words.of("message.answer"), shown: settled && message.answerable, run: menu.replyChosen },
+        { name: "copy", icon: "copy", text: Words.of("message.copy"), shown: message.words, run: menu.copyChosen },
+        { name: "recall", icon: "undo", text: Words.of("message.recall"), danger: true, shown: settled && message.outgoing && message.answerable, run: menu.recallChosen },
+        { name: "hide", icon: "trash", text: Words.of("message.hide"), danger: true, shown: (ready || !message.onServer) && !message.sending, run: menu.hideChosen }
     ].filter(action => action.shown)
     // The same codes as in the engine.
     readonly property var icons: [["/-heart", "❤️"], ["/-strong", "👍"], [":>", "😆"], [":o", "😮"], [":-((", "😭"], [":-h", "😡"]]

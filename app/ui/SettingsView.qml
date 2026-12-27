@@ -9,12 +9,12 @@ Item {
     required property MessageModel messages
     property string page: "looks"
     readonly property var pages: [
-        { name: "looks", icon: "palette", title: "Giao diện", body: looks },
-        { name: "news", icon: "bell", title: "Thông báo", body: news },
-        { name: "messages", icon: "chat", title: "Tin nhắn", body: writing },
-        { name: "privacy", icon: "lock", title: "Riêng tư", body: privacy },
-        { name: "data", icon: "data", title: "Dữ liệu", body: data },
-        { name: "about", icon: "info", title: "Giới thiệu", body: about }
+        { name: "looks", icon: "palette", title: Words.of("settings.looks"), body: looks },
+        { name: "news", icon: "bell", title: Words.of("settings.news"), body: news },
+        { name: "messages", icon: "chat", title: Words.of("settings.messages"), body: writing },
+        { name: "privacy", icon: "lock", title: Words.of("settings.privacy"), body: privacy },
+        { name: "data", icon: "data", title: Words.of("settings.data"), body: data },
+        { name: "about", icon: "info", title: Words.of("settings.about"), body: about }
     ]
 
     Rectangle {
@@ -27,7 +27,7 @@ Item {
             x: 20
             height: 64
             verticalAlignment: Text.AlignVCenter
-            text: "Cài đặt"
+            text: Words.of("settings.title")
             color: Theme.text
             font { pixelSize: 20; weight: Font.DemiBold }
         }
@@ -118,57 +118,73 @@ Item {
 
         Column {
             spacing: 10
+            // Someone may be working on a file.
+            Component.onCompleted: Language.reload()
 
             SettingRow {
-                title: "Màu nền"
+                title: Words.of("settings.language")
+                LanguageButton {}
+            }
+            SettingRow {
+                title: Words.of("settings.language.own")
+                detail: Language.unusable.length > 0 ? Words.of("settings.language.unreadable", { files: Language.unusable.join(", ") })
+                                                     : Words.of("settings.language.ownDetail")
+                ActionButton {
+                    objectName: "openLanguages"
+                    text: Words.of("settings.language.openFolder")
+                    onClicked: Language.openFolder()
+                }
+            }
+            SettingRow {
+                title: Words.of("settings.colors")
                 Segmented {
-                    options: [{ value: "system", text: "Theo hệ thống" }, { value: "light", text: "Sáng" }, { value: "dark", text: "Tối" }]
+                    options: [{ value: "system", text: Words.of("settings.colors.system") }, { value: "light", text: Words.of("settings.colors.light") }, { value: "dark", text: Words.of("settings.colors.dark") }]
                     value: Preferences.theme
                     onChosen: value => Preferences.theme = value
                 }
             }
             SettingRow {
-                title: "Cỡ chữ tin nhắn"
+                title: Words.of("settings.textSize")
                 Segmented {
-                    options: [{ value: 13, text: "Nhỏ" }, { value: 15, text: "Vừa" }, { value: 17, text: "Lớn" }, { value: 20, text: "Rất lớn" }]
+                    options: [{ value: 13, text: Words.of("settings.textSize.small") }, { value: 15, text: Words.of("settings.textSize.medium") }, { value: 17, text: Words.of("settings.textSize.large") }, { value: 20, text: Words.of("settings.textSize.huge") }]
                     value: Preferences.textSize
                     onChosen: value => Preferences.textSize = value
                 }
             }
             SettingRow {
-                title: "Danh sách hội thoại"
+                title: Words.of("settings.list")
                 Segmented {
-                    options: [{ value: false, text: "Thoáng" }, { value: true, text: "Gọn" }]
+                    options: [{ value: false, text: Words.of("settings.list.roomy") }, { value: true, text: Words.of("settings.list.compact") }]
                     value: Preferences.compactList
                     onChosen: value => Preferences.compactList = value
                 }
             }
-            Heading { text: "Độ mượt" }
+            Heading { text: Words.of("settings.smoothness") }
             SettingRow {
-                title: "Tốc độ khung hình"
-                detail: "Màn hình đang dùng: " + Math.round(Screen.refreshRate || 60) + " Hz"
+                title: Words.of("settings.frameRate")
+                detail: Words.of("settings.frameRate.detail", { rate: Math.round(Screen.refreshRate || 60) })
                 Segmented {
-                    options: [{ value: 0, text: "Theo màn hình" }, { value: 60, text: "60" }, { value: 120, text: "120" }]
+                    options: [{ value: 0, text: Words.of("settings.frameRate.display") }, { value: 60, text: "60" }, { value: 120, text: "120" }]
                     value: Preferences.frameRate
                     onChosen: value => Preferences.frameRate = value
                 }
             }
-            Heading { text: "Khởi động" }
+            Heading { text: Words.of("settings.starting") }
             SettingRow {
-                title: "Mở cùng máy tính"
-                detail: "Chạy sẵn ở khay hệ thống khi bật máy"
+                title: Words.of("settings.withSystem")
+                detail: Words.of("settings.withSystem.detail")
                 ToggleSwitch {
                     objectName: "startWithSystem"
-                    text: "Mở cùng máy tính"
+                    text: Words.of("settings.withSystem")
                     checked: Preferences.startWithSystem
                     onToggled: Preferences.startWithSystem = checked
                 }
             }
             SettingRow {
-                title: "Khi đóng cửa sổ"
-                detail: Preferences.stayInTray ? "Vẫn nhận tin và báo cho bạn" : "Không nhận tin cho đến khi mở lại"
+                title: Words.of("settings.closing")
+                detail: Preferences.stayInTray ? Words.of("settings.closing.staysDetail") : Words.of("settings.closing.quitsDetail")
                 Segmented {
-                    options: [{ value: true, text: "Thu xuống khay" }, { value: false, text: "Thoát hẳn" }]
+                    options: [{ value: true, text: Words.of("settings.closing.stays") }, { value: false, text: Words.of("settings.closing.quits") }]
                     value: Preferences.stayInTray
                     onChosen: value => Preferences.stayInTray = value
                 }
@@ -182,10 +198,10 @@ Item {
             spacing: 10
 
             SettingRow {
-                title: "Báo khi có tin nhắn mới"
+                title: Words.of("settings.notify")
                 ToggleSwitch {
                     objectName: "notify"
-                    text: "Báo khi có tin nhắn mới"
+                    text: Words.of("settings.notify")
                     checked: Preferences.notify
                     onToggled: Preferences.notify = checked
                 }
@@ -193,11 +209,11 @@ Item {
             SettingRow {
                 enabled: Preferences.notify
                 opacity: enabled ? 1 : 0.5
-                title: "Hiện người gửi và nội dung"
-                detail: "Tắt nếu người khác hay nhìn thấy màn hình của bạn"
+                title: Words.of("settings.notifyContent")
+                detail: Words.of("settings.notifyContent.detail")
                 ToggleSwitch {
                     objectName: "notifyContent"
-                    text: "Hiện người gửi và nội dung"
+                    text: Words.of("settings.notifyContent")
                     checked: Preferences.notifyContent
                     onToggled: Preferences.notifyContent = checked
                 }
@@ -211,8 +227,8 @@ Item {
             spacing: 10
 
             SettingRow {
-                title: "Gửi tin bằng"
-                detail: Preferences.enterSends ? "Shift + Enter để xuống dòng" : "Enter để xuống dòng"
+                title: Words.of("settings.sendWith")
+                detail: Preferences.enterSends ? Words.of("settings.sendWith.shiftEnter") : Words.of("settings.sendWith.enter")
                 Segmented {
                     options: [{ value: true, text: "Enter" }, { value: false, text: "Ctrl + Enter" }]
                     value: Preferences.enterSends
@@ -220,14 +236,14 @@ Item {
                 }
             }
             SettingRow {
-                title: "Tin đã thu hồi"
+                title: Words.of("settings.recalled")
                 detail: ({
-                    ask: "Hiện là đã thu hồi, bấm “Xem lại” để đọc",
-                    show: "Luôn hiện nội dung, kèm dấu đã thu hồi",
-                    hide: "Không hiện trong cuộc trò chuyện"
-                })[Preferences.recalled] + ". Chỉ có nội dung nếu tin đã tới máy này."
+                    ask: Words.of("settings.recalled.askDetail"),
+                    show: Words.of("settings.recalled.showDetail"),
+                    hide: Words.of("settings.recalled.hideDetail")
+                })[Preferences.recalled] + " " + Words.of("settings.recalled.note")
                 Segmented {
-                    options: [{ value: "ask", text: "Bấm để xem" }, { value: "show", text: "Luôn hiện" }, { value: "hide", text: "Ẩn" }]
+                    options: [{ value: "ask", text: Words.of("settings.recalled.ask") }, { value: "show", text: Words.of("settings.recalled.show") }, { value: "hide", text: Words.of("settings.recalled.hide") }]
                     value: Preferences.recalled
                     onChosen: value => Preferences.recalled = value
                 }
@@ -249,19 +265,19 @@ Item {
             Component.onCompleted: ask()
             onOnlineChanged: ask()
 
-            Heading { text: "Của tài khoản, trên mọi thiết bị" }
+            Heading { text: Words.of("settings.ofAccount") }
             SettingRow {
                 readonly property bool known: settings.accounts.settingsKnown
 
                 enabled: known && privacyPage.online
                 opacity: enabled ? 1 : 0.5
-                title: "Trạng thái “Đã xem”"
-                detail: !known ? privacyPage.online ? "Đang hỏi máy chủ…" : "Cần có kết nối"
-                      : settings.accounts.showsSeen ? "Bạn và người khác thấy khi nào tin được xem, nếu họ cũng bật"
-                      : "Đang tắt: không ai thấy “đã xem”, kể cả bạn"
+                title: Words.of("settings.seen")
+                detail: !known ? privacyPage.online ? Words.of("settings.seen.asking") : Words.of("settings.seen.offline")
+                      : settings.accounts.showsSeen ? Words.of("settings.seen.on")
+                      : Words.of("settings.seen.off")
                 ToggleSwitch {
                     objectName: "showsSeen"
-                    text: "Trạng thái “Đã xem”"
+                    text: Words.of("settings.seen")
                     checked: settings.accounts.showsSeen
                     onToggled: {
                         settings.accounts.setShowsSeen(checked);
@@ -270,23 +286,23 @@ Item {
                     }
                 }
             }
-            Heading { text: "Của máy này" }
+            Heading { text: Words.of("settings.ofComputer") }
             SettingRow {
-                title: "Cho người khác biết bạn đã xem"
-                detail: "Tắt thì " + Application.displayName + " không báo khi bạn đọc, còn bạn vẫn thấy “đã xem” của họ"
+                title: Words.of("settings.tellSeen")
+                detail: Words.of("settings.tellSeen.detail")
                 ToggleSwitch {
                     objectName: "tellSeen"
-                    text: "Cho người khác biết bạn đã xem"
+                    text: Words.of("settings.tellSeen")
                     checked: Preferences.tellSeen
                     onToggled: Preferences.tellSeen = checked
                 }
             }
             SettingRow {
-                title: "Cho người khác biết bạn đang nhập"
-                detail: "Tắt thì bạn vẫn thấy khi họ đang nhập"
+                title: Words.of("settings.tellTyping")
+                detail: Words.of("settings.tellTyping.detail")
                 ToggleSwitch {
                     objectName: "tellTyping"
-                    text: "Cho người khác biết bạn đang nhập"
+                    text: Words.of("settings.tellTyping")
                     checked: Preferences.tellTyping
                     onToggled: Preferences.tellTyping = checked
                 }
@@ -301,18 +317,18 @@ Item {
             Component.onCompleted: settings.messages.measurePictures()
 
             SettingRow {
-                title: "Ảnh lưu trên máy này"
-                detail: settings.messages.pictureSpace ? "Đang dùng " + settings.messages.pictureSpace + ", tối đa 500 MB. Xóa rồi vẫn tải lại được khi cần." : "Đang tính…"
+                title: Words.of("settings.pictures")
+                detail: settings.messages.pictureSpace ? Words.of("settings.pictures.detail", { size: settings.messages.pictureSpace }) : Words.of("settings.pictures.measuring")
                 ActionButton {
                     objectName: "clearPictures"
-                    text: "Xóa"
+                    text: Words.of("app.delete")
                     onClicked: settings.messages.clearPictures()
                 }
             }
             SettingRow {
-                title: "Tin nhắn và ảnh được mã hóa"
-                detail: settings.accounts.keysInFile ? "Máy này không có kho khóa, nên khóa nằm trong một tệp chỉ bạn đọc được."
-                                                     : "Khóa nằm trong kho khóa của hệ điều hành."
+                title: Words.of("settings.encrypted")
+                detail: settings.accounts.keysInFile ? Words.of("settings.encrypted.file")
+                                                     : Words.of("settings.encrypted.store")
             }
         }
     }
@@ -324,11 +340,11 @@ Item {
 
             SettingRow {
                 title: Application.displayName + " " + Application.version
-                detail: "Ứng dụng nhắn tin không chính thức cho Zalo. Không liên quan đến và không được Zalo hay VNG xác nhận."
+                detail: Words.of("settings.about.detail")
             }
             SettingRow {
-                title: "Giấy phép"
-                detail: "Apache 2.0. Dùng Qt theo giấy phép LGPL 3.0 và FFmpeg theo giấy phép LGPL 2.1."
+                title: Words.of("settings.licence")
+                detail: Words.of("settings.licence.detail")
             }
         }
     }

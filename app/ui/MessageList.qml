@@ -391,7 +391,7 @@ ListView {
                 objectName: "more"
                 width: 30
                 height: 30
-                text: "Tùy chọn cho tin nhắn"
+                text: Words.of("message.options")
                 onClicked: row.openMenu(row.outgoing ? bubble.x : bubble.x + bubble.width, bubble.y + bubble.height)
                 background: Rectangle {
                     radius: 15
@@ -415,8 +415,8 @@ ListView {
                 id: footText
                 visible: !row.troubled
                 x: row.outgoing ? foot.width - width - 24 : 66
-                text: row.revealed ? row.time + "  Đã thu hồi" : row.recalled ? row.time
-                      : row.messageState === MessageList.Sending ? row.progress >= 0 ? "Đang gửi " + Math.round(row.progress * 100) + "%" : "Đang gửi…" : row.outgoing ? row.time + ["  ✓ Đã gửi", "  ✓✓ Đã nhận", "  ✓✓ Đã xem"][row.reached] : row.time
+                text: row.revealed ? row.time + "  " + Words.of("message.recalled") : row.recalled ? row.time
+                      : row.messageState === MessageList.Sending ? row.progress >= 0 ? Words.of("message.sendingPart", { percent: Math.round(row.progress * 100) }) : Words.of("message.sending") : row.outgoing ? row.time + ["  ✓ ", "  ✓✓ ", "  ✓✓ "][row.reached] + Words.of(["message.sent", "message.received", "message.seen"][row.reached]) : row.time
                 textFormat: Text.PlainText
                 color: Theme.dim
                 font.pixelSize: 12
@@ -427,7 +427,7 @@ ListView {
 
                 sourceComponent: Text {
                     objectName: "reveal"
-                    text: row.revealed ? "Ẩn" : "Xem lại"
+                    text: row.revealed ? Words.of("app.hide") : Words.of("message.lookAgain")
                     textFormat: Text.PlainText
                     color: Theme.accent
                     font { pixelSize: 12; weight: Font.DemiBold }
@@ -457,7 +457,7 @@ ListView {
                     }
                     Text {
                         id: reason
-                        text: parent.failed ? "Chưa gửi được" : "Chưa rõ đã gửi hay chưa"
+                        text: parent.failed ? Words.of("message.notSent") : Words.of("message.uncertain")
                         textFormat: Text.PlainText
                         color: parent.failed ? Theme.error : Theme.warning
                         font.pixelSize: 12
@@ -465,7 +465,7 @@ ListView {
                     Text {
                         objectName: "repair"
                         visible: list.canSend
-                        text: parent.failed ? "Gửi lại" : "Kiểm tra"
+                        text: parent.failed ? Words.of("message.sendAgain") : Words.of("message.check")
                         textFormat: Text.PlainText
                         color: Theme.accent
                         font { pixelSize: 12; weight: Font.DemiBold }
@@ -514,7 +514,7 @@ ListView {
         anchors { right: parent.right; rightMargin: 24; bottom: parent.bottom; bottomMargin: 16 }
         width: 42
         height: 42
-        text: "Xuống tin mới nhất"
+        text: Words.of("chat.toNewest")
         onClicked: list.jumpToNewest()
         background: Rectangle {
             radius: 21

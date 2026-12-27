@@ -1,6 +1,7 @@
 #include "ConversationModel.h"
 
 #include "ContentText.h"
+#include "Language.h"
 #include "PictureProvider.h"
 #include "TimeText.h"
 
@@ -11,9 +12,9 @@ using namespace Qt::StringLiterals;
 // On one line, and with the writer where it is not obvious.
 static QString previewOf(const ConversationRow &row)
 {
-    const QString text = row.previewRecalled ? RecalledText : contentText(row.previewKind, row.preview).simplified();
+    const QString text = row.previewRecalled ? words(u"content.recalled"_s) : contentText(row.previewKind, row.preview).simplified();
     if (row.previewOutgoing)
-        return u"Bạn: "_s + text;
+        return words(u"content.mine"_s, {{u"text"_s, text}});
     const bool group = row.key.startsWith(u"g:");
     return group && !row.previewSender.isEmpty() ? row.previewSender + u": "_s + text : text;
 }
@@ -21,6 +22,10 @@ static QString previewOf(const ConversationRow &row)
 ConversationModel::ConversationModel(CoreClient *core, QObject *parent)
     : RowModel(parent), m_core(core)
 {
+    connect(&Language::instance(), &Language::changed, this, [this] {
+        ++m_revision;
+        emit updated();
+    });
     m_silenceEnds.setSingleShot(true);
     connect(&m_silenceEnds, &QTimer::timeout, this, [this] {
         if (!m_rows.isEmpty())
@@ -165,7 +170,7 @@ QVariant ConversationModel::data(const QModelIndex &index, int role) const
         return row->key;
     case TitleRole:
     case Qt::DisplayRole:
-        return row->title;
+        return nameText(row->title);
     case PreviewRole:
         return previewOf(*row);
     case TimestampRole:
@@ -216,7 +221,7 @@ void ConversationModel::refresh()
 QString ConversationModel::titleOf(const QString &key) const
 {
     const auto row = std::ranges::find(m_all, key, &ConversationRow::key);
-    return row == m_all.end() ? QString() : row->title;
+    return row == m_all.end() ? QString() : nameText(row->title);
 }
 
 QString ConversationModel::avatarOf(const QString &key) const
