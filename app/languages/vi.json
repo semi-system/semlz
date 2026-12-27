@@ -716,6 +716,14 @@
     "settings.about.detail": "Ứng dụng nhắn tin không chính thức cho Zalo. Không liên quan đến và không được Zalo hay VNG xác nhận.",
     "settings.credits": "Ghi công",
     "settings.credits.detail": "{app} có được là nhờ công sức của những dự án này. Bấm vào một mục để đọc giấy phép.",
+    "settings.log": "Nhật ký để tìm lỗi",
+    "settings.log.days": "Giữ trong",
+    "settings.log.detail": "Không chứa tin nhắn, tên hay số điện thoại.",
+    "settings.log.forDays.one": "{count} ngày",
+    "settings.log.forDays.other": "{count} ngày",
+    "settings.log.size": "Dung lượng tối đa",
+    "settings.log.size.detail": "Chạm mức nào trước thì áp dụng mức đó, phần cũ nhất bị xóa.",
+    "settings.log.megabytes": "{size} MB",
     "settings.licence": "Giấy phép",
     "settings.licence.detail": "Apache 2.0. Dùng Qt theo giấy phép LGPL 3.0 và FFmpeg theo giấy phép LGPL 2.1."
   }

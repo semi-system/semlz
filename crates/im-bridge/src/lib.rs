@@ -743,6 +743,8 @@ mod ffi {
         fn has_hidden_pin(self: &Core, account: &str) -> bool;
         /// Whether there is a box for conversations that matter less.
         fn has_two_boxes(self: &Core, account: &str) -> bool;
+        /// How much of the log is kept. Whichever of both is reached first counts.
+        fn limit_log(self: &Core, days: u32, megabytes: u32);
         fn set_two_boxes(self: &Core, account: &str, on: bool) -> u64;
         fn set_aside(self: &Core, account: &str, conversation: &str, is_aside: bool) -> u64;
         fn opens_hidden(self: &Core, account: &str, digits: &str) -> bool;
@@ -1456,6 +1458,11 @@ impl Core {
         self.account_command(account, |engine, account| {
             engine.set_hidden_pin(account, old, fresh)
         })
+    }
+
+    #[allow(clippy::unused_self)] // There is one log, but the interface only knows the core.
+    fn limit_log(&self, days: u32, megabytes: u32) {
+        guard(|| im_engine::limit_log(im_engine::LogLimits { days, megabytes }));
     }
 
     fn has_two_boxes(&self, account: &str) -> bool {

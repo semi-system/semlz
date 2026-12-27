@@ -716,6 +716,14 @@
     "settings.about.detail": "An unofficial messenger for Zalo. Neither connected with nor endorsed by Zalo or VNG.",
     "settings.credits": "Credits",
     "settings.credits.detail": "{app} would not exist without the work of these people. Choose an entry to read its licence.",
+    "settings.log": "Log for finding faults",
+    "settings.log.days": "Keep it for",
+    "settings.log.detail": "It holds no messages, names or numbers.",
+    "settings.log.forDays.one": "{count} day",
+    "settings.log.forDays.other": "{count} days",
+    "settings.log.size": "At most",
+    "settings.log.size.detail": "Whichever is reached first counts, and the oldest goes.",
+    "settings.log.megabytes": "{size} MB",
     "settings.licence": "Licence",
     "settings.licence.detail": "Apache 2.0. Uses Qt under the LGPL 3.0 and FFmpeg under the LGPL 2.1."
   }

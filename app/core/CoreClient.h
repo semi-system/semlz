@@ -485,6 +485,8 @@ public:
     quint64 setMarked(const QString &account, const QString &conversationKey, bool marked);
     // Whether there is a box for conversations that matter less.
     bool hasTwoBoxes(const QString &account) const;
+    // How much of the log is kept. Whichever of both is reached first counts.
+    void limitLog(int days, int megabytes);
     quint64 setTwoBoxes(const QString &account, bool on);
     quint64 setAside(const QString &account, const QString &conversationKey, bool aside);
     // Removes its messages from this machine only.

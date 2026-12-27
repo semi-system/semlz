@@ -504,6 +504,27 @@ Item {
                 detail: settings.accounts.keysInFile ? Words.of("settings.encrypted.file")
                                                      : Words.of("settings.encrypted.store")
             }
+            Heading { text: Words.of("settings.log") }
+            SettingRow {
+                title: Words.of("settings.log.days")
+                detail: Words.of("settings.log.detail")
+                Segmented {
+                    objectName: "logDays"
+                    options: [1, 7, 14, 30].map(days => ({ value: days, text: Words.of("settings.log.forDays", { count: days }) }))
+                    value: Preferences.logDays
+                    onChosen: value => Preferences.logDays = value
+                }
+            }
+            SettingRow {
+                title: Words.of("settings.log.size")
+                detail: Words.of("settings.log.size.detail")
+                Segmented {
+                    objectName: "logSize"
+                    options: [1, 2, 10, 50].map(size => ({ value: size, text: Words.of("settings.log.megabytes", { size: size }) }))
+                    value: Preferences.logSize
+                    onChosen: value => Preferences.logSize = value
+                }
+            }
         }
     }
     Component {

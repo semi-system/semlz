@@ -51,7 +51,7 @@ pub use im_store::Shared;
 pub use im_update::{OpenH264File, Release, Updates};
 pub use live::BoardAct;
 use live::{Fetched, Knock, Live, Method, Pinning, Quick, Reminding};
-pub use logbook::keep_log;
+pub use logbook::{LogLimits, keep_log, limit_log};
 pub use stickers::StickerChoice;
 pub use studio::NotShown;
 pub use tape::Taping;

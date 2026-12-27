@@ -2214,6 +2214,12 @@ private slots:
         QCOMPARE(choice("tellSeen").toBool(), false);
         QTRY_COMPARE(world.messages.property("tellSeen").toBool(), false);
         world.picture(u"settings-privacy"_s);
+        QVERIFY(world.click(u"page data"_s));
+        QCOMPARE(choice("logDays").toInt(), 14);
+        QVERIFY(world.click(u"option 30"_s));
+        QVERIFY(world.click(u"option 50"_s));
+        QCOMPARE(choice("logDays").toInt(), 30);
+        QCOMPARE(choice("logSize").toInt(), 50);
         for (const QString &page : {u"news"_s, u"messages"_s, u"data"_s, u"about"_s}) {
             QVERIFY(world.click(u"page "_s + page));
             QTest::qWait(60);

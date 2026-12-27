@@ -537,6 +537,11 @@ quint64 CoreClient::markRead(const QString &account, const QString &conversation
     return (*d->core)->mark_read(Utf8(account), Utf8(conversationKey), tell);
 }
 
+void CoreClient::limitLog(int days, int megabytes)
+{
+    (*d->core)->limit_log(quint32(qMax(1, days)), quint32(qMax(1, megabytes)));
+}
+
 bool CoreClient::hasTwoBoxes(const QString &account) const
 {
     return (*d->core)->has_two_boxes(Utf8(account));

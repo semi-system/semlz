@@ -180,9 +180,12 @@ int main(int argc, char *argv[])
     // The interface exists only while it is seen. Out of sight, only the engine goes on.
     CallController call(core.get());
     std::unique_ptr<QQmlApplicationEngine> callEngine;
-    const auto allowCodec = [&] { core->allowOpenH264(choices.openH264()); };
-    QObject::connect(&choices, &Preferences::changed, &app, allowCodec);
-    allowCodec();
+    const auto tellCore = [&] {
+        core->allowOpenH264(choices.openH264());
+        core->limitLog(choices.logDays(), choices.logSize());
+    };
+    QObject::connect(&choices, &Preferences::changed, &app, tellCore);
+    tellCore();
     const auto showCall = [&] {
         if (!call.active()) {
             // Not from inside a signal of the window itself.

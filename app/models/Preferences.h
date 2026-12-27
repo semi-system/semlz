@@ -37,6 +37,9 @@ class Preferences : public QObject
 
     // Whether to ask once a day if there is a newer version.
     Q_PROPERTY(bool lookForUpdates MEMBER m_lookForUpdates NOTIFY changed)
+    // How much of the log is kept: so many days, and so many megabytes.
+    Q_PROPERTY(int logDays MEMBER m_logDays READ logDays NOTIFY changed)
+    Q_PROPERTY(int logSize MEMBER m_logSize READ logSize NOTIFY changed)
 
     Q_PROPERTY(bool notify MEMBER m_notify NOTIFY changed)
     // Whether notifications show who wrote what.
@@ -72,6 +75,8 @@ public:
     bool startWithSystem() const { return m_startWithSystem; }
     bool stayInTray() const { return m_stayInTray; }
     bool lookForUpdates() const { return m_lookForUpdates; }
+    int logDays() const { return m_logDays; }
+    int logSize() const { return m_logSize; }
     bool notify() const { return m_notify; }
     int lockAfter() const { return m_lockAfter; }
     bool notifyContent() const { return m_notifyContent; }
@@ -94,6 +99,8 @@ private:
     bool m_startWithSystem = false;
     bool m_stayInTray = true;
     bool m_lookForUpdates = true;
+    int m_logDays = 14;
+    int m_logSize = 2;
     bool m_notify = true;
     bool m_notifyContent = true;
     bool m_enterSends = true;
