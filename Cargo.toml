@@ -35,6 +35,9 @@ cbc = { version = "0.1", features = ["alloc"] }
 chacha20 = "0.9"
 chacha20poly1305 = "0.10"
 cpal = { version = "0.18", default-features = false }
+# The official sources of libopus 1.6.1, and the echo canceller of WebRTC written anew.
+opusic-sys = { version = "=0.7.9", default-features = false, features = ["bundled"] }
+sonora = { version = "=0.3.0", default-features = false }
 ed25519-dalek = { version = "2", default-features = false, features = ["alloc"] }
 flate2 = "1"
 hkdf = "0.12"

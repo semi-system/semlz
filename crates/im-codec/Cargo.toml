@@ -9,6 +9,8 @@ license.workspace = true
 [dependencies]
 cpal.workspace = true
 log.workspace = true
+opusic-sys.workspace = true
+sonora.workspace = true
 
 [build-dependencies]
 cc = "1"
