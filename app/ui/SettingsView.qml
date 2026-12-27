@@ -361,6 +361,10 @@ Item {
             spacing: 10
             Component.onCompleted: settings.messages.measurePictures()
 
+            HistoryCard {
+                messages: settings.messages
+                ready: settings.accounts.status === AccountController.Online
+            }
             SettingRow {
                 title: Words.of("settings.pictures")
                 detail: settings.messages.pictureSpace ? Words.of("settings.pictures.detail", { size: settings.messages.pictureSpace }) : Words.of("settings.pictures.measuring")

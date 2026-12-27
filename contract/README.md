@@ -205,6 +205,7 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 
 | Sample | What for | Seen for real | Code |
 |---|---|---|---|
+| [GET /api/gid/decrypt](http/profile/gid.decrypt.json) | Turns ids that the phone uses back into the usual ones | no | [transfer.rs](../crates/im-chat/src/transfer.rs) |
 | [GET /api/social/friend/getfriends](http/profile/social.friend.getfriends.json) | The list of friends | 2026-12-27 | [lib.rs](../crates/im-contacts/src/lib.rs) |
 | [POST /api/social/friend/getprofiles/v2](http/profile/social.friend.getprofiles.v2.json) | Profiles of some people | 2026-12-27 | [people.rs](../crates/im-contacts/src/people.rs) |
 | [POST /api/social/group/members](http/profile/social.group.members.json) | Names and pictures of members of a group | 2026-12-27 | [lib.rs](../crates/im-contacts/src/lib.rs) |
@@ -241,6 +242,9 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 | [0516-0](socket/0516-0.json) | Another queue that the server lists | 2026-12-27 | [realtime.rs](../crates/im-chat/src/realtime.rs) |
 | [0518-0](socket/0518-0.json) | Another queue that the server lists | 2026-12-27 | [realtime.rs](../crates/im-chat/src/realtime.rs) |
 | [0521-0](socket/0521-0.json) | New messages of groups | no | [realtime.rs](../crates/im-chat/src/realtime.rs) |
+| [0590-0](socket/0590-0.json) | Asks the phone for older messages; the answer only says that it was passed on | 2026-12-27 | not used yet |
+| [0591-0](socket/0591-0.json) | Tells the phone that a transfer is over | no | not used yet |
+| [0592-0](socket/0592-0.json) | Wakes a phone that says it is idle | no | not used yet |
 | [0601-0](socket/0601-0.json) | Something was done, such as an upload | 2026-12-27 | [realtime.rs](../crates/im-chat/src/realtime.rs), [upload.rs](../crates/im-media/src/upload.rs) |
 | [0602-0](socket/0602-0.json) | Who is typing | 2026-12-27 | [receipts.rs](../crates/im-chat/src/receipts.rs) |
 | [0603-1](socket/0603-1.json) | What was done and missed | 2026-12-27 | [realtime.rs](../crates/im-chat/src/realtime.rs) |

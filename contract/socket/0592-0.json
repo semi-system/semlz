@@ -1,0 +1,30 @@
+{
+  "what": "Wakes a phone that says it is idle",
+  "seen": null,
+  "request": {
+    "cmd": 592,
+    "sub": 0
+  },
+  "sent": {
+    "cmd": 592,
+    "sub": 0,
+    "body": {
+      "data": {
+        "syncId": "<text 32>",
+        "toDevice": 0
+      },
+      "reqId": "<text 40>"
+    }
+  },
+  "received": {
+    "data": {
+      "err": 0,
+      "reqId": "<text 40>"
+    },
+    "error_code": 0,
+    "error_message": ""
+  },
+  "notes": [
+    "Sent on 2026-12-27; the answer is that of 0590-0."
+  ]
+}

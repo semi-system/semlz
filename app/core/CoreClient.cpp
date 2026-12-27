@@ -803,6 +803,22 @@ quint64 CoreClient::readVoice(const QString &account, qint64 localId)
     return (*d->core)->read_voice(Utf8(account), localId);
 }
 
+quint64 CoreClient::bringHistory(const QString &account, qint64 from)
+{
+    return (*d->core)->bring_history(Utf8(account), from);
+}
+
+HistoryState CoreClient::historyState(const QString &account) const
+{
+    const ffi::HistoryItem item = (*d->core)->history_step(Utf8(account));
+    return {.step = HistoryState::Step(quint8(item.step)), .done = int(item.done), .all = int(item.all), .messages = int(item.messages)};
+}
+
+void CoreClient::cancelHistory(const QString &account)
+{
+    (*d->core)->cancel_history(Utf8(account));
+}
+
 static PollState pollFrom(const ffi::PollItem &item)
 {
     PollState poll{.id = item.id, .question = toQt(item.question), .options = {}, .voters = int(item.voters),

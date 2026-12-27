@@ -765,6 +765,18 @@ impl Live {
         });
     }
 
+    pub(crate) fn account(&self, account: &AccountId) -> Option<Arc<Account>> {
+        self.shared.find(account)
+    }
+
+    pub(crate) fn bring_history(&self, request: RequestId, account: &AccountId, from_ms: i64) {
+        self.start_job(request, account, async move |_, account| {
+            let patience = im_chat::Patience::default();
+            let count = account.bring_history(request, from_ms, patience).await?;
+            Ok(Fetched::Size(count))
+        });
+    }
+
     pub(crate) fn load_board(&self, request: RequestId, account: &AccountId, group: &str) {
         let group = group.to_owned();
         self.start_job(request, account, async move |_, account| {

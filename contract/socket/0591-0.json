@@ -1,0 +1,31 @@
+{
+  "what": "Tells the phone that a transfer is over",
+  "seen": null,
+  "request": {
+    "cmd": 591,
+    "sub": 0
+  },
+  "sent": {
+    "cmd": 591,
+    "sub": 0,
+    "body": {
+      "data": {
+        "syncId": "<text 32>",
+        "toDevice": 0,
+        "reason": 2
+      },
+      "reqId": "<text 40>"
+    }
+  },
+  "received": {
+    "data": {
+      "err": 0,
+      "reqId": "<text 40>"
+    },
+    "error_code": 0,
+    "error_message": ""
+  },
+  "notes": [
+    "Sent on 2026-12-27; the answer is that of 0590-0."
+  ]
+}
