@@ -198,6 +198,8 @@ fn kind_item(kind: MessageKind) -> ffi::MessageKind {
         MessageKind::Gif => ffi::MessageKind::Gif,
         MessageKind::Link => ffi::MessageKind::Link,
         MessageKind::Notice => ffi::MessageKind::Notice,
+        MessageKind::Contact => ffi::MessageKind::Contact,
+        MessageKind::Location => ffi::MessageKind::Location,
     }
 }
 

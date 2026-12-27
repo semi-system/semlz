@@ -297,6 +297,15 @@ Rectangle {
                     hideQuestion.item.open();
                 }
                 onLinkChosen: url => Qt.openUrlExternally(url)
+                onPersonChosen: url => {
+                    const [page, uid] = url.split("#uid=");
+                    const key = "d:" + uid;
+                    // Of a stranger there is only the page that the service shows.
+                    if (uid && (view.contacts.nameOf(key) || view.conversations.titleOf(key)))
+                        view.messages.conversationKey = key;
+                    else
+                        Qt.openUrlExternally(page);
+                }
                 onPictureChosen: localId => {
                     viewer.pictures = view.messages.allPictures();
                     viewer.start = viewer.pictures.findIndex(picture => picture.localId === localId);

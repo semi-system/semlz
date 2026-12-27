@@ -128,11 +128,7 @@ fn a_call_notice_or_a_card_is_not_a_link() {
         (MessageKind::Link, "xem https://vi.du/1")
     );
     assert_eq!(message.attachment.unwrap().name, "Ví dụ");
-    for action in [
-        "recommened.groupcall",
-        "recommened.misscall",
-        "recommened.user",
-    ] {
+    for action in ["recommened.groupcall", "recommened.misscall"] {
         let other = json!({"action": action, "title": "x", "href": "https://vi.du"});
         let message = read("chat.recommended", other);
         assert_eq!(message.kind, MessageKind::Unsupported, "{action}");
@@ -201,4 +197,60 @@ fn a_notice_says_what_happened() {
     assert_eq!(message.body, "Lời nhắc mới\nHọp nhóm lúc 14:00");
     assert!(message.attachment.is_none() && message.raw.is_none());
     assert_eq!(read("chat.ecard", json!({})).kind, MessageKind::Unsupported);
+}
+
+#[test]
+fn a_card_leads_to_the_person_and_a_place_to_a_map() {
+    let card = json!({"action": "recommened.user", "title": "Ngô Thanh Tùng", "href": "https://zalo.me/abc",
+        "thumb": "https://a.zadn.vn/x.jpg", "params": "1000005", "description": "{\"qrCodeUrl\":\"https://q.zdn.vn/x\"}"});
+    let message = read("chat.recommended", card);
+    let person = message.attachment.unwrap();
+    assert_eq!(
+        (message.kind, &*message.body),
+        (MessageKind::Contact, "Ngô Thanh Tùng")
+    );
+    assert_eq!(
+        (&*person.url, &*person.thumb),
+        ("https://zalo.me/abc#uid=1000005", "https://a.zadn.vn/x.jpg")
+    );
+
+    let place = |latitude: Value| {
+        json!({"action": "", "title": "", "href": "", "description": "1 Tràng Tiền, Hà Nội",
+            "params": json!({"latitude": latitude, "longitude": "105.857"}).to_string()})
+    };
+    let message = read("chat.location.new", place(json!("21.0245")));
+    assert_eq!(
+        (message.kind, &*message.body),
+        (MessageKind::Location, "1 Tràng Tiền, Hà Nội")
+    );
+    let map = "https://www.google.com/maps/search/?api=1&query=21.0245,105.857";
+    assert_eq!(message.attachment.unwrap().url, map);
+    for wrong in [json!("21&x=1"), json!(91), json!(null)] {
+        assert_eq!(
+            read("chat.location.new", place(wrong)).kind,
+            MessageKind::Unsupported
+        );
+    }
+}
+
+#[test]
+fn what_only_the_service_can_draw_is_named() {
+    let params =
+        json!({"customMsg": {"msg": {"vi": "Tài khoản ngân hàng", "en": "Bank card"}}}).to_string();
+    let message = read(
+        "chat.webcontent",
+        json!({"action": "zinstant.bankcard", "params": params}),
+    );
+    assert_eq!(message.kind, MessageKind::Notice);
+    assert_eq!(
+        message.body,
+        "Tài khoản ngân hàng\nXem chi tiết trên điện thoại"
+    );
+    assert_eq!(
+        read("chat.webcontent", json!({"action": "x"})).kind,
+        MessageKind::Unsupported
+    );
+    let removed =
+        json!({"action": "msginfo.actionlist", "title": "An đã xóa lời nhắc", "params": "{}"});
+    assert_eq!(read("webchat", removed).kind, MessageKind::Notice);
 }

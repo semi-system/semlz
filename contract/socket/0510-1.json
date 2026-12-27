@@ -327,6 +327,154 @@
           "uidFrom": "0",
           "uin": "0",
           "userId": "0"
+        },
+        {
+          "actionId": "1000000000652",
+          "at": 0,
+          "cliMsgId": "1700000000653",
+          "cmd": 510,
+          "content": {
+            "action": "",
+            "childnumber": 0,
+            "description": "<chuỗi 63>",
+            "href": "",
+            "params": "{\"isUserLocation\":1,\"latitude\":\"21.0245\",\"longitude\":\"105.857\",\"placeId\":\"\"}",
+            "thumb": "",
+            "title": "",
+            "type": ""
+          },
+          "dName": "<chuỗi 22>",
+          "idTo": "0",
+          "msgId": "1000000000652",
+          "msgType": "chat.location.new",
+          "notify": "1",
+          "paramsExt": {
+            "containType": 0,
+            "countUnread": 1,
+            "platformType": 0
+          },
+          "realMsgId": "0",
+          "st": 3,
+          "status": 1,
+          "topOut": "0",
+          "topOutImprTimeOut": "0",
+          "topOutTimeOut": "0",
+          "ts": "1700000000654",
+          "ttl": 0,
+          "uidFrom": "100000000000000156",
+          "uin": "0",
+          "userId": "0"
+        },
+        {
+          "actionId": "1000000000660",
+          "at": 0,
+          "cliMsgId": "1700000000661",
+          "cmd": 510,
+          "content": {
+            "action": "recommened.user",
+            "childnumber": 0,
+            "description": "{\"qrCodeUrl\":\"https://x.zdn.vn/x.jpg\"}",
+            "href": "https://x.zalo.me/x",
+            "params": "100000000000000067",
+            "thumb": "https://x.zadn.vn/x.jpg",
+            "title": "<chuỗi 13>",
+            "type": ""
+          },
+          "dName": "<chuỗi 22>",
+          "idTo": "0",
+          "msgId": "1000000000660",
+          "msgType": "chat.recommended",
+          "notify": "1",
+          "paramsExt": {
+            "containType": 0,
+            "countUnread": 1,
+            "platformType": 0
+          },
+          "realMsgId": "0",
+          "st": 3,
+          "status": 1,
+          "topOut": "0",
+          "topOutImprTimeOut": "0",
+          "topOutTimeOut": "0",
+          "ts": "1700000000662",
+          "ttl": 0,
+          "uidFrom": "100000000000000156",
+          "uin": "0",
+          "userId": "0"
+        },
+        {
+          "actionId": "1000000000672",
+          "at": 9,
+          "cliMsgId": "1700000000673",
+          "cmd": 510,
+          "content": {
+            "action": "zinstant.bankcard",
+            "childnumber": 0,
+            "description": "",
+            "href": "",
+            "params": "{\"bubbleItem\":{\"checksum\":\"<chuỗi 32>\",\"content_time\":1700000000674,\"data_type\":2,\"data_url\":\"https://x.zadn.vn/x\",\"version\":25,\"zinstantdata_id\":\"<chuỗi 16>\",\"zit\":\"<chuỗi 162>\"},\"canPin\":1,\"canUndo\":1,\"customMsg\":{\"highLightsV2\":[],\"msg\":{\"en\":\"<chuỗi 14>\",\"vi\":\"<chuỗi 21>\"}},\"item\":{\"checksum\":\"<chuỗi 32>\",\"content_time\":1700000000674,\"data_type\":2,\"data_url\":\"https://x.zadn.vn/x\",\"version\":25,\"zinstantdata_id\":\"<chuỗi 16>\",\"zit\":\"<chuỗi 162>\"},\"layoutType\":2,\"metaData\":\"{\\\"<chuỗi 8>\\\":0,\\\"a\\\":0,\\\"c\\\":1,\\\"p\\\":\\\"<chuỗi 7>\\\",\\\"pars_v\\\":0,\\\"s\\\":2}\",\"pcItem\":{\"checksum\":\"<chuỗi 32>\",\"content_time\":1700000000674,\"data_type\":4,\"data_url\":\"https://x.zadn.vn/x\",\"version\":25,\"zinstantdata_id\":\"<chuỗi 16>\",\"zit\":\"<chuỗi 162>\"},\"type\":0}",
+            "thumb": "",
+            "title": "",
+            "type": ""
+          },
+          "dName": "<chuỗi 22>",
+          "idTo": "0",
+          "msgId": "1000000000672",
+          "msgType": "chat.webcontent",
+          "notify": "1",
+          "paramsExt": {
+            "containType": 0,
+            "countUnread": 0,
+            "platformType": 3
+          },
+          "realMsgId": "0",
+          "st": 3,
+          "status": 1,
+          "topOut": "0",
+          "topOutImprTimeOut": "0",
+          "topOutTimeOut": "0",
+          "ts": "1700000000675",
+          "ttl": 0,
+          "uidFrom": "100000000000000156",
+          "uin": "0",
+          "userId": "0"
+        },
+        {
+          "actionId": "1000000000645",
+          "at": 9,
+          "cliMsgId": "1700000000646",
+          "cmd": 510,
+          "content": {
+            "action": "msginfo.actionlist",
+            "childnumber": 0,
+            "description": "",
+            "href": "",
+            "params": "{\"actions\":[{\"actionColor\":-10000206,\"actionData\":\"{\\\"mode\\\":1,\\\"onlyMe\\\":0,\\\"openTimePicker\\\":1,\\\"topicId\\\":100000000000000612}\",\"actionLabelv2\":{\"en\":\"<chuỗi 4>\",\"my\":\"<chuỗi 4>\",\"vi\":\"<chuỗi 3>\"},\"actionType\":\"<chuỗi 29>\"}],\"highLightsV2\":[{\"dpn\":\"<chuỗi 13>\",\"ignoreNickname\":0,\"ts\":0,\"type\":0,\"uid\":100000000000000067},{\"dpn\":\"<chuỗi 18>\",\"ignoreNickname\":0,\"ts\":0,\"type\":1,\"uid\":1000000000000000207}],\"iconUrl\":\"https://x.zadn.vn/x.png\",\"msg\":{\"en\":\"<chuỗi 45>\",\"my\":\"<chuỗi 45>\",\"vi\":\"<chuỗi 34>\"},\"totalUpdateMem\":0}",
+            "thumb": "",
+            "title": "<chuỗi 58>",
+            "type": ""
+          },
+          "dName": "<chuỗi 11>",
+          "idTo": "0",
+          "msgId": "1000000000645",
+          "msgType": "webchat",
+          "notify": "1",
+          "paramsExt": {
+            "containType": 0,
+            "countUnread": 0,
+            "platformType": 3
+          },
+          "realMsgId": "0",
+          "st": 3,
+          "status": 1,
+          "topOut": "0",
+          "topOutImprTimeOut": "0",
+          "topOutTimeOut": "0",
+          "ts": "1700000000646",
+          "ttl": 0,
+          "uidFrom": "1000000000000000012",
+          "uin": "0",
+          "userId": "0"
         }
       ],
       "pageMsgs": [],
@@ -347,6 +495,7 @@
     "error_message": ""
   },
   "notes": [
-    "Kéo bằng `lastActionId` của lần trước. Mỗi loại tin có một mẫu trong `msgs`."
+    "Kéo bằng `lastActionId` của lần trước. Mỗi loại tin có một mẫu trong `msgs`.",
+    "`chat.location.new` vị trí; `chat.recommended` với `recommened.user` danh thiếp, `params` là mã người đó; `chat.ecard` báo nhắc hẹn; `chat.webcontent` nội dung do dịch vụ tự vẽ, như thẻ ngân hàng (`zinstant.bankcard`), chỉ có `customMsg.msg` là chữ; `webchat` với `msginfo.actionlist` là thông báo."
   ]
 }

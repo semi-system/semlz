@@ -521,6 +521,25 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void cardsPlacesAndNoticesAreShown()
+    {
+        World world;
+        QVERIFY(world.open());
+        world.core->tellFakeServer(u"send other"_s, u"chat.location.new:{\"description\":\"1 Tràng Tiền, Hoàn Kiếm, Hà Nội\",\"params\":{\"latitude\":\"21.02\",\"longitude\":\"105.85\"}}"_s);
+        world.core->tellFakeServer(u"send other"_s, u"chat.webcontent:{\"params\":{\"customMsg\":{\"msg\":{\"vi\":\"Tài khoản ngân hàng\"}}}}"_s);
+        world.core->tellFakeServer(u"send other"_s, u"chat.ecard:{\"title\":\"Lời nhắc mới\",\"description\":\"Họp dự án lúc 9:00\"}"_s);
+        world.core->tellFakeServer(u"send other"_s, u"chat.recommended:{\"action\":\"recommened.user\",\"title\":\"Lê Phượng\",\"href\":\"https://zalo.me/x\",\"params\":\"1000003\"}"_s);
+        QTRY_COMPARE(world.messages.rowCount(), 5);
+        QCOMPARE(world.messages.index(0).data(MessageModel::DetailRole), u"Danh thiếp"_s);
+        QTest::qWait(60);
+        world.picture(u"cards"_s);
+        // The newest one is a card of someone we know.
+        const QQuickItem *list = world.find(u"messageList"_s);
+        QTest::mouseClick(&world.view, Qt::LeftButton, {}, list->mapToScene({140, list->height() - 60}).toPoint());
+        QTRY_COMPARE(world.messages.conversationKey(), u"d:1000003"_s);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
     void conversationsArePinnedSilencedAndLabelled()
     {
         World world;

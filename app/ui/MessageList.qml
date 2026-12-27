@@ -19,6 +19,8 @@ ListView {
     signal recallChosen(var localId)
     signal hideChosen(var localId)
     signal linkChosen(string url)
+    // The address ends with `#uid=` and the id.
+    signal personChosen(string url)
     signal pictureChosen(var localId)
     signal fileChosen(var localId)
     signal stopChosen(var localId)
@@ -122,6 +124,7 @@ ListView {
         required property string attachmentName
         required property string attachmentDetail
         required property string url
+        required property string face
         required property string quoteName
         required property string quoteText
         required property var pictures
@@ -135,7 +138,7 @@ ListView {
         readonly property bool settled: messageState === MessageList.Sent
         readonly property bool troubled: messageState === MessageList.Failed || messageState === MessageList.Uncertain
         readonly property real start: day ? 40 : 0
-        readonly property bool hasCard: !hidden && [MessageModel.File, MessageModel.Voice, MessageModel.Link].includes(kind)
+        readonly property bool hasCard: !hidden && [MessageModel.File, MessageModel.Voice, MessageModel.Link, MessageModel.Contact, MessageModel.Location].includes(kind)
         readonly property bool hasPictures: !hidden && pictures.length > 0
         // Pictures alone need no bubble around them.
         readonly property bool bare: hasPictures && body === "" && quoteText === ""
@@ -276,7 +279,9 @@ ListView {
                 y: 9 + quote.height + (row.kind === MessageModel.Link ? bodyText.height + 8 : 0)
                 height: active ? 44 : 0
                 sourceComponent: FileCard {
-                    icon: row.kind === MessageModel.Voice ? "play" : row.kind === MessageModel.Link ? "link" : "file"
+                    icon: ({ [MessageModel.Voice]: "play", [MessageModel.Link]: "link", [MessageModel.Location]: "place" })[row.kind] ?? "file"
+                    person: row.kind === MessageModel.Contact
+                    face: row.face
                     title: row.attachmentName || row.attachmentDetail
                     detail: row.attachmentName ? row.attachmentDetail : ""
                     room: bubble.room
@@ -287,7 +292,14 @@ ListView {
 
                     TapHandler {
                         enabled: row.progress < 0
-                        onTapped: row.kind === MessageModel.Link ? list.linkChosen(row.url) : list.fileChosen(row.localId)
+                        onTapped: {
+                            if (row.kind === MessageModel.Contact)
+                                list.personChosen(row.url);
+                            else if (row.kind === MessageModel.Link || row.kind === MessageModel.Location)
+                                list.linkChosen(row.url);
+                            else
+                                list.fileChosen(row.localId);
+                        }
                     }
                     HoverHandler { cursorShape: Qt.PointingHandCursor }
                 }

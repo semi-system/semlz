@@ -94,6 +94,8 @@ async fn every_kind_survives_and_the_list_names_it() {
         Gif,
         Link,
         Notice,
+        Contact,
+        Location,
     ]
     .into_iter()
     .enumerate()

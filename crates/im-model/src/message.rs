@@ -21,6 +21,10 @@ pub enum MessageKind {
     Link,
     /// Something happened that the service tells in words, as with a reminder.
     Notice,
+    /// Someone to get to know: a name, a picture, and an address with `#uid=` and the id.
+    Contact,
+    /// A place, with the address of a map.
+    Location,
 }
 
 /// What a message says, without who said it and when.

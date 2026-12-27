@@ -131,7 +131,8 @@ pub async fn tell_seen(
         MessageKind::Voice => "chat.voice",
         MessageKind::Video => "chat.video.msg",
         MessageKind::Gif => "chat.gif",
-        MessageKind::Link => "chat.recommended",
+        MessageKind::Link | MessageKind::Contact => "chat.recommended",
+        MessageKind::Location => "chat.location.new",
         MessageKind::Notice => "chat.ecard",
     };
     let direct = to.kind == ConversationKind::Direct;

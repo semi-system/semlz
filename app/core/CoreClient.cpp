@@ -67,6 +67,10 @@ MessageKind toQt(ffi::MessageKind kind)
         return MessageKind::Link;
     case ffi::MessageKind::Notice:
         return MessageKind::Notice;
+    case ffi::MessageKind::Contact:
+        return MessageKind::Contact;
+    case ffi::MessageKind::Location:
+        return MessageKind::Location;
     }
     Q_UNREACHABLE_RETURN(MessageKind::Unsupported);
 }

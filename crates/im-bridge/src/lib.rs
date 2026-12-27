@@ -107,6 +107,8 @@ mod ffi {
         Gif,
         Link,
         Notice,
+        Contact,
+        Location,
     }
 
     /// Fields that do not apply are empty or 0.
