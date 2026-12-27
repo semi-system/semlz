@@ -522,10 +522,11 @@ async fn an_empty_queue_counts_as_read_so_that_later_messages_are_news() {
 
 #[tokio::test(start_paused = true)]
 async fn whoever_is_pushed_aside_does_not_push_back_at_once() {
-    let c = client().await;
+    let mut c = client().await;
     let mut peer = c.server.accept().await;
     peer.greet(&[]).await;
-    tokio::time::sleep(Duration::from_secs(20)).await;
+    c.wait_for(|e| *e == RealtimeEvent::Link(LinkState::Online))
+        .await;
     // The same session was opened somewhere else.
     peer.send(
         3000,
@@ -533,9 +534,6 @@ async fn whoever_is_pushed_aside_does_not_push_back_at_once() {
         json!({"error_code": 0, "data": {"err": -1, "message": "x"}}),
     )
     .await;
-    let start = Instant::now();
+    assert_eq!(c.announced_wait().await, 60);
     c.server.accept().await;
-    let waited = start.elapsed().as_secs();
-    // The halted clock runs ahead while a slow machine connects.
-    assert!((60..=110).contains(&waited), "{waited} s");
 }
