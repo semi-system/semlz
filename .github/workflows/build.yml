@@ -2,11 +2,12 @@ name: build
 
 on:
   pull_request:
+  workflow_call:
   workflow_dispatch:
 
 # A newer push makes the older run pointless, and minutes are limited.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: build-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -31,7 +32,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: linux, runner: ubuntu-24.04, host: linux, arch: linux_gcc_64, folder: gcc_64, archives: qtbase qtdeclarative icu }
+          - { name: linux, runner: ubuntu-22.04, host: linux, arch: linux_gcc_64, folder: gcc_64, archives: qtbase qtdeclarative icu }
           - { name: windows, runner: windows-2022, host: windows, arch: win64_msvc2022_64, folder: msvc2022_64, archives: qtbase qtdeclarative qttools d3dcompiler_47 }
           - { name: macos, runner: macos-15, host: mac, arch: clang_64, folder: macos, archives: qtbase qtdeclarative }
 
@@ -42,7 +43,7 @@ jobs:
         if: matrix.name == 'linux'
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends ninja-build patchelf libasound2-dev libgl1-mesa-dev \
+          sudo apt-get install -y -qq --no-install-recommends ninja-build patchelf icu-devtools libasound2-dev libgl1-mesa-dev \
             libegl1 libxkbcommon-dev libfontconfig1 libdbus-1-3 fonts-noto-core fonts-noto-color-emoji
 
       - uses: actions/setup-python@v7
@@ -147,9 +148,13 @@ jobs:
           cmake -S . -B out -DTEST_HOOKS=OFF
           cmake --build out --target semlz
           python tools/package_linux.py out "qt/$QT_VERSION/${{ matrix.folder }}" package
+          # Newer than the systems that people have would not start there.
+          ldd --version | head -1
+          sudo apt-get install -y -qq ./package/*.deb # With what it says it depends on.
           tar -xzf package/*.tar.gz -C /tmp
           mv qt qt-away # What is packed has to be enough.
           timeout 60 /tmp/Semlz/semlz --demo 50,200 --screenshot package/first-window.png || { mv qt-away qt; exit 1; }
+          timeout 60 semlz --demo 50,200 --screenshot /tmp/installed.png || { mv qt-away qt; exit 1; }
           mv qt-away qt
 
       - uses: actions/upload-artifact@v7

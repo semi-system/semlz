@@ -1,0 +1,53 @@
+# From a tag such as v0.1.0 to a draft of a release, which a person looks at and publishes.
+name: release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch: # Everything but the draft, to try it.
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    uses: ./.github/workflows/build.yml
+
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      CERTIFICATE: ${{ secrets.SIGNING_CERTIFICATE }}
+      PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+      UPDATE_KEY: ${{ secrets.UPDATE_KEY }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends nsis osslsigncode
+
+      - uses: actions/download-artifact@v7
+        with:
+          path: built
+
+      - name: Collect, sign and sum up
+        run: python3 tools/make_release.py built release
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: release
+          retention-days: 14
+
+      - name: Draft
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 tools/make_release.py --notes > notes.md
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md release/*

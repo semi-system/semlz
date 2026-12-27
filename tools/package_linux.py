@@ -74,10 +74,19 @@ def main():
 
 
 # What Debian and Ubuntu bring along. Both names of libraries that were renamed are fine.
-DEPENDS = ("libc6 (>= 2.35), libstdc++6, libasound2t64 | libasound2, libdbus-1-3, libegl1, libfontconfig1, libfreetype6, libgl1, "
+DEPENDS = ("libstdc++6, libasound2t64 | libasound2, libdbus-1-3, libegl1, libfontconfig1, libfreetype6, libgl1, "
            "libglib2.0-0t64 | libglib2.0-0, libx11-xcb1, libxcb-cursor0, libxcb-icccm4, libxcb-image0, libxcb-keysyms1, "
            "libxcb-randr0, libxcb-render-util0, libxcb-shape0, libxcb-sync1, libxcb-xfixes0, libxcb-xkb1, libxkbcommon-x11-0, "
            "libxkbcommon0")
+
+
+def oldest_libc(folder):
+    """The first version of the C library that has everything the files ask for."""
+    asked = {(2, 28)}
+    for path in [folder / branding("APP_ID"), *folder.rglob("*.so*")]:
+        symbols = subprocess.run(["objdump", "-T", path], check=True, capture_output=True, text=True).stdout
+        asked |= {(int(major), int(minor)) for major, minor in re.findall(r"GLIBC_(\d+)\.(\d+)", symbols)}
+    return "{}.{}".format(*max(asked))
 
 
 def make_deb(folder, output, name, identifier):
@@ -104,7 +113,7 @@ def make_deb(folder, output, name, identifier):
     control.mkdir()
     (control / "control").write_text(
         f"Package: {identifier}\nVersion: {version()}\nArchitecture: amd64\nSection: net\nPriority: optional\n"
-        f"Maintainer: {name} <noreply@{identifier}.invalid>\nHomepage: {PAGE}\nInstalled-Size: {size // 1024}\nDepends: {DEPENDS}\n"
+        f"Maintainer: {name} <noreply@{identifier}.invalid>\nHomepage: {PAGE}\nInstalled-Size: {size // 1024}\nDepends: libc6 (>= {oldest_libc(home)}), {DEPENDS}\n"
         "Description: An unofficial messenger for Zalo accounts\n Not affiliated with or endorsed by VNG or Zalo.\n",
         encoding="utf-8")
     for path in root.rglob("*"):  # Folders on other systems' disks lose these.
