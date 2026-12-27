@@ -42,6 +42,8 @@ class CallController : public QObject
     Q_PROPERTY(bool weak READ weak NOTIFY changed)
     // How loud it is here, from 0 to 1.
     Q_PROPERTY(qreal level READ level NOTIFY levelChanged)
+    // What is plugged in, as {id, name}. Known once `findDevices` has answered.
+    Q_PROPERTY(QVariantMap devices READ devices NOTIFY devicesChanged)
     // Who calls is nobody's business while the application is locked.
     Q_PROPERTY(bool discreet READ discreet WRITE setDiscreet NOTIFY changed)
 
@@ -91,6 +93,9 @@ public:
     Q_INVOKABLE void tape(bool on);
     // Opens the folder where the last file is.
     Q_INVOKABLE void openTape();
+    // Looks for microphones, loudspeakers and cameras.
+    Q_INVOKABLE void findDevices();
+    QVariantMap devices() const { return m_devices; }
     // What Cisco wants people to be able to read about OpenH264.
     Q_INVOKABLE static QString codecTerms();
     Q_INVOKABLE void accept();
@@ -103,6 +108,7 @@ public:
 signals:
     void changed();
     void levelChanged();
+    void devicesChanged();
     // It never began, for example because there is no connection.
     void failed();
 
@@ -117,6 +123,8 @@ private:
     bool m_discreet = false;
     quint64 m_request = 0;
     quint64 m_person = 0;
+    quint64 m_search = 0;
+    QVariantMap m_devices;
     QTimer m_clock;
     QTimer m_end;
 };

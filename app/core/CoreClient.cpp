@@ -1265,6 +1265,36 @@ void CoreClient::showInCall(bool shows)
     (*d->core)->show_in_call(shows);
 }
 
+void CoreClient::takeCalls(bool taken)
+{
+    (*d->core)->take_calls(taken);
+}
+
+quint64 CoreClient::findDevices()
+{
+    return (*d->core)->find_devices();
+}
+
+QList<DeviceRow> CoreClient::takeDevices(quint64 request)
+{
+    QList<DeviceRow> devices;
+    for (const ffi::DeviceItem &item : (*d->core)->take_devices(request)) {
+        const auto sort = item.sort == ffi::DeviceSort::Microphone    ? DeviceRow::Microphone
+                          : item.sort == ffi::DeviceSort::Loudspeaker ? DeviceRow::Loudspeaker
+                                                                      : DeviceRow::Camera;
+        devices.append({sort, toQt(item.id), toQt(item.name)});
+    }
+    return devices;
+}
+
+void CoreClient::chooseDevice(DeviceRow::Sort sort, const QString &id)
+{
+    const auto of = sort == DeviceRow::Microphone    ? ffi::DeviceSort::Microphone
+                    : sort == DeviceRow::Loudspeaker ? ffi::DeviceSort::Loudspeaker
+                                                     : ffi::DeviceSort::Camera;
+    (*d->core)->choose_device(of, Utf8(id));
+}
+
 void CoreClient::allowOpenH264(bool allowed)
 {
     (*d->core)->allow_openh264(allowed);

@@ -7,7 +7,8 @@ use std::time::{Duration, Instant};
 
 use cpal::Stream;
 
-use crate::player::{Gone, Mixer, default_rate, open_output};
+use crate::devices::{DeviceKind, chosen_device, is_chosen};
+use crate::player::{Gone, Mixer, open_output};
 use crate::recorder::open_input;
 use crate::resample::Resampler;
 use crate::{Output, SPEECH_FRAME, SPEECH_RATE, Speech, SpeechCleaner, SpeechFrame, Unavailable};
@@ -91,23 +92,14 @@ impl Line {
     }
 }
 
-/// What the loudspeaker takes from the line, at its own rate.
-struct Ear {
-    line: Arc<Mutex<Line>>,
-    /// With what it has made but the device has not taken yet.
-    resampler: Mutex<(Resampler, VecDeque<f32>)>,
-}
+/// What the loudspeaker takes from the line.
+struct Ear(Arc<Mutex<Line>>);
 
 impl Mixer for Ear {
     fn mix(&self, pairs: &mut [(f32, f32)]) {
-        let mut line = lock(&self.line);
-        let (resampler, ready) = &mut *lock(&self.resampler);
+        let mut line = lock(&self.0);
         for pair in pairs {
-            while ready.is_empty() {
-                let next = line.next_to_play();
-                resampler.push(&[next], |sample| ready.push_back(sample));
-            }
-            let sample = ready.pop_front().unwrap_or(0.0);
+            let sample = line.next_to_play();
             *pair = (sample, sample);
         }
     }
@@ -118,11 +110,18 @@ struct Device {
     #[expect(dead_code, reason = "held for as long as it is wanted")]
     stream: Stream,
     gone: Gone,
+    kind: DeviceKind,
+    /// What was chosen when it was opened, which need not be what it is.
+    choice: String,
 }
 
 impl Device {
     fn is_there(&self) -> bool {
         !self.gone.load(Relaxed)
+    }
+
+    fn is_wanted(&self) -> bool {
+        self.is_there() && is_chosen(self.kind, &self.choice)
     }
 }
 
@@ -152,27 +151,35 @@ fn look(line: &Arc<Mutex<Line>>, output: Output, wanted: (bool, bool)) -> Found 
         return Found::default();
     }
     let microphone = || {
-        let (line, gone) = (line.clone(), Gone::default());
-        let stream = open_input(gone.clone(), move |rate| {
+        let (kind, gone) = (DeviceKind::Microphone, Gone::default());
+        let choice = chosen_device(kind);
+        let stream = open_input(&gone, |rate| {
+            let line = line.clone();
             let mut resampler = Resampler::new(rate, SPEECH_RATE);
             move |samples: &[f32]| {
                 let mut line = lock(&line);
                 resampler.push(samples, |sample| line.hear(sample));
             }
         });
-        stream.ok().map(|stream| Device { stream, gone })
+        let stream = stream.ok()?;
+        Some(Device {
+            stream,
+            gone,
+            kind,
+            choice,
+        })
     };
     let loudspeaker = || {
-        let ear = Ear {
-            line: line.clone(),
-            resampler: Mutex::new((
-                Resampler::new(SPEECH_RATE, default_rate(output)?),
-                VecDeque::new(),
-            )),
-        };
-        let gone = Gone::default();
-        let stream = open_output(output, Arc::new(ear), gone.clone()).ok()?;
-        Some(Device { stream, gone })
+        let (kind, gone) = (DeviceKind::Loudspeaker, Gone::default());
+        let choice = chosen_device(kind);
+        let ear = Arc::new(Ear(line.clone()));
+        let stream = open_output(output, SPEECH_RATE, ear, &gone).ok()?;
+        Some(Device {
+            stream,
+            gone,
+            kind,
+            choice,
+        })
     };
     Found {
         microphone: wanted.0.then(microphone).flatten(),
@@ -209,13 +216,13 @@ impl Talk {
             || self.found.microphone.as_ref().is_some_and(Device::is_there)
     }
 
-    /// Looks for what is missing, if anything is. To be called on a thread that may wait, and what it returns goes
+    /// Looks for what is missing or not wanted any more, if anything is. To be called on a thread that may wait, and what it returns goes
     /// to [`Self::take_over`].
     pub fn search(&self) -> Option<impl FnOnce() -> Found + Send + use<>> {
-        let there = |device: &Option<Device>| device.as_ref().is_some_and(Device::is_there);
+        let fits = |device: &Option<Device>| device.as_ref().is_some_and(Device::is_wanted);
         let wanted = (
-            !there(&self.found.microphone),
-            !there(&self.found.loudspeaker),
+            !fits(&self.found.microphone),
+            !fits(&self.found.loudspeaker),
         );
         let (line, output) = (self.line.clone(), self.output);
         (output == Output::Loudspeaker && wanted != (false, false))
@@ -357,24 +364,6 @@ mod tests {
             line.hear(0.0);
         }
         assert!(line.heard.len() <= MOST_HEARD && line.played.len() <= MOST_HEARD + SPEECH_FRAME);
-    }
-
-    #[test]
-    fn a_loudspeaker_of_any_rate_plays_all_of_it() {
-        for rate in [48_000, 44_100, 16_000] {
-            let line = Arc::new(Mutex::new(Line::default()));
-            let ear = Ear {
-                line: line.clone(),
-                resampler: Mutex::new((Resampler::new(SPEECH_RATE, rate), VecDeque::new())),
-            };
-            let mut pairs = vec![(0.0, 0.0); rate as usize / 100];
-            for _ in 0..100 {
-                ear.mix(&mut pairs);
-                lock(&line).play(&frame(0.25));
-                ear.mix(&mut pairs);
-            }
-            assert!((pairs[0].0 - 0.25).abs() < 0.01, "{rate}: {}", pairs[0].0);
-        }
     }
 
     #[test]

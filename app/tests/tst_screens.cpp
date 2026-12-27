@@ -2214,6 +2214,18 @@ private slots:
         QCOMPARE(choice("tellSeen").toBool(), false);
         QTRY_COMPARE(world.messages.property("tellSeen").toBool(), false);
         world.picture(u"settings-privacy"_s);
+        QVERIFY(world.click(u"page calls"_s));
+        QTRY_COMPARE(world.call.devices().value(u"camera"_s).toList().size(), 2);
+        QCOMPARE(world.text(u"choose microphone"_s), u"Theo hệ thống"_s);
+        QVERIFY(world.click(u"choose microphone"_s));
+        world.picture(u"settings-devices"_s);
+        QVERIFY(world.click(u"menu microphone 2"_s));
+        QCOMPARE(choice("microphone").toString(), u"test-2"_s);
+        QCOMPARE(world.text(u"choose microphone"_s), u"Test 2"_s);
+        QCOMPARE(choice("loudspeaker").toString(), QString());
+        QVERIFY(world.click(u"takeCalls"_s));
+        QCOMPARE(choice("takeCalls").toBool(), false);
+        world.picture(u"settings-calls"_s);
         QVERIFY(world.click(u"page data"_s));
         QCOMPARE(choice("logDays").toInt(), 14);
         QVERIFY(world.click(u"option 30"_s));

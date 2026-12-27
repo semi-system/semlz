@@ -145,6 +145,8 @@ struct Active {
 pub(crate) struct Calls {
     changes: Arc<ChangeSet>,
     sound: Output,
+    /// Whether nobody wants to be called here.
+    is_quiet: AtomicBool,
     /// For tests: everything for a relay goes there.
     through: Option<SocketAddr>,
     active: Mutex<Option<Active>>,
@@ -169,6 +171,7 @@ impl Calls {
         Self {
             changes,
             sound,
+            is_quiet: AtomicBool::new(false),
             through,
             active: Mutex::default(),
             window: Mutex::default(),
@@ -229,6 +232,10 @@ impl Calls {
     /// Also gives up or declines.
     pub(crate) fn hang_up(&self) -> Result<(), ErrorCode> {
         self.order(Order::HangUp)
+    }
+
+    pub(crate) fn take(&self, are_taken: bool) {
+        self.is_quiet.store(!are_taken, Ordering::Relaxed);
     }
 
     pub(crate) fn show(&self, shows: bool) -> Result<(), ErrorCode> {
@@ -299,6 +306,9 @@ impl Calls {
             }
             return;
         };
+        if self.is_quiet.load(Ordering::Relaxed) {
+            return; // Not even a no, or the phone would stop ringing.
+        }
         let Ok(session) = account.session() else {
             return;
         };

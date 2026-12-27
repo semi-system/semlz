@@ -39,7 +39,10 @@ pub use changes::{Change, ChangeSet, LoginId, RequestId, Waker};
 use demo::DemoSource;
 pub use im_auth::{AccountSettings, FileSecrets, LoginState, PhoneLogin};
 pub use im_chat::{BankCard, TransferStep};
-pub use im_codec::{Film, FilmPicture, FilmState, Output, PlayerState, RecorderState};
+pub use im_codec::{
+    DeviceKind, DeviceName, Film, FilmPicture, FilmState, Output, PlayerState, RecorderState,
+    choose_device,
+};
 pub use im_contacts::{FriendAct, GroupAct, LabelChange, OwnChange};
 pub use im_media::{Frame, Picture};
 pub use im_model::{
@@ -904,6 +907,26 @@ impl Engine {
     pub fn show_in_call(&self, shows: bool) {
         if let Some(live) = self.live() {
             let _ = live.calls().show(shows);
+        }
+    }
+
+    /// Whether calls to us ring here. Otherwise the phone rings alone, and nobody is told that we are here.
+    pub fn take_calls(&self, are_taken: bool) {
+        if let Some(live) = self.live() {
+            live.calls().take(are_taken);
+        }
+    }
+
+    /// The microphones, loudspeakers and cameras that are plugged in, for [`choose_device`].
+    /// [`Self::take_devices`] has them.
+    pub fn find_devices(&self) -> RequestId {
+        self.command(Live::find_devices)
+    }
+
+    pub fn take_devices(&self, request: RequestId) -> Option<Vec<(DeviceKind, DeviceName)>> {
+        match self.live()?.take_result(request)? {
+            Fetched::Devices(devices) => Some(devices),
+            _ => None,
         }
     }
 

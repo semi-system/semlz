@@ -27,6 +27,13 @@ class Preferences : public QObject
     // Whether the text in a picture is read as soon as it is opened, or only when asked for.
     Q_PROPERTY(bool readPictures MEMBER m_readPictures NOTIFY changed)
 
+    // Whether calls to us ring here, or only on the phone.
+    Q_PROPERTY(bool takeCalls MEMBER m_takeCalls READ takeCalls NOTIFY changed)
+    // As the system knows them, or empty for those that it prefers.
+    Q_PROPERTY(QString microphone MEMBER m_microphone READ microphone NOTIFY changed)
+    Q_PROPERTY(QString loudspeaker MEMBER m_loudspeaker READ loudspeaker NOTIFY changed)
+    Q_PROPERTY(QString camera MEMBER m_camera READ camera NOTIFY changed)
+
     // Whether our picture in calls may be made with OpenH264, which comes from Cisco.
     Q_PROPERTY(bool openH264 MEMBER m_openH264 READ openH264 NOTIFY changed)
     // Whether somebody has read that the other side is not told of a recording.
@@ -71,6 +78,10 @@ public:
     QString language() const { return m_language; }
     QString theme() const { return m_theme; }
     int frameRate() const { return m_frameRate; }
+    bool takeCalls() const { return m_takeCalls; }
+    QString microphone() const { return m_microphone; }
+    QString loudspeaker() const { return m_loudspeaker; }
+    QString camera() const { return m_camera; }
     bool openH264() const { return m_openH264; }
     bool startWithSystem() const { return m_startWithSystem; }
     bool stayInTray() const { return m_stayInTray; }
@@ -94,6 +105,10 @@ private:
     bool m_compactList = false;
     int m_frameRate = 0;
     bool m_readPictures = true;
+    bool m_takeCalls = true;
+    QString m_microphone;
+    QString m_loudspeaker;
+    QString m_camera;
     bool m_openH264 = true;
     bool m_knowsTaping = false;
     bool m_startWithSystem = false;

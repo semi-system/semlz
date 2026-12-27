@@ -170,6 +170,43 @@ Item {
             }
         }
     }
+    component DeviceSetting: SettingRow {
+        id: chooser
+        // As it is called in `Preferences` and among the devices.
+        required property string sort
+        required property string icon
+        readonly property string chosen: Preferences[sort]
+        // Undefined until somebody has looked.
+        readonly property var plugged: settings.call.devices[sort]
+        readonly property var current: plugged?.find(device => device.id === chosen)
+
+        title: Words.of("settings." + sort)
+        detail: !plugged ? "" : plugged.length === 0 ? Words.of("settings.device.none")
+              : chosen && !current ? Words.of("settings.device.away") : ""
+
+        ActionButton {
+            id: choose
+            objectName: "choose " + chooser.sort
+            width: Math.min(implicitWidth, 300)
+            implicitHeight: 34
+            text: chooser.current?.name ?? Words.of("settings.device.system")
+            onClicked: {
+                settings.call.findDevices();
+                menu.open();
+            }
+
+            PopupMenu {
+                id: menu
+                x: choose.width - width
+                y: choose.height + 6
+                actions: [{ id: "", name: Words.of("settings.device.system") }].concat(chooser.plugged ?? []).map((device, place) => ({
+                    name: chooser.sort + " " + place, icon: chooser.icon, text: device.name,
+                    ticked: device.id === (chooser.current?.id ?? ""),
+                    run: () => Preferences[chooser.sort] = device.id
+                }))
+            }
+        }
+    }
     component Heading: Text {
         topPadding: 10
         color: Theme.dim
@@ -345,6 +382,21 @@ Item {
 
         Column {
             spacing: 10
+            Component.onCompleted: settings.call.findDevices()
+
+            SettingRow {
+                title: Words.of("settings.takeCalls")
+                detail: Words.of("settings.takeCalls.detail")
+                ToggleSwitch {
+                    objectName: "takeCalls"
+                    text: Words.of("settings.takeCalls")
+                    checked: Preferences.takeCalls
+                    onToggled: Preferences.takeCalls = checked
+                }
+            }
+            DeviceSetting { sort: "microphone"; icon: "microphone" }
+            DeviceSetting { sort: "loudspeaker"; icon: "loudspeaker" }
+            DeviceSetting { sort: "camera"; icon: "camera" }
 
             SettingRow {
                 title: Words.of("settings.openH264")

@@ -5,7 +5,9 @@ mod common;
 use std::sync::atomic::Ordering::SeqCst;
 
 use common::{ANH, World, wait};
-use im_engine::{CallEnd, CallState, CallStep, NotShown, Output, Showing};
+use im_engine::{
+    CallEnd, CallState, CallStep, DeviceKind, NotShown, Output, Showing, choose_device,
+};
 use im_model::{AccountId, ErrorCode};
 use serde_json::json;
 
@@ -174,6 +176,26 @@ fn whoever_calls_us_learns_nothing_before_we_pick_up() {
 }
 
 #[test]
+fn only_the_phone_rings_if_nobody_wants_calls_here() {
+    let world = World::new();
+    let account = world.sign_in(ME);
+    world.engine().take_calls(false);
+    world.server.call(ME, ANH, 8);
+    std::thread::sleep(std::time::Duration::from_millis(400));
+    assert_eq!(world.engine().call_state(), None);
+    assert_eq!((asked(&world, "ringring"), asked(&world, "answer")), (0, 0));
+    // We can still call somebody ourselves.
+    call(&world, account);
+    until(&world, CallStep::Ringing);
+    world.engine().hang_up_call();
+    until(&world, CallStep::Over(CallEnd::GivenUp));
+    world.engine().dismiss_call();
+    world.engine().take_calls(true);
+    world.server.call(ME, ANH, 9);
+    until(&world, CallStep::Ringing);
+}
+
+#[test]
 fn a_call_stops_ringing_when_it_is_settled() {
     let world = World::new();
     world.sign_in(ME);
@@ -322,6 +344,26 @@ fn we_are_seen_when_we_want_to_be() {
     wait("the service to be told", || {
         asked(&world, "requestaudio2video") == 1 && asked(&world, "conf") == 1
     });
+    // Another camera takes over in the middle of it.
+    let brightest = || {
+        let mut picture = None;
+        wait("our picture", || {
+            picture = world.engine().take_own_picture();
+            picture.is_some()
+        });
+        picture.unwrap().pixels.chunks(4).map(|p| p[0]).max()
+    };
+    assert!(brightest() > Some(100));
+    let request = world.engine().find_devices();
+    world.answer(request).unwrap();
+    let devices = world.engine().take_devices(request).unwrap();
+    let mut cameras = devices
+        .iter()
+        .filter(|(kind, _)| *kind == DeviceKind::Camera);
+    choose_device(DeviceKind::Camera, &cameras.next_back().unwrap().1.id);
+    wait("the darker one", || brightest() < Some(100));
+    choose_device(DeviceKind::Camera, "");
+    assert_eq!(state(&world).showing, Showing::On);
     let wholes = |world: &World| {
         let seen = world.server.relay().seen.lock().unwrap();
         seen.iter().filter(|picture| picture.is_whole).count()

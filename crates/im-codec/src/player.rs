@@ -1,11 +1,14 @@
+use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
-use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+use cpal::traits::{DeviceTrait, StreamTrait};
 use cpal::{ErrorKind, FromSample, SampleFormat, SizedSample, Stream, StreamConfig};
 
 use crate::Sound;
+use crate::devices::{DeviceKind, wanted_devices};
+use crate::resample::Resampler;
 
 /// Where the sound goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -194,7 +197,8 @@ impl Player {
             track: self.track.clone(),
             rate: default_rate(self.output).ok_or(Unavailable)?,
         };
-        open_output(self.output, Arc::new(tape), Gone::default()).map(Device::Stream)
+        let rate = tape.rate;
+        open_output(self.output, rate, Arc::new(tape), &Gone::default()).map(Device::Stream)
     }
 }
 
@@ -226,8 +230,59 @@ pub(crate) fn default_rate(output: Output) -> Option<u32> {
     if output != Output::Loudspeaker {
         return None;
     }
-    let device = cpal::default_host().default_output_device()?;
+    let device = wanted_devices(DeviceKind::Loudspeaker).next()?;
     Some(device.default_output_config().ok()?.sample_rate())
+}
+
+/// Lets what is mixed at one rate be heard at another.
+struct Fitted {
+    mixer: Arc<dyn Mixer>,
+    kept: Mutex<Kept>,
+}
+
+struct Kept {
+    left: Resampler,
+    right: Resampler,
+    /// Made, but not taken by the device yet.
+    ready: (VecDeque<f32>, VecDeque<f32>),
+}
+
+impl Fitted {
+    fn new(mixer: Arc<dyn Mixer>, from: u32, to: u32) -> Self {
+        let kept = Kept {
+            left: Resampler::new(from, to),
+            right: Resampler::new(from, to),
+            ready: Default::default(),
+        };
+        Self {
+            mixer,
+            kept: Mutex::new(kept),
+        }
+    }
+}
+
+impl Mixer for Fitted {
+    fn mix(&self, pairs: &mut [(f32, f32)]) {
+        // Not more than needed is asked for, because what comes next may still change.
+        const PIECE: usize = 32;
+        let Kept { left, right, ready } = &mut *lock(&self.kept);
+        for pair in pairs {
+            while ready.0.is_empty() {
+                let mut piece = [(0.0, 0.0); PIECE];
+                self.mixer.mix(&mut piece);
+                left.push(&piece.map(|pair| pair.0), |sample| {
+                    ready.0.push_back(sample)
+                });
+                right.push(&piece.map(|pair| pair.1), |sample| {
+                    ready.1.push_back(sample);
+                });
+            }
+            *pair = (
+                ready.0.pop_front().unwrap_or(0.0),
+                ready.1.pop_front().unwrap_or(0.0),
+            );
+        }
+    }
 }
 
 /// Set once a device is gone, or is not the one that the person has chosen any more.
@@ -243,31 +298,45 @@ pub(crate) fn notice(gone: &Gone, error: &cpal::Error) {
     }
 }
 
-/// Lets it be heard until the stream is dropped.
+/// Lets what is mixed at this rate be heard until the stream is dropped.
 pub(crate) fn open_output(
     output: Output,
+    rate: u32,
     mixer: Arc<dyn Mixer>,
-    gone: Gone,
+    gone: &Gone,
 ) -> Result<Stream, Unavailable> {
     if output != Output::Loudspeaker {
         return Err(Unavailable);
     }
+    wanted_devices(DeviceKind::Loudspeaker)
+        .find_map(|device| open_device(&device, rate, mixer.clone(), gone.clone()).ok())
+        .ok_or(Unavailable)
+}
+
+fn open_device(
+    device: &cpal::Device,
+    rate: u32,
+    mixer: Arc<dyn Mixer>,
+    gone: Gone,
+) -> Result<Stream, Unavailable> {
     let unavailable = |error: cpal::Error| {
         log::info!("no sound: {error}");
         Unavailable
     };
-    let device = cpal::default_host()
-        .default_output_device()
-        .ok_or(Unavailable)?;
     let config = device.default_output_config().map_err(unavailable)?;
     let format = config.sample_format();
     let config = StreamConfig::from(config);
+    let mixer = if config.sample_rate == rate {
+        mixer
+    } else {
+        Arc::new(Fitted::new(mixer, rate, config.sample_rate))
+    };
     let stream = match format {
-        SampleFormat::F32 => stream::<f32>(&device, config, mixer, gone),
-        SampleFormat::I16 => stream::<i16>(&device, config, mixer, gone),
-        SampleFormat::I32 => stream::<i32>(&device, config, mixer, gone),
-        SampleFormat::U16 => stream::<u16>(&device, config, mixer, gone),
-        SampleFormat::U8 => stream::<u8>(&device, config, mixer, gone),
+        SampleFormat::F32 => stream::<f32>(device, config, mixer, gone),
+        SampleFormat::I16 => stream::<i16>(device, config, mixer, gone),
+        SampleFormat::I32 => stream::<i32>(device, config, mixer, gone),
+        SampleFormat::U16 => stream::<u16>(device, config, mixer, gone),
+        SampleFormat::U8 => stream::<u8>(device, config, mixer, gone),
         other => {
             log::info!("no sound: the device wants {other}");
             return Err(Unavailable);
@@ -325,6 +394,38 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
+
+    /// Louder on the left, for the first so many pairs.
+    struct Uneven(Mutex<usize>);
+
+    impl Mixer for Uneven {
+        fn mix(&self, pairs: &mut [(f32, f32)]) {
+            let mut left = lock(&self.0);
+            for pair in pairs {
+                if *left > 0 {
+                    *left -= 1;
+                    *pair = (0.5, 0.25);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_loudspeaker_of_any_rate_plays_all_of_it() {
+        for rate in [48_000, 44_100, 16_000, 8_000] {
+            let fitted = Fitted::new(Arc::new(Uneven(Mutex::new(16_000))), 16_000, rate);
+            let mut heard = Vec::new();
+            for _ in 0..120 {
+                let mut pairs = vec![(0.0, 0.0); rate as usize / 100];
+                fitted.mix(&mut pairs);
+                heard.extend(pairs);
+            }
+            let (left, right) = heard[rate as usize / 2];
+            assert!((left - 0.5).abs() < 0.01 && (right - 0.25).abs() < 0.01);
+            let loud = heard.iter().filter(|pair| pair.0 > 0.25).count();
+            assert!(loud.abs_diff(rate as usize) < 10, "{rate}: {loud}");
+        }
+    }
 
     fn sound(ms: usize) -> Arc<Sound> {
         Arc::new(Sound {

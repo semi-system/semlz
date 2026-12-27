@@ -120,6 +120,15 @@ struct Person
     bool received = false; // Of a request: by them, or else by us.
 };
 
+// A microphone, loudspeaker or camera that is plugged in.
+struct DeviceRow
+{
+    enum Sort { Microphone, Loudspeaker, Camera };
+    Sort sort;
+    QString id;
+    QString name;
+};
+
 struct NewVersion
 {
     QString version; // empty if there is nothing newer
@@ -509,6 +518,13 @@ public:
     QImage takeOwnPicture();
     // Switches our camera on or off. The first time, this fetches OpenH264 from Cisco.
     void showInCall(bool shows);
+    // Whether calls to us ring here, or only on the phone.
+    void takeCalls(bool taken);
+    // What is plugged in. Collect the answer with the same request number.
+    quint64 findDevices();
+    QList<DeviceRow> takeDevices(quint64 request);
+    // Uses this one from now on, or the one that the system prefers if it is empty or not there.
+    void chooseDevice(DeviceRow::Sort sort, const QString &id);
     // Cisco wants that the person can switch it off.
     void allowOpenH264(bool allowed);
     // Keeps the call in this file, whose name still needs an ending, or ends that if it is empty.

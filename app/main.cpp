@@ -181,6 +181,10 @@ int main(int argc, char *argv[])
     CallController call(core.get());
     std::unique_ptr<QQmlApplicationEngine> callEngine;
     const auto tellCore = [&] {
+        core->takeCalls(choices.takeCalls());
+        core->chooseDevice(DeviceRow::Microphone, choices.microphone());
+        core->chooseDevice(DeviceRow::Loudspeaker, choices.loudspeaker());
+        core->chooseDevice(DeviceRow::Camera, choices.camera());
         core->allowOpenH264(choices.openH264());
         core->limitLog(choices.logDays(), choices.logSize());
     };

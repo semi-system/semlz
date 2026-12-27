@@ -10,9 +10,9 @@ use std::sync::{Arc, Once};
 
 use cxx::UniquePtr;
 use im_engine::{
-    BoardAct, Engine, EngineConfig, Frame, FriendAct, FriendRequest, GroupAct, GroupSetting,
-    LabelChange, LoginId, OwnChange, PhoneLogin, PollRules, Repeat, RequestId, Shared,
-    StickerChoice, TransferStep, Waker, keep_log, sticker_url,
+    BoardAct, DeviceKind, Engine, EngineConfig, Frame, FriendAct, FriendRequest, GroupAct,
+    GroupSetting, LabelChange, LoginId, OwnChange, PhoneLogin, PollRules, Repeat, RequestId,
+    Shared, StickerChoice, TransferStep, Waker, keep_log, sticker_url,
 };
 use im_model::{
     AccountId, ConversationId, ErrorCode, Gender, Label, Mention, QuickMessage, StickerId, Style,
@@ -169,6 +169,19 @@ mod ffi {
         level: u8,
         /// Nothing more is taken in.
         full: bool,
+    }
+
+    enum DeviceSort {
+        Microphone,
+        Loudspeaker,
+        Camera,
+    }
+
+    /// One that is plugged in.
+    struct DeviceItem {
+        sort: DeviceSort,
+        id: String,
+        name: String,
     }
 
     struct ReleaseItem {
@@ -852,6 +865,13 @@ mod ffi {
         fn take_own_picture(self: &Core) -> PictureItem;
         /// Switches our camera on or off. The first time, this fetches OpenH264 from Cisco.
         fn show_in_call(self: &Core, shows: bool);
+        /// Whether calls to us ring here, or only on the phone.
+        fn take_calls(self: &Core, are_taken: bool);
+        /// What is plugged in.
+        fn find_devices(self: &Core) -> u64;
+        fn take_devices(self: &Core, request: u64) -> Vec<DeviceItem>;
+        /// Uses this one from now on, or the one that the system prefers if it is empty or not there.
+        fn choose_device(self: &Core, sort: DeviceSort, id: &str);
         /// Cisco wants that the person can switch it off.
         fn allow_openh264(self: &Core, is_allowed: bool);
         /// Keeps the call in this file, whose name still needs an ending, or ends that if it is empty.
@@ -1843,6 +1863,39 @@ impl Core {
 
     fn show_in_call(&self, shows: bool) {
         guard(|| self.engine.show_in_call(shows));
+    }
+
+    fn take_calls(&self, are_taken: bool) {
+        guard(|| self.engine.take_calls(are_taken));
+    }
+
+    fn find_devices(&self) -> RequestId {
+        guard(|| self.engine.find_devices()).unwrap_or_default()
+    }
+
+    fn take_devices(&self, request: RequestId) -> Vec<ffi::DeviceItem> {
+        let devices = guard(|| self.engine.take_devices(request)).flatten();
+        let devices = devices.unwrap_or_default().into_iter();
+        let item = |(kind, device): (DeviceKind, im_engine::DeviceName)| ffi::DeviceItem {
+            sort: match kind {
+                DeviceKind::Microphone => ffi::DeviceSort::Microphone,
+                DeviceKind::Loudspeaker => ffi::DeviceSort::Loudspeaker,
+                DeviceKind::Camera => ffi::DeviceSort::Camera,
+            },
+            id: device.id,
+            name: device.name,
+        };
+        devices.map(item).collect()
+    }
+
+    #[allow(clippy::unused_self)] // There is one choice, but the interface only knows the core.
+    fn choose_device(&self, sort: ffi::DeviceSort, id: &str) {
+        let kind = match sort {
+            ffi::DeviceSort::Microphone => DeviceKind::Microphone,
+            ffi::DeviceSort::Loudspeaker => DeviceKind::Loudspeaker,
+            _ => DeviceKind::Camera,
+        };
+        guard(|| im_engine::choose_device(kind, id));
     }
 
     fn allow_openh264(&self, is_allowed: bool) {

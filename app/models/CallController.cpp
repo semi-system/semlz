@@ -33,6 +33,18 @@ CallController::CallController(CoreClient *core, QObject *parent) : QObject(pare
             m_request = 0;
             if (errorCode)
                 emit failed();
+        } else if (request == m_search) {
+            m_search = 0;
+            if (errorCode)
+                return;
+            QVariantList sorts[3];
+            for (const DeviceRow &device : m_core->takeDevices(request))
+                sorts[device.sort].append(QVariantMap{{u"id"_s, device.id}, {u"name"_s, device.name}});
+            const QVariantMap found{{u"microphone"_s, sorts[DeviceRow::Microphone]},
+                                    {u"loudspeaker"_s, sorts[DeviceRow::Loudspeaker]},
+                                    {u"camera"_s, sorts[DeviceRow::Camera]}};
+            if (std::exchange(m_devices, found) != found)
+                emit devicesChanged();
         } else if (request == m_person) {
             m_person = 0;
             if (errorCode)
@@ -184,6 +196,12 @@ void CallController::openTape()
 {
     if (!m_call.tapeFile.isEmpty())
         QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(m_call.tapeFile).absolutePath()));
+}
+
+void CallController::findDevices()
+{
+    if (m_core && !m_search)
+        m_search = m_core->findDevices();
 }
 
 QString CallController::codecTerms()
