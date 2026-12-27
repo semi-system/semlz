@@ -1,6 +1,8 @@
 # Calls
 
-**Not confirmed by us yet.** Everything here comes from the notes of other projects about version 26 of the official client. What a call of our own shows gets marked as such.
+Written after the notes of other projects about version 26 of the official client. **[live, 2026-12-28]** A phone has called us, once with sound and once with its picture as well, and both worked as it is written here:
+registering at the relay, sound in both directions of the packets, reports, answering, pictures with payload types 97 and 98, and asking for a whole picture. Calls that we make were followed until the other side had
+picked up. Not seen by us yet: HEVC, packets asked for again, and what our own sound is like at the other end, because there was no microphone.
 
 ## Packets to and from the relay
 

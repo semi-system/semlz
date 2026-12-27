@@ -1,6 +1,6 @@
 {
   "what": "Picks up, or declines",
-  "seen": null,
+  "seen": "2026-12-28",
   "request": {
     "service": "voice_call",
     "method": "GET",

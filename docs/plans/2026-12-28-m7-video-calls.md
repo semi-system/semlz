@@ -1,6 +1,6 @@
 # Milestone 7: pictures in calls with one person
 
-The other side can be seen, but only a stand-in for the relay has shown us anything yet. The rest waits for two things: a call in which sound was heard (milestone 4, task 8), because pictures use the same way, and a decision of the user about the encoder.
+The other side can be seen, also in a call from a real phone (2026-12-28). Sending our own picture comes next.
 
 ## What is known
 
@@ -32,8 +32,9 @@ Measured on Windows 10 with FFmpeg 8.1.4 and made-up pictures of 640 by 480, 30 
 
 The delay without a graphics card stayed the same with every setting FFmpeg offers, and is too long for a conversation. Linux has nothing at all without a graphics card.
 
-**Proposed:** OpenH264 (BSD) as a dynamic library in a folder of its own, for all three systems, so that every computer can send a picture in the same way. The encoders of graphics cards can come later, to save power.
-Cisco pays the licence for the patents on H.264 only for the files it has built itself, and only if they are downloaded from Cisco. One that we build is not covered by that.
+**Decided by the user on 2026-12-28:** OpenH264 in the file that Cisco has built. Cisco pays the licence for the patents on H.264 only for that, and only if it reaches the computer of the person by itself. So it is never
+part of a package: the application fetches it without being asked to when the camera is switched on for the first time, and checks it. The settings can switch it off, and show the words and the terms that Cisco asks for.
+The pipeline fetches the same files for the tests and notices when they change. The encoders of graphics cards can come later, to save power.
 
 ## Tasks
 
