@@ -14,7 +14,7 @@ use im_media::{Frame, LocalFile, Picture};
 use im_model::{
     AccountId, Attachment, BoardItem, Contact, Content, ConversationId, ConversationKind,
     ConversationSummary, ErrorCode, FriendRequests, GroupInfo, Label, MessageKind, MessageRow,
-    Person, Poll, PollRules, Reminder, Repeat, StickerId, StickerPack,
+    Person, Poll, PollRules, QuickMessage, Reminder, Repeat, StickerId, StickerPack,
 };
 use im_transport::AuthorizedSession;
 use im_update::Release;
@@ -110,6 +110,7 @@ pub(crate) enum Fetched {
     Size(u64),
     Settings(AccountSettings),
     Reminders(Vec<Reminder>),
+    Quick(Vec<QuickMessage>),
     Board(Vec<BoardItem>),
     Poll(Box<Poll>),
     /// How loud a recording is from beginning to end.
@@ -123,6 +124,13 @@ pub(crate) enum Fetched {
     Group(Box<GroupInfo>),
     Release(Option<Box<Release>>),
     Created(ConversationId),
+}
+
+/// What to do about the texts that the user has prepared.
+pub(crate) enum Quick {
+    Look,
+    Save(QuickMessage),
+    Remove(i64),
 }
 
 /// What somebody wants at the locked door.
@@ -830,6 +838,21 @@ impl Live {
             }
             let reminders = im_chat::reminders(http, &session, &of).await?;
             Ok(Fetched::Reminders(reminders))
+        });
+    }
+
+    pub(crate) fn quick_messages(&self, request: RequestId, account: &AccountId, what: Quick) {
+        self.start_job(request, account, async move |_, account| {
+            let (http, session) = (&account.http, account.session()?);
+            match what {
+                Quick::Look => {}
+                Quick::Save(message) => {
+                    im_chat::save_quick_message(http, &session, &message).await?;
+                }
+                Quick::Remove(id) => im_chat::remove_quick_message(http, &session, id).await?,
+            }
+            let messages = im_chat::quick_messages(http, &session).await?;
+            Ok(Fetched::Quick(messages))
         });
     }
 

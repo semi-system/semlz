@@ -856,6 +856,54 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void preparedTextsAreMadeAndUsed()
+    {
+        World world;
+        QVERIFY(world.open());
+        const auto written = [&] { return world.find(u"input"_s)->property("text").toString(); };
+        QVERIFY(world.click(u"input"_s));
+        world.insert(u"/"_s);
+        QVERIFY(world.click(u"editQuick"_s));
+        QTRY_VERIFY(world.find(u"quickWord"_s));
+        const auto add = [&](const QString &word, const QString &text) {
+            world.find(u"quickWord"_s)->setProperty("text", word);
+            world.find(u"quickText"_s)->setProperty("text", text);
+            return world.click(u"saveQuick"_s);
+        };
+        QVERIFY(add(u"chào"_s, u"Chào bạn,\nmình đây"_s));
+        QTRY_VERIFY(world.find(u"quick entry chào"_s));
+        QTRY_COMPARE(world.find(u"quickWord"_s)->property("text").toString(), QString());
+        QVERIFY(add(u"camon"_s, u"Cảm ơn bạn nhé"_s));
+        QTRY_VERIFY(world.find(u"quick entry camon"_s));
+        QTRY_COMPARE(world.find(u"quickWord"_s)->property("text").toString(), QString());
+        world.picture(u"quick-dialog"_s);
+        QVERIFY(add(u"ba"_s, u"Hết chỗ"_s));
+        QTRY_VERIFY(world.text(u"quickProblem"_s).startsWith(u"Không lưu được."_s));
+        QVERIFY(world.click(u"quick entry camon"_s));
+        QTRY_COMPARE(world.find(u"quickText"_s)->property("text").toString(), u"Cảm ơn bạn nhé"_s);
+        QVERIFY(add(u"camon"_s, u"Cảm ơn nhiều"_s));
+        QTRY_COMPARE(world.find(u"quickWord"_s)->property("text").toString(), QString());
+        QVERIFY(world.click(u"closeQuick"_s));
+        QTRY_VERIFY(!world.find(u"quickWord"_s));
+
+        QTRY_VERIFY(world.find(u"quick camon"_s));
+        world.picture(u"quick-list"_s);
+        world.press(Qt::Key_C);
+        world.press(Qt::Key_A);
+        QTRY_VERIFY(!world.find(u"quick chào"_s));
+        world.press(Qt::Key_Return);
+        QTRY_COMPARE(written(), u"Cảm ơn nhiều"_s);
+        QVERIFY(!world.find(u"quickMessages"_s));
+        QCOMPARE(world.messages.rowCount(), 1);
+
+        world.find(u"input"_s)->setProperty("text", u"/"_s);
+        QVERIFY(world.click(u"editQuick"_s));
+        QVERIFY(world.click(u"sure remove quick camon"_s));
+        QVERIFY(world.click(u"yes remove quick camon"_s));
+        QTRY_VERIFY(!world.find(u"quick entry camon"_s));
+        QCOMPARE(world.warnings, QStringList());
+    }
+
     void labelsAreEdited()
     {
         World world;

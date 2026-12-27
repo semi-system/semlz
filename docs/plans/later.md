@@ -37,3 +37,10 @@ English well enough to leave the other one out; and what it adds to the package.
 ## Reporting someone
 
 The official card of a person also offers to report them. It would be `POST /api/report/abuse-v2`, which cannot be tried without accusing somebody.
+
+## Smaller things that were tried
+
+- When someone was last online: `GET /api/social/profile/lastOnline {uid, conv_type: 1, imei}` answers, but said 0 for everyone asked (2026-12-27), so what a real time looks like is unknown.
+  `/api/social/friend/onlines` is gone (404).
+- Where the account is signed in: `GET /api/devices/linked {imei}` of the service `aext` only gives a sealed identity and an empty list of companions, nothing that could be shown.
+- Prepared texts with a picture are left out of the list, because only words can be put into what is being written.

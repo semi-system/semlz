@@ -67,6 +67,10 @@ Item {
         input.insert(at, "@" + person.name + " ");
         input.people = input.people.concat([person]);
     }
+    function prepare(message) {
+        input.text = message.text;
+        input.cursorPosition = input.length;
+    }
     function openPanel(section) {
         panel.section = section;
         panel.active = true;
@@ -116,6 +120,42 @@ Item {
                 composer.focusInput();
             }
         }
+    }
+    readonly property QuickMessages quick: QuickMessages { messages: composer.drafts }
+    Loader {
+        id: prepared
+        active: input.isQuick
+        x: 16
+        y: -height - 4
+        sourceComponent: QuickList {
+            quick: composer.quick
+            wanted: input.text.slice(1)
+            onChosen: message => {
+                composer.prepare(message);
+                composer.focusInput();
+            }
+            onEditChosen: quickDialog.active = true
+        }
+    }
+    Loader {
+        id: quickDialog
+        active: false
+        sourceComponent: QuickDialog {
+            quick: composer.quick
+            visible: true
+            onClosed: {
+                quickDialog.active = false;
+                composer.focusInput();
+            }
+        }
+    }
+    // The list above the field from which something can be chosen with the keys, or null.
+    readonly property var picker: [names, prepared].find(list => list.active && list.item?.found.length > 0)?.item ?? null
+    function pick(entry) {
+        if (picker === names.item)
+            call(entry);
+        else
+            prepare(entry);
     }
     // Created when opened and gone when closed.
     Loader {
@@ -336,15 +376,18 @@ Item {
                     const fresh = at === 0 || /\s/.test(before[at - 1] ?? "");
                     return at >= 0 && fresh && !/\n/.test(before.slice(at)) && before.length - at < 30 ? at : -1;
                 }
+                readonly property bool isQuick: /^\/\S*$/.test(text)
+                onIsQuickChanged: if (isQuick) composer.quick.load()
                 onCallStartChanged: if (callStart >= 0) composer.drafts.loadMembers()
                 onTextChanged: if (text !== "") composer.drafts.wrote()
                 Keys.onPressed: event => {
-                    if (names.active && names.item.found.length > 0) {
+                    const list = composer.picker;
+                    if (list) {
                         const step = event.key === Qt.Key_Down ? 1 : event.key === Qt.Key_Up ? -1 : 0;
                         if (step !== 0)
-                            names.item.current = Math.max(0, Math.min(names.item.found.length - 1, names.item.current + step));
+                            list.current = Math.max(0, Math.min(list.found.length - 1, list.current + step));
                         else if ([Qt.Key_Return, Qt.Key_Enter, Qt.Key_Tab].includes(event.key) && !inputMethodComposing)
-                            composer.call(names.item.found[Math.max(0, names.item.current)]);
+                            composer.pick(list.found[Math.max(0, list.current)]);
                         if (step !== 0 || ([Qt.Key_Return, Qt.Key_Enter, Qt.Key_Tab].includes(event.key) && !inputMethodComposing)) {
                             event.accepted = true;
                             return;

@@ -642,6 +642,29 @@ quint64 CoreClient::loadPerson(const QString &account, const QString &id)
     return (*d->core)->load_person(Utf8(account), Utf8(id));
 }
 
+quint64 CoreClient::loadQuickMessages(const QString &account)
+{
+    return (*d->core)->load_quick_messages(Utf8(account));
+}
+
+quint64 CoreClient::saveQuickMessage(const QString &account, const QuickMessage &message)
+{
+    return (*d->core)->save_quick_message(Utf8(account), message.id, Utf8(message.keyword), Utf8(message.text));
+}
+
+quint64 CoreClient::removeQuickMessage(const QString &account, qint64 id)
+{
+    return (*d->core)->remove_quick_message(Utf8(account), id);
+}
+
+QList<QuickMessage> CoreClient::takeQuickMessages(quint64 request)
+{
+    QList<QuickMessage> messages;
+    for (const ffi::QuickItem &item : (*d->core)->take_quick_messages(request))
+        messages.append({.id = item.id, .keyword = toQt(item.keyword), .text = toQt(item.text)});
+    return messages;
+}
+
 quint64 CoreClient::loadMe(const QString &account)
 {
     return (*d->core)->load_me(Utf8(account));

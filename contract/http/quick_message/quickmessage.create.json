@@ -1,0 +1,36 @@
+{
+  "what": "Prepares a text",
+  "seen": "2026-12-27",
+  "request": {
+    "method": "GET",
+    "params": {
+      "imei": "<text 69>",
+      "keyword": "<text 3>",
+      "message": {
+        "params": "",
+        "title": "<text 17>"
+      },
+      "type": 0
+    },
+    "path": "/api/quickmessage/create",
+    "service": "quick_message"
+  },
+  "response": {
+    "item": {
+      "createdTime": 1700000000068,
+      "id": 2,
+      "keyword": "<text 3>",
+      "lastModified": 1700000000068,
+      "media": null,
+      "message": {
+        "params": "",
+        "title": "<text 17>"
+      },
+      "type": 0
+    },
+    "version": 3
+  },
+  "notes": [
+    "Refused with 821 if there is no room for another one. That was so with a single one there."
+  ]
+}

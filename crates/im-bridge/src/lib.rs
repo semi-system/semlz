@@ -14,7 +14,9 @@ use im_engine::{
     LabelChange, LoginId, OwnChange, PhoneLogin, PollRules, Repeat, RequestId, Shared,
     StickerChoice, TransferStep, Waker, keep_log, sticker_url,
 };
-use im_model::{AccountId, ConversationId, ErrorCode, Gender, Label, Mention, StickerId, Style};
+use im_model::{
+    AccountId, ConversationId, ErrorCode, Gender, Label, Mention, QuickMessage, StickerId, Style,
+};
 
 use convert::{
     account_item, board_entry, change_item, contact_item, conversation_item, group_item, hit_item,
@@ -227,6 +229,13 @@ mod ffi {
         creator: String,
         ours: bool,
         created_ms: i64,
+    }
+
+    /// A prepared text.
+    struct QuickItem {
+        id: i64,
+        keyword: String,
+        text: String,
     }
 
     struct ReminderItem {
@@ -715,6 +724,18 @@ mod ffi {
         ) -> u64;
         fn remove_reminder(self: &Core, account: &str, conversation: &str, id: &str) -> u64;
         fn take_reminders(self: &Core, request: u64) -> Vec<ReminderItem>;
+        /// All three are collected with `take_quick_messages`.
+        fn load_quick_messages(self: &Core, account: &str) -> u64;
+        /// A new one if `id` is 0.
+        fn save_quick_message(
+            self: &Core,
+            account: &str,
+            id: i64,
+            keyword: &str,
+            text: &str,
+        ) -> u64;
+        fn remove_quick_message(self: &Core, account: &str, id: i64) -> u64;
+        fn take_quick_messages(self: &Core, request: u64) -> Vec<QuickItem>;
         fn load_bank_card(self: &Core, account: &str, url: &str) -> u64;
         fn take_bank_card(self: &Core, request: u64) -> BankCardItem;
         fn load_account_settings(self: &Core, account: &str) -> u64;
@@ -1573,6 +1594,38 @@ impl Core {
 
     fn remove_note(&self, account: &str, group: &str, note: &str) -> RequestId {
         self.board_act(account, group, BoardAct::RemoveNote(note.into()))
+    }
+
+    fn load_quick_messages(&self, account: &str) -> RequestId {
+        self.account_command(account, Engine::load_quick_messages)
+    }
+
+    fn save_quick_message(&self, account: &str, id: i64, keyword: &str, text: &str) -> RequestId {
+        let message = QuickMessage {
+            id,
+            keyword: keyword.into(),
+            text: text.into(),
+        };
+        self.account_command(account, |engine, account| {
+            engine.save_quick_message(account, message)
+        })
+    }
+
+    fn remove_quick_message(&self, account: &str, id: i64) -> RequestId {
+        self.account_command(account, |engine, account| {
+            engine.remove_quick_message(account, id)
+        })
+    }
+
+    fn take_quick_messages(&self, request: RequestId) -> Vec<ffi::QuickItem> {
+        let messages = guard(|| self.engine.take_quick_messages(request)).flatten();
+        let messages = messages.unwrap_or_default().into_iter();
+        let items = messages.map(|message| ffi::QuickItem {
+            id: message.id,
+            keyword: message.keyword,
+            text: message.text,
+        });
+        items.collect()
     }
 
     fn load_reminders(&self, account: &str, conversation: &str) -> RequestId {

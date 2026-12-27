@@ -56,13 +56,15 @@ pub enum Service {
     Alias,
     /// Turning speech into text.
     Ai,
+    /// Texts that the user has prepared.
+    Quick,
     /// The settings of the account, which are kept where one signs in.
     Account,
 }
 
 impl Service {
     /// Those in the service's list of addresses, which is all but `Account`.
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::Profile,
         Self::Conversation,
         Self::Chat,
@@ -75,6 +77,7 @@ impl Service {
         Self::Friend,
         Self::Alias,
         Self::Ai,
+        Self::Quick,
     ];
 
     /// How the service calls it in its list of addresses.
@@ -92,6 +95,7 @@ impl Service {
             Self::Friend => "friend",
             Self::Alias => "alias",
             Self::Ai => "ai_features",
+            Self::Quick => "quick_message",
             Self::Account => "auth",
         }
     }

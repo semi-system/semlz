@@ -1,0 +1,35 @@
+{
+  "what": "Texts that the user has prepared",
+  "seen": "2026-12-27",
+  "request": {
+    "method": "GET",
+    "params": {
+      "imei": "<text 69>",
+      "lang": 0,
+      "version": 0
+    },
+    "path": "/api/quickmessage/list",
+    "service": "quick_message"
+  },
+  "response": {
+    "cursor": 1,
+    "items": [
+      {
+        "createdTime": 1700000000068,
+        "id": 1,
+        "keyword": "<text 7>",
+        "lastModified": 1700000000068,
+        "media": null,
+        "message": {
+          "params": null,
+          "title": "<text 52>"
+        },
+        "type": 0
+      }
+    ],
+    "version": 1
+  },
+  "notes": [
+    "`type`: 0 words, 1 with a picture in `media`, which has never been seen."
+  ]
+}

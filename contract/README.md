@@ -219,6 +219,15 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 | [POST /api/social/profile/status](http/profile/social.profile.status.json) | Changes the few words about us | 2026-12-27 | [own.rs](../crates/im-contacts/src/own.rs) |
 | [POST /api/social/profile/update](http/profile/social.profile.update.json) | Changes our name, birthday and gender | 2026-12-27 | [own.rs](../crates/im-contacts/src/own.rs) |
 
+### HTTP, service `quick_message`
+
+| Sample | What for | Seen for real | Code |
+|---|---|---|---|
+| [GET /api/quickmessage/create](http/quick_message/quickmessage.create.json) | Prepares a text | 2026-12-27 | [quick.rs](../crates/im-chat/src/quick.rs) |
+| [GET /api/quickmessage/delete](http/quick_message/quickmessage.delete.json) | Removes prepared texts | 2026-12-27 | [quick.rs](../crates/im-chat/src/quick.rs) |
+| [GET /api/quickmessage/list](http/quick_message/quickmessage.list.json) | Texts that the user has prepared | 2026-12-27 | [quick.rs](../crates/im-chat/src/quick.rs) |
+| [GET /api/quickmessage/update](http/quick_message/quickmessage.update.json) | Changes a prepared text | 2026-12-27 | [quick.rs](../crates/im-chat/src/quick.rs) |
+
 ### HTTP, service `reaction`
 
 | Sample | What for | Seen for real | Code |

@@ -25,7 +25,7 @@ pub(crate) fn fallback(service: Service) -> Url {
         Service::Board => "groupboard-wpa",
         Service::Friend => "tt-friend-wpa",
         // There is no usual address of the others. This one says that it does not know them.
-        Service::Account | Service::Ai | Service::Alias => "wpa",
+        Service::Account | Service::Ai | Service::Alias | Service::Quick => "wpa",
     };
     Url::parse(&format!("https://{host}.chat.zalo.me")).expect("a constant address")
 }

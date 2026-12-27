@@ -21,7 +21,7 @@ use im_auth::{SecretStore, best_secret_store};
 pub use im_chat::sticker_url;
 use im_model::{
     AccountId, Attachment, Contact, Content, ConversationId, ConversationSummary, ErrorCode, Label,
-    Mention, MessageKind, MessageRow, StickerId, StickerPack, Style,
+    Mention, MessageKind, MessageRow, QuickMessage, StickerId, StickerPack, Style,
 };
 use im_transport::{HttpClient, SessionProfile};
 use url::Url;
@@ -41,7 +41,7 @@ pub use im_model::{
 pub use im_store::Shared;
 pub use im_update::{Release, Updates};
 pub use live::BoardAct;
-use live::{Fetched, Knock, Live, Method, Reminding};
+use live::{Fetched, Knock, Live, Method, Quick, Reminding};
 pub use logbook::keep_log;
 pub use stickers::StickerChoice;
 
@@ -690,6 +690,29 @@ impl Engine {
     pub fn take_reminders(&self, request: RequestId) -> Option<Vec<Reminder>> {
         match self.live()?.take_result(request)? {
             Fetched::Reminders(reminders) => Some(reminders),
+            _ => None,
+        }
+    }
+
+    /// Texts that the user has prepared. Collect them with [`Self::take_quick_messages`].
+    pub fn load_quick_messages(&self, account: &AccountId) -> RequestId {
+        self.command(|live, request| live.quick_messages(request, account, Quick::Look))
+    }
+
+    /// A new one if its id is 0. Fails with `Rejected` if there is no room for more. Collect the new list
+    /// with [`Self::take_quick_messages`].
+    pub fn save_quick_message(&self, account: &AccountId, message: QuickMessage) -> RequestId {
+        self.command(|live, request| live.quick_messages(request, account, Quick::Save(message)))
+    }
+
+    /// Collect the new list with [`Self::take_quick_messages`].
+    pub fn remove_quick_message(&self, account: &AccountId, id: i64) -> RequestId {
+        self.command(|live, request| live.quick_messages(request, account, Quick::Remove(id)))
+    }
+
+    pub fn take_quick_messages(&self, request: RequestId) -> Option<Vec<QuickMessage>> {
+        match self.live()?.take_result(request)? {
+            Fetched::Quick(messages) => Some(messages),
             _ => None,
         }
     }

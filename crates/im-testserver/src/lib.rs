@@ -114,6 +114,8 @@ struct User {
     /// By the list they are in, with the time.
     marked: Vec<(String, String, i64)>,
     hides_seen: bool,
+    /// Prepared texts, and how many there have ever been.
+    quick: (Vec<Value>, usize),
     /// Our own profile: birthday, gender, words and picture.
     own: (String, i64, String, String),
     /// The digits as they are sent, and the conversations behind them.
@@ -955,6 +957,31 @@ fn remind(user: &mut User, path: &str, body: &Value) -> Option<Value> {
     })
 }
 
+/// Prepared texts. There is room for two.
+fn prepare(user: &mut User, path: &str, body: &Value) -> Option<Value> {
+    let item = |id: &Value| json!({"id": id, "keyword": body["keyword"], "type": 0, "media": null, "message": body["message"]});
+    let (list, made) = &mut user.quick;
+    match path {
+        "/api/quickmessage/list" => {}
+        "/api/quickmessage/create" if list.len() == 2 => return Some(json!({"error_code": 821})),
+        "/api/quickmessage/create" => {
+            *made += 1;
+            list.push(item(&json!(made)));
+        }
+        "/api/quickmessage/update" => {
+            let id = &body["itemId"];
+            let known = list.iter_mut().find(|entry| entry["id"] == *id)?;
+            *known = item(id);
+        }
+        "/api/quickmessage/delete" => {
+            let gone = body["itemIds"].as_array().unwrap();
+            list.retain(|entry| !gone.contains(&entry["id"]));
+        }
+        _ => return None,
+    }
+    Some(json!({"error_code": 0, "data": {"items": list, "cursor": 1, "version": 1}}))
+}
+
 /// Pins, silence and labels.
 fn arrange(user: &mut User, path: &str, body: &Value) -> Option<Value> {
     let changes = ["/update", "/setmute", "/profile/status", "/add-remove"]
@@ -1528,6 +1555,7 @@ async fn service(
         let user = state.users.get_mut(&uid).unwrap();
         let reminded = listen(user, &path, &body)
             .or_else(|| remind(user, &path, &body))
+            .or_else(|| prepare(user, &path, &body))
             .or_else(|| acquaint(user, &path, &body))
             .or_else(|| gather(user, &uid, &path, &body))
             .or_else(|| state.put_up(&uid, &path, &body));

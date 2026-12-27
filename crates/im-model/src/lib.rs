@@ -8,6 +8,7 @@ mod group;
 mod message;
 mod name;
 mod person;
+mod quick;
 mod reminder;
 
 pub use account::{AccountId, ParseAccountIdError};
@@ -23,4 +24,5 @@ pub use message::{
 };
 pub use name::{OWN_NOTES, clean_name};
 pub use person::{FriendRequest, FriendRequests, Gender, Person};
+pub use quick::QuickMessage;
 pub use reminder::{Reminder, Repeat};

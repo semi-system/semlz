@@ -67,6 +67,14 @@ struct VoiceState
     quint32 duration = 0;
 };
 
+// A prepared text, and the word that finds it.
+struct QuickMessage
+{
+    qint64 id = 0;
+    QString keyword;
+    QString text;
+};
+
 struct Person
 {
     QString id; // empty if there is nobody
@@ -430,6 +438,11 @@ public:
     quint64 setLabel(const QString &account, const QString &conversationKey, qint64 label);
     // Lets the others know that we are writing. Not to be called at every letter.
     quint64 tellTyping(const QString &account, const QString &conversationKey);
+    // All three are collected with takeQuickMessages. A new one if `id` is 0.
+    quint64 loadQuickMessages(const QString &account);
+    quint64 saveQuickMessage(const QString &account, const QuickMessage &message);
+    quint64 removeQuickMessage(const QString &account, qint64 id);
+    QList<QuickMessage> takeQuickMessages(quint64 request);
     // Collect them with the same request number. Works once.
     quint64 loadAccountSettings(const QString &account);
     // Those codes of `commandDone` that somebody has to tell apart. The same as in the engine.
