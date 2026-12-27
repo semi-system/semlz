@@ -10,7 +10,7 @@ The project is under development, and nothing has been released yet.
 ## What works
 
 - Signing in with a QR code or a phone number, with several accounts at once
-- Conversations and groups: text, pictures, files, stickers, replies, mentions, reactions, recalling
+- Conversations and groups: text, pictures, files, parts of the screen with drawings on them, stickers, replies, mentions, reactions, recalling
 - Voice messages: recording, listening, and turning them into text; videos and GIFs inside the application
 - Passing messages on; contact cards, places and bank accounts; making reminders; sending a text later
 - An interface in English or Vietnamese, or in a language of your own

@@ -2258,6 +2258,106 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void thePartOfTheScreenIsDrawnOnto()
+    {
+        World world;
+        QVERIFY(world.open());
+        auto *grab = world.find(u"composer"_s)->findChild<QObject *>(u"screenCutter"_s)->property("grab").value<ScreenGrab *>();
+        // Twice as fine as the display, as many are. The lines stand for something to be read.
+        const QSize display = QGuiApplication::primaryScreen()->size();
+        QImage screen(display * 2, QImage::Format_RGB32);
+        screen.fill(Qt::white);
+        for (int x = 0; x < screen.width(); x += 8)
+            QPainter(&screen).fillRect(x, 0, 4, screen.height(), Qt::black);
+        const auto cover = [] {
+            for (QWindow *window : QGuiApplication::topLevelWindows()) {
+                if (window->objectName() == u"cover" && window->isVisible())
+                    return qobject_cast<QQuickWindow *>(window);
+            }
+            return static_cast<QQuickWindow *>(nullptr);
+        };
+        grab->show({screen}, {QGuiApplication::primaryScreen()});
+        QTRY_VERIFY(cover());
+        QQuickWindow *window = cover();
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        QTRY_COMPARE(window->size(), display);
+        const auto drag = [&](QPoint from, QPoint to) {
+            QTest::mousePress(window, Qt::LeftButton, {}, from);
+            QTest::mouseMove(window, (from + to) / 2);
+            QTest::mouseMove(window, to);
+            QTest::mouseRelease(window, Qt::LeftButton, {}, to);
+        };
+        // What repeats is only among the items that are shown.
+        const auto item = [&](const QString &name) {
+            QList<QQuickItem *> items{window->contentItem()};
+            for (qsizetype next = 0; next < items.size(); ++next) {
+                if (items[next]->objectName() == name)
+                    return items[next];
+                items.append(items[next]->childItems());
+            }
+            return static_cast<QQuickItem *>(nullptr);
+        };
+        const auto click = [&](const QString &name) {
+            QQuickItem *button = item(name);
+            QVERIFY2(button && button->isVisible() && button->isEnabled(), qPrintable(name));
+            QTest::mouseClick(window, Qt::LeftButton, {}, button->mapToScene({button->width() / 2, button->height() / 2}).toPoint());
+        };
+        QTest::qWait(50);
+        drag({100, 100}, {500, 400});
+        QTest::qWait(50);
+        const auto *marks = qobject_cast<ShotMarks *>(item(u"marks"_s));
+        QVERIFY(marks && !item(u"undoMark"_s)->isEnabled());
+        click(u"mark frame"_s);
+        drag({120, 120}, {220, 200});
+        click(u"mark arrow"_s);
+        drag({240, 120}, {340, 200});
+        click(u"mark pen"_s);
+        drag({360, 120}, {460, 200});
+        click(u"mark cover"_s);
+        drag({120, 220}, {300, 340});
+        QCOMPARE(marks->count(), 4);
+        drag({310, 220}, {490, 390});
+        QTest::keyClick(window, Qt::Key_Z, Qt::ControlModifier);
+        QCOMPARE(marks->count(), 4);
+        // One that is just a click is not meant.
+        drag({310, 220}, {310, 220});
+        QCOMPARE(marks->count(), 4);
+        click(u"mark write"_s);
+        click(u"color #2f9e44"_s);
+        QTest::mouseClick(window, Qt::LeftButton, {}, {330, 300});
+        QTRY_VERIFY(item(u"letters"_s)->hasActiveFocus());
+        for (const char letter : "Xem day")
+            if (letter)
+                QTest::keyClick(window, letter);
+        QTest::keyClick(window, Qt::Key_Return);
+        QCOMPARE(marks->count(), 5);
+        const QString target = qEnvironmentVariable("SCREENSHOTS");
+        QTest::qWait(60);
+        if (!target.isEmpty())
+            window->grabWindow().save(QDir(target).filePath(u"drawing.png"_s));
+        click(u"acceptCut"_s);
+        QTRY_VERIFY(world.find(u"sendTitle"_s));
+        const auto dialog = world.view.rootObject()->findChild<QObject *>(u"sendDialog"_s);
+        const QString path = dialog->property("files").toList().value(0).toMap()[u"path"_s].toString();
+        const QImage kept(path);
+        QFile::remove(path);
+        QVERIFY(qAbs(kept.width() - 800) <= 3 && qAbs(kept.height() - 600) <= 3);
+        // From a place on the display to the pixel in what was kept.
+        const auto at = [&](int x, int y) { return kept.pixelColor((x - 100) * 2, (y - 100) * 2); };
+        const auto isRed = [](const QColor &color) { return color.red() > 180 && color.green() < 110 && color.blue() < 110; };
+        QVERIFY(isRed(at(120, 160)) && isRed(at(170, 200)) && !isRed(at(170, 160)));
+        QVERIFY(isRed(at(290, 160)) && isRed(at(410, 160)));
+        for (int x = 130; x < 290; ++x)
+            QVERIFY2(at(x, 280).red() > 60 && at(x, 280).red() < 200, "the lines can still be seen");
+        QVERIFY(at(400, 380).red() < 20 || at(400, 380).red() > 235);
+        int green = 0;
+        for (int x = 330; x < 420; ++x)
+            for (int y = 300; y < 325; ++y)
+                green += at(x, y).green() > at(x, y).red() + 60;
+        QVERIFY(green > 50);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
     void textIsStyledWhileItIsWritten()
     {
         World world;

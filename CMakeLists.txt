@@ -152,6 +152,7 @@ qt_add_library(app_models STATIC
   app/models/RecipientModel.cpp app/models/RecipientModel.h
   app/models/ReminderModel.cpp app/models/ReminderModel.h
   app/models/ScreenGrab.cpp app/models/ScreenGrab.h
+  app/models/ShotMarks.cpp app/models/ShotMarks.h
   app/models/SearchModel.cpp app/models/SearchModel.h
   app/models/PictureProvider.cpp app/models/PictureProvider.h
   app/models/StickerPicker.cpp app/models/StickerPicker.h
@@ -162,12 +163,19 @@ qt_add_library(app_models STATIC
   app/models/Updater.cpp app/models/Updater.h
   app/models/TimeText.cpp app/models/TimeText.h
   app/models/RowModel.h app/models/RowSync.h)
+# Where programs may not look at the screen by themselves, the desktop is asked.
+if(UNIX AND NOT APPLE)
+  find_package(Qt6 REQUIRED COMPONENTS DBus)
+  target_sources(app_models PRIVATE app/models/PortalShot.cpp app/models/PortalShot.h)
+  target_link_libraries(app_models PUBLIC Qt6::DBus)
+  target_compile_definitions(app_models PRIVATE HAS_PORTAL)
+endif()
 target_include_directories(app_models PUBLIC app/models)
 target_link_libraries(app_models PUBLIC app_core Qt6::Gui Qt6::Qml Qt6::Quick)
 
 set_source_files_properties(app/ui/Theme.qml app/ui/Words.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set(qml_files)
-foreach(file ActionButton Avatar Badge BankCard BlockedList CallPanel CallWindow ChatView Composer ContactList CutView ConversationList ConversationMenu FileCard FilePasswordDialog FilmViewer FormatBar DetailsPanel HiddenDoor HiddenPinDialog HistoryCard HistoryFileCard Icon LabelsDialog LanguageButton LaterDialog LaterStrip ListTabs LockScreen OwnProfileDialog PasscodeDialog NoteDialog PersonCard PollCard PollDialog IconButton Login Main MentionList MenuList
+foreach(file ActionButton Avatar Badge BankCard BlockedList CallPanel CallWindow ChatView Composer ContactList CutTools CutView ConversationList ConversationMenu FileCard FilePasswordDialog FilmViewer FormatBar DetailsPanel HiddenDoor HiddenPinDialog HistoryCard HistoryFileCard Icon LabelsDialog LanguageButton LaterDialog LaterStrip ListTabs LockScreen OwnProfileDialog PasscodeDialog NoteDialog PersonCard PollCard PollDialog IconButton Login Main MentionList MenuList
              MessageList MessageMenu MovingSticker Notice PictureGrid PictureViewer PinStrip PopupMenu Question QuickDialog QuickList Rail RecipientDialog ReactionPill ReminderCard ReminderDialog ReminderStrip RequestList Root ScreenCutter SearchResults SeenList Segmented SendDialog SendingRing SettingRow SettingsView Skeleton StatusBanner SureButton StickerPanel TextInputField
              RecordingBar OverlayButton Theme TickBox Toast ToggleSwitch UpdateCard VoiceCard Words)
   set_source_files_properties(app/ui/${file}.qml PROPERTIES QT_RESOURCE_ALIAS ${file}.qml)
@@ -233,6 +241,7 @@ app_test(tst_models app_models)
 app_test(tst_ui app_models)
 # The application itself, from the command line to the first picture of its window.
 if(NOT WIN32 AND NOT APPLE)
+  app_test(tst_portal app_models)
   add_test(NAME starts COMMAND ${APP_ID} --demo 50,200 --screenshot "${CMAKE_BINARY_DIR}/started.png")
   set_tests_properties(starts PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_FORCE_STDERR_LOGGING=1" TIMEOUT 30)
   add_test(NAME ends COMMAND bash "${CMAKE_SOURCE_DIR}/app/tests/ends.sh" "$<TARGET_FILE:${APP_ID}>")

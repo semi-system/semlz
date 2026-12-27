@@ -7,14 +7,13 @@ Item {
     signal picked(url file)
     signal refused()
 
-    readonly property ScreenGrab grab: ScreenGrab {}
+    readonly property ScreenGrab grab: ScreenGrab { onRefused: cutter.refused() }
 
     function start() {
-        if (!grab.take())
-            refused();
+        grab.take();
     }
-    function finish(shot, part) {
-        const file = grab.cut(shot, part);
+    function finish(shot, part, marks) {
+        const file = grab.cut(shot, part, marks);
         if (file.toString() !== "")
             picked(file);
     }
@@ -27,6 +26,9 @@ Item {
             required property var modelData
             required property int index
 
+            // Windows cannot choose their place there, but may fill a display.
+            readonly property bool fills: Qt.platform.pluginName.startsWith("wayland")
+
             objectName: "cover"
             screen: modelData.screen
             x: screen.virtualX
@@ -35,8 +37,11 @@ Item {
             height: screen.height
             flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool
             color: "black"
-            visible: true
             Component.onCompleted: {
+                if (fills)
+                    showFullScreen();
+                else
+                    show();
                 if (Qt.platform.pluginName !== "offscreen")
                     raise();
                 requestActivate();
@@ -46,8 +51,10 @@ Item {
                 anchors.fill: parent
                 focus: true
                 source: cover.modelData.source
+                grab: cutter.grab
+                shot: cover.index
                 onCancelled: cutter.grab.forget()
-                onChosen: part => cutter.finish(cover.index, part)
+                onChosen: (part, marks) => cutter.finish(cover.index, part, marks)
             }
         }
     }
