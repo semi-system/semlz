@@ -11,7 +11,7 @@ byte 0      1 for a request, 2 for an answer
 byte 1      0x7E where somebody registers (0x7F also in answers), otherwise 1
 byte 2–5    0
 byte 6–9    number of an echo, otherwise 0
-byte 10–13  our id, the lower 32 bits
+byte 10–13  our short id, which the answer to `requestcall` tells as `fromId`
 byte 14–17  the token, or the call
 byte 18–19  command
 byte 20     part of the command
@@ -36,3 +36,19 @@ report begins that is as long as it says.
 The other side expects a sender report every few seconds; without one it shows a bad connection. It asks for lost packets with type 205, format 1.
 
 `srtpMode` is 0 in everything that was seen: the sound is not encrypted on its way to the relay or there.
+
+## Asking, ringing, answering
+
+See `contract/http/voice_call`. What the other side does comes over the socket as a control with `act_type: "voip"`. `data` is JSON in a text, and `params` in it once more.
+
+| `act` | Means |
+|---|---|
+| `request` | Somebody calls. `uidN` is their long id, `uidFrom` and `uidTo` the short ones. `params` has the session, the relays and what they can do |
+| `ring_ring` | It rings at the other side |
+| `answer` | `status` 0: picked up, and `params.rtpSerIp` names the relay. 5 comes at the very beginning and means nothing. Others are a refusal |
+| `cancel`, `end_call` | It is over |
+
+Calls that we make on another device are told to us as well, as `request` with ourselves in `uidN`. An invitation older than a minute was meant for somebody who was here then.
+
+**An invitation is written by whoever calls, relays included.** Talking to a relay before the person has picked up would tell any stranger where the person is, so nothing is sent there until then, and
+never to an address that is not on the internet.

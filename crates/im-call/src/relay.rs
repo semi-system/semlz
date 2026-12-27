@@ -29,24 +29,13 @@ const REPORT_OUT: u8 = 0x05;
 /// Who takes part in a call, as the relay knows them.
 #[derive(Clone, Copy)]
 pub struct Parties<'a> {
-    /// Both are the lower half of the id of a person.
+    /// Short ids, which the server tells when it is asked for a call.
     pub us: u32,
     pub them: u32,
     pub call: u32,
     /// The secret that both sides show to the relay.
     pub session: &'a str,
     pub we_called: bool,
-}
-
-/// The relay knows people by the lower half of their id. `None` if this is none.
-pub fn short_id(person: &str) -> Option<u32> {
-    let id: u64 = person.parse().ok()?;
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "only the lower half is wanted"
-    )]
-    let short = id as u32;
-    Some(short)
 }
 
 fn request(kind: u8, number: u32, from: u32, token: u32, command: u16, part: u8) -> Vec<u8> {

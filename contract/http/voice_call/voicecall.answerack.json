@@ -1,0 +1,19 @@
+{
+  "what": "Tells whoever picked up that we know",
+  "seen": null,
+  "request": {
+    "service": "voice_call",
+    "method": "GET",
+    "path": "/api/voicecall/answerack",
+    "params": {
+      "calleeId": "1000000000000000012",
+      "callId": 100000002,
+      "status": 0,
+      "imei": "<text 69>"
+    }
+  },
+  "response": "",
+  "notes": [
+    "Never sent by us yet. The form comes from the notes of other projects."
+  ]
+}

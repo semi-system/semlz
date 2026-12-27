@@ -2,6 +2,7 @@
 
 mod bank_card;
 mod board;
+mod calls;
 mod content;
 mod history;
 mod parse;
@@ -18,11 +19,16 @@ mod voice;
 
 pub use bank_card::{BankCard, parse_bank_card};
 pub use board::{add_option, board, close_poll, create_poll, poll, save_note, vote};
+pub use calls::{
+    CallNews, Invitation, Meeting, Reach, Relay, accept_call, ask_for_call, confirm_call,
+    decline_call, give_up_call, hang_up_call, invite, tell_ringing,
+};
 pub use content::{parse_stored, sticker_url};
 pub use history::preload;
 pub use parse::parse_messages;
 pub use quick::{quick_messages, remove_quick_message, save_quick_message};
 pub use reactions::{parse_reactions, send_reaction};
+pub use realtime::parse_calls;
 pub use receipts::{parse_receipts, parse_typing, tell_seen, tell_typing};
 pub use reminders::{create_reminder, reminders, remove_reminder};
 pub use remove::{hide, recall};

@@ -731,6 +731,8 @@ impl Account {
                         heard.push(words);
                     }),
                     RealtimeEvent::Phone(news) => self.history.hear(news),
+                    // Nobody can take a call here yet, so other devices ring alone.
+                    RealtimeEvent::Call(_) => {}
                     RealtimeEvent::Acquainted => self.acquainted.notify_one(),
                     RealtimeEvent::Rearranged => self.rearranged.notify_one(),
                     RealtimeEvent::Typing(places) => {

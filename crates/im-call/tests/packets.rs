@@ -1,6 +1,6 @@
 use std::net::SocketAddr;
 
-use im_call::relay::{self, FromRelay, Parties, short_id};
+use im_call::relay::{self, FromRelay, Parties};
 use im_call::rtcp::{self, Moment, Received};
 use im_call::rtp::{self, Sender};
 
@@ -200,16 +200,6 @@ fn before_anything_came_there_is_nothing_to_tell_about_it() {
     );
     assert_eq!(report[..4], [0x80, 200, 0, 6]);
     assert_eq!(report.len(), 28 + 12);
-}
-
-#[test]
-fn people_are_known_by_the_lower_half_of_their_id() {
-    assert_eq!(short_id("4294967297"), Some(1));
-    assert_eq!(short_id("1000001"), Some(1_000_001));
-    assert_eq!(
-        (short_id(""), short_id("-1"), short_id("abc")),
-        (None, None, None)
-    );
 }
 
 /// Anyone can send us a packet.
