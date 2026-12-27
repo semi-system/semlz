@@ -2,10 +2,10 @@ mod common;
 
 use common::{direct, echo, fixture, group, message, person};
 use im_model::{
-    Attachment, Content, ConversationId, MessageKind, MessageRow, MessageState, Quote, Reaction,
-    StickerId,
+    Attachment, Content, ConversationId, Mention, MessageKind, MessageRow, MessageState, Quote,
+    Reached, Reaction, StickerId,
 };
-use im_store::{IncomingMessage, ReactionEvent, Store};
+use im_store::{IncomingMessage, Progress, ReactionEvent, Receipt, Store};
 
 fn photo() -> Attachment {
     Attachment {
@@ -167,6 +167,7 @@ async fn old_unsupported_messages_get_their_content() {
             body: "Biển".into(),
             attachment: Some(photo()),
             quote: None,
+            mentions: vec![],
         })
     };
     assert!(f.store.reparse(1, parse).await.unwrap());
@@ -354,6 +355,11 @@ async fn what_we_send_is_stored_whole_and_can_be_retried_whole() {
         body: "lời kèm".into(),
         attachment: Some(photo()),
         quote: Some(quote()),
+        mentions: vec![Mention {
+            user_id: "5".into(),
+            start: 0,
+            length: 3,
+        }],
     };
     let id = f.store.insert_outgoing(&a, 10, &content, 1).await.unwrap();
     f.store
@@ -486,4 +492,109 @@ async fn the_last_stickers_are_remembered() {
     f.store.apply(vec![theirs], None).await.unwrap();
     let recent = f.store.recent_stickers(2).await.unwrap();
     assert_eq!(recent, [sticker(8), sticker(5)]);
+}
+
+fn receipt(progress: Progress, server_id: Option<&str>, ts_ms: Option<i64>) -> Receipt {
+    Receipt {
+        conversation: direct("7"),
+        progress,
+        server_id: server_id.map(Into::into),
+        ts_ms,
+    }
+}
+
+#[tokio::test]
+async fn our_messages_know_how_far_they_got() {
+    let f = fixture();
+    let a = direct("7");
+    let ours = |id: &str, ts_ms| IncomingMessage {
+        ts_ms,
+        ..echo(&a, id, ts_ms.unsigned_abs(), "x")
+    };
+    f.store
+        .apply(
+            vec![
+                ours("1", 10),
+                message(&a, "2", 20, "y"),
+                ours("3", 30),
+                ours("4", 40),
+            ],
+            None,
+        )
+        .await
+        .unwrap();
+    let reached = async || {
+        rows(&f.store, &a)
+            .await
+            .iter()
+            .map(|row| row.reached)
+            .collect::<Vec<_>>()
+    };
+    use Reached::*;
+    for (news, expected) in [
+        (
+            receipt(Progress::Delivered, Some("4"), None),
+            [Device, Server, Device, Device],
+        ),
+        (
+            receipt(Progress::Seen, Some("3"), Some(999)),
+            [Eyes, Server, Eyes, Device],
+        ),
+        (
+            receipt(Progress::Seen, Some("1"), None),
+            [Eyes, Server, Eyes, Device],
+        ),
+        (
+            receipt(Progress::Seen, Some("unknown"), None),
+            [Eyes, Server, Eyes, Device],
+        ),
+        (
+            receipt(Progress::Seen, None, Some(40)),
+            [Eyes, Server, Eyes, Eyes],
+        ),
+    ] {
+        f.store.apply_receipts(vec![news]).await.unwrap();
+        assert_eq!(reached().await, expected);
+    }
+    let again = f
+        .store
+        .apply_receipts(vec![receipt(Progress::Seen, None, Some(40))])
+        .await
+        .unwrap();
+    assert!(again.is_empty());
+    assert_eq!(
+        f.store.latest_incoming(&a).await.unwrap().unwrap().body,
+        "y"
+    );
+    assert!(
+        f.store
+            .latest_incoming(&direct("8"))
+            .await
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[tokio::test]
+async fn reading_elsewhere_counts_unless_something_newer_came() {
+    let f = fixture();
+    let a = direct("7");
+    f.store
+        .apply(
+            vec![message(&a, "1", 10, "a"), message(&a, "2", 20, "b")],
+            None,
+        )
+        .await
+        .unwrap();
+    let unread = async || f.store.conversations().await.unwrap()[0].unread;
+    f.store
+        .apply_receipts(vec![receipt(Progress::ReadByUs, Some("1"), None)])
+        .await
+        .unwrap();
+    assert_eq!(unread().await, 2);
+    f.store
+        .apply_receipts(vec![receipt(Progress::ReadByUs, Some("2"), None)])
+        .await
+        .unwrap();
+    assert_eq!(unread().await, 0);
 }

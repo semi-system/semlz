@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use im_model::{
     AccountId, Contact, ConversationId, ConversationKind, ConversationSummary, ErrorCode,
-    MessageKind, MessageRow, MessageState,
+    MessageKind, MessageRow, MessageState, Reached,
 };
 
 use crate::{Change, ChangeSet, PAGE_SIZE, Paging, WINDOW_MAX};
@@ -223,6 +223,8 @@ impl Demo {
             outgoing,
             state: MessageState::Sent,
             recalled: false,
+            reached: Reached::Server,
+            mentions: Vec::new(),
         }
     }
 }

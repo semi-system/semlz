@@ -1,4 +1,4 @@
-use im_model::{Attachment, Content, MessageKind, Quote, StickerId};
+use im_model::{Attachment, Content, Mention, MessageKind, Quote, StickerId};
 use serde_json::Value;
 use url::Url;
 
@@ -6,12 +6,14 @@ use crate::parse::{id, number};
 
 const UNSUPPORTED: &str = "Tin nhắn chưa được hỗ trợ";
 const END_TO_END: &str = "Tin nhắn mã hóa đầu cuối chưa được hỗ trợ";
+pub(crate) const EVERYONE: &str = "-1";
 /// Used when a sticker does not name its type.
 pub(crate) const STICKER_STYLE: u32 = 7;
 
 /// Reads what an entry of `msgs` says: see docs/protocol/media.md.
 pub(crate) fn read(entry: &Value) -> Content {
     let quote = quote(&entry["quote"]);
+    let mentions = mentions(&entry["mentions"]);
     if number(&entry["isE2EE"]).unwrap_or(0) != 0 {
         return Content {
             quote,
@@ -32,6 +34,7 @@ pub(crate) fn read(entry: &Value) -> Content {
     };
     Content {
         quote,
+        mentions,
         ..content.unwrap_or_else(|| unsupported(UNSUPPORTED))
     }
 }
@@ -147,7 +150,7 @@ fn rich(kind: &str, content: &Value) -> Option<Content> {
         kind,
         body,
         attachment: Some(attachment),
-        quote: None,
+        ..Content::default()
     })
 }
 
@@ -166,6 +169,25 @@ fn quote(value: &Value) -> Option<Quote> {
         sender_name: text("fromD"),
         text: text("msg"),
     })
+}
+
+/// `uid` -1 stands for everyone.
+fn mentions(value: &Value) -> Vec<Mention> {
+    let list = unfold(value);
+    let list = list.as_array().into_iter().flatten();
+    list.filter_map(|entry| {
+        let user_id = id(&entry["uid"])?;
+        Some(Mention {
+            user_id: if user_id == EVERYONE {
+                String::new()
+            } else {
+                user_id
+            },
+            start: small(&entry["pos"]),
+            length: Some(small(&entry["len"])).filter(|length| *length > 0)?,
+        })
+    })
+    .collect()
 }
 
 /// Only what could be opened safely counts as an address.

@@ -104,7 +104,7 @@ fn an_expired_account_keeps_its_history_and_can_return() {
     assert_eq!(bodies(&world.open(account, &with(ANH))), ["trước đó"]);
     let request = world
         .engine()
-        .send_text(&account, &with(ANH), "x".into(), None);
+        .send_text(&account, &with(ANH), "x".into(), None, vec![]);
     assert_eq!(world.answer(request), Err(ErrorCode::SessionExpired));
 
     world.server.renew("1000001");
@@ -223,9 +223,9 @@ fn unknown_accounts_are_answered() {
     let requests = [
         engine.open_conversation(&nobody, &with(ANH)),
         engine.load_older(&nobody, &with(ANH)),
-        engine.send_text(&nobody, &with(ANH), "x".into(), None),
+        engine.send_text(&nobody, &with(ANH), "x".into(), None, vec![]),
         engine.retry_send(&nobody, 1),
-        engine.mark_read(&nobody, &with(ANH)),
+        engine.mark_read(&nobody, &with(ANH), true),
         engine.sign_out(&nobody),
         engine.delete_data(&nobody),
     ];

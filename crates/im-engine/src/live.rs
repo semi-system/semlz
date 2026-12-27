@@ -67,6 +67,7 @@ pub(crate) enum Fetched {
     Path(PathBuf),
     Packs(Vec<StickerPack>),
     Stickers(Vec<StickerId>),
+    Members(Vec<Contact>),
 }
 
 impl Live {
@@ -261,10 +262,32 @@ impl Live {
         });
     }
 
-    pub(crate) fn mark_read(&self, request: RequestId, account: &AccountId, id: &ConversationId) {
+    pub(crate) fn mark_read(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        id: &ConversationId,
+        tell: bool,
+    ) {
         let id = id.clone();
         self.with_account(request, account, async move |_, account| {
-            account.mark_read(&id).await
+            account.mark_read(&id, tell).await
+        });
+    }
+
+    pub(crate) fn tell_typing(&self, request: RequestId, account: &AccountId, id: &ConversationId) {
+        let id = id.clone();
+        self.with_account(request, account, async move |_, account| {
+            account.tell_typing(&id).await
+        });
+    }
+
+    pub(crate) fn load_members(&self, request: RequestId, account: &AccountId, group: &str) {
+        let group = group.to_owned();
+        self.start_job(request, account, async move |_, account| {
+            let session = account.session()?;
+            let members = im_contacts::fetch_members(&account.http, &session, &group).await?;
+            Ok(Fetched::Members(members))
         });
     }
 
@@ -708,7 +731,7 @@ fn messages_with(files: Vec<LocalFile>, words: &str, album: u64) -> Vec<Content>
                     kind: MessageKind::File,
                     body: file.name,
                     attachment: Some(attachment),
-                    quote: None,
+                    ..Content::default()
                 });
             };
             (attachment.width, attachment.height) = (width, height);
@@ -726,7 +749,7 @@ fn messages_with(files: Vec<LocalFile>, words: &str, album: u64) -> Vec<Content>
                     String::new()
                 },
                 attachment: Some(attachment),
-                quote: None,
+                ..Content::default()
             })
         })
         .collect();

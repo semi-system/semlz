@@ -97,6 +97,16 @@ struct Reaction
     bool operator==(const Reaction &) const = default;
 };
 
+// A name in the text that calls someone. Positions are those of QString.
+struct Mention
+{
+    QString userId; // empty for everyone
+    quint32 start = 0;
+    quint32 length = 0;
+
+    bool operator==(const Mention &) const = default;
+};
+
 struct MessageRow
 {
     enum State { Sending, Sent, Failed, Uncertain };
@@ -113,6 +123,9 @@ struct MessageRow
     bool recalled = false; // then `body` is what it said, or empty if that is not known
     bool onServer = true;    // so that others can find it
     bool answerable = true;
+    enum Reached { Server, Device, Eyes };
+    Reached reached = Server; // how far one of ours has got
+    QList<Mention> mentions;
     Attachment attachment;
     Quote quote;
     QList<Reaction> reactions;
@@ -175,7 +188,7 @@ public:
 
     // `replyTo` is the local id of the message that is answered, or 0.
     quint64 sendText(const QString &account, const QString &conversationKey, const QString &text,
-                     qint64 replyTo = 0);
+                     qint64 replyTo = 0, const QList<Mention> &mentions = {});
     // Files on this machine, all of them or none. Pictures among them are sent as pictures.
     quint64 sendFiles(const QString &account, const QString &conversationKey, const QStringList &paths,
                       const QString &words);
@@ -195,7 +208,13 @@ public:
     quint64 recall(const QString &account, qint64 localId);
     quint64 hide(const QString &account, qint64 localId);
     quint64 retrySend(const QString &account, qint64 localId);
-    quint64 markRead(const QString &account, const QString &conversationKey);
+    // `tell` lets the others know that we have seen their messages.
+    quint64 markRead(const QString &account, const QString &conversationKey, bool tell = true);
+    // Lets the others know that we are writing. Not to be called at every letter.
+    quint64 tellTyping(const QString &account, const QString &conversationKey);
+    // Everyone in a group. Collect them with the same request number. Works once.
+    quint64 loadMembers(const QString &account, const QString &groupId);
+    QList<ContactRow> takeMembers(quint64 request);
 
     // How a picture is to be shown, in pixels. 0 does not limit.
     struct Frame
@@ -227,6 +246,7 @@ signals:
     void conversationsChanged(const QString &account);
     void contactsChanged(const QString &account);
     void messagesChanged(const QString &account, const QString &conversationKey);
+    void typing(const QString &account, const QString &conversationKey);
     void progressed(quint64 request);
     // Files on their way out have moved on.
     void sendingChanged(const QString &account);

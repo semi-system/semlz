@@ -8,7 +8,7 @@ use im_model::{
 use im_transport::{AuthorizedSession, HttpClient, Method, NetError, Service, ServiceError};
 use serde_json::{Value, json};
 
-use crate::content::kind_number;
+use crate::content::{EVERYONE, kind_number};
 use crate::parse::id;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -97,8 +97,23 @@ fn request(
             } else {
                 body["visibility"] = json!(0);
             }
+            if !direct && !content.mentions.is_empty() {
+                let list = content.mentions.iter().map(|mention| {
+                    let everyone = mention.user_id.is_empty();
+                    let user = if everyone { EVERYONE } else { &mention.user_id };
+                    json!({"pos": mention.start, "uid": user, "len": mention.length, "type": u8::from(everyone)})
+                });
+                body["mentionInfo"] = json!(Value::from_iter(list).to_string());
+            }
             match quote {
-                None => ["/api/message/sms", "/api/group/sendmsg"],
+                None if content.mentions.is_empty() || direct => {
+                    ["/api/message/sms", "/api/group/sendmsg"]
+                }
+                None => {
+                    body["language"] = json!("vi");
+                    body["ttl"] = json!(0);
+                    ["/api/message/sms", "/api/group/mention"]
+                }
                 Some(quote) => {
                     if !direct {
                         body["language"] = json!("vi");

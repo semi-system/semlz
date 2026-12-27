@@ -74,6 +74,8 @@ pub(crate) struct Account {
     gates: Arc<Gates>,
     client_ids: ClientIds,
     pub(crate) stickers: Stickers,
+    /// The last message in each conversation of which others know that we have seen it.
+    told: Mutex<HashMap<ConversationId, String>>,
     /// The messages whose requests are on their way, or 0: one of text and one with a file.
     in_flight: [AtomicU64; 2],
     /// Files that wait for their turn or are being uploaded, by the local id of the message.
@@ -173,6 +175,7 @@ impl Account {
             gates: tools.gates,
             client_ids,
             stickers: Stickers::default(),
+            told: Mutex::default(),
             in_flight: Default::default(),
             transfers: Mutex::default(),
             ready: watch::Sender::default(),
@@ -420,6 +423,11 @@ impl Account {
                     }
                     RealtimeEvent::Link(LinkState::Expired) => self.expire(),
                     RealtimeEvent::Stored(conversations) => changed.extend(conversations),
+                    RealtimeEvent::Typing(places) => {
+                        for (place, _) in places {
+                            self.changes.mark(Change::Typing(self.id, place));
+                        }
+                    }
                     RealtimeEvent::FileReady { file_id, url } => self.ready.send_modify(|ready| {
                         // Those of other devices are never asked for.
                         if ready.len() >= 50 {
@@ -855,11 +863,40 @@ impl Account {
         }
     }
 
-    pub(crate) async fn mark_read(&self, id: &ConversationId) -> Result<(), ErrorCode> {
+    /// `tell` lets the others know that we have seen their messages.
+    pub(crate) async fn mark_read(&self, id: &ConversationId, tell: bool) -> Result<(), ErrorCode> {
         let store = self.store().ok_or(ErrorCode::Internal)?;
         store.mark_read(id).await.map_err(internal)?;
         self.reload().await;
+        if tell {
+            self.tell_seen(&store, id).await;
+        }
         Ok(())
+    }
+
+    /// Failing does no harm: the next message brings another chance.
+    async fn tell_seen(&self, store: &Store, id: &ConversationId) {
+        let Ok(session) = self.session() else { return };
+        let Ok(Some(latest)) = store.latest_incoming(id).await else {
+            return;
+        };
+        let Some(server_id) = latest.server_id.clone() else {
+            return;
+        };
+        let told = || self.told.lock().unwrap_or_else(PoisonError::into_inner);
+        if told().insert(id.clone(), server_id.clone()) == Some(server_id) {
+            return;
+        }
+        if im_chat::tell_seen(&self.http, &session, id, &latest)
+            .await
+            .is_err()
+        {
+            told().remove(id);
+        }
+    }
+
+    pub(crate) async fn tell_typing(&self, id: &ConversationId) -> Result<(), ErrorCode> {
+        im_chat::tell_typing(&self.http, &*self.session()?, id).await
     }
 
     /// Brings the open window up to date after sends were interrupted.

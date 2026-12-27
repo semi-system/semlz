@@ -13,7 +13,7 @@ use im_engine::{
     Engine, EngineConfig, Frame, LoginId, PhoneLogin, RequestId, StickerChoice, Waker, keep_log,
     sticker_url,
 };
-use im_model::{AccountId, ConversationId, ErrorCode, StickerId};
+use im_model::{AccountId, ConversationId, ErrorCode, Mention, StickerId};
 
 use convert::{
     account_item, change_item, contact_item, conversation_item, login_item, message_item, parse_key,
@@ -56,10 +56,26 @@ mod ffi {
         on_server: bool,
         /// Whether an answer can name it.
         answerable: bool,
+        reached: Reached,
+        mentions: Vec<MentionItem>,
         attachment: AttachmentItem,
         /// `id` is empty if nothing is quoted.
         quote: QuoteItem,
         reactions: Vec<ReactionItem>,
+    }
+
+    enum Reached {
+        Server,
+        Device,
+        Eyes,
+    }
+
+    /// Positions count UTF-16 units, as Qt does.
+    struct MentionItem {
+        /// Empty for everyone.
+        user_id: String,
+        start: u32,
+        length: u32,
     }
 
     enum MessageKind {
@@ -157,6 +173,8 @@ mod ffi {
         Conversations,
         Contacts,
         Messages,
+        /// Someone is writing in the conversation.
+        Typing,
         /// A transfer has moved on.
         Progress,
         /// Files on their way out have moved on.
@@ -256,6 +274,7 @@ mod ffi {
             conversation: &str,
             text: &str,
             reply_to: i64,
+            mentions: Vec<MentionItem>,
         ) -> u64;
         /// `paths` are files on this machine. All of them or none.
         fn send_files(
@@ -292,7 +311,11 @@ mod ffi {
         fn recall(self: &Core, account: &str, local_id: i64) -> u64;
         fn hide(self: &Core, account: &str, local_id: i64) -> u64;
         fn retry_send(self: &Core, account: &str, local_id: i64) -> u64;
-        fn mark_read(self: &Core, account: &str, conversation: &str) -> u64;
+        /// `tell` lets the others know that we have seen their messages.
+        fn mark_read(self: &Core, account: &str, conversation: &str, tell: bool) -> u64;
+        fn tell_typing(self: &Core, account: &str, conversation: &str) -> u64;
+        fn load_members(self: &Core, account: &str, group: &str) -> u64;
+        fn take_members(self: &Core, request: u64) -> Vec<ContactItem>;
         fn sign_out(self: &Core, account: &str) -> u64;
         fn reopen(self: &Core, account: &str) -> u64;
         fn delete_data(self: &Core, account: &str) -> u64;
@@ -433,10 +456,23 @@ impl Core {
         guard(|| self.engine.cancel_login(id));
     }
 
-    fn send_text(&self, account: &str, conversation: &str, text: &str, reply_to: i64) -> RequestId {
+    fn send_text(
+        &self,
+        account: &str,
+        conversation: &str,
+        text: &str,
+        reply_to: i64,
+        mentions: Vec<ffi::MentionItem>,
+    ) -> RequestId {
+        let mentions = mentions.into_iter().map(|mention| Mention {
+            user_id: mention.user_id,
+            start: mention.start,
+            length: mention.length,
+        });
+        let mentions = mentions.collect();
         let reply_to = Some(reply_to).filter(|id| *id != 0);
         self.command(account, conversation, |engine, account, id| {
-            engine.send_text(account, id, text.to_owned(), reply_to)
+            engine.send_text(account, id, text.to_owned(), reply_to, mentions)
         })
     }
 
@@ -554,8 +590,29 @@ impl Core {
         })
     }
 
-    fn mark_read(&self, account: &str, conversation: &str) -> RequestId {
-        self.command(account, conversation, Engine::mark_read)
+    fn mark_read(&self, account: &str, conversation: &str, tell: bool) -> RequestId {
+        self.command(account, conversation, |engine, account, id| {
+            engine.mark_read(account, id, tell)
+        })
+    }
+
+    fn tell_typing(&self, account: &str, conversation: &str) -> RequestId {
+        self.command(account, conversation, Engine::tell_typing)
+    }
+
+    fn load_members(&self, account: &str, group: &str) -> RequestId {
+        self.account_command(account, |engine, account| {
+            engine.load_members(account, group)
+        })
+    }
+
+    fn take_members(&self, request: RequestId) -> Vec<ffi::ContactItem> {
+        let members = guard(|| self.engine.take_members(request)).flatten();
+        members
+            .unwrap_or_default()
+            .iter()
+            .map(contact_item)
+            .collect()
     }
 
     fn sign_out(&self, account: &str) -> RequestId {

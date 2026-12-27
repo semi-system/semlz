@@ -114,6 +114,8 @@ ListView {
         required property real progress
         required property bool onServer
         required property bool answerable
+        required property int reached
+        required property string styled
         readonly property bool hidden: recalled && !revealed
         readonly property bool settled: messageState === MessageList.Sent
         readonly property bool troubled: messageState === MessageList.Failed || messageState === MessageList.Uncertain
@@ -281,8 +283,8 @@ ListView {
                 x: 14
                 y: 9 + quote.height + (picture.active ? picture.height + 8 : 0)
                 width: bubble.room
-                text: row.body
-                textFormat: Text.PlainText
+                text: row.styled || row.body
+                textFormat: row.styled ? Text.StyledText : Text.PlainText
                 wrapMode: Text.Wrap
                 color: row.supported && !row.hidden ? Theme.text : Theme.dim
                 font { pixelSize: 15; italic: !row.supported || row.hidden }
@@ -339,7 +341,7 @@ ListView {
                 visible: !row.troubled
                 x: row.outgoing ? foot.width - width - 24 : 66
                 text: row.revealed ? row.time + "  Đã thu hồi" : row.recalled ? row.time
-                      : row.messageState === MessageList.Sending ? row.progress >= 0 ? "Đang gửi " + Math.round(row.progress * 100) + "%" : "Đang gửi…" : row.outgoing ? row.time + "  ✓ Đã gửi" : row.time
+                      : row.messageState === MessageList.Sending ? row.progress >= 0 ? "Đang gửi " + Math.round(row.progress * 100) + "%" : "Đang gửi…" : row.outgoing ? row.time + ["  ✓ Đã gửi", "  ✓✓ Đã nhận", "  ✓✓ Đã xem"][row.reached] : row.time
                 textFormat: Text.PlainText
                 color: Theme.dim
                 font.pixelSize: 12

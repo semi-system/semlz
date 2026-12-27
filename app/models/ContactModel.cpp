@@ -1,19 +1,9 @@
 #include "ContactModel.h"
 
+#include "Names.h"
 #include "PictureProvider.h"
 
 #include <algorithm>
-
-// Lower case without accents.
-static QString plain(const QString &text)
-{
-    QString result;
-    for (const QChar character : text.normalized(QString::NormalizationForm_D).toLower()) {
-        if (character.category() != QChar::Mark_NonSpacing)
-            result.append(character == u'đ' ? QChar(u'd') : character);
-    }
-    return result;
-}
 
 ContactModel::ContactModel(CoreClient *core, QObject *parent) : RowModel(parent), m_core(core)
 {
@@ -59,10 +49,10 @@ void ContactModel::setContacts(const QList<ContactRow> &contacts)
 
 void ContactModel::select()
 {
-    const QStringList words = plain(m_filter).split(u' ', Qt::SkipEmptyParts);
+    const QStringList words = Names::plain(m_filter).split(u' ', Qt::SkipEmptyParts);
     QList<ContactRow> chosen = m_all;
     chosen.removeIf([&](const ContactRow &contact) {
-        const QString name = plain(contact.name);
+        const QString name = Names::plain(contact.name);
         return !std::ranges::all_of(words, [&](const QString &word) { return name.contains(word); });
     });
     replaceRows(m_rows, chosen, [](const ContactRow &row) { return row.key; });

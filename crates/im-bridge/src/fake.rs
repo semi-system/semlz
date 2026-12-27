@@ -25,6 +25,16 @@ pub(crate) fn start(waker: Arc<dyn Waker>, data_dir: &Path) -> Result<Core, Erro
         ("1000004", "Võ Tường Vy"),
     ];
     server.add_user(ME, "Minh Hà", &friends);
+    server.add_group(
+        ME,
+        "9000001",
+        "Nhóm Dự án",
+        &[
+            (FRIEND, "Đỗ Ngọc Ánh"),
+            ("1000005", "Trần Quang"),
+            ("1000006", "Lê Phúc"),
+        ],
+    );
     server.set_password(ME, "0900000001", "đúng rồi");
     server.add_user(OTHER, "Shop Hoa Cúc", &friends);
     let (config, _) = EngineConfig::standard(data_dir, "semlz-test");
@@ -93,6 +103,10 @@ pub(crate) fn tell(server: &TestServer, action: &str, argument: &str) {
         "hold files" => server.hold_files(ME, argument == "yes"),
         "react" => server.react(ME, FRIEND, &server.last_message(), argument),
         "recall" => server.recall(ME, FRIEND, &server.last_message()),
+        // Someone writes in the group, whose id starts with a 9.
+        "write in group" => server.push_in_group(ME, "9000001", FRIEND, argument),
+        "see" => server.see(ME, FRIEND, &server.last_message()),
+        "write slowly" => server.write_slowly(ME, FRIEND),
         "expire" => server.expire(ME),
         "renew" => server.renew(ME),
         "refuse" => server.refuse_messages(ME, argument.parse().ok()),

@@ -15,7 +15,7 @@ fn a_missed_message_is_news_even_if_the_overview_brings_it_first() {
     world.server.push("1000001", ANH, "cũ");
     wait("the first", || world.info(account).unread == 1);
     world
-        .answer(world.engine().mark_read(&account, &with(ANH)))
+        .answer(world.engine().mark_read(&account, &with(ANH), true))
         .unwrap();
     world.stop();
 
@@ -32,7 +32,7 @@ fn a_missed_message_is_news_even_if_the_overview_brings_it_first() {
 
     // Once seen, nothing brings it back.
     world
-        .answer(world.engine().mark_read(&account, &with(ANH)))
+        .answer(world.engine().mark_read(&account, &with(ANH), true))
         .unwrap();
     let reads = world.server.queue_reads("1000001");
     world.restart();
@@ -53,7 +53,7 @@ fn nothing_stays_on_its_way_once_the_session_has_ended() {
     for text in ["một", "hai", "ba"] {
         let request = world
             .engine()
-            .send_text(&account, &with(ANH), text.into(), None);
+            .send_text(&account, &with(ANH), text.into(), None, vec![]);
         world.answer(request).unwrap();
     }
     wait("the first request", || {
@@ -90,14 +90,15 @@ fn a_message_typed_while_the_application_still_connects_is_shown_at_once() {
             Err(ErrorCode::Internal)
         )
     });
-    let mut request = world
-        .engine()
-        .send_text(&account, &with(ANH), "quan trọng".into(), None);
+    let mut request =
+        world
+            .engine()
+            .send_text(&account, &with(ANH), "quan trọng".into(), None, vec![]);
     // The session starts a moment after its database is open.
     while world.answer(request) == Err(ErrorCode::SessionExpired) {
         request = world
             .engine()
-            .send_text(&account, &with(ANH), "quan trọng".into(), None);
+            .send_text(&account, &with(ANH), "quan trọng".into(), None, vec![]);
     }
     assert_eq!(world.info(account).status, AccountStatus::Connecting);
     let rows = || world.engine().message_window(&account, &with(ANH));

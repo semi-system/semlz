@@ -53,12 +53,20 @@ struct Inner {
     next_id: u64,
 }
 
+struct Group {
+    id: String,
+    name: String,
+    /// Ids and names.
+    members: Vec<(String, String)>,
+}
+
 #[derive(Default)]
 struct User {
     name: String,
     friends: Vec<(String, String)>,
     /// Of all friends, or empty.
     avatar: String,
+    groups: Vec<Group>,
     /// Phone number and password.
     password: Option<(String, String)>,
     sockets: Vec<mpsc::UnboundedSender<Message>>,
@@ -185,6 +193,30 @@ impl TestServer {
         self.push_other(uid, from, "webchat", json!(text))
     }
 
+    pub fn add_group(&self, uid: &str, group: &str, name: &str, members: &[(&str, &str)]) {
+        let members = members
+            .iter()
+            .map(|(uid, name)| ((*uid).into(), (*name).into()));
+        let entry = Group {
+            id: group.into(),
+            name: name.into(),
+            members: members.collect(),
+        };
+        self.shared
+            .lock()
+            .users
+            .get_mut(uid)
+            .unwrap()
+            .groups
+            .push(entry);
+    }
+
+    /// Someone writes in a group of the user.
+    pub fn push_in_group(&self, uid: &str, group: &str, from: &str, text: &str) {
+        let entry = json!({"msgType": "webchat", "content": text});
+        self.shared.lock().deliver(uid, from, group, entry);
+    }
+
     /// Gives all friends of the user this picture.
     pub fn set_avatar(&self, uid: &str, url: &str) {
         self.shared.lock().users.get_mut(uid).unwrap().avatar = url.into();
@@ -226,6 +258,30 @@ impl TestServer {
         let user = state.users.get_mut(uid).unwrap();
         user.queue.push(event.clone());
         user.tell(501, &json!({"msgs": [event]}));
+    }
+
+    /// Someone has seen the user's messages up to this one.
+    pub fn see(&self, uid: &str, from: &str, message: &str) {
+        let seen =
+            json!({"seens": [{"uidFrom": from, "idTo": uid, "msgId": "0", "realMsgId": message}]});
+        self.shared
+            .lock()
+            .users
+            .get_mut(uid)
+            .unwrap()
+            .tell(502, &seen);
+    }
+
+    /// Someone is writing to the user.
+    pub fn write_slowly(&self, uid: &str, from: &str) {
+        let who = json!({"uid": from}).to_string();
+        let typing = json!({"actions": [{"act_type": "typing", "data": who}]});
+        self.shared
+            .lock()
+            .users
+            .get_mut(uid)
+            .unwrap()
+            .tell(602, &typing);
     }
 
     pub fn expire(&self, uid: &str) {
@@ -384,8 +440,17 @@ impl Inner {
         });
         let fields = message.as_object_mut().unwrap();
         fields.extend(entry.as_object().unwrap().clone());
-        user.queue.push(message.clone());
-        user.tell(501, &json!({"msgs": [message]}));
+        // The queue only carries what people wrote to the user directly.
+        if !to.starts_with('9') {
+            user.queue.push(message.clone());
+        }
+        // Ids of groups start with a 9 here.
+        let (cmd, list) = if to.starts_with('9') {
+            (521, "groupMsgs")
+        } else {
+            (501, "msgs")
+        };
+        user.tell(cmd, &json!({list: [message]}));
         id
     }
 
@@ -442,10 +507,17 @@ impl Inner {
 
     /// Carries out what a user asks for. `None` if there is no such request.
     fn act(&mut self, uid: &str, path: &str, body: &Value) -> Option<Value> {
-        let to = body["toid"].as_str().unwrap_or_default().to_owned();
+        let to = body["toid"].as_str().or_else(|| body["grid"].as_str());
+        let to = to.unwrap_or_default().to_owned();
         let entry = |kind: &str, content: Value| json!({"cliMsgId": body["clientId"], "msgType": kind, "content": content});
         let entry = match path {
-            "/api/message/sms" => entry("webchat", body["message"].clone()),
+            "/api/group/mention" => {
+                let mut entry = entry("webchat", body["message"].clone());
+                entry["mentions"] = serde_json::from_str(body["mentionInfo"].as_str()?).ok()?;
+                entry
+            }
+            "/api/group/seenv2" | "/api/group/typing" => return Some(json!({})),
+            "/api/message/sms" | "/api/group/sendmsg" => entry("webchat", body["message"].clone()),
             "/api/message/quote" => {
                 let mut entry = entry("webchat", body["message"].clone());
                 entry["quote"] = json!({"globalMsgId": body["qmsgId"], "cliMsgId": body["qmsgCliId"],
@@ -487,7 +559,9 @@ impl Inner {
                 self.deliver_reaction(uid, "0", &to, &content);
                 return Some(json!({}));
             }
-            "/api/message/delete" => return Some(json!({})),
+            "/api/message/delete" | "/api/message/seenv2" | "/api/message/typing" => {
+                return Some(json!({}));
+            }
             _ => return None,
         };
         Some(json!({"msgId": self.deliver(uid, "0", &to, entry)}))
@@ -707,7 +781,39 @@ async fn service(
                 "/api/message/sticker/search" => {
                     json!([{"sticker_id": 1105, "cate_id": 11, "type": 7}])
                 }
-                "/api/group/getlg/v4" => json!({"gridVerMap": {}}),
+                "/api/group/getlg/v4" => {
+                    let ids: serde_json::Map<_, _> = user
+                        .groups
+                        .iter()
+                        .map(|group| (group.id.clone(), json!("1")))
+                        .collect();
+                    json!({"gridVerMap": ids})
+                }
+                "/api/group/getmg-v2" => {
+                    let info: serde_json::Map<_, _> = user
+                        .groups
+                        .iter()
+                        .map(|group| {
+                            let members: Vec<_> = group
+                                .members
+                                .iter()
+                                .map(|(uid, _)| format!("{uid}_1"))
+                                .collect();
+                            (
+                                group.id.clone(),
+                                json!({"name": group.name, "avt": "", "memVerList": members}),
+                            )
+                        })
+                        .collect();
+                    json!({"gridInfoMap": info, "removedsGroup": []})
+                }
+                "/api/social/group/members" => {
+                    let members = user.groups.iter().flat_map(|group| &group.members);
+                    let profiles: serde_json::Map<_, _> = members
+                        .map(|(uid, name)| (uid.clone(), json!({"displayName": name})))
+                        .collect();
+                    json!({"profiles": profiles})
+                }
                 "/api/preloadconvers/get-last-msgs" => {
                     let last: Vec<Value> = if user.preload {
                         user.queue.last().cloned().into_iter().collect()

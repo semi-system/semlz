@@ -48,6 +48,7 @@ pub fn message(
         kind: MessageKind::Text,
         attachment: None,
         quote: None,
+        mentions: vec![],
         ts_ms,
         outgoing: false,
         raw: None,

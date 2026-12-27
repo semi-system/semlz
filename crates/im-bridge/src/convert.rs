@@ -1,7 +1,7 @@
 use im_engine::{AccountInfo, AccountStatus, Change, LoginState};
 use im_model::{
     Attachment, Contact, ConversationId, ConversationKind, ConversationSummary, MessageKind,
-    MessageRow, MessageState, Quote,
+    MessageRow, MessageState, Quote, Reached,
 };
 
 use crate::ffi;
@@ -124,6 +124,20 @@ pub(crate) fn message_item(row: &MessageRow) -> ffi::MessageItem {
         kind: kind_item(row.kind),
         on_server: row.server_id.is_some(),
         answerable: row.server_id.is_some() && row.client_id.is_some(),
+        reached: match row.reached {
+            Reached::Server => ffi::Reached::Server,
+            Reached::Device => ffi::Reached::Device,
+            Reached::Eyes => ffi::Reached::Eyes,
+        },
+        mentions: row
+            .mentions
+            .iter()
+            .map(|mention| ffi::MentionItem {
+                user_id: mention.user_id.clone(),
+                start: mention.start,
+                length: mention.length,
+            })
+            .collect(),
         attachment: row
             .attachment
             .as_ref()
@@ -211,6 +225,11 @@ pub(crate) fn change_item(change: Change) -> ffi::ChangeItem {
         }
         Change::Messages(account, conversation) => {
             item.kind = ffi::ChangeKind::Messages;
+            item.account = account.to_string();
+            item.conversation = key(&conversation);
+        }
+        Change::Typing(account, conversation) => {
+            item.kind = ffi::ChangeKind::Typing;
             item.account = account.to_string();
             item.conversation = key(&conversation);
         }

@@ -7,6 +7,7 @@ mod fold;
 mod key;
 mod messages;
 mod reactions;
+mod receipts;
 mod schema;
 mod workers;
 
@@ -18,8 +19,8 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use im_model::{
-    Attachment, Contact, Content, ConversationId, ConversationSummary, MessageKind, MessageRow,
-    MessageState, Quote, StickerId,
+    Attachment, Contact, Content, ConversationId, ConversationSummary, Mention, MessageKind,
+    MessageRow, MessageState, Quote, StickerId,
 };
 use rusqlite::{Connection, ErrorCode};
 
@@ -43,6 +44,7 @@ pub struct IncomingMessage {
     pub kind: MessageKind,
     pub attachment: Option<Attachment>,
     pub quote: Option<Quote>,
+    pub mentions: Vec<Mention>,
     pub ts_ms: i64,
     pub outgoing: bool,
     /// The original, kept for messages this version cannot show.
@@ -72,6 +74,26 @@ pub struct ReactionEvent {
     pub mine: bool,
     /// `None` if it was just made here and the server has not told its time.
     pub ts_ms: Option<i64>,
+}
+
+/// News about how far messages have got.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Receipt {
+    pub conversation: ConversationId,
+    pub progress: Progress,
+    /// The latest message it is about, or else its time.
+    pub server_id: Option<String>,
+    pub ts_ms: Option<i64>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Progress {
+    /// Our messages have reached a device of the other person.
+    Delivered,
+    /// The other person has seen them.
+    Seen,
+    /// We have read theirs on another device.
+    ReadByUs,
 }
 
 /// How far one of the server's queues has been read.
@@ -281,6 +303,30 @@ impl Store {
             Ok(changed)
         })
         .await
+    }
+
+    /// Returns the conversations that changed. Older news than what is known changes nothing.
+    pub async fn apply_receipts(
+        &self,
+        batch: Vec<Receipt>,
+    ) -> Result<Vec<ConversationId>, StoreError> {
+        self.write(move |db| {
+            let transaction = db.transaction()?;
+            let changed = receipts::apply(&transaction, batch)?;
+            transaction.commit()?;
+            Ok(changed)
+        })
+        .await
+    }
+
+    /// The latest message that someone else wrote.
+    pub async fn latest_incoming(
+        &self,
+        conversation: &ConversationId,
+    ) -> Result<Option<MessageRow>, StoreError> {
+        let conversation = conversation.clone();
+        self.read(move |db| messages::latest_incoming(db, &conversation))
+            .await
     }
 
     /// Offers the originals of messages that could not be shown to `parse`, once for each version

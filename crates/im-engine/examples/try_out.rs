@@ -8,7 +8,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use im_engine::{AccountStatus, Change, Engine, EngineConfig, Frame, RequestId, Waker};
+use im_engine::{
+    AccountStatus, Change, Engine, EngineConfig, Frame, RequestId, StickerChoice, Waker,
+};
 use im_model::{AccountId, ConversationId, MessageRow, MessageState};
 
 struct NoWaker;
@@ -85,11 +87,61 @@ impl Tour {
         }
     }
 
+    fn stickers(&self) {
+        let (engine, account) = (&self.engine, &self.account);
+        let packs = engine.load_sticker_packs(account);
+        if !self.answer("sticker packs", packs) {
+            return;
+        }
+        let packs = engine.take_sticker_packs(packs).unwrap_or_default();
+        println!(
+            "    {} packs, first: {:?}",
+            packs.len(),
+            packs.first().map(|p| &p.name)
+        );
+        let icon = packs
+            .first()
+            .map(|pack| pack.icon.clone())
+            .unwrap_or_default();
+        self.answer(
+            "icon",
+            engine.load_picture(account, &icon, Frame::default()),
+        );
+        let words = engine.load_stickers(account, StickerChoice::Words("vui".into()));
+        self.answer("search", words);
+        println!(
+            "    {} found",
+            engine.take_stickers(words).unwrap_or_default().len()
+        );
+        let Some(pack) = packs.first() else { return };
+        let stickers = engine.load_stickers(account, StickerChoice::Pack(pack.id));
+        self.answer("pack", stickers);
+        let stickers = engine.take_stickers(stickers).unwrap_or_default();
+        println!("    {} stickers", stickers.len());
+        let Some(sticker) = stickers.first() else {
+            return;
+        };
+        let known = self.rows().len();
+        self.answer(
+            "sticker",
+            engine.send_sticker(account, &self.notes, *sticker),
+        );
+        self.settle(known);
+        let url = im_engine::sticker_url(sticker.id);
+        self.answer(
+            "its picture",
+            engine.load_picture(account, &url, Frame::default()),
+        );
+    }
+
     fn go(&self, text: &str, files: Vec<PathBuf>) {
         let (engine, account, notes) = (&self.engine, &self.account, &self.notes);
         self.answer("open", engine.open_conversation(account, notes));
         let known = self.rows().len();
-        self.answer("text", engine.send_text(account, notes, text.into(), None));
+        self.answer(
+            "text",
+            engine.send_text(account, notes, text.into(), None, vec![]),
+        );
         self.settle(known);
         let Some(first) = self.rows().last().map(|row| row.local_id) else {
             return;
@@ -97,7 +149,7 @@ impl Tour {
         let reply = format!("{text}, trả lời");
         self.answer(
             "reply",
-            engine.send_text(account, notes, reply, Some(first)),
+            engine.send_text(account, notes, reply, Some(first), vec![]),
         );
         self.settle(known + 1);
         self.answer("reaction", engine.react(account, first, "/-heart"));
@@ -129,6 +181,7 @@ impl Tour {
                 }
             }
         }
+        self.stickers();
         if let Some(last) = self.rows().last() {
             let gone = last.local_id;
             self.answer("hide", engine.hide(account, gone));

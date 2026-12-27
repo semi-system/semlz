@@ -170,7 +170,7 @@ private slots:
         world.picture(u"no-messages"_s);
         QVERIFY(world.click(u"findSomeone"_s));
         QTRY_VERIFY(world.find(u"contacts"_s));
-        QTRY_COMPARE(world.contacts.rowCount(), 4); // Three friends and one's own notes.
+        QTRY_COMPARE(world.contacts.rowCount(), 5); // Three friends and one's own notes.
         world.picture(u"people"_s);
 
         QVERIFY(world.click(u"contactSearch"_s));
@@ -743,6 +743,57 @@ private slots:
         world.picture(u"faces"_s);
         const QImage window = world.view.grabWindow();
         QCOMPARE(window.pixelColor((QPointF(64 + 18 + 22, 64 + 34) * window.devicePixelRatio()).toPoint()), QColor(200, 120, 60));
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void namesCallPeopleInAGroup()
+    {
+        World world;
+        QVERIFY(world.open());
+        world.core->tellFakeServer(u"write in group"_s, u"Chiều nay mấy giờ họp?"_s);
+        QTRY_COMPARE(world.conversations.rowCount(), 3);
+        world.messages.setConversationKey(u"g:9000001"_s);
+        QTRY_COMPARE(world.messages.rowCount(), 1);
+        QTRY_COMPARE(world.view.focusObject(), world.find(u"input"_s));
+        world.type(u"@quan"_s);
+        QTRY_VERIFY(world.find(u"mentions"_s));
+        world.picture(u"mentions"_s);
+        world.press(Qt::Key_Return);
+        const auto input = [&] { return world.find(u"input"_s)->property("text").toString(); };
+        QTRY_COMPARE(input(), u"@Trần Quang "_s);
+        world.type(u"va @"_s);
+        QTRY_VERIFY(world.find(u"mentions"_s));
+        world.press(Qt::Key_Return);
+        QTRY_COMPARE(input(), u"@Trần Quang va @Tất cả "_s);
+        world.type(u"3 gio & 5 phut"_s);
+        QTRY_VERIFY(!world.find(u"mentions"_s));
+        world.press(Qt::Key_Return);
+        QTRY_COMPARE(world.messages.rowCount(), 2);
+        QTRY_COMPARE(world.newestState(), int(MessageRow::Sent));
+        QCOMPARE(world.messages.index(0).data(MessageModel::StyledRole),
+                 u"<b>@Trần Quang</b> va <b>@Tất cả</b> 3 gio &amp; 5 phut"_s);
+        QTest::qWait(100);
+        world.picture(u"mentioned"_s);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void theOtherSideIsSeenWritingAndReading()
+    {
+        World world;
+        QVERIFY(world.open());
+        world.core->tellFakeServer(u"write slowly"_s);
+        QTRY_VERIFY(world.find(u"typing"_s));
+        world.type(u"ok"_s);
+        world.press(Qt::Key_Return);
+        QTRY_COMPARE(world.messages.rowCount(), 2);
+        QTRY_COMPARE(world.newestState(), int(MessageRow::Sent));
+        QVERIFY(world.messages.typing());
+        world.core->tellFakeServer(u"see"_s);
+        QTRY_COMPARE(world.messages.index(0).data(MessageModel::ReachedRole).toInt(), int(MessageRow::Eyes));
+        world.picture(u"typing"_s);
+        // What was being written has arrived.
+        world.core->tellFakeServer(u"write"_s, u"xong"_s);
+        QTRY_VERIFY(!world.messages.typing());
         QCOMPARE(world.warnings, QStringList());
     }
 

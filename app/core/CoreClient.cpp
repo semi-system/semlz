@@ -98,6 +98,14 @@ QList<Reaction> toQt(const rust::Vec<ffi::ReactionItem> &items)
     return reactions;
 }
 
+QList<Mention> toQt(const rust::Vec<ffi::MentionItem> &items)
+{
+    QList<Mention> mentions;
+    for (const ffi::MentionItem &item : items)
+        mentions.append({.userId = toQt(item.user_id), .start = item.start, .length = item.length});
+    return mentions;
+}
+
 AccountRow::Status toQt(ffi::AccountStatus status)
 {
     switch (status) {
@@ -302,6 +310,10 @@ QList<MessageRow> CoreClient::messageWindow(const QString &account,
                      .recalled = item.recalled,
                      .onServer = item.on_server,
                      .answerable = item.answerable,
+                     .reached = item.reached == ffi::Reached::Eyes     ? MessageRow::Eyes
+                                : item.reached == ffi::Reached::Device ? MessageRow::Device
+                                                                       : MessageRow::Server,
+                     .mentions = toQt(item.mentions),
                      .attachment = toQt(item.attachment),
                      .quote = toQt(item.quote),
                      .reactions = toQt(item.reactions)});
@@ -325,9 +337,12 @@ quint64 CoreClient::loadNewer(const QString &account, const QString &conversatio
 }
 
 quint64 CoreClient::sendText(const QString &account, const QString &conversationKey,
-                             const QString &text, qint64 replyTo)
+                             const QString &text, qint64 replyTo, const QList<Mention> &mentions)
 {
-    return (*d->core)->send_text(Utf8(account), Utf8(conversationKey), Utf8(text), replyTo);
+    rust::Vec<ffi::MentionItem> list;
+    for (const Mention &mention : mentions)
+        list.push_back({.user_id = mention.userId.toStdString(), .start = mention.start, .length = mention.length});
+    return (*d->core)->send_text(Utf8(account), Utf8(conversationKey), Utf8(text), replyTo, std::move(list));
 }
 
 quint64 CoreClient::sendFiles(const QString &account, const QString &conversationKey,
@@ -411,9 +426,27 @@ quint64 CoreClient::retrySend(const QString &account, qint64 localId)
     return (*d->core)->retry_send(Utf8(account), localId);
 }
 
-quint64 CoreClient::markRead(const QString &account, const QString &conversationKey)
+quint64 CoreClient::markRead(const QString &account, const QString &conversationKey, bool tell)
 {
-    return (*d->core)->mark_read(Utf8(account), Utf8(conversationKey));
+    return (*d->core)->mark_read(Utf8(account), Utf8(conversationKey), tell);
+}
+
+quint64 CoreClient::tellTyping(const QString &account, const QString &conversationKey)
+{
+    return (*d->core)->tell_typing(Utf8(account), Utf8(conversationKey));
+}
+
+quint64 CoreClient::loadMembers(const QString &account, const QString &groupId)
+{
+    return (*d->core)->load_members(Utf8(account), Utf8(groupId));
+}
+
+QList<ContactRow> CoreClient::takeMembers(quint64 request)
+{
+    QList<ContactRow> members;
+    for (const ffi::ContactItem &item : (*d->core)->take_members(request))
+        members.append({.key = toQt(item.key), .name = toQt(item.name), .avatar = toQt(item.avatar)});
+    return members;
 }
 
 quint64 CoreClient::loadPicture(const QString &account, const QString &url, const Frame &frame)
@@ -495,6 +528,9 @@ void CoreClient::deliverChanges()
             break;
         case ffi::ChangeKind::Messages:
             emit messagesChanged(toQt(change.account), toQt(change.conversation));
+            break;
+        case ffi::ChangeKind::Typing:
+            emit typing(toQt(change.account), toQt(change.conversation));
             break;
         case ffi::ChangeKind::Progress:
             emit progressed(change.request);

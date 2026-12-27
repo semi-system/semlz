@@ -9,6 +9,6 @@ pub use account::{AccountId, ParseAccountIdError};
 pub use conversation::{Contact, ConversationId, ConversationKind, ConversationSummary};
 pub use error::ErrorCode;
 pub use message::{
-    Attachment, Content, MessageKind, MessageRow, MessageState, Quote, Reaction, StickerId,
-    StickerPack, Upload,
+    Attachment, Content, Mention, MessageKind, MessageRow, MessageState, Quote, Reached, Reaction,
+    StickerId, StickerPack, Upload,
 };

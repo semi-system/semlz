@@ -18,8 +18,8 @@ fn two_accounts_run_side_by_side_and_never_mix() {
         world.server.push("1000001", ANH, &format!("cho A {n}"));
         world.server.push("2000001", ANH, &format!("cho B {n}"));
         if n % (RECEIVED / SENT) == 0 {
-            engine.send_text(&a, &with(ANH), format!("từ A {n}"), None);
-            engine.send_text(&b, &with(ANH), format!("từ B {n}"), None);
+            engine.send_text(&a, &with(ANH), format!("từ A {n}"), None, vec![]);
+            engine.send_text(&b, &with(ANH), format!("từ B {n}"), None, vec![]);
         }
     }
     wait("everything to be sent", || {

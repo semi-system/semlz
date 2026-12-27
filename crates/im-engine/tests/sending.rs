@@ -22,7 +22,7 @@ fn a_message_is_visible_before_the_server_answers() {
         .answer(
             world
                 .engine()
-                .send_text(&account, &with(ANH), "Chào Ánh".into(), None),
+                .send_text(&account, &with(ANH), "Chào Ánh".into(), None, vec![]),
         )
         .unwrap();
 
@@ -51,7 +51,9 @@ fn once_a_send_is_answered_the_message_is_in_the_window() {
     world.open(account, &with(ANH));
     for n in 1..=60 {
         let text = format!("dòng {n}");
-        let request = world.engine().send_text(&account, &with(ANH), text, None);
+        let request = world
+            .engine()
+            .send_text(&account, &with(ANH), text, None, vec![]);
         let answer = Change::CommandDone {
             request,
             result: Ok(()),
@@ -74,7 +76,7 @@ fn messages_arrive_in_the_order_they_were_typed() {
     for text in &texts {
         world
             .engine()
-            .send_text(&account, &with(ANH), text.clone(), None);
+            .send_text(&account, &with(ANH), text.clone(), None, vec![]);
     }
     wait("all to be sent", || {
         world.server.sent_by("1000001").len() == 30
@@ -97,7 +99,7 @@ fn a_refused_message_can_be_sent_again() {
         .answer(
             world
                 .engine()
-                .send_text(&account, &with(ANH), "x".into(), None),
+                .send_text(&account, &with(ANH), "x".into(), None, vec![]),
         )
         .unwrap();
     wait("the refusal", || {
@@ -131,7 +133,7 @@ fn an_unclear_result_is_not_resent_and_settled_by_the_echo() {
         .answer(
             world
                 .engine()
-                .send_text(&account, &with(ANH), "x".into(), None),
+                .send_text(&account, &with(ANH), "x".into(), None, vec![]),
         )
         .unwrap();
     wait("a result", || {
@@ -156,7 +158,7 @@ fn stopping_while_sending_leaves_the_result_open() {
         .answer(
             world
                 .engine()
-                .send_text(&account, &with(ANH), "x".into(), None),
+                .send_text(&account, &with(ANH), "x".into(), None, vec![]),
         )
         .unwrap();
     world.answer(world.engine().sign_out(&account)).unwrap();
@@ -180,7 +182,7 @@ fn blank_messages_are_refused() {
     let account = world.sign_in("1000001");
     let request = world
         .engine()
-        .send_text(&account, &with(ANH), " \n ".into(), None);
+        .send_text(&account, &with(ANH), " \n ".into(), None, vec![]);
     assert_eq!(world.answer(request), Err(ErrorCode::Rejected));
     assert!(world.engine().conversations(&account).is_empty());
 }
@@ -192,7 +194,7 @@ fn reading_clears_the_unread_count() {
     (0..3).for_each(|n| drop(world.server.push("1000001", ANH, &n.to_string())));
     wait("three unread", || world.info(account).unread == 3);
     world
-        .answer(world.engine().mark_read(&account, &with(ANH)))
+        .answer(world.engine().mark_read(&account, &with(ANH), true))
         .unwrap();
     assert_eq!(world.info(account).unread, 0);
     assert_eq!(world.engine().conversations(&account)[0].unread, 0);

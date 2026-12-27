@@ -141,3 +141,33 @@ async fn the_place_for_ones_own_notes_has_a_name_of_ours() {
         .collect();
     assert_eq!(notes, ["Tài liệu của tôi"]);
 }
+
+#[tokio::test]
+async fn members_have_names_and_pictures() {
+    let (fake, session) = start().await;
+    let list: Vec<_> = (0..60).map(|n| format!("30{n:02}_17")).collect();
+    fake.answer(
+        GROUP_INFO,
+        Answer::Data(json!({"gridInfoMap": {"2000001": {"memVerList": list}}})),
+    );
+    let path = "/api/social/group/members";
+    fake.answer(path, Answer::Data(json!({"profiles": {
+        "3000": {"displayName": "Chị Ánh", "zaloName": "Đỗ Ngọc Ánh", "avatar": "https://a.zdn.vn/0"},
+        "3055": {"zaloName": "Phúc"}, "3056": {"zaloName": ""}}})));
+    let members = im_contacts::fetch_members(&client(), &session, "2000001")
+        .await
+        .unwrap();
+    use ConversationKind::Direct;
+    assert_eq!(
+        members,
+        [
+            entry(Direct, "3000", "Chị Ánh", "https://a.zdn.vn/0"),
+            entry(Direct, "3055", "Phúc", "")
+        ]
+    );
+    let asked = fake.bodies(path);
+    assert_eq!(
+        (asked.len(), &asked[1]["friend_pversion_map"][0]),
+        (2, &json!("3050_0"))
+    );
+}

@@ -18,7 +18,7 @@ use im_auth::{SecretStore, best_secret_store};
 pub use im_chat::sticker_url;
 use im_model::{
     AccountId, Attachment, Contact, Content, ConversationId, ConversationSummary, ErrorCode,
-    MessageKind, MessageRow, StickerId, StickerPack,
+    Mention, MessageKind, MessageRow, StickerId, StickerPack,
 };
 use im_transport::{HttpClient, SessionProfile};
 use url::Url;
@@ -207,12 +207,14 @@ impl Engine {
         to: &ConversationId,
         text: String,
         reply_to: Option<i64>,
+        mentions: Vec<Mention>,
     ) -> RequestId {
         if text.trim().is_empty() {
             return self.reject(ErrorCode::Rejected);
         }
         let content = Content {
             body: text,
+            mentions,
             ..Content::default()
         };
         self.command(|live, request| live.send(request, account, to, content, reply_to))
@@ -307,8 +309,26 @@ impl Engine {
         self.command(|live, request| live.retry_send(request, account, local_id))
     }
 
-    pub fn mark_read(&self, account: &AccountId, id: &ConversationId) -> RequestId {
-        self.command(|live, request| live.mark_read(request, account, id))
+    /// `tell` lets the others know that we have seen their messages.
+    pub fn mark_read(&self, account: &AccountId, id: &ConversationId, tell: bool) -> RequestId {
+        self.command(|live, request| live.mark_read(request, account, id, tell))
+    }
+
+    /// Lets the others know that we are writing. Not to be called at every letter.
+    pub fn tell_typing(&self, account: &AccountId, id: &ConversationId) -> RequestId {
+        self.command(|live, request| live.tell_typing(request, account, id))
+    }
+
+    /// Loads everyone in a group, to be collected with [`Self::take_members`].
+    pub fn load_members(&self, account: &AccountId, group: &str) -> RequestId {
+        self.command(|live, request| live.load_members(request, account, group))
+    }
+
+    pub fn take_members(&self, request: RequestId) -> Option<Vec<Contact>> {
+        match self.live()?.take_result(request)? {
+            Fetched::Members(members) => Some(members),
+            _ => None,
+        }
     }
 
     /// Tries again to open an account that was unavailable.

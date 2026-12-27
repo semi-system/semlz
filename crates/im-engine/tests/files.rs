@@ -161,7 +161,7 @@ fn text_overtakes_a_file_that_is_not_ready() {
         engine.sending_progress(&s.account, id) == Some((5_000_000, 5_000_000))
     });
     s.world
-        .answer(engine.send_text(&s.account, &with(ANH), "đang gửi tệp".into(), None))
+        .answer(engine.send_text(&s.account, &with(ANH), "đang gửi tệp".into(), None, vec![]))
         .unwrap();
     // The server's clock decides about the order, so they are told apart by what they say.
     let state = |body: &str| s.rows().iter().find(|row| row.body == body).unwrap().state;

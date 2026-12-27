@@ -156,6 +156,7 @@ pub(crate) fn reparse(
             .execute(params![kind_number(content.kind), content.body, row])?;
         save_attachment(db, *row, content.attachment.as_ref())?;
         save_quote(db, *row, content.quote.as_ref())?;
+        crate::receipts::save_mentions(db, *row, &content.mentions)?;
         crate::messages::index_text(db, *row, &content.body)?;
         db.prepare_cached("UPDATE conversations SET preview = ?1 WHERE last_message = ?2")?
             .execute(params![content.body, row])?;

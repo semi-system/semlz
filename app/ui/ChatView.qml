@@ -172,12 +172,21 @@ Rectangle {
                     source: view.face
                 }
                 Text {
-                    anchors { left: parent.left; leftMargin: 72; right: parent.right; rightMargin: 20; verticalCenter: parent.verticalCenter }
+                    id: name
+                    anchors { left: parent.left; leftMargin: 72; right: parent.right; rightMargin: 20; verticalCenter: parent.verticalCenter; verticalCenterOffset: view.messages.typing ? -9 : 0 }
                     text: view.title
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
                     color: Theme.text
                     font { pixelSize: 17; weight: Font.DemiBold }
+                }
+                Text {
+                    objectName: "typing"
+                    visible: view.messages.typing
+                    anchors { left: name.left; top: name.bottom }
+                    text: "Đang nhập…"
+                    color: Theme.dim
+                    font.pixelSize: 13
                 }
                 Rectangle {
                     anchors.bottom: parent.bottom
@@ -264,8 +273,8 @@ Rectangle {
                 onPicturesWanted: view.chooseFiles(true)
                 onFilesWanted: view.chooseFiles(false)
                 onFilesPasted: urls => view.offerFiles(urls)
-                onSubmitted: text => {
-                    view.messages.send(text, composer.answering?.localId ?? 0);
+                onSubmitted: (text, people) => {
+                    view.messages.send(text, composer.answering?.localId ?? 0, people);
                     list.jumpToNewest();
                 }
             }

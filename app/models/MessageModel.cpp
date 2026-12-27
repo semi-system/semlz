@@ -23,14 +23,29 @@ static constexpr qint64 GroupGapMs = 5 * 60 * 1000;
 
 MessageModel::MessageModel(CoreClient *core, QObject *parent) : RowModel(parent), m_core(core)
 {
+    m_typing.setSingleShot(true);
+    m_typing.setInterval(6000);
+    connect(&m_typing, &QTimer::timeout, this, &MessageModel::typingChanged);
     if (!core)
         return;
+    connect(core, &CoreClient::typing, this, [this](const QString &account, const QString &key) {
+        if (account != m_account || key != m_conversationKey)
+            return;
+        m_typing.start();
+        emit typingChanged();
+    });
     connect(core, &CoreClient::messagesChanged, this,
             [this](const QString &account, const QString &key) {
                 if (account != m_account || key != m_conversationKey)
                     return;
+                const qint64 newest = m_rows.isEmpty() ? 0 : m_rows.first().localId;
                 setRows(m_core->messageWindow(account, key));
                 markRead();
+                // What was being written has arrived.
+                if (m_typing.isActive() && !m_rows.isEmpty() && m_rows.first().localId != newest && !m_rows.first().outgoing) {
+                    m_typing.stop();
+                    emit typingChanged();
+                }
             });
     connect(core, &CoreClient::sendingChanged, this, [this](const QString &account) {
         if (account != m_account)
@@ -41,6 +56,14 @@ MessageModel::MessageModel(CoreClient *core, QObject *parent) : RowModel(parent)
         }
     });
     connect(core, &CoreClient::commandDone, this, [this](quint64 request, int errorCode) {
+        if (request == m_membersRequest) {
+            m_membersRequest = 0;
+            for (const ContactRow &member : m_core->takeMembers(request))
+                m_members.append(QVariantMap{{u"id"_s, member.key.sliced(2)},
+                                             {u"name"_s, member.name},
+                                             {u"avatar"_s, PictureProvider::source(m_account, member.avatar)}});
+            emit membersChanged();
+        }
         if (const auto action = m_actions.constFind(request); action != m_actions.constEnd()) {
             const Action what = *action;
             m_actions.erase(action);
@@ -88,6 +111,14 @@ void MessageModel::setConversationKey(const QString &key)
 
 void MessageModel::open()
 {
+    m_typing.stop();
+    emit typingChanged();
+    m_toldTyping.invalidate();
+    if (m_core)
+        m_core->cancel(m_membersRequest);
+    m_membersRequest = 0;
+    m_members.clear();
+    emit membersChanged();
     clearRows(m_rows);
     m_revealed.clear();
     m_direction = Direction::None;
@@ -109,14 +140,48 @@ void MessageModel::setReading(bool reading)
 void MessageModel::markRead()
 {
     if (m_core && m_reading && !m_rows.isEmpty())
-        m_core->markRead(m_account, m_conversationKey);
+        m_core->markRead(m_account, m_conversationKey, m_tellSeen);
 }
 
-void MessageModel::send(const QString &text, qint64 replyTo)
+void MessageModel::send(const QString &text, qint64 replyTo, const QVariantList &people)
 {
     const QString trimmed = text.trimmed();
-    if (m_core && !trimmed.isEmpty() && !m_conversationKey.isEmpty())
-        m_sending.insert(m_core->sendText(m_account, m_conversationKey, trimmed, replyTo), {draftName(), trimmed});
+    if (!m_core || trimmed.isEmpty() || m_conversationKey.isEmpty())
+        return;
+    // A name counts as a call only as long as it stands in the text as it was chosen. The same person
+    // may be called several times.
+    QList<Mention> mentions;
+    for (const QVariant &entry : people) {
+        const QVariantMap person = entry.toMap();
+        const QString name = u'@' + person[u"name"_s].toString();
+        const auto taken = [&](qsizetype start) {
+            return std::ranges::any_of(mentions, [&](const Mention &known) {
+                return start < known.start + known.length && known.start < start + name.size();
+            });
+        };
+        qsizetype start = trimmed.indexOf(name);
+        while (start >= 0 && taken(start))
+            start = trimmed.indexOf(name, start + 1);
+        if (start >= 0)
+            mentions.append({.userId = person[u"id"_s].toString(), .start = quint32(start), .length = quint32(name.size())});
+    }
+    std::ranges::sort(mentions, {}, &Mention::start);
+    m_sending.insert(m_core->sendText(m_account, m_conversationKey, trimmed, replyTo, mentions), {draftName(), trimmed});
+    m_toldTyping.invalidate();
+}
+
+void MessageModel::loadMembers()
+{
+    if (m_core && !m_membersRequest && m_members.isEmpty() && m_conversationKey.startsWith(u"g:"))
+        m_membersRequest = m_core->loadMembers(m_account, m_conversationKey.sliced(2));
+}
+
+void MessageModel::wrote()
+{
+    if (!m_core || !m_tellTyping || m_conversationKey.isEmpty() || (m_toldTyping.isValid() && m_toldTyping.elapsed() < 4000))
+        return;
+    m_toldTyping.start();
+    m_core->tellTyping(m_account, m_conversationKey);
 }
 
 QString MessageModel::draftName() const
@@ -266,6 +331,22 @@ static bool hasContent(const MessageRow &row)
 bool MessageModel::isRevealed(const MessageRow &row) const
 {
     return hasContent(row) && m_revealed.contains(row.localId);
+}
+
+// The text with the names in bold, for an element that shows Qt's small set of tags.
+static QString withNames(const QString &text, const QList<Mention> &mentions)
+{
+    const auto plain = [](const QString &part) { return part.toHtmlEscaped().replace(u'\n', u"<br>"_s); };
+    QString styled;
+    qsizetype from = 0;
+    for (const Mention &mention : mentions) {
+        if (mention.start < from || qsizetype(mention.start) + mention.length > text.size())
+            continue;
+        styled += plain(text.sliced(from, mention.start - from));
+        styled += u"<b>"_s + plain(text.sliced(mention.start, mention.length)) + u"</b>"_s;
+        from = mention.start + mention.length;
+    }
+    return styled + plain(text.sliced(from));
 }
 
 // What stands in the bubble. Files and links have a card of their own.
@@ -575,6 +656,10 @@ QVariant MessageModel::data(const QModelIndex &index, int role) const
         return row->onServer;
     case AnswerableRole:
         return row->answerable;
+    case ReachedRole:
+        return int(row->reached);
+    case StyledRole:
+        return row->mentions.isEmpty() || row->recalled ? QString() : withNames(row->body, row->mentions);
     case FirstInGroupRole:
         return placeOf(index.row()).first;
     case LastInGroupRole:
@@ -596,7 +681,8 @@ QHash<int, QByteArray> MessageModel::roleNames() const
             {RecalledRole, "recalled"}, {RevealedRole, "revealed"}, {RevealableRole, "revealable"},
             {KindRole, "kind"},         {NameRole, "attachmentName"}, {DetailRole, "attachmentDetail"},
             {UrlRole, "url"},           {QuoteNameRole, "quoteName"}, {QuoteTextRole, "quoteText"},
-            {PicturesRole, "pictures"},   {ReactionsRole, "reactions"}, {ProgressRole, "progress"}, {OnServerRole, "onServer"}, {AnswerableRole, "answerable"}};
+            {PicturesRole, "pictures"},   {ReactionsRole, "reactions"}, {ProgressRole, "progress"}, {OnServerRole, "onServer"}, {AnswerableRole, "answerable"},
+            {ReachedRole, "reached"},   {StyledRole, "styled"}};
 }
 
 void MessageModel::openFile(const QString &path)

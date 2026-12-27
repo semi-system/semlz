@@ -33,9 +33,10 @@ fn a_reply_carries_the_original() {
     let world = World::new();
     let (account, id) = written_to(&world, "Mấy giờ?");
     let original = rows(&world, account)[0].local_id;
-    let reply = world
-        .engine()
-        .send_text(&account, &with(ANH), "3 giờ".into(), Some(original));
+    let reply =
+        world
+            .engine()
+            .send_text(&account, &with(ANH), "3 giờ".into(), Some(original), vec![]);
     world.answer(reply).unwrap();
     let quote = rows(&world, account)[1].quote.clone().unwrap();
     assert_eq!((&*quote.server_id, &*quote.text), (&*id, "Mấy giờ?"));
@@ -68,7 +69,7 @@ fn a_reply_to_oneself_names_oneself() {
         .answer(
             world
                 .engine()
-                .send_text(&account, &with(ANH), "một".into(), None),
+                .send_text(&account, &with(ANH), "một".into(), None, vec![]),
         )
         .unwrap();
     wait("the answer", || {
@@ -79,7 +80,7 @@ fn a_reply_to_oneself_names_oneself() {
         .answer(
             world
                 .engine()
-                .send_text(&account, &with(ANH), "hai".into(), Some(first)),
+                .send_text(&account, &with(ANH), "hai".into(), Some(first), vec![]),
         )
         .unwrap();
     wait("the reply", || count(&world, "/api/message/quote") == 1);
@@ -97,9 +98,10 @@ fn a_failed_reply_is_retried_as_a_reply() {
     let (account, _) = written_to(&world, "Mấy giờ?");
     let original = rows(&world, account)[0].local_id;
     world.server.refuse_messages(ME, Some(1));
-    let reply = world
-        .engine()
-        .send_text(&account, &with(ANH), "3 giờ".into(), Some(original));
+    let reply =
+        world
+            .engine()
+            .send_text(&account, &with(ANH), "3 giờ".into(), Some(original), vec![]);
     world.answer(reply).unwrap();
     wait("the refusal", || {
         rows(&world, account)[1].state == MessageState::Failed
@@ -124,7 +126,7 @@ fn only_messages_of_this_conversation_can_be_answered() {
     for (to, message) in [(with("1000003"), original), (with(ANH), 999)] {
         let reply = world
             .engine()
-            .send_text(&account, &to, "x".into(), Some(message));
+            .send_text(&account, &to, "x".into(), Some(message), vec![]);
         assert_eq!(world.answer(reply), Err(ErrorCode::NotFound));
     }
     assert!(world.server.sent_by(ME).is_empty());
@@ -139,7 +141,7 @@ fn a_recalled_message_is_marked_after_the_server_agreed() {
         .answer(
             world
                 .engine()
-                .send_text(&account, &with(ANH), "lỡ".into(), None),
+                .send_text(&account, &with(ANH), "lỡ".into(), None, vec![]),
         )
         .unwrap();
     wait("the answer", || {
@@ -210,7 +212,7 @@ fn a_message_that_was_never_sent_is_removed_without_asking() {
         .answer(
             world
                 .engine()
-                .send_text(&account, &with(ANH), "x".into(), None),
+                .send_text(&account, &with(ANH), "x".into(), None, vec![]),
         )
         .unwrap();
     wait("the refusal", || {
@@ -287,4 +289,62 @@ fn pictures_arrive_as_pictures() {
         (&*list[0].preview, list[0].preview_kind),
         ("", MessageKind::Photo)
     );
+}
+
+#[test]
+fn both_sides_know_what_has_been_seen() {
+    let world = World::new();
+    let (account, id) = written_to(&world, "Mấy giờ?");
+    let engine = world.engine();
+    for tell in [false, true, true] {
+        world
+            .answer(engine.mark_read(&account, &with(ANH), tell))
+            .unwrap();
+    }
+    assert_eq!(
+        count(&world, "/api/message/seenv2"),
+        1,
+        "once, and only if wanted"
+    );
+    let requests = world.server.requests();
+    let told = requests
+        .iter()
+        .find(|r| r.path.ends_with("seenv2"))
+        .unwrap();
+    assert!(told.body["msgInfos"].as_str().unwrap().contains(&id));
+
+    world
+        .answer(engine.send_text(&account, &with(ANH), "3 giờ".into(), None, vec![]))
+        .unwrap();
+    let ours = || {
+        rows(&world, account)
+            .iter()
+            .find(|row| row.outgoing)
+            .cloned()
+            .unwrap()
+    };
+    wait("the answer", || {
+        ours().state == MessageState::Sent && ours().server_id.is_some()
+    });
+    assert_eq!(ours().reached, im_model::Reached::Server);
+    world.server.see(ME, ANH, &ours().server_id.unwrap());
+    wait("their eyes", || ours().reached == im_model::Reached::Eyes);
+}
+
+#[test]
+fn writing_is_noticed_and_told() {
+    let world = World::new();
+    let (account, _) = written_to(&world, "x");
+    let engine = world.engine();
+    engine.take_changes();
+    world.server.write_slowly(ME, ANH);
+    wait("the notice", || {
+        engine
+            .take_changes()
+            .contains(&im_engine::Change::Typing(account, with(ANH)))
+    });
+    world
+        .answer(engine.tell_typing(&account, &with(ANH)))
+        .unwrap();
+    assert_eq!(count(&world, "/api/message/typing"), 1);
 }

@@ -3,9 +3,11 @@
 #include "CoreClient.h"
 #include "RowModel.h"
 
+#include <QElapsedTimer>
 #include <QHash>
 #include <QPointer>
 #include <QSet>
+#include <QTimer>
 #include <QUrl>
 #include <QtQmlIntegration/qqmlintegration.h>
 
@@ -19,6 +21,14 @@ class MessageModel : public RowModel
     Q_PROPERTY(QString conversationKey READ conversationKey WRITE setConversationKey NOTIFY conversationKeyChanged)
     // Whether someone is looking at the conversation, so that what arrives counts as read.
     Q_PROPERTY(bool reading READ reading WRITE setReading NOTIFY readingChanged)
+    // Whether the other side is writing right now.
+    Q_PROPERTY(bool typing READ typing NOTIFY typingChanged)
+    // Whether others learn what we have seen, and when we are writing. What we learn of them does not
+    // depend on it.
+    Q_PROPERTY(bool tellSeen MEMBER m_tellSeen NOTIFY sharingChanged)
+    Q_PROPERTY(bool tellTyping MEMBER m_tellTyping NOTIFY sharingChanged)
+    // Everyone in the open group: `id`, `name` and `avatar`. Loaded when first asked for.
+    Q_PROPERTY(QVariantList members READ members NOTIFY membersChanged)
     // Whether an answer is still on its way. When it turns false, the view may need more rows.
     Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
 
@@ -26,7 +36,8 @@ public:
     enum Role { LocalIdRole = Qt::UserRole, BodyRole, SenderNameRole, SenderAvatarRole, TimestampRole, TimeRole,
                 OutgoingRole, StateRole, SupportedRole, FirstInGroupRole, LastInGroupRole, DayRole,
                 RecalledRole, RevealedRole, RevealableRole, KindRole, NameRole, DetailRole, UrlRole,
-                QuoteNameRole, QuoteTextRole, PicturesRole, ReactionsRole, ProgressRole, OnServerRole, AnswerableRole };
+                QuoteNameRole, QuoteTextRole, PicturesRole, ReactionsRole, ProgressRole, OnServerRole, AnswerableRole,
+                ReachedRole, StyledRole };
     // The same order as MessageKind.
     enum Kind { Text, Unsupported, Photo, Sticker, File, Voice, Video, Gif, Link };
     Q_ENUM(Kind)
@@ -45,8 +56,9 @@ public:
     void setReading(bool reading);
 
     // Spaces around the text are dropped, and nothing is sent if nothing is left.
-    // `replyTo` is the message that is answered, or 0.
-    Q_INVOKABLE void send(const QString &text, qint64 replyTo = 0);
+    // `replyTo` is the message that is answered, or 0. `people` are entries of `members` whose names stand in
+    // the text after an @.
+    Q_INVOKABLE void send(const QString &text, qint64 replyTo = 0, const QVariantList &people = {});
     void sendSticker(const StickerRef &sticker);
     Q_INVOKABLE void sendFiles(const QStringList &paths, const QString &words);
     // Files to choose from, by address: `path`, `name`, `detail`, `picture` and `source`. What is not a file
@@ -80,6 +92,11 @@ public:
     // Shows what a recalled message said, or hides it again.
     Q_INVOKABLE void reveal(qint64 localId, bool shown);
 
+    bool typing() const { return m_typing.isActive(); }
+    QVariantList members() const { return m_members; }
+    Q_INVOKABLE void loadMembers();
+    // To be called whenever the person writes. Tells the others now and then.
+    Q_INVOKABLE void wrote();
     bool loading() const { return m_loading != 0; }
     // Both are ignored while loading, and once the respective end has been reached.
     Q_INVOKABLE void loadOlder();
@@ -102,6 +119,9 @@ signals:
     void conversationKeyChanged();
     void readingChanged();
     void loadingChanged();
+    void typingChanged();
+    void sharingChanged();
+    void membersChanged();
     // The text did not even get into the conversation. It has been put before the draft of the
     // conversation it belongs to; whoever shows that draft has to add it.
     void sendFailed(const QString &conversation, const QString &text);
@@ -153,6 +173,12 @@ private:
     QHash<QString, QString> m_drafts;
     QSet<qint64> m_revealed;
     bool m_reading = false;
+    bool m_tellSeen = true;
+    bool m_tellTyping = true;
+    QTimer m_typing;
+    QElapsedTimer m_toldTyping;
+    QVariantList m_members;
+    quint64 m_membersRequest = 0;
     quint64 m_loading = 0;
     enum class Direction { None, Older, Newer };
     Direction m_direction = Direction::None;

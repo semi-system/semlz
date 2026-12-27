@@ -29,6 +29,7 @@ pub struct Content {
     pub body: String,
     pub attachment: Option<Attachment>,
     pub quote: Option<Quote>,
+    pub mentions: Vec<Mention>,
 }
 
 /// Whatever is not text. Fields that do not apply are empty or 0.
@@ -86,6 +87,24 @@ pub struct Reaction {
     pub mine: bool,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Reached {
+    /// Nothing is known beyond that the server has it.
+    #[default]
+    Server,
+    Device,
+    Eyes,
+}
+
+/// A name in the text that calls someone. Positions count UTF-16 units, as the server does.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Mention {
+    /// Empty for everyone.
+    pub user_id: String,
+    pub start: u32,
+    pub length: u32,
+}
+
 /// One row of an open conversation.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MessageRow {
@@ -106,6 +125,9 @@ pub struct MessageRow {
     pub state: MessageState,
     /// Its sender took it back. `body` is what it said, or empty if it never reached us.
     pub recalled: bool,
+    /// How far one of our own messages to a person has got.
+    pub reached: Reached,
+    pub mentions: Vec<Mention>,
 }
 
 /// What the server said about a file that was uploaded. It takes this to send the message.

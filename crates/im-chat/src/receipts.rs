@@ -1,0 +1,150 @@
+//! See "Đã xem và đang nhập" in docs/protocol/messages.md.
+
+use im_model::{ConversationId, ConversationKind, ErrorCode, MessageKind, MessageRow};
+use im_store::{Progress, Receipt};
+use im_transport::{AuthorizedSession, HttpClient, Method, Service};
+use serde_json::{Value, json};
+
+use crate::content::unfold;
+use crate::parse::{id, number};
+
+/// What people have received and seen, and what we have read elsewhere. Of groups only the
+/// latter. `cmd` and `sub` are those of the frame.
+pub fn parse_receipts(cmd: u16, sub: u8, data: &Value, self_uid: &str) -> Vec<Receipt> {
+    let list = |name: &str| data[name].as_array().into_iter().flatten();
+    let person = |entry: &Value| {
+        let ids = [&entry["uidFrom"], &entry["idTo"]];
+        let other = ids.into_iter().filter_map(id).find(|uid| uid != self_uid)?;
+        Some(direct(other))
+    };
+    let receipt = |entry: &Value, progress, conversation| {
+        let named = ["realMsgId", "lastMsgId", "msgId"];
+        let server_id = named.iter().find_map(|name| id(&entry[*name]));
+        let ts_ms = number(&entry["ts"]).filter(|ts| *ts > 0);
+        (server_id.is_some() || ts_ms.is_some()).then_some(Receipt {
+            conversation,
+            progress,
+            server_id,
+            ts_ms,
+        })
+    };
+    // With this sub-command the first list tells what was seen, too.
+    let delivered = if (cmd, sub) == (502, 2) {
+        Progress::Seen
+    } else {
+        Progress::Delivered
+    };
+    let theirs = [("delivereds", delivered), ("seens", Progress::Seen)];
+    let theirs = theirs.into_iter().flat_map(|(name, progress)| {
+        list(name).filter_map(move |entry| {
+            let entry = unfold(entry);
+            receipt(&entry, progress, person(&entry)?)
+        })
+    });
+    let ours = list("clearUnreads").filter_map(|entry| {
+        let entry = unfold(entry);
+        let group = ["groupId", "grid"]
+            .iter()
+            .find_map(|name| id(&entry[*name]));
+        let conversation = match group {
+            Some(remote_id) => ConversationId {
+                kind: ConversationKind::Group,
+                remote_id,
+            },
+            None => person(&entry)?,
+        };
+        receipt(&entry, Progress::ReadByUs, conversation)
+    });
+    theirs.chain(ours).collect()
+}
+
+/// Where someone is writing right now, and who.
+pub fn parse_typing(data: &Value, self_uid: &str) -> Vec<(ConversationId, String)> {
+    let actions = data["actions"].as_array().into_iter().flatten();
+    let typing = actions.filter(|action| action["act_type"] == "typing");
+    typing
+        .filter_map(|action| {
+            let who = unfold(&action["data"]);
+            let uid = id(&who["uid"]).filter(|uid| uid != self_uid)?;
+            let conversation = match id(&who["gid"]) {
+                Some(remote_id) => ConversationId {
+                    kind: ConversationKind::Group,
+                    remote_id,
+                },
+                None => direct(uid.clone()),
+            };
+            Some((conversation, uid))
+        })
+        .collect()
+}
+
+fn direct(remote_id: String) -> ConversationId {
+    ConversationId {
+        kind: ConversationKind::Direct,
+        remote_id,
+    }
+}
+
+/// Tells the others that we have seen everything up to this message of theirs.
+pub async fn tell_seen(
+    http: &HttpClient,
+    session: &AuthorizedSession,
+    to: &ConversationId,
+    latest: &MessageRow,
+) -> Result<(), ErrorCode> {
+    let Some(server_id) = &latest.server_id else {
+        return Ok(());
+    };
+    let kind = match latest.kind {
+        MessageKind::Text | MessageKind::Unsupported => "webchat",
+        MessageKind::Photo => "chat.photo",
+        MessageKind::Sticker => "chat.sticker",
+        MessageKind::File => "share.file",
+        MessageKind::Voice => "chat.voice",
+        MessageKind::Video => "chat.video.msg",
+        MessageKind::Gif => "chat.gif",
+        MessageKind::Link => "chat.recommended",
+    };
+    let direct = to.kind == ConversationKind::Direct;
+    let client_id = latest
+        .client_id
+        .map_or_else(|| server_id.clone(), |id| id.to_string());
+    let message = json!({
+        "cmi": client_id, "gmi": server_id, "si": latest.sender_id,
+        "di": if direct { "0" } else { &to.remote_id }, "mt": kind, "st": 0, "at": 0, "cmd": 0, "ts": latest.ts_ms,
+    });
+    let mut infos = json!({"data": [message]});
+    infos[if direct { "senderId" } else { "grid" }] = json!(to.remote_id);
+    let body = json!({"msgInfos": infos.to_string(), "imei": session.identity.device_id});
+    let (service, path) = if direct {
+        (Service::Chat, "/api/message/seenv2")
+    } else {
+        (Service::Group, "/api/group/seenv2")
+    };
+    http.call(session, service, Method::Post, path, Some(&body))
+        .await?;
+    Ok(())
+}
+
+pub async fn tell_typing(
+    http: &HttpClient,
+    session: &AuthorizedSession,
+    to: &ConversationId,
+) -> Result<(), ErrorCode> {
+    let device = &session.identity.device_id;
+    let (service, path, body) = match to.kind {
+        ConversationKind::Direct => (
+            Service::Chat,
+            "/api/message/typing",
+            json!({"toid": to.remote_id, "destType": 3, "imei": device}),
+        ),
+        ConversationKind::Group => (
+            Service::Group,
+            "/api/group/typing",
+            json!({"grid": to.remote_id, "imei": device}),
+        ),
+    };
+    http.call(session, service, Method::Post, path, Some(&body))
+        .await?;
+    Ok(())
+}

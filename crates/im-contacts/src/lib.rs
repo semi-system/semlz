@@ -129,3 +129,49 @@ fn id(kind: ConversationKind, value: &Value) -> Option<ConversationId> {
     };
     (remote_id != "0").then_some(ConversationId { kind, remote_id })
 }
+
+/// Everyone in a group, with the names under which they are known to us.
+pub async fn fetch_members(
+    http: &HttpClient,
+    session: &AuthorizedSession,
+    group: &str,
+) -> Result<Vec<Contact>, ErrorCode> {
+    let body = json!({
+        "gridVerMap": json!({group: 0}).to_string(), "imei": session.identity.device_id,
+    });
+    let path = "/api/group/getmg-v2";
+    let data = http
+        .call(session, Service::Group, Method::Post, path, Some(&body))
+        .await?;
+    // Entries are "<user>_<version of the profile>".
+    let entries = data["gridInfoMap"][group]["memVerList"].as_array();
+    let users: Vec<_> = entries
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| entry.as_str()?.split('_').next())
+        .filter(|user| !user.is_empty())
+        .collect();
+    let mut members = Vec::new();
+    for portion in users.chunks(GROUPS_PER_REQUEST) {
+        let versions: Vec<_> = portion.iter().map(|user| format!("{user}_0")).collect();
+        let body = json!({"friend_pversion_map": versions});
+        let path = "/api/social/group/members";
+        let data = http
+            .call(session, Service::Profile, Method::Post, path, Some(&body))
+            .await?;
+        for user in portion {
+            let profile = &data["profiles"][*user];
+            let names = ["displayName", "zaloName"];
+            let name = names.iter().find_map(|key| text(&profile[key]));
+            members.extend(name.map(|name| Contact {
+                id: ConversationId {
+                    kind: ConversationKind::Direct,
+                    remote_id: (*user).to_owned(),
+                },
+                name,
+                avatar: text(&profile["avatar"]).unwrap_or_default(),
+            }));
+        }
+    }
+    Ok(members)
+}
