@@ -131,7 +131,7 @@
     "poll.confirm": "Tạo",
     "poll.closed": "Đã khóa",
     "poll.several": "Chọn nhiều phương án",
-    "poll.one": "Chọn một phương án",
+    "poll.single": "Chọn một phương án",
     "poll.until": "Đến {time}",
     "poll.anonymous": "Ẩn danh",
     "poll.add": "Thêm phương án",

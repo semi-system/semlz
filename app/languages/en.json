@@ -131,7 +131,7 @@
     "poll.confirm": "Create",
     "poll.closed": "Closed",
     "poll.several": "Choose several",
-    "poll.one": "Choose one",
+    "poll.single": "Choose one",
     "poll.until": "Until {time}",
     "poll.anonymous": "Anonymous",
     "poll.add": "Add an answer",

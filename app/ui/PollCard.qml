@@ -41,7 +41,7 @@ Item {
         Text {
             width: parent.width
             text: !card.known ? Words.of("app.loading")
-                  : [card.details.closed ? Words.of("poll.closed") : Words.of(card.details.several ? "poll.several" : "poll.one"),
+                  : [card.details.closed ? Words.of("poll.closed") : Words.of(card.details.several ? "poll.several" : "poll.single"),
                      card.details.until && !card.details.closed ? Words.of("poll.until", { time: card.details.until }) : "",
                      card.details.anonymous ? Words.of("poll.anonymous") : ""].filter(part => part).join(" · ")
             wrapMode: Text.Wrap

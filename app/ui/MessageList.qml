@@ -385,10 +385,6 @@ ListView {
                 textFormat: row.styled ? Text.StyledText : Text.PlainText
                 linkColor: Theme.accent
                 onLinkActivated: url => list.linkChosen(url)
-                HoverHandler {
-                    enabled: bodyText.hoveredLink !== ""
-                    cursorShape: Qt.PointingHandCursor
-                }
                 wrapMode: Text.Wrap
                 color: row.supported && !row.hidden ? Theme.text : Theme.dim
                 font { pixelSize: Preferences.textSize; italic: !row.supported || row.hidden }
@@ -406,6 +402,7 @@ ListView {
         HoverHandler {
             id: over
             enabled: !list.moving
+            cursorShape: bodyText.hoveredLink ? Qt.PointingHandCursor : Qt.ArrowCursor
         }
         TapHandler {
             acceptedButtons: Qt.RightButton

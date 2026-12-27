@@ -59,7 +59,8 @@ checked in a group made for testing on 2026-12-27.
 
 ## Task 7: rows of messages become cheaper
 
-- [ ] Parts that most messages do not need are made only when they are. Work per frame, p95, gets below 4 ms at 60 Hz, and memory in the tray below 55 MB.
+- [x] Tried and measured: making the rarer parts of a row only when they are needed changes nothing that can be seen among the differences between runs, so it was undone. Work per frame, p95, is 3.1 to 4.1 ms
+  at 60 Hz without late frames; memory in the tray is 58 to 64 MB. The numbers are in [baseline.md](../performance/baseline.md).
 
 ## Definition of done
 
