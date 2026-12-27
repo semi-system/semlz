@@ -8,8 +8,8 @@ import re
 import struct
 from pathlib import Path
 
-# Calls load these themselves, from their folders, when somebody calls.
-LOADED = ["opus", "webrtc"]
+# The application loads these itself, from their folders: two for calls, and one that reads the text in pictures.
+LOADED = ["opus", "webrtc", "ocr"]
 
 ROOT = Path(__file__).resolve().parent.parent
 # The first one that fits. What is left over is the runtime of the compiler.

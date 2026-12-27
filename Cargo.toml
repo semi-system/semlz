@@ -21,6 +21,7 @@ im-update = { path = "crates/im-update" }
 im-call = { path = "crates/im-call" }
 im-codec = { path = "crates/im-codec" }
 im-media = { path = "crates/im-media" }
+im-ocr = { path = "crates/im-ocr" }
 im-testserver = { path = "crates/im-testserver" }
 im-engine = { path = "crates/im-engine" }
 im-bridge = { path = "crates/im-bridge" }

@@ -4,6 +4,7 @@
 #include <QImage>
 #include <QList>
 #include <QObject>
+#include <QRectF>
 
 #include <memory>
 
@@ -260,6 +261,14 @@ struct Quote
 
     bool isAny() const { return !serverId.isEmpty() || !clientId.isEmpty(); }
     bool operator==(const Quote &) const = default;
+};
+
+// Something that is written in a picture. `place` is in parts of its width and height.
+struct PictureWord
+{
+    QString text;
+    int line = 0; // in the order in which one reads
+    QRectF place;
 };
 
 struct PinRow
@@ -569,6 +578,11 @@ public:
     quint64 createReminder(const QString &account, const QString &conversationKey, const QString &title, qint64 start, int repeat);
     quint64 removeReminder(const QString &account, const QString &conversationKey, const QString &id);
     QList<ReminderRow> takeReminders(quint64 request);
+    // What is written in a picture, in the order in which one reads.
+    quint64 loadWords(const QString &account, const QString &url);
+    QList<PictureWord> takeWords(quint64 request);
+    // Nobody looks at pictures any more, so what reads them can go.
+    void closeEyes();
     // Messages that everyone in the conversation keeps in sight. All three end with a new list.
     quint64 loadPins(const QString &account, const QString &conversationKey);
     quint64 pinMessage(const QString &account, const QString &conversationKey, qint64 localId, const QString &words);

@@ -1,6 +1,6 @@
 """Every library of the Linux package has a folder of its own, and the package needs nothing that a desktop may lack.
 
-`qt/lib`, `ffmpeg`, `opus` and `webrtc` hold what their names say, and `system` holds small libraries that some systems have and others
+`qt/lib`, `ffmpeg`, `opus`, `webrtc` and `ocr` hold what their names say, and `system` holds small libraries that some systems have and others
 do not. What stays outside belongs to the drivers and to the desktop, where another copy would do harm.
 """
 
@@ -10,7 +10,7 @@ import subprocess
 from pathlib import Path
 
 FOLDERS = ["qt/lib", "ffmpeg", "system"]  # Where files look for what they need. The others are loaded by the application itself.
-LOADED = ["opus", "webrtc"]
+LOADED = ["opus", "webrtc", "ocr"]
 # On every desktop: the C library, drivers for graphics and sound, the display itself, and fonts. The runtime of C++ is among them because
 # the drivers need the system's own, which may be newer.
 OF_DESKTOP = re.compile(

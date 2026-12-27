@@ -24,11 +24,14 @@ def main():
     bundle = output / f"{name}.app"
     shutil.copytree(build / f"{identifier}.app", bundle, symlinks=True)
     shutil.copy2(build / LICENCE, bundle / "Contents/Resources")
-    # Those that only calls load. Frameworks may only hold what can be signed.
+    # Those that are loaded when somebody needs them. Frameworks may only hold what can be signed.
     (bundle / "Contents/Frameworks").mkdir(exist_ok=True)
     for name_of in LOADED:
         shutil.copy2(build / name_of / f"lib{name_of}.dylib", bundle / "Contents/Frameworks")
         shutil.copy2(build / name_of / "COPYING", bundle / f"Contents/Resources/COPYING.{name_of}")
+    (bundle / "Contents/Resources/ocr").mkdir()
+    for knowledge in (build / "ocr").glob("*.traineddata"):
+        shutil.copy2(knowledge, bundle / "Contents/Resources/ocr")
     # Signs without an identity: enough to run on the machine it was built for testing on.
     subprocess.run(
         [qt / "bin/macdeployqt", bundle, f"-qmldir={ROOT / 'app/ui'}", "-codesign=-", "-dmg"],

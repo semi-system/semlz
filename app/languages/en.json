@@ -430,6 +430,7 @@
     "picture.save": "Save the picture",
     "picture.previous": "Previous picture",
     "picture.next": "Next picture",
+    "picture.pickAll": "Mark all text",
     "film.play": "Play",
     "film.place": "Place in the video",
     "film.loading": "Loading… {percent}%",

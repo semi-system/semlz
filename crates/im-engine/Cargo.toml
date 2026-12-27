@@ -16,6 +16,7 @@ getrandom.workspace = true
 im-auth.workspace = true
 im-chat.workspace = true
 im-codec.workspace = true
+im-ocr.workspace = true
 im-contacts.workspace = true
 im-media.workspace = true
 im-model.workspace = true

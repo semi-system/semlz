@@ -180,3 +180,28 @@ fn a_bank_card_is_read_from_its_page() {
     let refused = world.answer(world.engine().load_bank_card(&account, &url));
     assert_eq!(refused, Err(ErrorCode::Rejected));
 }
+
+#[test]
+fn what_is_written_in_a_picture_is_read() {
+    let world = World::new();
+    let account = world.sign_in(ME);
+    let chat = include_bytes!("../../im-ocr/tests/chat.png");
+    let url = world.server.put_file("chat.png", chat.to_vec());
+    let engine = world.engine();
+    // Whoever turns the pages quickly only waits for the last one.
+    for _ in 0..3 {
+        engine.cancel(engine.load_words(&account, &url));
+    }
+    for _ in 0..2 {
+        let request = engine.load_words(&account, &url);
+        world.answer(request).unwrap();
+        let words = engine.take_words(request).unwrap();
+        assert_eq!(words[0].text, "Chiều");
+        assert_eq!(words.last().unwrap().line, 2);
+        engine.close_eyes();
+    }
+    let nothing = world.server.put_file("a.png", PNG.into());
+    let request = engine.load_words(&account, &nothing);
+    world.answer(request).unwrap();
+    assert_eq!(engine.take_words(request), Some(vec![]));
+}

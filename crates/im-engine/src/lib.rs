@@ -4,6 +4,7 @@ mod account;
 mod changes;
 mod demo;
 mod door;
+mod eyes;
 mod history;
 mod live;
 mod logbook;
@@ -38,6 +39,7 @@ pub use im_model::{
     BoardItem, FriendRequest, FriendRequests, GroupInfo, GroupSetting, Member, Note, Person, Pin,
     Poll, PollOption, PollRules, Reminder, Repeat, Role,
 };
+pub use im_ocr::Word;
 pub use im_store::Shared;
 pub use im_update::{Release, Updates};
 pub use live::BoardAct;
@@ -750,6 +752,27 @@ impl Engine {
         match self.live()?.take_result(request)? {
             Fetched::Place(local_id) => Some(local_id),
             _ => None,
+        }
+    }
+
+    /// Reads what is written in a picture. Collect it with [`Self::take_words`]. The one that is read now is given up
+    /// with [`Self::cancel`].
+    pub fn load_words(&self, account: &AccountId, url: &str) -> RequestId {
+        self.command(|live, request| live.load_words(request, account, url))
+    }
+
+    /// In the order in which one reads.
+    pub fn take_words(&self, request: RequestId) -> Option<Vec<Word>> {
+        match self.live()?.take_result(request)? {
+            Fetched::Words(words) => Some(words),
+            _ => None,
+        }
+    }
+
+    /// Nobody looks at pictures any more, so what reads them can go.
+    pub fn close_eyes(&self) {
+        if let Some(live) = self.live() {
+            live.close_eyes();
         }
     }
 
