@@ -1,7 +1,7 @@
 //! What messages of each type turn into: see docs/protocol/media.md.
 
 use im_chat::{parse_messages, parse_stored};
-use im_model::{MessageKind, StickerId};
+use im_model::{MessageKind, StickerId, Style};
 use im_store::IncomingMessage;
 use serde_json::{Value, json};
 
@@ -279,4 +279,33 @@ fn a_new_reminder_says_what_and_when() {
     ] {
         assert_eq!(read("chat.ecard", other).kind, MessageKind::Notice);
     }
+}
+
+#[test]
+fn styled_text_says_which_part_looks_how() {
+    let styled = |styles: Value| {
+        let params = json!({"styles": styles, "ver": 0}).to_string();
+        let content = json!({"action": "rtf", "title": "đậm và đỏ", "params": params});
+        let message = read("webchat", content);
+        assert_eq!(
+            (message.kind, &*message.body),
+            (MessageKind::Text, "đậm và đỏ")
+        );
+        message.styles
+    };
+    let red = Style {
+        start: 7,
+        length: 2,
+        look: "b,c_db342e".into(),
+    };
+    assert_eq!(
+        styled(json!([{"start": 7, "len": 2, "st": "b,c_db342e"}])),
+        [red]
+    );
+    // Nothing that could be more than a name of a look, and nothing without letters.
+    let nonsense = json!([{"start": 0, "len": 2, "st": "b\"><img src=x>"}, {"start": 0, "len": 0, "st": "b"},
+        {"start": 0, "len": 1, "st": ""}, {"start": 0, "len": 1}, 5]);
+    assert_eq!(styled(nonsense), []);
+    let many = Value::from_iter((0..500).map(|n| json!({"start": n, "len": 1, "st": "b"})));
+    assert_eq!(styled(many).len(), 200);
 }

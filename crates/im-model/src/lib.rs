@@ -12,7 +12,7 @@ pub use conversation::{Contact, ConversationId, ConversationKind, ConversationSu
 pub use error::ErrorCode;
 pub use message::{
     Attachment, Content, END_TO_END, Mention, MessageKind, MessageRow, MessageState, Quote,
-    Reached, Reaction, StickerId, StickerPack, Upload,
+    Reached, Reaction, StickerId, StickerPack, Style, Upload,
 };
 pub use name::{OWN_NOTES, clean_name};
 pub use reminder::{Reminder, Repeat};

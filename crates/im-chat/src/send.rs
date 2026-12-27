@@ -107,6 +107,13 @@ fn request(
                 });
                 body["mentionInfo"] = json!(Value::from_iter(list).to_string());
             }
+            if !content.styles.is_empty() {
+                let list = content.styles.iter().map(
+                    |style| json!({"start": style.start, "len": style.length, "st": style.look}),
+                );
+                let properties = json!({"styles": Value::from_iter(list), "ver": 0});
+                body["textProperties"] = json!(properties.to_string());
+            }
             match quote {
                 None if content.mentions.is_empty() || direct => {
                     ["/api/message/sms", "/api/group/sendmsg"]

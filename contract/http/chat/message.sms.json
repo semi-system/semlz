@@ -8,12 +8,16 @@
       "imei": "<text 69>",
       "message": "<text 13>",
       "toid": "1000000000000000012",
-      "ttl": 0
+      "ttl": 0,
+      "textProperties": "{\"styles\":[{\"len\":3,\"st\":\"b,c_db342e\",\"start\":7}],\"ver\":0}"
     },
     "path": "/api/message/sms",
     "service": "chat"
   },
   "response": {
     "msgId": "1000000000312"
-  }
+  },
+  "notes": [
+    "`textProperties` is only there for styled text, JSON as text. It comes back as `content: {action: \"rtf\", title: the text, params: the same}`."
+  ]
 }

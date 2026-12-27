@@ -20,7 +20,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use im_model::{
     Attachment, Contact, Content, ConversationId, ConversationSummary, Label, Mention, MessageKind,
-    MessageRow, MessageState, Quote, StickerId,
+    MessageRow, MessageState, Quote, StickerId, Style,
 };
 use rusqlite::{Connection, ErrorCode};
 
@@ -45,6 +45,7 @@ pub struct IncomingMessage {
     pub attachment: Option<Attachment>,
     pub quote: Option<Quote>,
     pub mentions: Vec<Mention>,
+    pub styles: Vec<Style>,
     pub ts_ms: i64,
     pub outgoing: bool,
     /// The original, kept for messages this version cannot show.

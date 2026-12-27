@@ -13,7 +13,7 @@ use im_engine::{
     Engine, EngineConfig, Frame, LabelChange, LoginId, PhoneLogin, Repeat, RequestId,
     StickerChoice, Waker, keep_log, sticker_url,
 };
-use im_model::{AccountId, ConversationId, ErrorCode, Label, Mention, StickerId};
+use im_model::{AccountId, ConversationId, ErrorCode, Label, Mention, StickerId, Style};
 
 use convert::{
     account_item, change_item, contact_item, conversation_item, hit_item, label_item, login_item,
@@ -124,6 +124,7 @@ mod ffi {
         answerable: bool,
         reached: Reached,
         mentions: Vec<MentionItem>,
+        styles: Vec<StyleItem>,
         attachment: AttachmentItem,
         /// `id` is empty if nothing is quoted.
         quote: QuoteItem,
@@ -137,6 +138,13 @@ mod ffi {
     }
 
     /// Positions count UTF-16 units, as Qt does.
+    /// `look` as the service writes it, such as `b,c_db342e`.
+    struct StyleItem {
+        start: u32,
+        length: u32,
+        look: String,
+    }
+
     struct MentionItem {
         /// Empty for everyone.
         user_id: String,
@@ -359,6 +367,7 @@ mod ffi {
             text: &str,
             reply_to: i64,
             mentions: Vec<MentionItem>,
+            styles: Vec<StyleItem>,
         ) -> u64;
         /// `paths` are files on this machine. All of them or none.
         fn send_files(
@@ -626,6 +635,7 @@ impl Core {
         text: &str,
         reply_to: i64,
         mentions: Vec<ffi::MentionItem>,
+        styles: Vec<ffi::StyleItem>,
     ) -> RequestId {
         let mentions = mentions.into_iter().map(|mention| Mention {
             user_id: mention.user_id,
@@ -633,9 +643,15 @@ impl Core {
             length: mention.length,
         });
         let mentions = mentions.collect();
+        let styles = styles.into_iter().map(|style| Style {
+            start: style.start,
+            length: style.length,
+            look: style.look,
+        });
+        let styles = styles.collect();
         let reply_to = Some(reply_to).filter(|id| *id != 0);
         self.command(account, conversation, |engine, account, id| {
-            engine.send_text(account, id, text.to_owned(), reply_to, mentions)
+            engine.send_styled(account, id, text.to_owned(), reply_to, mentions, styles)
         })
     }
 

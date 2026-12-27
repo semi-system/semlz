@@ -61,8 +61,8 @@ public:
 
     // Spaces around the text are dropped, and nothing is sent if nothing is left.
     // `replyTo` is the message that is answered, or 0. `people` are entries of `members` whose names stand in
-    // the text after an @.
-    Q_INVOKABLE void send(const QString &text, qint64 replyTo = 0, const QVariantList &people = {});
+    // the text after an @. `styles` are from Formatter.
+    Q_INVOKABLE void send(const QString &text, qint64 replyTo = 0, const QVariantList &people = {}, const QVariantList &styles = {});
     void sendSticker(const StickerRef &sticker);
     Q_INVOKABLE void sendFiles(const QStringList &paths, const QString &words);
     // Files to choose from, by address: `path`, `name`, `detail`, `picture` and `source`. What is not a file

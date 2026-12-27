@@ -229,6 +229,7 @@ impl Demo {
             recalled: false,
             reached: Reached::Server,
             mentions: Vec::new(),
+            styles: Vec::new(),
         }
     }
 }

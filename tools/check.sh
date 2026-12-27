@@ -40,6 +40,7 @@ for name in "${!jobs[@]}"; do
     echo "ok      $name"
   else
     echo "FAILED  $name"
+    grep -hE -A3 "^(FAIL!|QFATAL)" "$logs/$name" | sed "s/^/        /"
     tail -n 40 "$logs/$name" | sed 's/^/        /'
     failed=1
   fi

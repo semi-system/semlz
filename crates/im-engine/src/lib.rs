@@ -20,7 +20,7 @@ use im_auth::{SecretStore, best_secret_store};
 pub use im_chat::sticker_url;
 use im_model::{
     AccountId, Attachment, Contact, Content, ConversationId, ConversationSummary, ErrorCode, Label,
-    Mention, MessageKind, MessageRow, StickerId, StickerPack,
+    Mention, MessageKind, MessageRow, StickerId, StickerPack, Style,
 };
 use im_transport::{HttpClient, SessionProfile};
 use url::Url;
@@ -252,12 +252,26 @@ impl Engine {
         reply_to: Option<i64>,
         mentions: Vec<Mention>,
     ) -> RequestId {
+        self.send_styled(account, to, text, reply_to, mentions, vec![])
+    }
+
+    /// Like [`Self::send_text`], with parts of it looking different.
+    pub fn send_styled(
+        &self,
+        account: &AccountId,
+        to: &ConversationId,
+        text: String,
+        reply_to: Option<i64>,
+        mentions: Vec<Mention>,
+        styles: Vec<Style>,
+    ) -> RequestId {
         if text.trim().is_empty() {
             return self.reject(ErrorCode::Rejected);
         }
         let content = Content {
             body: text,
             mentions,
+            styles,
             ..Content::default()
         };
         self.command(|live, request| live.send(request, account, to, content, reply_to))

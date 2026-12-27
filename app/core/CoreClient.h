@@ -160,6 +160,16 @@ struct Reaction
 };
 
 // A name in the text that calls someone. Positions are those of QString.
+// `look` as the service writes it, such as b,c_db342e.
+struct Style
+{
+    quint32 start = 0;
+    quint32 length = 0;
+    QString look;
+
+    bool operator==(const Style &) const = default;
+};
+
 struct Mention
 {
     QString userId; // empty for everyone
@@ -188,6 +198,7 @@ struct MessageRow
     enum Reached { Server, Device, Eyes };
     Reached reached = Server; // how far one of ours has got
     QList<Mention> mentions;
+    QList<Style> styles;
     Attachment attachment;
     Quote quote;
     QList<Reaction> reactions;
@@ -272,7 +283,7 @@ public:
 
     // `replyTo` is the local id of the message that is answered, or 0.
     quint64 sendText(const QString &account, const QString &conversationKey, const QString &text,
-                     qint64 replyTo = 0, const QList<Mention> &mentions = {});
+                     qint64 replyTo = 0, const QList<Mention> &mentions = {}, const QList<Style> &styles = {});
     // Files on this machine, all of them or none. Pictures among them are sent as pictures.
     quint64 sendFiles(const QString &account, const QString &conversationKey, const QStringList &paths,
                       const QString &words);

@@ -222,6 +222,7 @@ fn original() -> MessageRow {
         }),
         quote: None,
         mentions: vec![],
+        styles: vec![],
         reactions: vec![],
         ts_ms: 1_766_700_000_001,
         outgoing: false,
@@ -509,6 +510,7 @@ async fn an_uploaded_picture_or_file_becomes_a_message() {
         }),
         quote: None,
         mentions: vec![],
+        styles: vec![],
     };
     let send_it = async |kind, content: &Content| {
         let message = Outgoing {
@@ -563,6 +565,7 @@ async fn an_uploaded_picture_or_file_becomes_a_message() {
         }),
         quote: None,
         mentions: vec![],
+        styles: vec![],
     };
     send_it(ConversationKind::Direct, &file).await;
     assert_eq!(

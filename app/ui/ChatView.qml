@@ -423,8 +423,8 @@ Rectangle {
                 }
                 onFilesWanted: view.chooseFiles(false)
                 onFilesPasted: urls => view.offerFiles(urls)
-                onSubmitted: (text, people) => {
-                    view.messages.send(text, composer.answering?.localId ?? 0, people);
+                onSubmitted: (text, people, styles) => {
+                    view.messages.send(text, composer.answering?.localId ?? 0, people, styles);
                     list.jumpToNewest();
                 }
             }

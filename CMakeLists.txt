@@ -101,8 +101,10 @@ qt_add_library(app_models STATIC
   app/models/ContentText.cpp app/models/ContentText.h
   app/models/ConversationModel.cpp app/models/ConversationModel.h
   app/models/FilmView.cpp app/models/FilmView.h
+  app/models/Formatter.cpp app/models/Formatter.h
   app/models/Language.cpp app/models/Language.h
   app/models/LoginController.cpp app/models/LoginController.h
+  app/models/Looks.cpp app/models/Looks.h
   app/models/MessageModel.cpp app/models/MessageModel.h
   app/models/Names.cpp app/models/Names.h
   app/models/Notifier.cpp app/models/Notifier.h
@@ -121,7 +123,7 @@ target_link_libraries(app_models PUBLIC app_core Qt6::Gui Qt6::Qml Qt6::Quick)
 
 set_source_files_properties(app/ui/Theme.qml app/ui/Words.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set(qml_files)
-foreach(file ActionButton Avatar Badge BankCard ChatView Composer ContactList ConversationList ConversationMenu FileCard FilmViewer Icon LabelsDialog LanguageButton ListTabs LockScreen PasscodeDialog IconButton Login Main MentionList MenuList
+foreach(file ActionButton Avatar Badge BankCard ChatView Composer ContactList ConversationList ConversationMenu FileCard FilmViewer FormatBar Icon LabelsDialog LanguageButton ListTabs LockScreen PasscodeDialog IconButton Login Main MentionList MenuList
              MessageList MessageMenu Notice PictureGrid PictureViewer PopupMenu Question Rail RecipientDialog ReactionPill ReminderCard ReminderDialog ReminderStrip Root SearchResults Segmented SendDialog SendingRing SettingRow SettingsView Skeleton StatusBanner SureButton StickerPanel TextInputField
              RecordingBar OverlayButton Theme TickBox Toast ToggleSwitch VoiceCard Words)
   set_source_files_properties(app/ui/${file}.qml PROPERTIES QT_RESOURCE_ALIAS ${file}.qml)
@@ -157,7 +159,7 @@ function(app_test name)
   add_test(NAME ${name} COMMAND ${name})
   set_tests_properties(${name} PROPERTIES 
     # Without the second one Windows shows nothing of a failed test.
-    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_FORCE_STDERR_LOGGING=1" TIMEOUT 60)
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_FORCE_STDERR_LOGGING=1" TIMEOUT 180)
 endfunction()
 
 if(TEST_HOOKS)

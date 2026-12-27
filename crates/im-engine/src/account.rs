@@ -805,7 +805,12 @@ impl Account {
         };
         let Some(mut file) = row.attachment else {
             let is_text = row.kind == MessageKind::Text && !row.body.trim().is_empty();
-            return is_text.then(|| text(row.body)).ok_or(ErrorCode::Rejected);
+            let styles = row.styles;
+            let content = is_text.then(|| Content {
+                styles,
+                ..text(row.body)
+            });
+            return content.ok_or(ErrorCode::Rejected);
         };
         (file.album, file.album_place, file.album_count) = Default::default();
         let is_served = file.url.starts_with("http");

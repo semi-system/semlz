@@ -2,6 +2,7 @@
 #include "ContentText.h"
 #include "ConversationModel.h"
 #include "Language.h"
+#include "Looks.h"
 #include "MessageModel.h"
 #include "Names.h"
 #include "Preferences.h"
@@ -77,6 +78,23 @@ private slots:
         QCOMPARE(dayText(QDateTime(QDate(2025, 12, 28), QTime(12, 0)).toMSecsSinceEpoch(), QDateTime(QDate(2026, 3, 1), QTime(9, 0))),
                  u"Sunday, 28 December 2025"_s);
         QCOMPARE(nameText(u"\u0001notes"_s), u"My notes"_s);
+    }
+
+    void textIsShownInItsStyles()
+    {
+        const auto shown = [](const QString &text, const QList<Style> &styles, const QList<Mention> &names = {}) {
+            return styledText(text, names, styles);
+        };
+        QCOMPARE(shown(u"một hai"_s, {}), QString());
+        QCOMPARE(shown(u"một hai"_s, {{0, 3, u"b"_s}}), u"<b>một</b> hai"_s);
+        QCOMPARE(shown(u"a<b\nc"_s, {{0, 5, u"i,c_DB342E"_s}, {2, 1, u"s"_s}}),
+                 u"<i><font color=\"#db342e\">a&lt;</font></i><i><s><font color=\"#db342e\">b</font></s></i>"
+                 "<i><font color=\"#db342e\"><br>c</font></i>"_s);
+        QCOMPARE(shown(u"x\ny\nz"_s, {{0, 3, u"lst_2"_s}, {4, 1, u"lst_1"_s}}), u"1. x<br>2. y<br>• z"_s);
+        QCOMPARE(shown(u"@Ánh ơi"_s, {{5, 2, u"u"_s}}, {{.userId = u"7"_s, .start = 0, .length = 4}}), u"<b>@Ánh</b> <u>ơi</u>"_s);
+        // What is unknown, outside, or a colour of someone's own is left out.
+        QCOMPARE(shown(u"abc"_s, {{9, 2, u"b"_s}, {0, 3, u"c_ffffff"_s}, {0, 3, u"zz,f_"_s}}), QString());
+        QCOMPARE(shown(u"abc"_s, {{1, 4000000000, u"b"_s}}), u"a<b>bc</b>"_s);
     }
 
     void theSystemDecidesIfNobodyChose()

@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use common::{ANH, World, bodies, wait, with};
 use im_engine::Change;
-use im_model::{ErrorCode, MessageState};
+use im_model::{ErrorCode, MessageState, Style};
 
 fn state(world: &World, account: im_model::AccountId, row: usize) -> MessageState {
     world.engine().message_window(&account, &with(ANH))[row].state
@@ -242,4 +242,32 @@ fn new_messages_join_the_open_window_and_paging_works() {
     wait("the new one", || {
         ends() == ("103".into(), "302".into(), 200)
     });
+}
+
+#[test]
+fn styles_are_sent_kept_and_come_back() {
+    let mut world = World::new();
+    let account = world.sign_in("1000001");
+    world.open(account, &with(ANH));
+    let styles = vec![
+        Style {
+            start: 0,
+            length: 3,
+            look: "b,i".into(),
+        },
+        Style {
+            start: 0,
+            length: 6,
+            look: "c_15a85f".into(),
+        },
+    ];
+    let text = "Chào Ánh".to_owned();
+    let engine = world.engine();
+    let request = engine.send_styled(&account, &with(ANH), text, None, vec![], styles.clone());
+    world.answer(request).unwrap();
+    let row = || world.engine().message_window(&account, &with(ANH))[0].clone();
+    wait("the message", || row().state == MessageState::Sent);
+    assert_eq!(row().styles, styles);
+    world.restart();
+    assert_eq!(world.open(account, &with(ANH))[0].styles, styles);
 }

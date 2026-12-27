@@ -1,6 +1,6 @@
 //! What a message says besides its text, in tables of its own because most messages have none.
 
-use im_model::{Attachment, Content, MessageKind, Quote, StickerId};
+use im_model::{Attachment, Content, MessageKind, Quote, StickerId, Style};
 use rusqlite::{Connection, Row, params};
 
 use crate::StoreError;
@@ -96,6 +96,34 @@ pub(crate) fn save_quote(
     Ok(())
 }
 
+pub(crate) fn save_styles(
+    db: &Connection,
+    message: i64,
+    styles: &[Style],
+) -> Result<(), StoreError> {
+    for style in styles {
+        db.prepare_cached(
+            "INSERT OR IGNORE INTO styles (message, start, length, look) VALUES (?1, ?2, ?3, ?4)",
+        )?
+        .execute(params![message, style.start, style.length, style.look])?;
+    }
+    Ok(())
+}
+
+pub(crate) fn styles_of(db: &Connection, message: i64) -> Result<Vec<Style>, StoreError> {
+    let mut query = db.prepare_cached(
+        "SELECT start, length, look FROM styles WHERE message = ?1 ORDER BY start, length",
+    )?;
+    let rows = query.query_map([message], |row| {
+        Ok(Style {
+            start: row.get(0)?,
+            length: row.get(1)?,
+            look: row.get(2)?,
+        })
+    })?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
 /// `at` is the place of the first of `COLUMNS` in the row.
 pub(crate) fn read_attachment(row: &Row<'_>, at: usize) -> rusqlite::Result<Option<Attachment>> {
     let Some(url) = row.get(at)? else {
@@ -165,6 +193,7 @@ pub(crate) fn reparse(
         save_attachment(db, *row, content.attachment.as_ref())?;
         save_quote(db, *row, content.quote.as_ref())?;
         crate::receipts::save_mentions(db, *row, &content.mentions)?;
+        save_styles(db, *row, &content.styles)?;
         crate::messages::index_text(db, *row, &content.body)?;
         db.prepare_cached("UPDATE conversations SET preview = ?1 WHERE last_message = ?2")?
             .execute(params![content.body, row])?;

@@ -2,6 +2,7 @@
 
 #include "ContentText.h"
 #include "Language.h"
+#include "Looks.h"
 #include "PictureProvider.h"
 #include "TimeText.h"
 
@@ -217,7 +218,7 @@ void MessageModel::markRead()
         m_core->markRead(m_account, m_conversationKey, m_tellSeen);
 }
 
-void MessageModel::send(const QString &text, qint64 replyTo, const QVariantList &people)
+void MessageModel::send(const QString &text, qint64 replyTo, const QVariantList &people, const QVariantList &styles)
 {
     const QString trimmed = text.trimmed();
     if (!m_core || trimmed.isEmpty() || m_conversationKey.isEmpty())
@@ -240,7 +241,17 @@ void MessageModel::send(const QString &text, qint64 replyTo, const QVariantList 
             mentions.append({.userId = person[u"id"_s].toString(), .start = quint32(start), .length = quint32(name.size())});
     }
     std::ranges::sort(mentions, {}, &Mention::start);
-    m_sending.insert(m_core->sendText(m_account, m_conversationKey, trimmed, replyTo, mentions), {draftName(), trimmed});
+    QList<Style> looks;
+    const qsizetype before = text.indexOf(trimmed);
+    for (const QVariant &entry : styles) {
+        const QVariantMap style = entry.toMap();
+        const qsizetype start = style[u"start"_s].toLongLong() - before;
+        const qsizetype from = std::max<qsizetype>(0, start);
+        const qsizetype to = std::min<qsizetype>(trimmed.size(), start + style[u"length"_s].toLongLong());
+        if (from < to)
+            looks.append({.start = quint32(from), .length = quint32(to - from), .look = style[u"look"_s].toString()});
+    }
+    m_sending.insert(m_core->sendText(m_account, m_conversationKey, trimmed, replyTo, mentions, looks), {draftName(), trimmed});
     m_toldTyping.invalidate();
 }
 
@@ -419,22 +430,6 @@ static bool hasContent(const MessageRow &row)
 bool MessageModel::isRevealed(const MessageRow &row) const
 {
     return hasContent(row) && (m_recalledStyle == u"show" || m_revealed.contains(row.localId));
-}
-
-// The text with the names in bold, for an element that shows Qt's small set of tags.
-static QString withNames(const QString &text, const QList<Mention> &mentions)
-{
-    const auto plain = [](const QString &part) { return part.toHtmlEscaped().replace(u'\n', u"<br>"_s); };
-    QString styled;
-    qsizetype from = 0;
-    for (const Mention &mention : mentions) {
-        if (mention.start < from || qsizetype(mention.start) + mention.length > text.size())
-            continue;
-        styled += plain(text.sliced(from, mention.start - from));
-        styled += u"<b>"_s + plain(text.sliced(mention.start, mention.length)) + u"</b>"_s;
-        from = mention.start + mention.length;
-    }
-    return styled + plain(text.sliced(from));
 }
 
 // What stands in the bubble. Files and links have a card of their own.
@@ -781,7 +776,9 @@ QVariant MessageModel::data(const QModelIndex &index, int role) const
     case ReachedRole:
         return int(row->reached);
     case StyledRole:
-        return row->mentions.isEmpty() || row->recalled ? QString() : withNames(row->body, row->mentions);
+        return (row->mentions.isEmpty() && row->styles.isEmpty()) || row->recalled || row->kind != MessageKind::Text
+                   ? QString()
+                   : styledText(row->body, row->mentions, row->styles);
     case FirstInGroupRole:
         return placeOf(index.row()).first;
     case LastInGroupRole:
