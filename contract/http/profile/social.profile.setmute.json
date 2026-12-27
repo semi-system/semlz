@@ -1,5 +1,5 @@
 {
-  "what": "Tắt, bật thông báo của một hội thoại",
+  "what": "Silences a conversation, or no longer",
   "seen": "2026-12-27",
   "request": {
     "service": "profile",
@@ -11,11 +11,11 @@
       "action": 1,
       "startTime": 1700000001,
       "muteType": 1,
-      "imei": "<chuỗi 69>"
+      "imei": "<text 69>"
     }
   },
   "response": "",
   "notes": [
-    "`action`: 1 tắt, 3 bật lại. `muteType`: 1 một người, 2 nhóm (chưa gọi thật). `duration` tính bằng giây, -1 là mãi mãi; `startTime` tính bằng giây."
+    "`action`: 1 silences, 3 ends it. `muteType`: 1 one person, 2 group (never called for one). `duration` is in seconds, -1 for ever; `startTime` is in seconds."
   ]
 }

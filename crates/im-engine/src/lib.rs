@@ -128,7 +128,7 @@ impl Engine {
         match &self.source {
             Source::Demo(demo) => vec![AccountInfo {
                 id: demo.account(),
-                display_name: "Dữ liệu mẫu".into(),
+                display_name: "Demo".into(),
                 status: AccountStatus::Online,
                 unread: 0,
                 complete: true,

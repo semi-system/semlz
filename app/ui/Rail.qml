@@ -17,15 +17,15 @@ Rectangle {
     readonly property string statusText: {
         switch (accounts.status) {
         case AccountController.Online:
-            return "Trực tuyến";
+            return Words.of("status.online");
         case AccountController.Connecting:
-            return "Đang kết nối…";
+            return Words.of("status.connecting");
         case AccountController.Offline:
-            return "Mất kết nối";
+            return Words.of("status.offline");
         case AccountController.Expired:
-            return "Đã đăng xuất";
+            return Words.of("status.signedOut");
         default:
-            return "Không mở được dữ liệu";
+            return Words.of("status.unreadable");
         }
     }
 
@@ -80,7 +80,7 @@ Rectangle {
         spacing: 8
 
         Repeater {
-            model: [{ section: "chats", icon: "chat", title: "Tin nhắn" }, { section: "people", icon: "people", title: "Bạn bè" }]
+            model: [{ section: "chats", icon: "chat", title: Words.of("chats.title") }, { section: "people", icon: "people", title: Words.of("people.title") }]
 
             AbstractButton {
                 id: place
@@ -124,7 +124,7 @@ Rectangle {
         height: 46
         drawing: "sliders"
         drawingSize: 24
-        text: "Cài đặt"
+        text: Words.of("settings.title")
         ink: here ? Theme.accent : Theme.dim
         onClicked: rail.section = "settings"
         background: Rectangle {
@@ -169,7 +169,7 @@ Rectangle {
                 ActionButton {
                     objectName: "addAccount"
                     width: parent.width
-                    text: "Thêm tài khoản"
+                    text: Words.of("account.add")
                     onClicked: {
                         popup.close();
                         rail.newAccountChosen();
@@ -178,7 +178,7 @@ Rectangle {
                 ActionButton {
                     objectName: "signOut"
                     width: parent.width
-                    text: rail.ended ? "Xóa dữ liệu trên máy này…" : "Đăng xuất…"
+                    text: rail.ended ? Words.of("account.deleteData") : Words.of("account.signOut")
                     onClicked: {
                         popup.close();
                         rail.signOutChosen();

@@ -5,6 +5,7 @@
 #include "ContactModel.h"
 #include "ConversationModel.h"
 #include "FramePacing.h"
+#include "Language.h"
 #include "LoginController.h"
 #include "MessageModel.h"
 #include "Notifier.h"
@@ -55,15 +56,15 @@ int main(int argc, char *argv[])
     QCommandLineParser parser;
     parser.addHelpOption();
     parser.addVersionOption();
-    const QCommandLineOption demo(u"demo"_s, u"Dùng dữ liệu mẫu: số hội thoại, số tin mỗi hội thoại."_s,
-                                  u"hội thoại,tin"_s, u"200,2000"_s);
-    const QCommandLineOption data(u"data"_s, u"Thư mục dữ liệu, nếu không dùng thư mục mặc định."_s, u"thư mục"_s);
-    const QCommandLineOption open(u"open"_s, u"Mở sẵn một hội thoại."_s, u"khóa"_s);
-    const QCommandLineOption screenshot(u"screenshot"_s, u"Lưu ảnh cửa sổ rồi thoát."_s, u"tệp"_s);
-    const QCommandLineOption theme(u"theme"_s, u"Giao diện: light, dark, hoặc theo hệ thống."_s, u"tên"_s);
-    const QCommandLineOption bench(u"bench"_s, u"Đo hiệu năng, ghi kết quả rồi thoát."_s, u"tệp"_s);
-    const QCommandLineOption screen(u"screen"_s, u"Mở trên màn hình thứ mấy, tính từ 1."_s, u"số"_s);
-    const QCommandLineOption hidden(u"hidden"_s, u"Mở sẵn ở khay hệ thống."_s);
+    const QCommandLineOption demo(u"demo"_s, u"Use made-up data: how many conversations, how many messages in each."_s,
+                                  u"conversations,messages"_s, u"200,2000"_s);
+    const QCommandLineOption data(u"data"_s, u"Keep the data in another folder."_s, u"folder"_s);
+    const QCommandLineOption open(u"open"_s, u"Begin with a conversation."_s, u"key"_s);
+    const QCommandLineOption screenshot(u"screenshot"_s, u"Save a picture of the window and quit."_s, u"file"_s);
+    const QCommandLineOption theme(u"theme"_s, u"Look: light, dark, or else as the system."_s, u"name"_s);
+    const QCommandLineOption bench(u"bench"_s, u"Measure the performance, write it down and quit."_s, u"file"_s);
+    const QCommandLineOption screen(u"screen"_s, u"Open on this display, counted from 1."_s, u"number"_s);
+    const QCommandLineOption hidden(u"hidden"_s, u"Begin in the system tray."_s);
     parser.addOptions({demo, data, open, screenshot, theme, bench, screen, hidden});
     parser.process(app);
 
@@ -78,7 +79,10 @@ int main(int argc, char *argv[])
         const QString folder = parser.isSet(data) ? parser.value(data)
                                                   : QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
         if (!QDir().mkpath(folder))
-            return showNotice(app, u"Không tạo được thư mục dữ liệu: "_s + QDir::toNativeSeparators(folder), parser.value(theme));
+            return showNotice(app, words(u"start.noFolder"_s, {{u"folder"_s, QDir::toNativeSeparators(folder)}}), parser.value(theme));
+        settings = QDir(folder).filePath(u"interface.ini"_s);
+        Preferences::instance().keepIn(settings);
+        Language::instance().lookIn(QDir(folder).filePath(u"languages"_s));
         lock = std::make_unique<QLockFile>(QDir(folder).filePath(u"running.lock"_s));
         lock->setStaleLockTime(0); // Only a crash leaves one behind, and then its process is gone.
         const QString address = QStringLiteral(APP_ID) + QString::number(qHash(QDir(folder).canonicalPath()), 16);
@@ -87,17 +91,15 @@ int main(int argc, char *argv[])
             running.connectToServer(address);
             if (running.waitForConnected(2000))
                 return 0; // It comes to the front.
-            return showNotice(app, QStringLiteral(APP_NAME) + u" đang chạy rồi."_s, parser.value(theme));
+            return showNotice(app, words(u"start.running"_s), parser.value(theme));
         }
         QLocalServer::removeServer(address);
         callers.setSocketOptions(QLocalServer::UserAccessOption);
         callers.listen(address);
         core = CoreClient::open(folder);
-        settings = QDir(folder).filePath(u"interface.ini"_s);
-        Preferences::instance().keepIn(settings);
     }
     if (!core)
-        return showNotice(app, u"Không mở được dữ liệu của %1. Các tệp vẫn còn nguyên."_s.arg(app.applicationDisplayName()), parser.value(theme));
+        return showNotice(app, words(u"start.unreadable"_s), parser.value(theme));
 
     AccountController accounts(core.get(), settings);
     LoginController login(core.get());
@@ -186,17 +188,18 @@ int main(int argc, char *argv[])
     QObject::connect(&messages, &MessageModel::conversationKeyChanged, &notifier, updateSight);
     if (tray) {
         QObject::connect(&notifier, &Notifier::unreadChanged, tray.get(), [&] { tray->setUnread(notifier.unread()); });
+        QObject::connect(&Language::instance(), &Language::changed, tray.get(), [&] { tray->setUnread(notifier.unread()); });
         QObject::connect(&notifier, &Notifier::arrived, tray.get(),
                          [&](const QString &account, const QString &key, const QString &title, const QString &text, int others) {
                              newsAccount = account;
                              newsKey = key;
                              if (!choices.notify())
                                  return;
-                             const QString more = others > 0 ? u"\nvà %1 cuộc trò chuyện khác"_s.arg(others) : QString();
+                             const QString more = others > 0 ? u'\n' + words(u"news.more"_s, {{u"count"_s, others}}) : QString();
                              if (choices.notifyContent())
                                  tray->notify(title.isEmpty() ? app.applicationDisplayName() : title, text + more);
                              else
-                                 tray->notify(app.applicationDisplayName(), u"Bạn có tin nhắn mới"_s);
+                                 tray->notify(app.applicationDisplayName(), words(u"news.hidden"_s));
                          });
         QObject::connect(tray.get(), &Tray::notificationChosen, &app, [&] {
             accounts.setCurrent(newsAccount);

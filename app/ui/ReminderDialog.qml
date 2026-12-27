@@ -16,8 +16,8 @@ Question {
     }
 
     objectName: "reminderDialog"
-    title: "Tạo nhắc hẹn"
-    message: "Mọi người trong cuộc trò chuyện đều được nhắc."
+    title: Words.of("reminder.create")
+    message: Words.of("reminder.forEveryone")
     onOpened: words.forceActiveFocus()
 
     Connections {
@@ -33,7 +33,7 @@ Question {
             id: words
             objectName: "reminderTitle"
             width: parent.width
-            placeholderText: "Nội dung"
+            placeholderText: Words.of("reminder.title")
             maximumLength: 200
             onAccepted: dialog.submit()
         }
@@ -46,7 +46,7 @@ Question {
                 objectName: "reminderDay"
                 width: parent.width - clock.width - 10
                 text: dialog.reminders.dayOf(dialog.reminders.soon())
-                placeholderText: "Ngày/tháng/năm"
+                placeholderText: Words.of("reminder.day")
                 inputMethodHints: Qt.ImhDate
                 wrong: text !== "" && dialog.time === 0
                 onAccepted: dialog.submit()
@@ -56,7 +56,7 @@ Question {
                 objectName: "reminderTime"
                 width: 110
                 text: Qt.formatTime(new Date(dialog.reminders.soon()), "HH:mm")
-                placeholderText: "Giờ:phút"
+                placeholderText: Words.of("reminder.time")
                 inputMethodHints: Qt.ImhTime
                 wrong: text !== "" && dialog.time === 0
                 onAccepted: dialog.submit()
@@ -64,27 +64,27 @@ Question {
         }
         Text {
             width: parent.width
-            text: dialog.time > 0 ? dialog.reminders.inWords(dialog.time) : "Ngày giờ chưa đúng hoặc đã qua, ví dụ 28/12/2026 và 9:00"
+            text: dialog.time > 0 ? dialog.reminders.inWords(dialog.time) : Words.of("reminder.wrongTime")
             wrapMode: Text.Wrap
             color: dialog.time > 0 ? Theme.dim : Theme.error
             font.pixelSize: 13
         }
         Segmented {
-            options: [{ value: ReminderModel.Never, text: "Một lần" }, { value: ReminderModel.Daily, text: "Hằng ngày" },
-                      { value: ReminderModel.Weekly, text: "Hằng tuần" }, { value: ReminderModel.Monthly, text: "Hằng tháng" }]
+            options: [{ value: ReminderModel.Never, text: Words.of("reminder.once") }, { value: ReminderModel.Daily, text: Words.of("reminder.daily") },
+                      { value: ReminderModel.Weekly, text: Words.of("reminder.weekly") }, { value: ReminderModel.Monthly, text: Words.of("reminder.monthly") }]
             value: dialog.repeat
             onChosen: value => dialog.repeat = value
         }
     }
     buttons: [
         ActionButton {
-            text: "Hủy"
+            text: Words.of("app.cancel")
             onClicked: dialog.close()
         },
         ActionButton {
             objectName: "createReminder"
             kind: "main"
-            text: "Tạo"
+            text: Words.of("reminder.confirm")
             enabled: dialog.ready
             onClicked: dialog.submit()
         }

@@ -101,7 +101,7 @@ Rectangle {
                 visible: !view.atPeople
                 anchors { left: parent.left; right: parent.right; leftMargin: 12; rightMargin: 12; verticalCenter: parent.verticalCenter }
                 implicitHeight: 38
-                placeholderText: "Tìm kiếm"
+                placeholderText: Words.of("app.search")
                 Accessible.name: placeholderText
                 // The conversation to look in, or empty for all.
                 property string within
@@ -113,7 +113,7 @@ Rectangle {
                 x: 20
                 height: parent.height
                 verticalAlignment: Text.AlignVCenter
-                text: "Bạn bè"
+                text: Words.of("people.title")
                 color: Theme.text
                 font { pixelSize: 20; weight: Font.DemiBold }
             }
@@ -174,9 +174,9 @@ Rectangle {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
-                text: view.conversations.filter === "unread" ? "Bạn đã đọc hết tin nhắn."
-                      : view.conversations.filter !== "" ? "Chưa có cuộc trò chuyện nào mang nhãn này."
-                      : "Máy này chưa có tin nhắn nào.\nTin mới sẽ hiện ở đây."
+                text: view.conversations.filter === "unread" ? Words.of("chats.allRead")
+                      : view.conversations.filter !== "" ? Words.of("chats.noneWithLabel")
+                      : Words.of("chats.none")
                 lineHeight: 1.2
                 color: Theme.dim
                 font.pixelSize: 14
@@ -185,7 +185,7 @@ Rectangle {
                 objectName: "findSomeone"
                 visible: view.conversations.filter === ""
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: "Nhắn cho bạn bè"
+                text: Words.of("chats.writeToFriends")
                 onClicked: rail.section = "people"
             }
         }
@@ -223,7 +223,7 @@ Rectangle {
         Text {
             anchors.centerIn: parent
             visible: !view.chosen
-            text: "Chọn một cuộc trò chuyện để bắt đầu"
+            text: Words.of("chats.choose")
             textFormat: Text.PlainText
             color: Theme.dim
             font.pixelSize: 15
@@ -259,7 +259,7 @@ Rectangle {
                     objectName: "typing"
                     visible: view.messages.typing
                     anchors { left: name.left; top: name.bottom }
-                    text: "Đang nhập…"
+                    text: Words.of("chat.typing")
                     color: Theme.dim
                     font.pixelSize: 13
                 }
@@ -268,7 +268,7 @@ Rectangle {
                     objectName: "searchHere"
                     anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
                     drawing: "search"
-                    text: "Tìm trong cuộc trò chuyện này"
+                    text: Words.of("chat.search")
                     onClicked: {
                         rail.section = "chats";
                         search.within = view.messages.conversationKey;
@@ -352,7 +352,7 @@ Rectangle {
             Text {
                 anchors.centerIn: list
                 visible: list.count === 0 && !view.messages.loading
-                text: "Chưa có tin nhắn nào trên máy này"
+                text: Words.of("chat.empty")
                 color: Theme.dim
                 font.pixelSize: 14
             }
@@ -379,7 +379,7 @@ Rectangle {
 
                     Text {
                         anchors.centerIn: parent
-                        text: "Thả vào đây để gửi tới " + view.title
+                        text: Words.of("chat.drop", { name: view.title })
                         textFormat: Text.PlainText
                         color: Theme.accent
                         font { pixelSize: 17; weight: Font.DemiBold }
@@ -393,7 +393,7 @@ Rectangle {
                 drafts: view.messages
                 conversation: view.messages.draftName
                 ready: !view.ended
-                placeholder: ready ? "Nhập tin nhắn tới " + view.title : "Đăng nhập lại để gửi tin"
+                placeholder: ready ? Words.of("composer.hint", { name: view.title }) : Words.of("composer.signedOut")
                 onPicturesWanted: view.chooseFiles(true)
                 onReminderWanted: reminderDialog.active = true
                 onFilesWanted: view.chooseFiles(false)
@@ -413,18 +413,18 @@ Rectangle {
         active: false
         sourceComponent: Question {
             id: check
-            title: "Gửi lại tin này?"
-            message: "Chưa rõ tin đã gửi hay chưa. Kiểm tra trên điện thoại trước khi gửi lại."
+            title: Words.of("sendAgain.title")
+            message: Words.of("sendAgain.message")
             onClosed: checkQuestion.active = false
             buttons: [
                 ActionButton {
-                    text: "Để sau"
+                    text: Words.of("sendAgain.later")
                     onClicked: check.close()
                 },
                 ActionButton {
                     objectName: "sendAnyway"
                     kind: "main"
-                    text: "Vẫn gửi lại"
+                    text: Words.of("sendAgain.confirm")
                     onClicked: {
                         view.messages.retry(checkQuestion.localId);
                         check.close();
@@ -470,9 +470,9 @@ Rectangle {
         property bool picturesOnly
         active: false
         sourceComponent: FileDialog {
-            title: chooser.picturesOnly ? "Chọn ảnh" : "Chọn tệp"
+            title: chooser.picturesOnly ? Words.of("files.choosePictures") : Words.of("files.chooseFiles")
             fileMode: FileDialog.OpenFiles
-            nameFilters: chooser.picturesOnly ? ["Ảnh (*.jpg *.jpeg *.png *.webp)"] : []
+            nameFilters: chooser.picturesOnly ? [Words.of("files.pictures") + " (*.jpg *.jpeg *.png *.webp)"] : []
             onAccepted: {
                 view.offerFiles(selectedFiles);
                 chooser.active = false;
@@ -486,18 +486,18 @@ Rectangle {
         active: false
         sourceComponent: Question {
             id: hiding
-            title: "Xóa tin này ở phía bạn?"
-            message: "Tin sẽ mất trên máy này và các thiết bị khác của bạn. Người khác vẫn thấy tin."
+            title: Words.of("hide.title")
+            message: Words.of("hide.message")
             onClosed: hideQuestion.active = false
             buttons: [
                 ActionButton {
-                    text: "Hủy"
+                    text: Words.of("app.cancel")
                     onClicked: hiding.close()
                 },
                 ActionButton {
                     objectName: "confirmHide"
                     kind: "danger"
-                    text: "Xóa"
+                    text: Words.of("app.delete")
                     onClicked: {
                         view.messages.hide(hideQuestion.localId);
                         hiding.close();
@@ -511,19 +511,19 @@ Rectangle {
         active: false
         sourceComponent: Question {
             id: signOut
-            title: (view.ended ? "Xóa dữ liệu của " : "Đăng xuất ") + (view.accounts.name || Theme.unnamed) + "?"
-            message: view.ended ? "Tin nhắn đã lưu trên máy này sẽ mất và không lấy lại được. Tin trên điện thoại không bị ảnh hưởng."
-                                    : "Tin nhắn vẫn được giữ trên máy này. Lần sau đăng nhập lại là thấy ngay."
+            title: Words.of(view.ended ? "signOut.deleteTitle" : "signOut.title", { name: view.accounts.name || Theme.unnamed })
+            message: view.ended ? Words.of("signOut.deleteMessage")
+                                    : Words.of("signOut.message")
             onClosed: signOutQuestion.active = false
             buttons: [
                 ActionButton {
-                    text: "Hủy"
+                    text: Words.of("app.cancel")
                     onClicked: signOut.close()
                 },
                 ActionButton {
                     objectName: "confirmSignOut"
                     kind: "danger"
-                    text: view.ended ? "Xóa" : deleteToo.checked ? "Đăng xuất và xóa" : "Đăng xuất"
+                    text: view.ended ? Words.of("app.delete") : deleteToo.checked ? Words.of("signOut.confirmBoth") : Words.of("signOut.confirm")
                     onClicked: {
                         const wholly = view.ended || deleteToo.checked;
                         signOut.close();
@@ -541,7 +541,7 @@ Rectangle {
                 id: deleteToo
                 visible: !view.ended
                 height: visible ? implicitHeight : 0
-                text: "Xóa luôn tin nhắn đã lưu trên máy này"
+                text: Words.of("signOut.deleteToo")
             }
         }
     }

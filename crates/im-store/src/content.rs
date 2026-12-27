@@ -12,7 +12,7 @@ pub(crate) const COLUMNS: &str = "a.url, a.thumb, a.name, a.size, a.width, a.hei
 pub(crate) const JOINS: &str =
     "LEFT JOIN attachments a ON a.message = m.id LEFT JOIN quotes q ON q.message = m.id";
 
-const KINDS: [MessageKind; 14] = [
+const KINDS: [MessageKind; 15] = [
     MessageKind::Text,
     MessageKind::Unsupported,
     MessageKind::Photo,
@@ -27,6 +27,7 @@ const KINDS: [MessageKind; 14] = [
     MessageKind::Location,
     MessageKind::Reminder,
     MessageKind::BankCard,
+    MessageKind::Drawn,
 ];
 
 /// The numbers are stored, so entries of `KINDS` never move.

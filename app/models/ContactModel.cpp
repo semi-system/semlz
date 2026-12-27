@@ -1,5 +1,6 @@
 #include "ContactModel.h"
 
+#include "ContentText.h"
 #include "Names.h"
 #include "PictureProvider.h"
 
@@ -7,6 +8,10 @@
 
 ContactModel::ContactModel(CoreClient *core, QObject *parent) : RowModel(parent), m_core(core)
 {
+    connect(&Language::instance(), &Language::changed, this, [this] {
+        ++m_revision;
+        emit updated();
+    });
     if (!core)
         return;
     connect(core, &CoreClient::contactsChanged, this, [this](const QString &account) {
@@ -52,7 +57,7 @@ void ContactModel::select()
     const QStringList words = Names::plain(m_filter).split(u' ', Qt::SkipEmptyParts);
     QList<ContactRow> chosen = m_all;
     chosen.removeIf([&](const ContactRow &contact) {
-        const QString name = Names::plain(contact.name);
+        const QString name = Names::plain(nameText(contact.name));
         return !std::ranges::all_of(words, [&](const QString &word) { return name.contains(word); });
     });
     replaceRows(m_rows, chosen, [](const ContactRow &row) { return row.key; });
@@ -61,7 +66,7 @@ void ContactModel::select()
 QString ContactModel::nameOf(const QString &key) const
 {
     const auto found = std::ranges::find(m_all, key, &ContactRow::key);
-    return found == m_all.end() ? QString() : found->name;
+    return found == m_all.end() ? QString() : nameText(found->name);
 }
 
 QString ContactModel::avatarOf(const QString &key) const
@@ -85,7 +90,7 @@ QVariant ContactModel::data(const QModelIndex &index, int role) const
         return row->key;
     case NameRole:
     case Qt::DisplayRole:
-        return row->name;
+        return nameText(row->name);
     case GroupRole:
         return row->key.startsWith(u"g:");
     case AvatarRole:

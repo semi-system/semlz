@@ -1,196 +1,196 @@
-# Hợp đồng giao tiếp với máy chủ
+# Contract with the server
 
-Mỗi yêu cầu HTTP và mỗi loại khung WebSocket có một tệp mẫu ở đây: gửi gì, nhận về gì, mã lỗi, điều cần lưu ý. Khi làm chức năng
-mới hay sửa lỗi, đọc mẫu ở đây trước; không cần đọc lại nhật ký hay phân tích lại phản hồi.
+Every HTTP request and every kind of WebSocket frame has a sample file here: what is sent, what comes back, error codes, and what to watch out for. For a new function or
+a fix, read the sample first; there is no need to read logs or to work out the answers again.
 
-- `http/<dịch vụ>/<đường dẫn>.json`: tên dịch vụ là tên trong `zpw_service_map_v3`.
-- `socket/<cmd>-<sub>.json`: `sent` là khung ta gửi, `received` là khung nhận về.
-- `pages/`: trang mà dịch vụ tự vẽ cho một số tin, như tài khoản ngân hàng; đã rút gọn, mọi giá trị là bịa.
-- [docs/protocol](../docs/protocol/README.md) giải thích cách mã hóa, đăng nhập và ý nghĩa; ở đây là hình dạng chính xác.
+- `http/<service>/<path>.json`: the services are named as in `zpw_service_map_v3`.
+- `socket/<cmd>-<sub>.json`: `sent` is the frame we send, `received` the one we get.
+- `pages/`: pages that the service draws for some messages, such as bank accounts; shortened, with invented values.
+- [docs/protocol](../docs/protocol/README.md) explains the encryption, signing in and the meaning; here is the exact form.
 
-## Đọc một tệp mẫu
+## Reading a sample
 
-| Phần | Nghĩa |
+| Part | Meaning |
 |---|---|
-| `what` | Dùng để làm gì |
-| `seen` | Ngày ghi được phản hồi thật; `null` là chưa, khi đó `notes` nói mẫu lấy từ đâu |
-| `request.params`, `sent.body` | Trước khi mã hóa |
-| `response`, `received` | Sau khi giải mã. `response` là phần `data` bên trong mọi lớp vỏ |
-| `errors` | Mã lỗi → nghĩa |
+| `what` | What it is for |
+| `seen` | When a real answer was recorded; `null` if never, and then `notes` tells where the sample comes from |
+| `request.params`, `sent.body` | Before they are encrypted |
+| `response`, `received` | After they were decrypted. `response` is the `data` inside all envelopes |
+| `errors` | Error code → meaning |
 
-Mọi giá trị có thể cho biết ai hay cái gì đều đã bị thay trước khi ghi ra đĩa:
+Every value that could tell who or what was replaced before it was written to disk:
 
-| Trong mẫu | Bản gốc |
+| In a sample | Originally |
 |---|---|
-| `<chuỗi 12>` | Chữ dài 12 ký tự |
-| `1000000000000000012` | Mã hoặc số lớn, giữ nguyên số chữ số. Cùng một số trong một lần ghi là cùng một thứ |
-| `1700000000123`, `1700000123` | Thời điểm, mili giây hoặc giây |
-| `https://x.zdn.vn/x.jpg` | Địa chỉ, chỉ giữ tên miền chính và đuôi |
+| `<text 12>` | Text of 12 characters |
+| `1000000000000000012` | An id or a large number, with as many digits. The same number within one recording is the same thing |
+| `1700000000123`, `1700000123` | A time in ms or seconds |
+| `https://x.zdn.vn/x.jpg` | An address, of which only the main domain and the ending are kept |
 
-Số từ 999 trở xuống và tên trường được giữ. Danh sách chỉ giữ một mục cho mỗi loại, gộp mọi trường đã thấy, nên một mục có thể có nhiều
-trường hơn một phản hồi thật.
+Numbers up to 999 and the names of fields are kept. Lists only keep one entry of each kind, with every field that was seen, so an entry may have more fields than a real
+one.
 
-## Ghi thêm hoặc ghi lại
+## Recording more, or again
 
-Trên một bản sao của thư mục dữ liệu, khi ứng dụng đang tắt:
+On a copy of the data folder, while the application is closed:
 
 ```bash
 cargo build --release -p im-engine --features record --examples
-SEMLZ_RECORD=ghi look DATA semlz 15             # hàng đợi, danh sách; chỉ đọc
-SEMLZ_RECORD=ghi try_out DATA semlz "chữ" TỆP…  # gửi vào "Tài liệu của tôi"
-SEMLZ_RECORD=ghi ask DATA semlz câu-hỏi.json    # endpoint bất kỳ chưa có trong mã
-python3 tools/contract.py take ghi              # gộp vào đây
-python3 tools/contract.py index                 # viết lại mục lục
+SEMLZ_RECORD=rec look DATA semlz 15              # queues and lists; only reads
+SEMLZ_RECORD=rec try_out DATA semlz "text" FILE… # sends to one's own notes
+SEMLZ_RECORD=rec ask DATA semlz questions.json   # any address that the code does not use yet
+python3 tools/contract.py take rec               # takes the recordings over
+python3 tools/contract.py index                  # writes the index again
 ```
 
-Sau đó điền `what` cho tệp mới. `tools/contract.py check` chạy trong `tools/check.sh` và CI: báo lỗi khi mã gọi một đường dẫn chưa
-có mẫu, mẫu có dữ liệu trông như thật, hoặc mục lục cũ. `crates/im-chat/tests/contract.rs` đọc chính các mẫu này bằng mã của Semlz.
+Then fill in `what` for new files. `tools/contract.py check` runs in `tools/check.sh` and CI. It fails if the code uses an address without a sample, if a sample looks as if it
+held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads these samples with the code of Semlz.
 
-## Mục lục
+## Index
 
-<!-- bắt đầu mục lục -->
+<!-- index -->
 
-### HTTP, dịch vụ `ai_features`
+### HTTP, service `ai_features`
 
-| Mẫu | Việc | Đã thấy thật | Mã |
+| Sample | What for | Seen for real | Code |
 |---|---|---|---|
-| [POST /api/aifeatures/voice2text](http/ai_features/aifeatures.voice2text.json) | Chuyển một tin thoại thành chữ | 2026-12-27 | [voice.rs](../crates/im-chat/src/voice.rs) |
+| [POST /api/aifeatures/voice2text](http/ai_features/aifeatures.voice2text.json) | Turns a voice message into text | 2026-12-27 | [voice.rs](../crates/im-chat/src/voice.rs) |
 
-### HTTP, dịch vụ `auth`
+### HTTP, service `auth`
 
-| Mẫu | Việc | Đã thấy thật | Mã |
+| Sample | What for | Seen for real | Code |
 |---|---|---|---|
-| [GET /api/login/getLoginInfo](http/auth/login.getLoginInfo.json) | Khóa phiên, danh sách máy chủ, cấu hình | 2026-12-27 | [info.rs](../crates/im-auth/src/info.rs) |
-| [POST /api/login/loginByPasswv2](http/auth/login.loginByPasswv2.json) | Đăng nhập bằng số điện thoại và mật khẩu | chưa | [password.rs](../crates/im-auth/src/password.rs) |
-| [GET /api/login/reqqr](http/auth/login.reqqr.json) | Xin mã QR để đăng nhập | chưa | [qr.rs](../crates/im-auth/src/qr.rs) |
-| [GET /api/setting/me](http/auth/setting.me.json) | Cài đặt của tài khoản, chung cho mọi thiết bị | 2026-12-27 | [settings.rs](../crates/im-auth/src/settings.rs) |
-| [GET /api/setting/update](http/auth/setting.update.json) | Đổi cài đặt của tài khoản | 2026-12-27 | [settings.rs](../crates/im-auth/src/settings.rs) |
+| [GET /api/login/getLoginInfo](http/auth/login.getLoginInfo.json) | Session key, list of servers, configuration | 2026-12-27 | [info.rs](../crates/im-auth/src/info.rs) |
+| [POST /api/login/loginByPasswv2](http/auth/login.loginByPasswv2.json) | Signs in with phone number and password | no | [password.rs](../crates/im-auth/src/password.rs) |
+| [GET /api/login/reqqr](http/auth/login.reqqr.json) | Asks for a QR code to sign in | no | [qr.rs](../crates/im-auth/src/qr.rs) |
+| [GET /api/setting/me](http/auth/setting.me.json) | Settings of the account, for all of its devices | 2026-12-27 | [settings.rs](../crates/im-auth/src/settings.rs) |
+| [GET /api/setting/update](http/auth/setting.update.json) | Changes settings of the account | 2026-12-27 | [settings.rs](../crates/im-auth/src/settings.rs) |
 
-### HTTP, dịch vụ `chat`
+### HTTP, service `chat`
 
-| Mẫu | Việc | Đã thấy thật | Mã |
+| Sample | What for | Seen for real | Code |
 |---|---|---|---|
-| [POST /api/message/delete](http/chat/message.delete.json) | Xóa tin ở phía mình | 2026-12-27 | [remove.rs](../crates/im-chat/src/remove.rs) |
-| [POST /api/message/quote](http/chat/message.quote.json) | Trả lời một tin | 2026-12-27 | [send.rs](../crates/im-chat/src/send.rs) |
-| [POST /api/message/seenv2](http/chat/message.seenv2.json) | Báo đã xem | chưa | [receipts.rs](../crates/im-chat/src/receipts.rs) |
-| [POST /api/message/sms](http/chat/message.sms.json) | Gửi chữ cho một người | 2026-12-27 | [send.rs](../crates/im-chat/src/send.rs) |
-| [POST /api/message/sticker](http/chat/message.sticker.json) | Gửi nhãn dán cho một người | 2026-12-27 | [send.rs](../crates/im-chat/src/send.rs) |
-| [POST /api/message/typing](http/chat/message.typing.json) | Báo đang nhập | chưa | [receipts.rs](../crates/im-chat/src/receipts.rs) |
-| [POST /api/message/undo](http/chat/message.undo.json) | Thu hồi tin của mình với mọi người | 2026-12-27 | [remove.rs](../crates/im-chat/src/remove.rs) |
+| [POST /api/message/delete](http/chat/message.delete.json) | Deletes messages on our side | 2026-12-27 | [remove.rs](../crates/im-chat/src/remove.rs) |
+| [POST /api/message/quote](http/chat/message.quote.json) | Replies to a message | 2026-12-27 | [send.rs](../crates/im-chat/src/send.rs) |
+| [POST /api/message/seenv2](http/chat/message.seenv2.json) | Tells that we have seen a message | no | [receipts.rs](../crates/im-chat/src/receipts.rs) |
+| [POST /api/message/sms](http/chat/message.sms.json) | Sends text to one person | 2026-12-27 | [send.rs](../crates/im-chat/src/send.rs) |
+| [POST /api/message/sticker](http/chat/message.sticker.json) | Sends a sticker to one person | 2026-12-27 | [send.rs](../crates/im-chat/src/send.rs) |
+| [POST /api/message/typing](http/chat/message.typing.json) | Tells that we are typing | no | [receipts.rs](../crates/im-chat/src/receipts.rs) |
+| [POST /api/message/undo](http/chat/message.undo.json) | Recalls a message of ours for everyone | 2026-12-27 | [remove.rs](../crates/im-chat/src/remove.rs) |
 
-### HTTP, dịch vụ `conversation`
+### HTTP, service `conversation`
 
-| Mẫu | Việc | Đã thấy thật | Mã |
+| Sample | What for | Seen for real | Code |
 |---|---|---|---|
-| [GET /api/conv/autodelete/getConvers](http/conversation/conv.autodelete.getConvers.json) | Các hội thoại có tin tự xóa | 2026-12-27 | chưa dùng |
-| [GET /api/conv/getUnreadMark](http/conversation/conv.getUnreadMark.json) | Các hội thoại được đánh dấu chưa đọc bằng tay | 2026-12-27 | chưa dùng |
-| [GET /api/hiddenconvers/get-all](http/conversation/hiddenconvers.get-all.json) | Các hội thoại bị ẩn và mã PIN | 2026-12-27 | chưa dùng |
-| [GET /api/pinconvers/list](http/conversation/pinconvers.list.json) | Các hội thoại đã ghim | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
-| [POST /api/pinconvers/updatev2](http/conversation/pinconvers.updatev2.json) | Ghim, bỏ ghim hội thoại | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
-| [GET /api/preloadconvers/get-last-msgs](http/conversation/preloadconvers.get-last-msgs.json) | Tin gần nhất của mọi hội thoại | 2026-12-27 | [history.rs](../crates/im-chat/src/history.rs) |
+| [GET /api/conv/autodelete/getConvers](http/conversation/conv.autodelete.getConvers.json) | Conversations whose messages delete themselves | 2026-12-27 | not used yet |
+| [GET /api/conv/getUnreadMark](http/conversation/conv.getUnreadMark.json) | Conversations marked as unread by hand | 2026-12-27 | not used yet |
+| [GET /api/hiddenconvers/get-all](http/conversation/hiddenconvers.get-all.json) | Hidden conversations and their PIN | 2026-12-27 | not used yet |
+| [GET /api/pinconvers/list](http/conversation/pinconvers.list.json) | Pinned conversations | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
+| [POST /api/pinconvers/updatev2](http/conversation/pinconvers.updatev2.json) | Pins or unpins a conversation | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
+| [GET /api/preloadconvers/get-last-msgs](http/conversation/preloadconvers.get-last-msgs.json) | The latest message of every conversation | 2026-12-27 | [history.rs](../crates/im-chat/src/history.rs) |
 
-### HTTP, dịch vụ `file`
+### HTTP, service `file`
 
-| Mẫu | Việc | Đã thấy thật | Mã |
+| Sample | What for | Seen for real | Code |
 |---|---|---|---|
-| [POST /api/group/asyncfile/msg](http/file/group.asyncfile.msg.json) | Gửi tệp đã tải lên vào nhóm | chưa | [send.rs](../crates/im-chat/src/send.rs) |
-| [POST /api/group/asyncfile/upload](http/file/group.asyncfile.upload.json) | Tải một tệp cho nhóm | chưa | [upload.rs](../crates/im-media/src/upload.rs) |
-| [POST /api/group/photo_original/send](http/file/group.photo_original.send.json) | Gửi ảnh đã tải lên vào nhóm | chưa | [send.rs](../crates/im-chat/src/send.rs) |
-| [POST /api/message/asyncfile/msg](http/file/message.asyncfile.msg.json) | Gửi tệp đã tải lên | 2026-12-27 | [send.rs](../crates/im-chat/src/send.rs) |
-| [POST /api/message/asyncfile/upload](http/file/message.asyncfile.upload.json) | Tải một tệp lên, từng mảnh | 2026-12-27 | [upload.rs](../crates/im-media/src/upload.rs) |
-| [POST /api/message/photo_original/send](http/file/message.photo_original.send.json) | Gửi ảnh đã tải lên | 2026-12-27 | [send.rs](../crates/im-chat/src/send.rs) |
-| [POST /api/message/photo_original/upload](http/file/message.photo_original.upload.json) | Tải một ảnh lên, từng mảnh | 2026-12-27 | [upload.rs](../crates/im-media/src/upload.rs) |
+| [POST /api/group/asyncfile/msg](http/file/group.asyncfile.msg.json) | Sends an uploaded file to a group | no | [send.rs](../crates/im-chat/src/send.rs) |
+| [POST /api/group/asyncfile/upload](http/file/group.asyncfile.upload.json) | Uploads a file for a group | no | [upload.rs](../crates/im-media/src/upload.rs) |
+| [POST /api/group/photo_original/send](http/file/group.photo_original.send.json) | Sends an uploaded picture to a group | no | [send.rs](../crates/im-chat/src/send.rs) |
+| [POST /api/message/asyncfile/msg](http/file/message.asyncfile.msg.json) | Sends an uploaded file | 2026-12-27 | [send.rs](../crates/im-chat/src/send.rs) |
+| [POST /api/message/asyncfile/upload](http/file/message.asyncfile.upload.json) | Uploads a file, piece by piece | 2026-12-27 | [upload.rs](../crates/im-media/src/upload.rs) |
+| [POST /api/message/photo_original/send](http/file/message.photo_original.send.json) | Sends an uploaded picture | 2026-12-27 | [send.rs](../crates/im-chat/src/send.rs) |
+| [POST /api/message/photo_original/upload](http/file/message.photo_original.upload.json) | Uploads a picture, piece by piece | 2026-12-27 | [upload.rs](../crates/im-media/src/upload.rs) |
 
-### HTTP, dịch vụ `friend`
+### HTTP, service `friend`
 
-| Mẫu | Việc | Đã thấy thật | Mã |
+| Sample | What for | Seen for real | Code |
 |---|---|---|---|
-| [GET /api/friend/recommendsv2/list](http/friend/friend.recommendsv2.list.json) | Gợi ý kết bạn | 2026-12-27 | chưa dùng |
-| [GET /api/friend/requested/list](http/friend/friend.requested.list.json) | Lời mời kết bạn | 2026-12-27 | chưa dùng |
+| [GET /api/friend/recommendsv2/list](http/friend/friend.recommendsv2.list.json) | Suggested friends | 2026-12-27 | not used yet |
+| [GET /api/friend/requested/list](http/friend/friend.requested.list.json) | Requests to become friends | 2026-12-27 | not used yet |
 
-### HTTP, dịch vụ `group`
+### HTTP, service `group`
 
-| Mẫu | Việc | Đã thấy thật | Mã |
+| Sample | What for | Seen for real | Code |
 |---|---|---|---|
-| [POST /api/group/deletemsg](http/group/group.deletemsg.json) | Xóa tin trong nhóm ở phía mình | chưa | [remove.rs](../crates/im-chat/src/remove.rs) |
-| [GET /api/group/getlg/v4](http/group/group.getlg.v4.json) | Mã và phiên bản của các nhóm đang tham gia | 2026-12-27 | [lib.rs](../crates/im-contacts/src/lib.rs) |
-| [POST /api/group/getmg-v2](http/group/group.getmg-v2.json) | Thông tin của các nhóm | 2026-12-27 | [lib.rs](../crates/im-contacts/src/lib.rs) |
-| [GET /api/group/history](http/group/group.history.json) | Tin cũ của nhóm | chưa | [history.rs](../crates/im-chat/src/history.rs) |
-| [POST /api/group/mention](http/group/group.mention.json) | Gửi chữ có nhắc tên vào nhóm | chưa | [send.rs](../crates/im-chat/src/send.rs) |
-| [POST /api/group/quote](http/group/group.quote.json) | Trả lời một tin trong nhóm | chưa | [send.rs](../crates/im-chat/src/send.rs) |
-| [POST /api/group/seenv2](http/group/group.seenv2.json) | Báo đã xem trong nhóm | chưa | [receipts.rs](../crates/im-chat/src/receipts.rs) |
-| [POST /api/group/sendmsg](http/group/group.sendmsg.json) | Gửi chữ vào nhóm | chưa | [send.rs](../crates/im-chat/src/send.rs) |
-| [POST /api/group/sticker](http/group/group.sticker.json) | Gửi nhãn dán vào nhóm | chưa | [send.rs](../crates/im-chat/src/send.rs) |
-| [POST /api/group/typing](http/group/group.typing.json) | Báo đang nhập trong nhóm | chưa | [receipts.rs](../crates/im-chat/src/receipts.rs) |
-| [POST /api/group/undomsg](http/group/group.undomsg.json) | Thu hồi tin của mình trong nhóm | chưa | [remove.rs](../crates/im-chat/src/remove.rs) |
+| [POST /api/group/deletemsg](http/group/group.deletemsg.json) | Deletes messages of a group on our side | no | [remove.rs](../crates/im-chat/src/remove.rs) |
+| [GET /api/group/getlg/v4](http/group/group.getlg.v4.json) | Ids and versions of the groups we are in | 2026-12-27 | [lib.rs](../crates/im-contacts/src/lib.rs) |
+| [POST /api/group/getmg-v2](http/group/group.getmg-v2.json) | Details of groups | 2026-12-27 | [lib.rs](../crates/im-contacts/src/lib.rs) |
+| [GET /api/group/history](http/group/group.history.json) | Older messages of a group | no | [history.rs](../crates/im-chat/src/history.rs) |
+| [POST /api/group/mention](http/group/group.mention.json) | Sends text that mentions someone to a group | no | [send.rs](../crates/im-chat/src/send.rs) |
+| [POST /api/group/quote](http/group/group.quote.json) | Replies to a message in a group | no | [send.rs](../crates/im-chat/src/send.rs) |
+| [POST /api/group/seenv2](http/group/group.seenv2.json) | Tells a group that we have seen a message | no | [receipts.rs](../crates/im-chat/src/receipts.rs) |
+| [POST /api/group/sendmsg](http/group/group.sendmsg.json) | Sends text to a group | no | [send.rs](../crates/im-chat/src/send.rs) |
+| [POST /api/group/sticker](http/group/group.sticker.json) | Sends a sticker to a group | no | [send.rs](../crates/im-chat/src/send.rs) |
+| [POST /api/group/typing](http/group/group.typing.json) | Tells a group that we are typing | no | [receipts.rs](../crates/im-chat/src/receipts.rs) |
+| [POST /api/group/undomsg](http/group/group.undomsg.json) | Recalls a message of ours in a group | no | [remove.rs](../crates/im-chat/src/remove.rs) |
 
-### HTTP, dịch vụ `group_board`
+### HTTP, service `group_board`
 
-| Mẫu | Việc | Đã thấy thật | Mã |
+| Sample | What for | Seen for real | Code |
 |---|---|---|---|
-| [GET /api/board/listReminder](http/group_board/board.listReminder.json) | Lời nhắc trong nhóm | chưa | [reminders.rs](../crates/im-chat/src/reminders.rs) |
-| [POST /api/board/oneone/create](http/group_board/board.oneone.create.json) | Tạo lời nhắc cho hai người | 2026-12-27 | [reminders.rs](../crates/im-chat/src/reminders.rs) |
-| [GET /api/board/oneone/list](http/group_board/board.oneone.list.json) | Lời nhắc trong cuộc trò chuyện hai người | 2026-12-27 | [reminders.rs](../crates/im-chat/src/reminders.rs) |
-| [POST /api/board/oneone/remove](http/group_board/board.oneone.remove.json) | Xóa lời nhắc của hai người | 2026-12-27 | [reminders.rs](../crates/im-chat/src/reminders.rs) |
-| [POST /api/board/topic/createv2](http/group_board/board.topic.createv2.json) | Tạo lời nhắc trong nhóm | chưa | [reminders.rs](../crates/im-chat/src/reminders.rs) |
-| [POST /api/board/topic/remove](http/group_board/board.topic.remove.json) | Xóa lời nhắc trong nhóm | chưa | [reminders.rs](../crates/im-chat/src/reminders.rs) |
+| [GET /api/board/listReminder](http/group_board/board.listReminder.json) | Reminders of a group | no | [reminders.rs](../crates/im-chat/src/reminders.rs) |
+| [POST /api/board/oneone/create](http/group_board/board.oneone.create.json) | Makes a reminder for two people | 2026-12-27 | [reminders.rs](../crates/im-chat/src/reminders.rs) |
+| [GET /api/board/oneone/list](http/group_board/board.oneone.list.json) | Reminders of a conversation of two | 2026-12-27 | [reminders.rs](../crates/im-chat/src/reminders.rs) |
+| [POST /api/board/oneone/remove](http/group_board/board.oneone.remove.json) | Removes a reminder of two people | 2026-12-27 | [reminders.rs](../crates/im-chat/src/reminders.rs) |
+| [POST /api/board/topic/createv2](http/group_board/board.topic.createv2.json) | Makes a reminder in a group | no | [reminders.rs](../crates/im-chat/src/reminders.rs) |
+| [POST /api/board/topic/remove](http/group_board/board.topic.remove.json) | Removes a reminder in a group | no | [reminders.rs](../crates/im-chat/src/reminders.rs) |
 
-### HTTP, dịch vụ `label`
+### HTTP, service `label`
 
-| Mẫu | Việc | Đã thấy thật | Mã |
+| Sample | What for | Seen for real | Code |
 |---|---|---|---|
-| [GET /api/archivedchat/list](http/label/archivedchat.list.json) | Các hội thoại đã lưu trữ | 2026-12-27 | chưa dùng |
-| [GET /api/convlabel/get](http/label/convlabel.get.json) | Thẻ phân loại và hội thoại của từng thẻ | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
-| [POST /api/convlabel/update](http/label/convlabel.update.json) | Lưu lại mọi thẻ phân loại | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
+| [GET /api/archivedchat/list](http/label/archivedchat.list.json) | Archived conversations | 2026-12-27 | not used yet |
+| [GET /api/convlabel/get](http/label/convlabel.get.json) | Labels and their conversations | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
+| [POST /api/convlabel/update](http/label/convlabel.update.json) | Saves all labels | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
 
-### HTTP, dịch vụ `profile`
+### HTTP, service `profile`
 
-| Mẫu | Việc | Đã thấy thật | Mã |
+| Sample | What for | Seen for real | Code |
 |---|---|---|---|
-| [GET /api/social/friend/getfriends](http/profile/social.friend.getfriends.json) | Danh sách bạn bè | 2026-12-27 | [lib.rs](../crates/im-contacts/src/lib.rs) |
-| [POST /api/social/friend/getprofiles/v2](http/profile/social.friend.getprofiles.v2.json) | Hồ sơ của vài người | 2026-12-27 | chưa dùng |
-| [POST /api/social/group/members](http/profile/social.group.members.json) | Tên và ảnh của thành viên nhóm | chưa | [lib.rs](../crates/im-contacts/src/lib.rs) |
-| [GET /api/social/profile/getmute](http/profile/social.profile.getmute.json) | Các hội thoại đang tắt thông báo | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
-| [POST /api/social/profile/setmute](http/profile/social.profile.setmute.json) | Tắt, bật thông báo của một hội thoại | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
+| [GET /api/social/friend/getfriends](http/profile/social.friend.getfriends.json) | The list of friends | 2026-12-27 | [lib.rs](../crates/im-contacts/src/lib.rs) |
+| [POST /api/social/friend/getprofiles/v2](http/profile/social.friend.getprofiles.v2.json) | Profiles of some people | 2026-12-27 | not used yet |
+| [POST /api/social/group/members](http/profile/social.group.members.json) | Names and pictures of members of a group | no | [lib.rs](../crates/im-contacts/src/lib.rs) |
+| [GET /api/social/profile/getmute](http/profile/social.profile.getmute.json) | Silenced conversations | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
+| [POST /api/social/profile/setmute](http/profile/social.profile.setmute.json) | Silences a conversation, or no longer | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
 
-### HTTP, dịch vụ `reaction`
+### HTTP, service `reaction`
 
-| Mẫu | Việc | Đã thấy thật | Mã |
+| Sample | What for | Seen for real | Code |
 |---|---|---|---|
-| [POST /api/group/reaction](http/reaction/group.reaction.json) | Thả, gỡ cảm xúc trong nhóm | chưa | [reactions.rs](../crates/im-chat/src/reactions.rs) |
-| [POST /api/message/reaction](http/reaction/message.reaction.json) | Thả, gỡ cảm xúc | 2026-12-27 | [reactions.rs](../crates/im-chat/src/reactions.rs) |
+| [POST /api/group/reaction](http/reaction/group.reaction.json) | Reacts in a group, or takes it back | no | [reactions.rs](../crates/im-chat/src/reactions.rs) |
+| [POST /api/message/reaction](http/reaction/message.reaction.json) | Reacts, or takes it back | 2026-12-27 | [reactions.rs](../crates/im-chat/src/reactions.rs) |
 
-### HTTP, dịch vụ `sticker`
+### HTTP, service `sticker`
 
-| Mẫu | Việc | Đã thấy thật | Mã |
+| Sample | What for | Seen for real | Code |
 |---|---|---|---|
-| [GET /api/message/sticker/category/list/v2](http/sticker/message.sticker.category.list.v2.json) | Các bộ nhãn dán | 2026-12-27 | [stickers.rs](../crates/im-chat/src/stickers.rs) |
-| [GET /api/message/sticker/category/sticker_detail](http/sticker/message.sticker.category.sticker_detail.json) | Thông tin của vài nhãn dán | 2026-12-27 | [stickers.rs](../crates/im-chat/src/stickers.rs) |
-| [GET /api/message/sticker/personalized/list](http/sticker/message.sticker.personalized.list.json) | Các bộ nhãn dán của tài khoản | 2026-12-27 | [stickers.rs](../crates/im-chat/src/stickers.rs) |
-| [GET /api/message/sticker/search](http/sticker/message.sticker.search.json) | Tìm nhãn dán theo chữ | 2026-12-27 | [stickers.rs](../crates/im-chat/src/stickers.rs) |
+| [GET /api/message/sticker/category/list/v2](http/sticker/message.sticker.category.list.v2.json) | Sticker packs | 2026-12-27 | [stickers.rs](../crates/im-chat/src/stickers.rs) |
+| [GET /api/message/sticker/category/sticker_detail](http/sticker/message.sticker.category.sticker_detail.json) | Details of stickers | 2026-12-27 | [stickers.rs](../crates/im-chat/src/stickers.rs) |
+| [GET /api/message/sticker/personalized/list](http/sticker/message.sticker.personalized.list.json) | Sticker packs of the account | 2026-12-27 | [stickers.rs](../crates/im-chat/src/stickers.rs) |
+| [GET /api/message/sticker/search](http/sticker/message.sticker.search.json) | Finds stickers by words | 2026-12-27 | [stickers.rs](../crates/im-chat/src/stickers.rs) |
 
-### Khung WebSocket
+### WebSocket frames
 
-| Mẫu | Việc | Đã thấy thật | Mã |
+| Sample | What for | Seen for real | Code |
 |---|---|---|---|
-| [0001-1](socket/0001-1.json) | Khung đầu tiên: khóa của kết nối và các hàng đợi | 2026-12-27 | [realtime.rs](../crates/im-chat/src/realtime.rs) |
-| [0002-1](socket/0002-1.json) | Nhịp tim, ta gửi | chưa | [realtime.rs](../crates/im-chat/src/realtime.rs) |
-| [0501-0](socket/0501-0.json) | Tin mới, trò chuyện hai người | 2026-12-27 | [realtime.rs](../crates/im-chat/src/realtime.rs) |
-| [0502-0](socket/0502-0.json) | Người kia đã nhận, đã xem | 2026-12-27 | [receipts.rs](../crates/im-chat/src/receipts.rs) |
-| [0510-1](socket/0510-1.json) | Tin đã lỡ, trò chuyện hai người | 2026-12-27 | [realtime.rs](../crates/im-chat/src/realtime.rs) |
-| [0511-1](socket/0511-1.json) | Tin đã lỡ trong nhóm | 2026-12-27 | [realtime.rs](../crates/im-chat/src/realtime.rs) |
-| [0513-0](socket/0513-0.json) | Hàng đợi khác mà máy chủ liệt kê | 2026-12-27 | [realtime.rs](../crates/im-chat/src/realtime.rs) |
-| [0516-0](socket/0516-0.json) | Hàng đợi khác mà máy chủ liệt kê | 2026-12-27 | [realtime.rs](../crates/im-chat/src/realtime.rs) |
-| [0518-0](socket/0518-0.json) | Hàng đợi khác mà máy chủ liệt kê | 2026-12-27 | [realtime.rs](../crates/im-chat/src/realtime.rs) |
-| [0521-0](socket/0521-0.json) | Tin mới trong nhóm | chưa | [realtime.rs](../crates/im-chat/src/realtime.rs) |
-| [0601-0](socket/0601-0.json) | Báo việc xong: ảnh, tệp đã sẵn sàng | 2026-12-27 | [realtime.rs](../crates/im-chat/src/realtime.rs), [upload.rs](../crates/im-media/src/upload.rs) |
-| [0602-0](socket/0602-0.json) | Ai đang nhập | 2026-12-27 | [receipts.rs](../crates/im-chat/src/receipts.rs) |
-| [0603-1](socket/0603-1.json) | Những báo việc xong đã lỡ | 2026-12-27 | [realtime.rs](../crates/im-chat/src/realtime.rs) |
-| [0610-1](socket/0610-1.json) | Cảm xúc đã lỡ, trò chuyện hai người | 2026-12-27 | [reactions.rs](../crates/im-chat/src/reactions.rs) |
-| [0611-1](socket/0611-1.json) | Cảm xúc đã lỡ trong nhóm | 2026-12-27 | [reactions.rs](../crates/im-chat/src/reactions.rs) |
-| [0612-0](socket/0612-0.json) | Cảm xúc mới | 2026-12-27 | [reactions.rs](../crates/im-chat/src/reactions.rs) |
-| [0620-0](socket/0620-0.json) | Tệp của tin vừa gửi đã vào kho lưu trữ đám mây | 2026-12-27 | [realtime.rs](../crates/im-chat/src/realtime.rs) |
-| [0621-0](socket/0621-0.json) | Trạng thái kho lưu trữ đám mây | 2026-12-27 | [realtime.rs](../crates/im-chat/src/realtime.rs) |
-| [3000-0](socket/3000-0.json) | Phiên này đang được mở ở một nơi khác | 2026-12-27 | [realtime.rs](../crates/im-chat/src/realtime.rs) |
+| [0001-1](socket/0001-1.json) | The first frame: the connection's key and its queues | 2026-12-27 | [realtime.rs](../crates/im-chat/src/realtime.rs) |
+| [0002-1](socket/0002-1.json) | Heartbeat, sent by us | no | [realtime.rs](../crates/im-chat/src/realtime.rs) |
+| [0501-0](socket/0501-0.json) | New messages of conversations of two | 2026-12-27 | [realtime.rs](../crates/im-chat/src/realtime.rs) |
+| [0502-0](socket/0502-0.json) | The other side has received or seen something | 2026-12-27 | [receipts.rs](../crates/im-chat/src/receipts.rs) |
+| [0510-1](socket/0510-1.json) | Missed messages of conversations of two | 2026-12-27 | [realtime.rs](../crates/im-chat/src/realtime.rs) |
+| [0511-1](socket/0511-1.json) | Missed messages of groups | 2026-12-27 | [realtime.rs](../crates/im-chat/src/realtime.rs) |
+| [0513-0](socket/0513-0.json) | Another queue that the server lists | 2026-12-27 | [realtime.rs](../crates/im-chat/src/realtime.rs) |
+| [0516-0](socket/0516-0.json) | Another queue that the server lists | 2026-12-27 | [realtime.rs](../crates/im-chat/src/realtime.rs) |
+| [0518-0](socket/0518-0.json) | Another queue that the server lists | 2026-12-27 | [realtime.rs](../crates/im-chat/src/realtime.rs) |
+| [0521-0](socket/0521-0.json) | New messages of groups | no | [realtime.rs](../crates/im-chat/src/realtime.rs) |
+| [0601-0](socket/0601-0.json) | Something was done, such as an upload | 2026-12-27 | [realtime.rs](../crates/im-chat/src/realtime.rs), [upload.rs](../crates/im-media/src/upload.rs) |
+| [0602-0](socket/0602-0.json) | Who is typing | 2026-12-27 | [receipts.rs](../crates/im-chat/src/receipts.rs) |
+| [0603-1](socket/0603-1.json) | What was done and missed | 2026-12-27 | [realtime.rs](../crates/im-chat/src/realtime.rs) |
+| [0610-1](socket/0610-1.json) | Missed reactions of conversations of two | 2026-12-27 | [reactions.rs](../crates/im-chat/src/reactions.rs) |
+| [0611-1](socket/0611-1.json) | Missed reactions of groups | 2026-12-27 | [reactions.rs](../crates/im-chat/src/reactions.rs) |
+| [0612-0](socket/0612-0.json) | New reactions | 2026-12-27 | [reactions.rs](../crates/im-chat/src/reactions.rs) |
+| [0620-0](socket/0620-0.json) | The file of a message has reached the cloud storage | 2026-12-27 | [realtime.rs](../crates/im-chat/src/realtime.rs) |
+| [0621-0](socket/0621-0.json) | State of the cloud storage | 2026-12-27 | [realtime.rs](../crates/im-chat/src/realtime.rs) |
+| [3000-0](socket/3000-0.json) | This session was opened somewhere else | 2026-12-27 | [realtime.rs](../crates/im-chat/src/realtime.rs) |
 
-<!-- hết mục lục -->
+<!-- end of index -->

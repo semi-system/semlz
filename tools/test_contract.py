@@ -4,7 +4,7 @@ from pathlib import Path
 from contract import index, merged, personal, problems
 
 PLACE = Path("/c")
-ENTRY = {"what": "Gửi chữ", "seen": "2026-12-27", "request": {"method": "POST", "path": "/api/message/sms"}}
+ENTRY = {"what": "Sends text", "seen": "2026-12-27", "request": {"method": "POST", "path": "/api/message/sms"}}
 
 
 class Contract(unittest.TestCase):

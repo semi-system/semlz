@@ -14,7 +14,7 @@ Rectangle {
     color: hover.hovered ? Theme.hover : Theme.card
 
     Accessible.role: Accessible.Button
-    Accessible.name: "Nhắc hẹn: " + (next?.title ?? "")
+    Accessible.name: Words.of("reminder.named", { title: next?.title ?? "" })
     HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
     TapHandler { onTapped: all.active = true }
 
@@ -48,7 +48,7 @@ Rectangle {
     Text {
         id: more
         anchors { right: parent.right; rightMargin: 20; verticalCenter: parent.verticalCenter }
-        text: strip.others > 0 ? "+" + strip.others + " nhắc hẹn" : ""
+        text: strip.others > 0 ? Words.of("reminder.more", { count: strip.others }) : ""
         color: Theme.accent
         font.pixelSize: 13
     }
@@ -102,7 +102,7 @@ Rectangle {
                         anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
                         enabled: !strip.reminders.busy
                         drawing: "trash"
-                        text: "Xóa nhắc hẹn với mọi người"
+                        text: Words.of("reminder.remove")
                         onClicked: strip.reminders.remove(entry.modelData.id)
                     }
                 }

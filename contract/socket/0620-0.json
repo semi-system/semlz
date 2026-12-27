@@ -1,5 +1,5 @@
 {
-  "what": "Tệp của tin vừa gửi đã vào kho lưu trữ đám mây",
+  "what": "The file of a message has reached the cloud storage",
   "seen": "2026-12-27",
   "code": [
     "crates/im-chat/src/realtime.rs"
@@ -14,7 +14,7 @@
       "actionType": 1,
       "cliTs": 1700000000331,
       "mediaInfo": {
-        "checksum": "<chuỗi 32>",
+        "checksum": "<text 32>",
         "mediaSize": 10209
       },
       "msgInfo": {
@@ -27,13 +27,13 @@
         "srcId": "100000000000000067",
         "ts": 1700000000336
       },
-      "noiseId": "<chuỗi 24>",
+      "noiseId": "<text 24>",
       "ts": 1700000000337
     },
     "error_code": 0,
     "error_message": ""
   },
   "notes": [
-    "Semlz bỏ qua."
+    "Semlz ignores it."
   ]
 }

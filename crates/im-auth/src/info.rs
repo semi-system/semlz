@@ -103,7 +103,7 @@ pub(crate) async fn signed_get(
     result
 }
 
-/// A request from before the session exists: see "Trước khi đăng nhập" in envelope.md. The
+/// A request from before the session exists: see "Before signing in" in envelope.md. The
 /// server signs everything it receives, so nothing may be added to the address afterwards, except
 /// what login.md names.
 pub(crate) fn signed_url(

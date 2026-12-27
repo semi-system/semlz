@@ -73,7 +73,7 @@ Item {
                 visible: picture.status === Image.Error
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
-                text: "Không tải được ảnh. Bấm để thử lại."
+                text: Words.of("picture.failedRetry")
                 color: Theme.dim
                 font.pixelSize: 12
             }

@@ -1,5 +1,5 @@
 {
-  "what": "Hàng đợi khác mà máy chủ liệt kê",
+  "what": "Another queue that the server lists",
   "seen": "2026-12-27",
   "code": [
     "crates/im-chat/src/realtime.rs"
@@ -35,6 +35,6 @@
     "error_message": ""
   },
   "notes": [
-    "Luôn trống cho đến nay; chưa rõ dùng cho gì."
+    "Always empty so far; its purpose is unknown."
   ]
 }

@@ -34,7 +34,7 @@ pub(crate) fn state_number(state: MessageState) -> i64 {
     }
 }
 
-/// Follows "Nhận diện trùng" in docs/protocol/messages.md.
+/// Follows "Recognizing duplicates" in docs/protocol/messages.md.
 pub(crate) fn apply(
     db: &Connection,
     batch: Vec<IncomingMessage>,

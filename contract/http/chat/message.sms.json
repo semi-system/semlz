@@ -1,12 +1,12 @@
 {
-  "what": "Gửi chữ cho một người",
+  "what": "Sends text to one person",
   "seen": "2026-12-27",
   "request": {
     "method": "POST",
     "params": {
       "clientId": 1700000000311,
-      "imei": "<chuỗi 69>",
-      "message": "<chuỗi 13>",
+      "imei": "<text 69>",
+      "message": "<text 13>",
       "toid": "1000000000000000012",
       "ttl": 0
     },

@@ -35,7 +35,7 @@ struct LoginStatus
 };
 
 // The same order as in the engine's MessageKind.
-enum class MessageKind { Text, Unsupported, Photo, Sticker, File, Voice, Video, Gif, Link, Notice, Contact, Location, Reminder, BankCard };
+enum class MessageKind { Text, Unsupported, Photo, Sticker, File, Voice, Video, Gif, Link, Notice, Contact, Location, Reminder, BankCard, Drawn };
 
 struct ConversationRow
 {

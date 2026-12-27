@@ -1,5 +1,5 @@
 {
-  "what": "Nhịp tim, ta gửi",
+  "what": "Heartbeat, sent by us",
   "seen": null,
   "code": [
     "crates/im-chat/src/realtime.rs"

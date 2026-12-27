@@ -37,13 +37,13 @@ Item {
 
         Tab {
             objectName: "tab all"
-            text: "Tất cả"
+            text: Words.of("chats.all")
             current: tabs.conversations.filter === ""
             onClicked: tabs.conversations.filter = ""
         }
         Tab {
             objectName: "tab unread"
-            text: "Chưa đọc"
+            text: Words.of("chats.unread")
             current: tabs.conversations.filter === "unread"
             onClicked: tabs.conversations.filter = "unread"
         }
@@ -55,7 +55,7 @@ Item {
         anchors { right: parent.right; rightMargin: 20 }
         width: Math.min(implicitWidth, tabs.width - 180)
         rightPadding: 16
-        text: tabs.label?.name ?? "Nhãn"
+        text: tabs.label?.name ?? Words.of("chats.labels")
         current: tabs.label !== undefined
         onClicked: choice.active = true
 

@@ -241,11 +241,8 @@ fn what_only_the_service_can_draw_is_named() {
         "chat.webcontent",
         json!({"action": "zinstant.bankcard", "params": params}),
     );
-    assert_eq!(message.kind, MessageKind::Notice);
-    assert_eq!(
-        message.body,
-        "Tài khoản ngân hàng\nXem chi tiết trên điện thoại"
-    );
+    assert_eq!(message.kind, MessageKind::Drawn);
+    assert_eq!(message.body, "Tài khoản ngân hàng");
     assert_eq!(
         read("chat.webcontent", json!({"action": "x"})).kind,
         MessageKind::Unsupported

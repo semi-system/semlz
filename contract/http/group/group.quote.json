@@ -1,16 +1,16 @@
 {
-  "what": "Trả lời một tin trong nhóm",
+  "what": "Replies to a message in a group",
   "seen": null,
   "request": {
     "method": "POST",
     "params": {
       "clientId": 99,
       "grid": "7",
-      "imei": "<chuỗi 11>",
+      "imei": "<text 11>",
       "language": "vi",
-      "message": "<chuỗi 7>",
-      "qmsg": "<chuỗi 4>",
-      "qmsgAttach": "{\"description\":\"\",\"href\":\"https://x.zdn.vn/x.jpg\",\"params\":\"{\\\"fileSize\\\":0,\\\"height\\\":8,\\\"width\\\":12}\",\"thumb\":\"https://x.zdn.vn/x.jpg\",\"title\":\"<chuỗi 4>\"}",
+      "message": "<text 7>",
+      "qmsg": "<text 4>",
+      "qmsgAttach": "{\"description\":\"\",\"href\":\"https://x.zdn.vn/x.jpg\",\"params\":\"{\\\"fileSize\\\":0,\\\"height\\\":8,\\\"width\\\":12}\",\"thumb\":\"https://x.zdn.vn/x.jpg\",\"title\":\"<text 4>\"}",
       "qmsgCliId": 1001,
       "qmsgId": 1002,
       "qmsgOwner": 1000003,
@@ -22,7 +22,7 @@
     "service": "group"
   },
   "notes": [
-    "Request lấy từ mã của Semlz khi chạy với máy chủ giả; chưa có response thật.",
-    "Mã hội thoại ngắn (`7`) là của máy chủ giả."
+    "The request is what Semlz sends to the fake server; there is no real answer yet.",
+    "Short conversation ids (`7`) belong to the fake server."
   ]
 }

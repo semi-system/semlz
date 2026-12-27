@@ -1,5 +1,5 @@
 {
-  "what": "Tin mới, trò chuyện hai người",
+  "what": "New messages of conversations of two",
   "seen": "2026-12-27",
   "code": [
     "crates/im-chat/src/realtime.rs"
@@ -23,8 +23,8 @@
           "at": 5,
           "cliMsgId": "1700000000311",
           "cmd": 501,
-          "content": "<chuỗi 13>",
-          "dName": "<chuỗi 13>",
+          "content": "<text 13>",
+          "dName": "<text 13>",
           "idTo": "1000000000000000012",
           "msgId": "1000000000312",
           "msgType": "webchat",
@@ -45,9 +45,9 @@
             "attach": "",
             "cliMsgId": "1700000000311",
             "cliMsgType": 1,
-            "fromD": "<chuỗi 13>",
+            "fromD": "<text 13>",
             "globalMsgId": "1000000000312",
-            "msg": "<chuỗi 13>",
+            "msg": "<text 13>",
             "ownerId": "100000000000000067",
             "ts": 1700000000314,
             "ttl": 0
@@ -76,7 +76,7 @@
             "globalMsgId": 1000000000312,
             "srcId": 0
           },
-          "dName": "<chuỗi 13>",
+          "dName": "<text 13>",
           "idTo": "1000000000000000012",
           "msgId": "1000000000329",
           "msgType": "chat.undo",
@@ -100,12 +100,12 @@
             "childnumber": 0,
             "description": "",
             "href": "https://x.zdn.vn/x.jpg",
-            "params": "{\"convertible\":\"<chuỗi 3>\",\"group_layout_id\":1700000000333,\"hd\":\"https://x.zdn.vn/x.jpg\",\"hdSize\":10209,\"height\":740,\"id_in_group\":0,\"is_group_layout\":1,\"rawUrl\":\"https://x.zdn.vn/x.jpg\",\"total_item_in_group\":2,\"width\":1210}",
+            "params": "{\"convertible\":\"<text 3>\",\"group_layout_id\":1700000000333,\"hd\":\"https://x.zdn.vn/x.jpg\",\"hdSize\":10209,\"height\":740,\"id_in_group\":0,\"is_group_layout\":1,\"rawUrl\":\"https://x.zdn.vn/x.jpg\",\"total_item_in_group\":2,\"width\":1210}",
             "thumb": "https://x.zdn.vn/x.jpg",
             "title": "",
             "type": ""
           },
-          "dName": "<chuỗi 13>",
+          "dName": "<text 13>",
           "extraData": "{\"groupMediaMsg\":{\"groupLayoutId\":\"1700000000333\"}}",
           "idTo": "1000000000000000012",
           "msgId": "1000000000334",
@@ -138,12 +138,12 @@
             "childnumber": 0,
             "description": "",
             "href": "https://x.zdn.vn/x",
-            "params": "{\"checksum\":\"<chuỗi 32>\",\"checksumSha\":\"<chuỗi 4>\",\"fType\":1,\"fdata\":\"{}\",\"fileExt\":\"<chuỗi 3>\",\"fileSize\":\"1000355\"}",
+            "params": "{\"checksum\":\"<text 32>\",\"checksumSha\":\"<text 4>\",\"fType\":1,\"fdata\":\"{}\",\"fileExt\":\"<text 3>\",\"fileSize\":\"1000355\"}",
             "thumb": "",
-            "title": "<chuỗi 11>",
+            "title": "<text 11>",
             "type": ""
           },
-          "dName": "<chuỗi 13>",
+          "dName": "<text 13>",
           "idTo": "1000000000000000012",
           "msgId": "1000000000359",
           "msgType": "share.file",
@@ -175,7 +175,7 @@
             "id": 10469,
             "type": 7
           },
-          "dName": "<chuỗi 13>",
+          "dName": "<text 13>",
           "idTo": "1000000000000000012",
           "msgId": "1000000000482",
           "msgType": "chat.sticker",
@@ -213,7 +213,7 @@
               "uidTo": 1000000000000000012
             }
           ],
-          "dName": "<chuỗi 13>",
+          "dName": "<text 13>",
           "idTo": "1000000000000000012",
           "msgId": "1000000000487",
           "msgType": "chat.delete",
@@ -251,6 +251,6 @@
     "error_message": ""
   },
   "notes": [
-    "Cũng mang bản sao của tin ta vừa gửi, `uidFrom` là \"0\"."
+    "Also carries the copy of what we have just sent, with `uidFrom` \"0\"."
   ]
 }

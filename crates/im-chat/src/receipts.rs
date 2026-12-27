@@ -1,4 +1,4 @@
-//! See "Đã xem và đang nhập" in docs/protocol/messages.md.
+//! See "Seen and typing" in docs/protocol/messages.md.
 
 use im_model::{ConversationId, ConversationKind, ErrorCode, MessageKind, MessageRow};
 use im_store::{Progress, Receipt};
@@ -134,7 +134,7 @@ pub async fn tell_seen(
         MessageKind::Link | MessageKind::Contact => "chat.recommended",
         MessageKind::Location => "chat.location.new",
         MessageKind::Notice | MessageKind::Reminder => "chat.ecard",
-        MessageKind::BankCard => "chat.webcontent",
+        MessageKind::BankCard | MessageKind::Drawn => "chat.webcontent",
     };
     let direct = to.kind == ConversationKind::Direct;
     let client_id = latest

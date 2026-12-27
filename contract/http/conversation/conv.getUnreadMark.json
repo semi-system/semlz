@@ -1,5 +1,5 @@
 {
-  "what": "Các hội thoại được đánh dấu chưa đọc bằng tay",
+  "what": "Conversations marked as unread by hand",
   "seen": "2026-12-27",
   "request": {
     "method": "GET",
@@ -12,6 +12,6 @@
     "status": 0
   },
   "notes": [
-    "`data` là chuỗi JSON."
+    "`data` is JSON as text."
   ]
 }

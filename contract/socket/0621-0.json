@@ -1,5 +1,5 @@
 {
-  "what": "Trạng thái kho lưu trữ đám mây",
+  "what": "State of the cloud storage",
   "seen": "2026-12-27",
   "code": [
     "crates/im-chat/src/realtime.rs"
@@ -10,14 +10,14 @@
   },
   "received": {
     "data": {
-      "data": "{\"mycloudMedia\":{\"auditLocalCloudQueue\":0,\"correctCloudKey\":0,\"forceVerify\":0,\"lastNoiseId\":\"<chuỗi 24>\",\"onboardingCompleted\":0,\"pageSize\":300}}",
+      "data": "{\"mycloudMedia\":{\"auditLocalCloudQueue\":0,\"correctCloudKey\":0,\"forceVerify\":0,\"lastNoiseId\":\"<text 24>\",\"onboardingCompleted\":0,\"pageSize\":300}}",
       "error_code": 0,
-      "error_message": "<chuỗi 7>"
+      "error_message": "<text 7>"
     },
     "error_code": 0,
     "error_message": ""
   },
   "notes": [
-    "Semlz bỏ qua."
+    "Semlz ignores it."
   ]
 }

@@ -120,26 +120,26 @@ Item {
             id: stickerButton
             objectName: "chooseSticker"
             drawing: "sticker"
-            text: "Nhãn dán"
+            text: Words.of("composer.stickers")
             ink: panel.active && panel.section === "stickers" ? Theme.accent : Theme.dim
             onClicked: composer.openPanel("stickers")
         }
         IconButton {
             objectName: "choosePictures"
             drawing: "image"
-            text: "Gửi ảnh"
+            text: Words.of("composer.sendPictures")
             onClicked: composer.picturesWanted()
         }
         IconButton {
             objectName: "chooseFiles"
             drawing: "clip"
-            text: "Gửi tệp"
+            text: Words.of("composer.sendFiles")
             onClicked: composer.filesWanted()
         }
         IconButton {
             objectName: "remind"
             drawing: "clock"
-            text: "Tạo nhắc hẹn"
+            text: Words.of("composer.remind")
             onClicked: composer.reminderWanted()
         }
     }
@@ -164,7 +164,7 @@ Item {
                 objectName: "answering"
                 anchors { left: parent.left; leftMargin: 22; right: cancel.left; rightMargin: 8 }
                 y: 7
-                text: "Trả lời " + (composer.answering?.name || Theme.unnamed)
+                text: Words.of("composer.answering", { name: composer.answering?.name || Theme.unnamed })
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
                 color: Theme.text
@@ -185,7 +185,7 @@ Item {
                 anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
                 width: 34
                 height: 34
-                text: "Bỏ trả lời"
+                text: Words.of("composer.stopAnswering")
                 onClicked: composer.answering = null
                 background: Rectangle {
                     radius: 17
@@ -211,7 +211,7 @@ Item {
             visible: composer.ready
             anchors { right: parent.right; rightMargin: 6; bottom: parent.bottom; bottomMargin: 5 }
             drawing: "face"
-            text: "Emoji"
+            text: Words.of("composer.emoji")
             onClicked: composer.openPanel("emoji")
         }
         ScrollView {
@@ -289,7 +289,7 @@ Item {
         anchors { right: parent.right; rightMargin: 16; bottom: parent.bottom; bottomMargin: 12 }
         width: 44
         height: 44
-        text: "Gửi"
+        text: Words.of("app.send")
         focusPolicy: Qt.TabFocus
         enabled: composer.ready && (input.text.trim() !== "" || input.preeditText !== "")
         onClicked: composer.submit()

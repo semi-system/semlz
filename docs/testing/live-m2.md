@@ -1,35 +1,38 @@
-# Kiểm tra cột mốc 2 với máy chủ thật
+# Trying milestone 2 with the real service
 
-Dùng tài khoản phụ. Chương trình `try_out` (`crates/im-engine/examples/try_out.rs`) tự đi qua các bước ở bảng đầu và chỉ gửi vào
-"Tài liệu của tôi".
+Use a spare account. The program `try_out` (`crates/im-engine/examples/try_out.rs`) goes through the steps of the first table by itself and only sends to one's own
+notes.
 
-| Việc | Kết quả |
+| What | Result |
 |---|---|
-| Trả lời tin của mình | Đạt, 2026-12-27 |
-| Thả và gỡ cảm xúc | Đạt, 2026-12-27 |
-| Thu hồi, xóa ở phía mình | Đạt, 2026-12-27 |
-| Gửi hai ảnh cùng lúc, tải lại | Đạt, 2026-12-27: 0,1 giây, không cần cookie |
-| Gửi tệp 3 MB | Đạt, 2026-12-27: 1,6 giây, địa chỉ đến qua WebSocket |
-| Ghim, tắt thông báo, gắn nhãn, rồi trả lại như cũ | Đạt, 2026-12-27: 16 đến 46 ms |
+| Replying to one's own message | Passed, 2026-12-27 |
+| Reacting and taking it back | Passed, 2026-12-27 |
+| Recalling, deleting on our side | Passed, 2026-12-27 |
+| Sending two pictures at once, fetching them again | Passed, 2026-12-27: 0.1 seconds, no cookies needed |
+| Sending a file of 3 MB | Passed, 2026-12-27: 1.6 seconds, the address comes over the socket |
+| Pinning, silencing, labelling, and back again | Passed, 2026-12-27: 16 to 46 ms |
+| Making, listing and removing a reminder, also a weekly one | Passed, 2026-12-27 |
 
-## Với người thứ hai
+## With a second person
 
-Từ 2026-12-27, bằng `look` (`crates/im-engine/examples/look.rs`): kéo tin về một bản sao dữ liệu và chỉ in loại tin.
+Since 2026-12-27, with `look` (`crates/im-engine/examples/look.rs`), which fetches messages into a copy of the data and only prints their kinds. Never run it on
+an account that is open in Semlz: both would push each other aside.
 
-| Việc | Kết quả |
+| What | Result |
 |---|---|
-| Nhận chữ khi ứng dụng đang tắt; tên, ảnh đại diện, số chưa đọc | Đạt |
-| Nhận nhóm ba ảnh, nhãn dán | Đạt |
-| Nhận và lưu tệp | Đạt sau khi sửa: tệp nằm ở `dlfl.vn`, trước đó bị từ chối |
-| Nhận tin thoại | Đạt: đúng thời lượng. Chưa phát được trong ứng dụng |
-| Nhận tin trả lời | Đạt sau khi sửa: `globalMsgId` của tin gốc có thể là 0 |
-| Người khác thu hồi | Đạt, vẫn giữ nội dung |
-| Vị trí, danh thiếp, nhắc hẹn, thẻ ngân hàng | Nhận và hiện đủ. Mã VietQR do Semlz tự vẽ, ứng dụng ngân hàng quét ra đúng ngân hàng |
-| Tin nhóm, tên nhóm, được nhắc tên | Đạt |
-| Người khác thả cảm xúc | Đạt: trái tim hiện sau khoảng 5 giây |
-| Gửi chữ, trả lời, ảnh kèm lời cho người khác | Đạt: điện thoại hiện đúng cả ba và phần trích dẫn |
-| Thấy người khác đã nhận, đã xem, đang nhập | Đạt sau khi sửa: "đã nhận" sau 0,3 đến 0,7 giây. Hai bên đều phải bật trạng thái đã xem |
-| Người khác thấy cảm xúc, "đã xem", "đang nhập" của ta | |
-| Mở thẳng một cuộc trò chuyện ngay khi khởi động | Đạt sau khi sửa: trước đó báo chưa có tin nhắn nào |
-| Gửi vào nhóm, nhắc tên trong nhóm | |
-| Ảnh gửi đi hiện thành một nhóm ảnh trên điện thoại | |
+| Text that came while the application was closed; name, picture, unread count | Passed |
+| An album of three pictures, a sticker | Passed |
+| Receiving and saving files | Passed after a fix: they are at `dlfl.vn`, which had been refused |
+| A voice message | Passed: right duration, decoded, and turned into text by the service |
+| A reply | Passed after a fix: `globalMsgId` of the original may be 0 |
+| A recalled message | Passed, its content is kept |
+| Place, contact card, reminder, bank card | All received and shown. A banking application reads the VietQR code that Semlz draws |
+| Group messages, the group's name, being mentioned | Passed |
+| A reaction by someone else | Passed: the heart shows after about 5 seconds |
+| Text, reply and a picture with words sent to someone | Passed: the phone shows all three, and the quote |
+| Seeing that others have received, seen, or are typing | Passed after fixes: "received" after 0.3 to 0.7 seconds. Both sides need "seen" switched on |
+| A reminder that is due | Passed: the service sends a notice, which counts as a new message |
+| Opening a conversation right at the start | Passed after a fix: it had said that there were no messages |
+| Others see our reactions, "seen" and typing | |
+| Sending into a group, mentioning someone there | |
+| Pictures we send show as an album on the phone | |

@@ -1,12 +1,12 @@
 {
-  "what": "Xin mã QR để đăng nhập",
+  "what": "Asks for a QR code to sign in",
   "seen": null,
   "request": {
     "method": "GET",
     "params": {
       "client_time": 1700000001,
-      "computer_name": "<chuỗi 2>",
-      "imei": "<chuỗi 69>",
+      "computer_name": "<text 2>",
+      "imei": "<text 69>",
       "language": "vi",
       "logged_uids": "",
       "qr_form": 0,
@@ -16,10 +16,10 @@
     "service": "auth"
   },
   "errors": {
-    "18012": "hỏi quá dày"
+    "18012": "asked too often"
   },
   "notes": [
-    "Request lấy từ mã của Semlz khi chạy với máy chủ giả; chưa có response thật.",
-    "Response đã thấy thật nhưng chưa ghi mẫu, xem docs/protocol/login.md."
+    "The request is what Semlz sends to the fake server; there is no real answer yet.",
+    "The answer was seen but not recorded, see docs/protocol/login.md."
   ]
 }

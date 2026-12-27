@@ -1,5 +1,5 @@
 {
-  "what": "Ghim, bỏ ghim hội thoại",
+  "what": "Pins or unpins a conversation",
   "seen": "2026-12-27",
   "request": {
     "service": "conversation",
@@ -14,6 +14,6 @@
   },
   "response": "",
   "notes": [
-    "`actionType`: 1 ghim, 2 bỏ ghim. Nhóm có tiền tố `g` (chưa gọi thật)."
+    "`actionType`: 1 pins, 2 unpins. Groups have the prefix `g` (never called for one)."
   ]
 }

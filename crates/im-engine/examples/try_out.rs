@@ -215,7 +215,7 @@ fn main() {
     let mut notes = None;
     wait("one's own notes", || {
         let contacts = engine.contacts(&account);
-        let found = contacts.iter().find(|c| c.name == "Tài liệu của tôi");
+        let found = contacts.iter().find(|c| c.name == im_model::OWN_NOTES);
         notes = found.map(|contact| contact.id.clone());
         notes.is_some()
     });

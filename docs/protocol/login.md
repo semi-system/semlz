@@ -1,127 +1,124 @@
-# Đăng nhập
+# Signing in
 
-## Hồ sơ phiên
+## Session profile
 
-| Trường | Giá trị | |
+| Field | Value | |
 |---|---|---|
-| `type` | 23 | máy tính **[một nguồn: zalux-r]** |
+| `type` | 23 | desktop **[live, 2026-12-26]** |
 | `client_version` | 690 | |
 | User-Agent | `ZaloPC-linux-23v690` | |
 
-ctdozlite dùng hồ sơ web (`type` 30, `client_version` 697). Nếu hồ sơ máy tính bị từ chối, đổi
-`SessionProfile`, không đổi mã.
+ctdozlite uses the web profile (`type` 30, `client_version` 697). Should the desktop profile be refused, change `SessionProfile`, not the code.
 
-`device_id` (trường `imei`) là `{UUID v4}-{MD5 hex của User-Agent}`. **[đối chiếu]** Tạo một lần cho mỗi
-tài khoản và giữ mãi; đổi nó thì máy chủ coi là thiết bị mới.
+`device_id` (the field `imei`) is `{UUID v4}-{MD5 of the User-Agent in hex}`. **[agreed]** It is made once per account and kept for ever; with
+another one the server sees a new device.
 
-## Xin mã QR
+## Asking for a QR code
 
-`GET https://wpa.chat.zalo.me/api/login/reqqr`, tag `reqqr`, thân mã hóa:
+`GET https://wpa.chat.zalo.me/api/login/reqqr`, tag `reqqr`, sealed body:
 
 ```json
 {"language": "vi", "client_time": 1766700000, "imei": "<device_id>", "computer_name": "PC",
  "logged_uids": "", "self_g": 0, "qr_form": 0}
 ```
 
-`client_time` tính bằng giây. Kết quả (sau khi bóc): `base64_qr` (PNG), `token_id`, `chk_wait_scan`,
-`chk_wait_cfirm`, `qr_timeout` (giây, mặc định 180), `qr_retry`. **[đối chiếu]**
+`client_time` is in seconds. The result, once unwrapped: `base64_qr` (PNG), `token_id`, `chk_wait_scan`, `chk_wait_cfirm`, `qr_timeout`
+(seconds, 180 if missing), `qr_retry`. **[agreed]**
 
-## Chờ quét, rồi chờ xác nhận
+## Waiting for the scan, then for the confirmation
 
-`GET chk_wait_scan` rồi `GET chk_wait_cfirm`. Hai địa chỉ do máy chủ trả về; chỉ gọi khi là HTTPS tới tên
-miền tin cậy. Phản hồi là JSON không mã hóa.
+`GET chk_wait_scan`, then `GET chk_wait_cfirm`. The server returns both addresses; they are only called over HTTPS to a trusted domain. The
+answers are JSON that is not sealed.
 
-| Phản hồi | Nghĩa |
+| Answer | Meaning |
 |---|---|
-| HTTP 408, thân trống hoặc không phải JSON | Chưa có gì. Nghỉ 800 ms rồi hỏi lại **[thật]** |
-| `data.display_name`, `data.avatar` | Đã quét, chờ bấm xác nhận trên điện thoại |
-| `error_code` -20, hoặc `data.ntk` kèm `chk_wait_scan` mới | Mã đã đổi: hiện mã mới, chuyển sang địa chỉ mới **[một nguồn]** |
-| `error_code` 0 kèm cookie `zpw_sek` | Đã xác nhận **[thật]** |
-| `error_code` 18012 khi chờ xác nhận, 8, hoặc lỗi không kèm lời | Chưa xác nhận, hỏi tiếp **[một nguồn]** |
-| `error_code` khác 0 kèm lời từ chối hoặc hết hạn | Kết thúc: `Expired` |
+| HTTP 408, an empty body or no JSON | Nothing yet. Wait 800 ms and ask again **[live]** |
+| `data.display_name`, `data.avatar` | Scanned, waiting for the confirmation on the phone |
+| `error_code` -20, or `data.ntk` with a new `chk_wait_scan` | The code has changed: show the new one and go on at the new address **[live]** |
+| `error_code` 0 with the cookie `zpw_sek` | Confirmed **[live]** |
+| `error_code` 18012 while waiting for the confirmation, 8, or an error without words | Not confirmed yet, ask again **[one source]** |
+| Another `error_code` with words that refuse or say it is too late | The end: `Expired` |
 
-Máy chủ giữ mỗi lần hỏi khá lâu; đặt thời gian chờ ít nhất 60 giây để không bỏ lỡ lúc quét. **[một nguồn]**
+The server holds every question for quite a while; allow at least 60 seconds so that the scan is not missed. **[one source]**
 
-**Khi mã đổi:** ngay sau lần quét đầu, máy chủ có thể trả -20 kèm mã mới, và điện thoại phải quét tiếp mã đó.
-**[thật, 2026-12-26, trọn cả luồng]** Phải giữ nguyên phiên này và chỉ đổi ảnh cùng hai địa chỉ chờ. Xin một mã khác
-bằng `reqqr` thì lần quét sau lại bị đổi, cứ thế mãi, rồi bị 18012.
+**When the code changes:** right after the first scan the server may answer -20 with a new code, which the phone has to scan again.
+**[live, 2026-12-26, the whole way through]** Stay in this session and only change the picture and the two addresses. Asking `reqqr` for another
+code makes the next scan change it again, and so on for ever, until 18012 comes.
 
-Mã mới thường không kèm ảnh (`base64_qr` trống). Tự vẽ mã QR với nội dung `http://zaloapp.com/qr/l?tk={ntk}`.
-**[thật, 2026-12-26]**
+The new code usually has no picture (`base64_qr` is empty). Draw one that says `http://zaloapp.com/qr/l?tk={ntk}`. **[live, 2026-12-26]**
 
-Mã đã đổi chỉ sống khoảng 11 giây, rồi trả 18010 **[thật, 2026-12-26]**, hoặc 18012 khi chưa ai quét **[một nguồn]**. Khi đó, hoặc khi
-thiếu dữ liệu để vẽ, ta xin mã mới, tối đa 5 lần, cách nhau 2 giây.
+A changed code lives for about 11 seconds and is then answered with 18010 **[live, 2026-12-26]**, or 18012 if nobody has scanned it
+**[one source]**. Then, or when there is nothing to draw it from, we ask for a new one, at most 5 times and 2 seconds apart.
 
-Cookie đến qua `Set-Cookie` ở bất kỳ bước nào, nên gom từ mọi phản hồi. Cookie có `Max-Age=0`, ngày hết
-hạn đã qua, hoặc giá trị `EXPIRED` nghĩa là xóa.
+Cookies come with `Set-Cookie` at any step, so collect them from every answer. A cookie with `Max-Age=0`, a date in the past or the value
+`EXPIRED` is to be deleted.
 
-## Đăng nhập bằng số điện thoại và mật khẩu
+## Signing in with phone number and password
 
-`POST https://wpa.zaloapp.com/api/login/loginByPasswv2`, tag `loginbypasswv2`. Mọi trường nằm trên query như
-khi xin mã QR, thân yêu cầu rỗng. `ref=https://chat.zalo.me` thêm sau khi ký. **[một nguồn: ctdozlite]**
+`POST https://wpa.zaloapp.com/api/login/loginByPasswv2`, tag `loginbypasswv2`. All fields are in the query as when asking for a QR code, and
+the body is empty. `ref=https://chat.zalo.me` is added after signing. **[one source: ctdozlite]**
 
 ```json
-{"phone_num": "0900000001", "iso_country_code": "VN", "password": "<đã mã hóa>", "salt": "<8 ký tự>",
+{"phone_num": "0900000001", "iso_country_code": "VN", "password": "<encrypted>", "salt": "<8 characters>",
  "cptch_token": "", "cptch_answer": "", "make_answer": 0, "language": "vi", "logged_uids": null,
  "computer_name": "PC", "imei": "<device_id>"}
 ```
 
-Mã hóa mật khẩu, với `h = HEX_HOA(SHA256("9fc5vEW3-{phone_num}-{device_id}-{salt}"))`:
+Encrypting the password, with `h = UPPER_HEX(SHA256("9fc5vEW3-{phone_num}-{device_id}-{salt}"))`:
 
-1. Khóa AES-256 là 32 ký tự ASCII: 16 ký tự đầu ở vị trí chẵn của `h`, rồi 16 ký tự đầu của dãy vị trí lẻ
-   sau khi đảo ngược.
-2. `password = BASE64(AES256(khóa, salt + mật khẩu viết ngược))`, IV toàn 0.
+1. The AES-256 key is 32 ASCII characters: the first 16 at the even positions of `h`, then the first 16 of its odd positions read backwards.
+2. `password = BASE64(AES256(key, salt + the password backwards))`, with an IV of zeros.
 
-Mã hóa này chỉ che mật khẩu, vì khóa tính được từ chính các trường gửi kèm. Thứ thật sự bảo vệ là HTTPS.
+This only hides the password, because the key follows from fields that are sent along. What really protects it is HTTPS.
 
-Thành công khi `error_code` 0 và có cookie `zpw_sek`, hoặc `data.zpw_sek`. Sau đó lấy thông tin phiên từ cùng máy
-chủ `wpa.zaloapp.com`. **[chưa rõ]**
+It worked if `error_code` is 0 and there is a cookie `zpw_sek`, or `data.zpw_sek`. Then fetch the session's details from the same server
+`wpa.zaloapp.com`. **[unclear]**
 
-| Mã | Nghĩa |
+| Code | Meaning |
 |---|---|
-| 18060, 18022 | Sai cách mã hóa hoặc chữ ký. Mật khẩu chưa được xét **[thật]** |
-| khác 0 | Bị từ chối. Mã của sai mật khẩu, captcha hay tài khoản bị khóa: **[chưa rõ]** |
+| 18060, 18022 | Wrong encryption or signature. The password was not looked at **[live]** |
+| anything but 0 | Refused. The codes for a wrong password, a captcha or a locked account: **[unclear]** |
 
-Vì chưa biết mã nào đòi captcha, ứng dụng hiện nguyên mã số và mời dùng mã QR, không đoán nguyên nhân.
+Since we do not know which code asks for a captcha, the application shows the number as it is and offers the QR code instead of guessing.
 
-Số điện thoại gửi ở dạng trong nước, bắt đầu bằng 0. **[chưa rõ]** Chỉ hỗ trợ số Việt Nam.
+The phone number is sent in its national form, starting with 0. **[unclear]** Only Vietnamese numbers are supported.
 
-Mật khẩu không bao giờ được ghi xuống đĩa hay vào nhật ký.
+The password is never written to disk or to the log.
 
-## Lấy thông tin phiên
+## Fetching the session's details
 
-`GET https://wpa.chat.zalo.me/api/login/getLoginInfo`, tag `getlogininfo`, kèm cookie, thân mã hóa:
+`GET https://wpa.chat.zalo.me/api/login/getLoginInfo`, tag `getlogininfo`, with the cookies, sealed body:
 
 ```json
 {"imei": "<device_id>", "computer_name": "PC", "language": "vi", "ts": 1766700000000}
 ```
 
-Các trường cần dùng: **[đối chiếu]**
+The fields we need: **[agreed]**
 
-| Trường | Nghĩa |
+| Field | Meaning |
 |---|---|
-| `uid` (dự phòng `userId`) | Mã người dùng, chuỗi hoặc số |
-| `zpw_enk` | Khóa phiên, base64 |
-| `zpw_ws` | Danh sách `wss://` |
-| `zpw_service_map_v3` | Tên dịch vụ → danh sách máy chủ |
-| `send2me_id` | Hội thoại "Cloud của tôi" |
-| `display_name` hoặc `account.display_name` | Tên |
+| `uid` (otherwise `userId`) | The user's id, text or number |
+| `zpw_enk` | The session key, base64 |
+| `zpw_ws` | A list of `wss://` addresses |
+| `zpw_service_map_v3` | Name of a service → list of servers |
+| `send2me_id` | The conversation with oneself |
+| `display_name` or `account.display_name` | Name |
 
-Ngay sau khi xác nhận, máy chủ có thể trả mã 102 trong vài trăm mili giây vì chưa kịp ghi nhận phiên. Thử lại tối đa
-ba lần. **[một nguồn: zalux-r]**
+Right after the confirmation the server may answer 102 for a few hundred ms, because it does not know the session yet. Try again, at most three
+times. **[one source: zalux-r]**
 
-Gọi lại điểm cuối này khi khởi động để làm mới danh sách máy chủ. Mã 600 ở đây là hết phiên.
+Call this again at every start to renew the list of servers. Code 600 here means that the session has ended.
 
-## Máy chủ
+## Servers
 
-Dịch vụ dùng ở cột mốc 1 và máy chủ dự phòng khi danh sách thiếu: **[thật]**
+What is used when the list lacks a service: **[live]**
 
-| Tên | Dự phòng |
+| Name | Otherwise |
 |---|---|
-| `profile` (danh sách bạn bè) | `https://tt-profile-wpa.chat.zalo.me` |
+| `profile` (people) | `https://tt-profile-wpa.chat.zalo.me` |
 | `conversation` | `https://tt-convers-wpa.chat.zalo.me` |
 | `chat` | `https://tt-chat3-wpa.chat.zalo.me` |
 | `group` | `https://tt-group-wpa.chat.zalo.me` |
 
-Bỏ qua mọi máy chủ không phải HTTPS (hoặc WSS) hay không thuộc `zalo.me`, `zaloapp.com`, `zdn.vn`,
-`zadn.vn`. Thử máy chủ kế tiếp chỉ khi lỗi mạng hoặc HTTP 404; không thử tiếp khi máy chủ đã trả mã lỗi.
+`im-auth/src/info.rs` has them all. Skip every server that is not HTTPS (or WSS) or not part of `zalo.me`, `zaloapp.com`, `zdn.vn`, `zadn.vn`. Try
+the next server only after a network error or HTTP 404, never once the server has answered with an error code.

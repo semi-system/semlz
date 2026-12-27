@@ -1,14 +1,14 @@
 {
-  "what": "Hồ sơ của vài người",
+  "what": "Profiles of some people",
   "seen": "2026-12-27",
   "request": {
     "method": "POST",
     "params": {
       "avatar_size": 240,
       "friend_pversion_map": [
-        "<chuỗi 21>"
+        "<text 21>"
       ],
-      "imei": "<chuỗi 69>",
+      "imei": "<text 69>",
       "language": "vi",
       "phonebook_version": 0,
       "show_online_status": 1
@@ -28,10 +28,10 @@
         },
         "cover": "https://x.zadn.vn/x.jpg",
         "createdTs": 1700000082,
-        "displayName": "<chuỗi 12>",
+        "displayName": "<text 12>",
         "dob": 0,
         "gender": 0,
-        "globalId": "<chuỗi 32>",
+        "globalId": "<text 32>",
         "isActive": 1,
         "isActivePC": 0,
         "isActiveWeb": 0,
@@ -45,20 +45,20 @@
         "oaInfo": null,
         "oa_status": null,
         "phoneNumber": "",
-        "sdob": "<chuỗi 10>",
+        "sdob": "<text 10>",
         "status": "",
         "type": 0,
         "userId": "1000000000000000012",
         "userKey": "1000000000000000012",
         "user_mode": 0,
-        "username": "<chuỗi 12>",
-        "zaloName": "<chuỗi 11>"
+        "username": "<text 12>",
+        "zaloName": "<text 11>"
       }
     },
     "phonebook_version": 0,
     "unchanged_profiles": {}
   },
   "notes": [
-    "Mỗi mục của `friend_pversion_map` là `<mã>_<phiên bản>`, phiên bản 0 để lấy đủ."
+    "Each entry of `friend_pversion_map` is `<id>_<version>`; version 0 gets everything."
   ]
 }

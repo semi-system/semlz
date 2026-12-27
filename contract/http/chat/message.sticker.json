@@ -1,5 +1,5 @@
 {
-  "what": "Gửi nhãn dán cho một người",
+  "what": "Sends a sticker to one person",
   "seen": "2026-12-27",
   "code": [
     "crates/im-chat/src/send.rs"
@@ -9,7 +9,7 @@
     "params": {
       "cateId": 10446,
       "clientId": 1700000000481,
-      "imei": "<chuỗi 69>",
+      "imei": "<text 69>",
       "stickerId": 10469,
       "toid": "1000000000000000012",
       "ttl": 0,

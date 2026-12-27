@@ -1,5 +1,5 @@
 {
-  "what": "Tải một ảnh lên, từng mảnh",
+  "what": "Uploads a picture, piece by piece",
   "seen": "2026-12-27",
   "code": [
     "crates/im-media/src/upload.rs"
@@ -9,8 +9,8 @@
     "params": {
       "chunkId": 1,
       "clientId": 1700000000331,
-      "fileName": "<chuỗi 10>",
-      "imei": "<chuỗi 69>",
+      "fileName": "<text 10>",
+      "imei": "<text 69>",
       "isE2EE": 0,
       "jxl": 0,
       "toid": "1000000000000000012",
@@ -33,6 +33,6 @@
     "thumbUrl": "https://x.zdn.vn/x.jpg"
   },
   "notes": [
-    "Máy chủ `file`; `type=2` nằm trên địa chỉ, mảnh ảnh là phần `chunkContent` của multipart."
+    "`type=2` is in the address, and the piece is the part `chunkContent` of the multipart body."
   ]
 }

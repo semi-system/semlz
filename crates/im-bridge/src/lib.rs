@@ -137,6 +137,7 @@ mod ffi {
         Location,
         Reminder,
         BankCard,
+        Drawn,
     }
 
     /// Fields that do not apply are empty or 0.

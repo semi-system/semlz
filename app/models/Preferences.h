@@ -15,6 +15,8 @@ class Preferences : public QObject
     QML_ELEMENT
     QML_SINGLETON
 
+    // The code of a language, or nothing for that of the system.
+    Q_PROPERTY(QString language MEMBER m_language NOTIFY changed)
     // Looks: "system", "light" or "dark"; the size of message texts in pixels.
     Q_PROPERTY(QString theme MEMBER m_theme NOTIFY changed)
     Q_PROPERTY(int textSize MEMBER m_textSize NOTIFY changed)
@@ -50,6 +52,7 @@ public:
     void keepIn(const QString &file);
     Q_INVOKABLE void reset();
 
+    QString language() const { return m_language; }
     QString theme() const { return m_theme; }
     int frameRate() const { return m_frameRate; }
     bool startWithSystem() const { return m_startWithSystem; }
@@ -64,6 +67,7 @@ private:
     Preferences();
     void save() const;
 
+    QString m_language;
     QString m_theme = QStringLiteral("system");
     int m_textSize = 15;
     bool m_compactList = false;

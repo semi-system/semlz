@@ -1,11 +1,11 @@
 {
-  "what": "Thông tin của các nhóm",
+  "what": "Details of groups",
   "seen": "2026-12-27",
   "request": {
     "method": "POST",
     "params": {
       "gridVerMap": "{\"1000000000000000197\":0}",
-      "imei": "<chuỗi 69>"
+      "imei": "<text 69>"
     },
     "path": "/api/group/getmg-v2",
     "service": "group"
@@ -25,16 +25,16 @@
           "enable_media_store": 1
         },
         "fullAvt": "",
-        "globalId": "<chuỗi 32>",
+        "globalId": "<text 32>",
         "groupId": "1000000000000000197",
         "hasMoreMember": 0,
         "maxMember": 1023,
         "memVerList": [
-          "<chuỗi 20>",
-          "<chuỗi 20>"
+          "<text 20>",
+          "<text 20>"
         ],
         "memberIds": [],
-        "name": "<chuỗi 4>",
+        "name": "<text 4>",
         "pendingApprove": {
           "time": 1700000000551,
           "uids": null
@@ -75,16 +75,16 @@
           "enable_media_store": 1
         },
         "fullAvt": "",
-        "globalId": "<chuỗi 32>",
+        "globalId": "<text 32>",
         "groupId": "1000000000000000202",
         "hasMoreMember": 0,
         "maxMember": 1023,
         "memVerList": [
-          "<chuỗi 20>",
-          "<chuỗi 20>"
+          "<text 20>",
+          "<text 20>"
         ],
         "memberIds": [],
-        "name": "<chuỗi 4>",
+        "name": "<text 4>",
         "pendingApprove": {
           "time": 1700000000310,
           "uids": null
@@ -125,16 +125,16 @@
           "enable_media_store": 1
         },
         "fullAvt": "",
-        "globalId": "<chuỗi 32>",
+        "globalId": "<text 32>",
         "groupId": "1000000000000000201",
         "hasMoreMember": 0,
         "maxMember": 1023,
         "memVerList": [
-          "<chuỗi 20>",
-          "<chuỗi 20>"
+          "<text 20>",
+          "<text 20>"
         ],
         "memberIds": [],
-        "name": "<chuỗi 4>",
+        "name": "<text 4>",
         "pendingApprove": {
           "time": 1700000000598,
           "uids": null
@@ -175,16 +175,16 @@
           "enable_media_store": 1
         },
         "fullAvt": "",
-        "globalId": "<chuỗi 32>",
+        "globalId": "<text 32>",
         "groupId": "1000000000000000205",
         "hasMoreMember": 0,
         "maxMember": 1023,
         "memVerList": [
-          "<chuỗi 20>",
-          "<chuỗi 20>"
+          "<text 20>",
+          "<text 20>"
         ],
         "memberIds": [],
-        "name": "<chuỗi 4>",
+        "name": "<text 4>",
         "pendingApprove": {
           "time": 1700000000644,
           "uids": null

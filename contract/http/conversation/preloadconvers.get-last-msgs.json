@@ -1,10 +1,10 @@
 {
-  "what": "Tin gần nhất của mọi hội thoại",
+  "what": "The latest message of every conversation",
   "seen": "2026-12-27",
   "request": {
     "method": "GET",
     "params": {
-      "imei": "<chuỗi 69>",
+      "imei": "<text 69>",
       "threadIdLocalMsgId": "{}"
     },
     "path": "/api/preloadconvers/get-last-msgs",
@@ -35,7 +35,7 @@
         "at": 0,
         "cliMsgId": "1700000000196",
         "cmd": 122,
-        "content": "<chuỗi 14>",
+        "content": "<text 14>",
         "idTo": "1000000000000000197",
         "mentions": [
           {
@@ -113,9 +113,9 @@
           "childnumber": 0,
           "description": "",
           "href": "https://x.zdn.vn/x.jpg",
-          "params": "{\"convertible\":\"<chuỗi 3>\",\"hd\":\"https://x.zdn.vn/x.jpg\",\"hdSize\":10206,\"height\":740,\"rawUrl\":\"https://x.zdn.vn/x.jpg\",\"width\":1207}",
+          "params": "{\"convertible\":\"<text 3>\",\"hd\":\"https://x.zdn.vn/x.jpg\",\"hdSize\":10206,\"height\":740,\"rawUrl\":\"https://x.zdn.vn/x.jpg\",\"width\":1207}",
           "thumb": "https://x.zdn.vn/x.jpg",
-          "title": "<chuỗi 22>",
+          "title": "<text 22>",
           "type": ""
         },
         "idTo": "100000000000000155",

@@ -1,13 +1,12 @@
-use im_model::{Attachment, Content, Mention, MessageKind, Quote, StickerId};
+use im_model::{
+    Attachment, Content, END_TO_END, Mention, MessageKind, Quote, StickerId, clean_name,
+};
 use im_transport::shape;
 use serde_json::Value;
 use url::Url;
 
 use crate::parse::{id, number};
 
-const UNSUPPORTED: &str = "Tin nhắn chưa được hỗ trợ";
-const ON_THE_PHONE: &str = "Xem chi tiết trên điện thoại";
-const END_TO_END: &str = "Tin nhắn mã hóa đầu cuối chưa được hỗ trợ";
 pub(crate) const EVERYONE: &str = "-1";
 /// Used when a sticker does not name its type.
 pub(crate) const STICKER_STYLE: u32 = 7;
@@ -44,7 +43,7 @@ pub(crate) fn read(entry: &Value) -> Content {
     Content {
         quote,
         mentions,
-        ..content.unwrap_or_else(|| unsupported(UNSUPPORTED))
+        ..content.unwrap_or_else(|| unsupported(""))
     }
 }
 
@@ -213,10 +212,10 @@ fn rich(kind: &str, content: &Value) -> Option<Content> {
             (MessageKind::BankCard, String::new())
         }
         "chat.webcontent" => {
-            // What it shows is drawn by the service. In words there is only what it is.
-            let what = params["customMsg"]["msg"]["vi"].as_str()?.trim();
-            return notice(what).map(|content| Content {
-                body: format!("{what}\n{ON_THE_PHONE}"),
+            let words = &params["customMsg"]["msg"];
+            let what = words["vi"].as_str().or_else(|| words["en"].as_str())?;
+            return notice(what.trim()).map(|content| Content {
+                kind: MessageKind::Drawn,
                 ..content
             });
         }
@@ -261,7 +260,7 @@ fn quote(value: &Value) -> Option<Quote> {
         server_id: server_id.unwrap_or_default(),
         client_id: client_id.unwrap_or_default(),
         sender_id: id(&quote["ownerId"]).unwrap_or_default(),
-        sender_name: text("fromD"),
+        sender_name: clean_name(&text("fromD")),
         text: text("msg"),
     })
 }
@@ -307,7 +306,7 @@ fn file_name(name: &str, extension: Option<&str>) -> String {
     }
 }
 
-/// Numbers that stand for kinds in quotes: see "Loại tin" in docs/protocol/media.md. The first
+/// Numbers that stand for kinds in quotes: see "Kinds of messages" in docs/protocol/media.md. The first
 /// of several is the one we send.
 const KINDS: [(u32, MessageKind); 10] = [
     (1, MessageKind::Text),

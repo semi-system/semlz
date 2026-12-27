@@ -13,7 +13,7 @@ Item {
         objectName: "contactSearch"
         anchors { left: parent.left; right: parent.right; leftMargin: 12; rightMargin: 12 }
         implicitHeight: 38
-        placeholderText: "Tìm theo tên"
+        placeholderText: Words.of("people.search")
         Accessible.name: placeholderText
         text: people.contacts.filter
         onTextEdited: people.contacts.filter = text
@@ -71,7 +71,7 @@ Item {
         width: parent.width - 40
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.Wrap
-        text: people.contacts.filter ? "Không có ai tên như vậy" : "Chưa có ai trong danh bạ"
+        text: people.contacts.filter ? Words.of("people.notFound") : Words.of("people.none")
         color: Theme.dim
         font.pixelSize: 14
     }

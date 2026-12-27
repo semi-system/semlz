@@ -1,59 +1,59 @@
-# Phong bì yêu cầu và phản hồi
+# Envelopes of requests and answers
 
-## Trước khi đăng nhập
+## Before signing in
 
-Dùng cho `reqqr`, `getLoginInfo`, `getServerInfo`. **[thật]**
+Used by `reqqr`, `getLoginInfo`, `getServerInfo`. **[live]**
 
-Ký hiệu: AES-CBC luôn dùng IV 16 byte 0 và đệm PKCS7.
+AES-CBC always uses an IV of 16 zero bytes and PKCS7 padding.
 
-1. Khóa tĩnh `K` là 32 ký tự ASCII `3FC4F0D2AB50057BCE0D90D9187A22B1`, dùng thẳng làm khóa AES-256.
-2. `zcid = HEX_HOA(AES256(K, "{type},{device_id},{first_launch_ms}"))`.
-3. `zcid_ext` là chuỗi hex thường ngẫu nhiên, 6–12 ký tự, tạo mới cho mỗi yêu cầu.
-4. Khóa yêu cầu gồm 32 ký tự ASCII, với `h = HEX_HOA(MD5(zcid_ext))`:
-   - 8 ký tự đầu trong các vị trí chẵn (0, 2, 4…) của `h`
-   - 12 ký tự đầu trong các vị trí chẵn của `zcid`
-   - 12 ký tự đầu của dãy vị trí lẻ của `zcid` sau khi đảo ngược
-5. `params = BASE64(AES256(khóa yêu cầu, JSON thân))`.
-6. Các trường được ký: `zcid, zcid_ext, enc_ver="v2", params, type, client_version`.
-7. `signkey = hex_thường(MD5("zsecure" + tag + các giá trị nối theo thứ tự tên trường tăng dần))`.
-   `tag` là tên điểm cuối viết thường, bỏ dấu gạch.
-8. Gửi tất cả trên query, và **không gửi thêm trường nào khác**: máy chủ tính lại chữ ký trên mọi trường nhận được,
-   trường thừa bị trả 18022. **[thật, 2026-12-26: `nretry=0` khi xin mã QR]** Ngoại lệ đã biết là `ref` khi đăng nhập bằng
-   mật khẩu.
+1. The fixed key `K` is the 32 ASCII characters `3FC4F0D2AB50057BCE0D90D9187A22B1`, used directly as an AES-256 key.
+2. `zcid = UPPER_HEX(AES256(K, "{type},{device_id},{first_launch_ms}"))`.
+3. `zcid_ext` is random lower-case hex of 6 to 12 characters, new for every request.
+4. The request key has 32 ASCII characters. With `h = UPPER_HEX(MD5(zcid_ext))` they are:
+   - the first 8 characters at the even positions (0, 2, 4…) of `h`
+   - the first 12 characters at the even positions of `zcid`
+   - the first 12 characters of the odd positions of `zcid`, read backwards
+5. `params = BASE64(AES256(request key, JSON body))`.
+6. The signed fields: `zcid, zcid_ext, enc_ver="v2", params, type, client_version`.
+7. `signkey = lower_hex(MD5("zsecure" + tag + the values, joined in ascending order of field names))`.
+   `tag` is the name of the endpoint in lower case without dashes.
+8. Send everything in the query, and **nothing else**: the server computes the signature again over every field it receives, and an
+   extra one is answered with 18022. **[live, 2026-12-26: `nretry=0` when asking for a QR code]** The known exception is `ref` when
+   signing in with a password.
 
-Phản hồi có `data` là chuỗi base64, mở bằng cùng khóa yêu cầu.
+The answer's `data` is base64 text, to be opened with the same request key.
 
-`getServerInfo` không mã hóa thân; nó ký thẳng `imei, type, client_version, computer_name`.
+`getServerInfo` does not seal its body; it signs `imei, type, client_version, computer_name` directly.
 
-## Sau khi đăng nhập
+## After signing in
 
-- Mọi URL có `zpw_ver={api_version}&zpw_type={api_type}`. **[đối chiếu]**
-- `params = BASE64(AES(khóa phiên, JSON thân))`, khóa phiên là `zpw_enk` giải base64, dài 16 byte
-  (AES-128) hoặc 32 byte (AES-256). **[đối chiếu]**
-- GET đặt `params` trên query. POST gửi `application/x-www-form-urlencoded` với trường `params`.
-- Tiêu đề bắt buộc: `Origin: https://chat.zalo.me`, `Referer: https://chat.zalo.me/`, cookie phiên. **[thật]**
+- Every address has `zpw_ver={api_version}&zpw_type={api_type}`. **[agreed]**
+- `params = BASE64(AES(session key, JSON body))`. The session key is `zpw_enk` decoded from base64, 16 bytes (AES-128) or 32 bytes
+  (AES-256) long. **[agreed]**
+- GET puts `params` in the query. POST sends `application/x-www-form-urlencoded` with the field `params`.
+- Required headers: `Origin: https://chat.zalo.me`, `Referer: https://chat.zalo.me/`, the session cookies. **[live]**
 
-## Đọc phản hồi
+## Reading an answer
 
-Dạng ngoài: `{"error_code": 0, "error_message": "...", "data": ...}`. **[thật]**
+The outer form: `{"error_code": 0, "error_message": "...", "data": ...}`. **[live]**
 
-1. `error_code` khác 0 là lỗi, kể cả khi HTTP 200.
-2. `data` là chuỗi: thử mở bằng khóa của yêu cầu; kết quả là JSON.
-3. Kết quả đó có thể lại là một phong bì `{error_code, data}`. Bóc tiếp và kiểm tra `error_code` của
-   lớp trong. Chữ ký sai chẳng hạn chỉ hiện ở lớp trong.
-4. `data` của lớp trong có thể là chuỗi JSON chưa phân tích.
-5. Thân phản hồi có thể nén gzip mà không khai báo tiêu đề; nhận ra bằng hai byte `1f 8b`. **[một nguồn]**
+1. An `error_code` other than 0 is an error, even with HTTP 200.
+2. If `data` is text, try to open it with the request's key; the result is JSON.
+3. That may again be an envelope `{error_code, data}`. Unwrap it and check the inner `error_code` too. A wrong signature, for
+   example, only shows in the inner layer.
+4. The inner `data` may be JSON as text that has not been parsed yet.
+5. The body may be compressed with gzip without a header saying so; recognize it by the two bytes `1f 8b`. **[one source]**
 
-Không mở được thì là lỗi giao thức, không phải hết phiên.
+If it cannot be opened, that is a protocol error and not the end of the session.
 
-## Mã lỗi
+## Error codes
 
-| Mã | Nghĩa | Ta xử lý |
+| Code | Meaning | What we do |
 |---|---|---|
-| 0 | Thành công | |
-| 600, -102 | Phiên không còn hiệu lực **[thật]** | `SessionExpired` |
-| 18012 | Xin mã QR quá nhiều, kèm `data.time_left` (ms) **[thật]** | `RateLimited` |
-| 18022 | Chữ ký sai **[thật]** | `Rejected`, ghi nhật ký |
-| 18060 | Sai cách mã hóa **[thật]** | `Rejected`, ghi nhật ký |
-| HTTP 429 | Quá nhiều yêu cầu | `RateLimited` |
-| Khác | | `Rejected` |
+| 0 | Success | |
+| 600, -102 | The session is no longer valid **[live]** | `SessionExpired` |
+| 18012 | Too many QR codes asked for, with `data.time_left` (ms) **[live]** | `RateLimited` |
+| 18022 | Wrong signature **[live]** | `Rejected`, logged |
+| 18060 | Wrongly sealed **[live]** | `Rejected`, logged |
+| HTTP 429 | Too many requests | `RateLimited` |
+| Others | | `Rejected` |

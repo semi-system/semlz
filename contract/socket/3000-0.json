@@ -1,5 +1,5 @@
 {
-  "what": "Phiên này đang được mở ở một nơi khác",
+  "what": "This session was opened somewhere else",
   "seen": "2026-12-27",
   "code": [
     "crates/im-chat/src/realtime.rs"
@@ -11,12 +11,12 @@
   "received": {
     "data": {
       "err": -1,
-      "message": "<chuỗi 20>"
+      "message": "<text 20>"
     },
     "error_code": 0,
     "error_message": ""
   },
   "notes": [
-    "Đến khi cùng một phiên (cùng `imei`) kết nối hai lần; sau đó máy chủ đóng kết nối cũ. Trong Semlz chỉ xảy ra nếu dùng một bản sao của thư mục dữ liệu."
+    "Comes when the same session (the same `imei`) connects twice; the server then closes the older connection. With Semlz this only happens with a copy of the data folder."
   ]
 }

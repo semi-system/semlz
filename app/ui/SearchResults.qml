@@ -30,7 +30,7 @@ Item {
         Text {
             id: scopeText
             anchors { left: parent.left; leftMargin: 12; right: parent.right; rightMargin: 30; verticalCenter: parent.verticalCenter }
-            text: "Trong " + results.withinName
+            text: Words.of("search.within", { name: results.withinName })
             textFormat: Text.PlainText
             elide: Text.ElideRight
             color: Theme.accent
@@ -41,7 +41,7 @@ Item {
             anchors { right: parent.right; rightMargin: 4; verticalCenter: parent.verticalCenter }
             width: 22
             height: 22
-            text: "Tìm ở mọi nơi"
+            text: Words.of("search.everywhere")
             onClicked: results.everywhereChosen()
             Icon {
                 anchors.centerIn: parent
@@ -109,7 +109,7 @@ Item {
                 height: visible ? 34 : 0
                 visible: search.hits.length > 0
                 verticalAlignment: Text.AlignVCenter
-                text: "Tin nhắn (" + search.hits.length + (search.hits.length >= 100 ? "+" : "") + ")"
+                text: Words.of("search.found", { count: search.hits.length + (search.hits.length >= 100 ? "+" : "") })
                 color: Theme.dim
                 font.pixelSize: 13
             }
@@ -169,7 +169,7 @@ Item {
         visible: search.hits.length === 0 && !search.searching && (search.within !== "" || results.contacts.rowCount() === 0)
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.Wrap
-        text: "Không tìm thấy gì.\nGõ không dấu cũng tìm được. Việc tìm chỉ chạy trên máy này."
+        text: Words.of("search.nothing")
         lineHeight: 1.2
         color: Theme.dim
         font.pixelSize: 14

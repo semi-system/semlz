@@ -22,7 +22,7 @@ impl Method {
 }
 
 impl HttpClient {
-    /// A request of a signed-in account: see "Sau khi đăng nhập" in envelope.md. The next
+    /// A request of a signed-in account: see "After signing in" in envelope.md. The next
     /// address is tried only when the server cannot have acted on the request. A body of null is sent
     /// as an empty text.
     pub async fn call(
@@ -93,7 +93,7 @@ impl HttpClient {
         Err(last)
     }
 
-    /// Sends a piece of a file: see "Tải lên" in media.md. `kind` goes beside the sealed parameters.
+    /// Sends a piece of a file: see "Uploading" in media.md. `kind` goes beside the sealed parameters.
     pub async fn upload(
         &self,
         session: &AuthorizedSession,

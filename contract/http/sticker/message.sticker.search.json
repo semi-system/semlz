@@ -1,5 +1,5 @@
 {
-  "what": "Tìm nhãn dán theo chữ",
+  "what": "Finds stickers by words",
   "seen": "2026-12-27",
   "code": [
     "crates/im-chat/src/stickers.rs"
@@ -7,8 +7,8 @@
   "request": {
     "method": "GET",
     "params": {
-      "imei": "<chuỗi 69>",
-      "keyword": "<chuỗi 3>"
+      "imei": "<text 69>",
+      "keyword": "<text 3>"
     },
     "path": "/api/message/sticker/search",
     "service": "sticker"

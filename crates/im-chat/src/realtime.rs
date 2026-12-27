@@ -445,7 +445,7 @@ fn tells_of_arranging(data: &Value) -> bool {
     controls(data).any(|content| kinds.iter().any(|kind| content["act_type"] == *kind))
 }
 
-/// See "Tải lên" in docs/protocol/media.md.
+/// See "Uploading" in docs/protocol/media.md.
 fn parse_ready_files(data: &Value) -> Vec<(String, String)> {
     let ready = controls(data).filter(|content| content["act_type"] == "file_done");
     ready

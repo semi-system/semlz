@@ -1,5 +1,5 @@
 {
-  "what": "Các bộ nhãn dán",
+  "what": "Sticker packs",
   "seen": "2026-12-27",
   "code": [
     "crates/im-chat/src/stickers.rs"
@@ -11,7 +11,7 @@
     "service": "sticker"
   },
   "response": {
-    "cs": "<chuỗi 32>",
+    "cs": "<text 32>",
     "data": [],
     "dataUrl": "http://x.zadn.vn/x",
     "exCateIds": [

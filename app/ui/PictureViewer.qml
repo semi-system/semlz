@@ -86,7 +86,7 @@ Popup {
         Text {
             anchors.centerIn: parent
             visible: image.status !== Image.Ready && image.implicitWidth === 0
-            text: image.status === Image.Error ? "Không tải được ảnh" : "Đang tải…"
+            text: image.status === Image.Error ? Words.of("picture.failed") : Words.of("app.loading")
             color: "#ffffff"
             font.pixelSize: 15
         }
@@ -104,13 +104,13 @@ Popup {
             Round {
                 objectName: "savePicture"
                 drawing: "save"
-                text: "Lưu ảnh"
+                text: Words.of("picture.save")
                 onClicked: viewer.saveChosen(viewer.picture.localId)
             }
             Round {
                 objectName: "closeViewer"
                 drawing: "close"
-                text: "Đóng"
+                text: Words.of("app.close")
                 onClicked: viewer.close()
             }
         }
@@ -119,7 +119,7 @@ Popup {
             visible: viewer.current > 0
             anchors { left: parent.left; leftMargin: 16; verticalCenter: parent.verticalCenter }
             drawing: "left"
-            text: "Ảnh trước"
+            text: Words.of("picture.previous")
             onClicked: viewer.go(-1)
         }
         Round {
@@ -127,7 +127,7 @@ Popup {
             visible: viewer.current < viewer.pictures.length - 1
             anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
             drawing: "right"
-            text: "Ảnh sau"
+            text: Words.of("picture.next")
             onClicked: viewer.go(1)
         }
     }

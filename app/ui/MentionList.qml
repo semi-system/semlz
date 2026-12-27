@@ -10,7 +10,7 @@ Rectangle {
     // What stands after the @.
     property string wanted
     readonly property var found: {
-        const everyone = { id: "", name: "Tất cả", avatar: "" };
+        const everyone = { id: "", name: Words.of("person.everyone"), avatar: "" };
         const words = Names.plain(wanted);
         return [everyone, ...members].filter(person => Names.plain(person.name).includes(words)).slice(0, 30);
     }

@@ -1,5 +1,5 @@
 {
-  "what": "Đăng nhập bằng số điện thoại và mật khẩu",
+  "what": "Signs in with phone number and password",
   "seen": null,
   "code": [
     "crates/im-auth/src/password.rs"
@@ -11,23 +11,23 @@
     "params": {
       "phone_num": "1000000001",
       "iso_country_code": "VN",
-      "password": "<chuỗi 44>",
-      "salt": "<chuỗi 8>",
+      "password": "<text 44>",
+      "salt": "<text 8>",
       "cptch_token": "",
       "cptch_answer": "",
       "make_answer": 0,
       "language": "vi",
       "logged_uids": null,
       "computer_name": "PC",
-      "imei": "<chuỗi 69>"
+      "imei": "<text 69>"
     }
   },
   "errors": {
-    "18060": "sai cách mã hóa",
-    "18022": "sai chữ ký"
+    "18060": "wrongly encrypted",
+    "18022": "wrong signature"
   },
   "notes": [
-    "Chưa gọi thật: request lấy từ một nguồn tham chiếu.",
-    "Cách mã hóa mật khẩu ở docs/protocol/login.md."
+    "Never called: the request comes from a reference project.",
+    "How the password is encrypted is in docs/protocol/login.md."
   ]
 }

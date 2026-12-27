@@ -30,32 +30,32 @@ Item {
     Connections {
         target: root.accounts
         function onFailed(task) {
-            toast.show(task === AccountController.Deleting ? "Không xóa được dữ liệu. Tài khoản đã đăng xuất, hãy thử xóa lại."
-                       : task === AccountController.ChangingSettings ? "Không đổi được cài đặt. Hãy thử lại."
-                       : task === AccountController.SigningOut ? "Không đăng xuất được. Hãy thử lại."
-                       : "Vẫn chưa mở được dữ liệu của tài khoản.");
+            toast.show(task === AccountController.Deleting ? Words.of("account.failed.delete")
+                       : task === AccountController.ChangingSettings ? Words.of("account.failed.settings")
+                       : task === AccountController.SigningOut ? Words.of("account.failed.signOut")
+                       : Words.of("account.failed.open"));
         }
     }
     Connections {
         target: root.messages
         function onActionFailed(action) {
-            toast.show(action === MessageModel.Recalling ? "Không thu hồi được tin này. Có thể tin đã gửi quá lâu."
-                       : action === MessageModel.Hiding ? "Không xóa được tin này. Hãy thử lại."
-                       : action === MessageModel.SendingFiles ? "Không gửi được: có tệp trống, quá 1 GB, hoặc không đọc được."
-                       : action === MessageModel.Saving ? "Không tải được tệp. Hãy thử lại."
-                       : "Không thả được cảm xúc. Hãy thử lại.");
+            toast.show(action === MessageModel.Recalling ? Words.of("message.failed.recall")
+                       : action === MessageModel.Hiding ? Words.of("message.failed.hide")
+                       : action === MessageModel.SendingFiles ? Words.of("message.failed.files")
+                       : action === MessageModel.Saving ? Words.of("message.failed.save")
+                       : Words.of("message.failed.react"));
         }
     }
     Connections {
         target: root.messages
         function onFileSaved(path) {
-            toast.show("Đã lưu " + path.split(/[\\/]/).pop() + " vào thư mục Tải xuống", "Mở", () => root.messages.openFile(path));
+            toast.show(Words.of("files.saved", { name: path.split(/[\\/]/).pop() }), Words.of("app.open"), () => root.messages.openFile(path));
         }
     }
     Connections {
         target: root.conversations
         function onChangeFailed() {
-            toast.show("Không thay đổi được. Hãy kiểm tra kết nối rồi thử lại.");
+            toast.show(Words.of("chats.changeFailed"));
         }
     }
     Loader {
@@ -68,11 +68,11 @@ Item {
             messages: root.messages
             onLoginChosen: root.askToLogIn(root.accounts.current)
             onNewAccountChosen: root.askToLogIn("")
-            onVoiceTroubled: trouble => toast.show(trouble === VoicePlayer.NoLoudspeaker ? "Không tìm thấy loa hoặc tai nghe."
-                                                   : trouble === VoicePlayer.NoWords ? "Không nghe ra chữ nào trong tin này."
-                                                   : trouble === VoicePlayer.CannotRead ? "Không chuyển thành chữ được. Hãy thử lại."
-                                                   : "Không phát được tin thoại này.")
-            onReminderRefused: toast.show("Không lưu được nhắc hẹn. Hãy thử lại.")
+            onVoiceTroubled: trouble => toast.show(trouble === VoicePlayer.NoLoudspeaker ? Words.of("voice.none")
+                                                   : trouble === VoicePlayer.NoWords ? Words.of("voice.noWords")
+                                                   : trouble === VoicePlayer.CannotRead ? Words.of("voice.cannotRead")
+                                                   : Words.of("voice.cannotPlay"))
+            onReminderRefused: toast.show(Words.of("reminder.failed"))
             onSignedOutHere: root.askToLogIn("")
         }
     }

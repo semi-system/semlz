@@ -46,12 +46,11 @@ Popup {
                 objectName: "sendTitle"
                 anchors { left: parent.left; right: close.left; verticalCenter: parent.verticalCenter }
                 text: {
-                    const parts = [];
-                    if (dialog.pictures.length > 0)
-                        parts.push(dialog.pictures.length + " ảnh");
-                    if (dialog.others.length > 0)
-                        parts.push(dialog.others.length + " tệp");
-                    return "Gửi " + parts.join(" và ") + " tới " + dialog.to;
+                    const pictures = Words.of("files.pictureCount", { count: dialog.pictures.length });
+                    const files = Words.of("files.fileCount", { count: dialog.others.length });
+                    const what = dialog.others.length === 0 ? pictures : dialog.pictures.length === 0 ? files
+                                                                       : Words.of("files.both", { pictures: pictures, files: files });
+                    return Words.of("files.sendTitle", { what: what, name: dialog.to });
                 }
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
@@ -62,7 +61,7 @@ Popup {
                 id: close
                 anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                 drawing: "close"
-                text: "Đóng"
+                text: Words.of("app.close")
                 onClicked: dialog.close()
             }
         }
@@ -105,7 +104,7 @@ Popup {
                             anchors { right: parent.right; top: parent.top; margins: 4 }
                             width: 22
                             height: 22
-                            text: "Bỏ ảnh này"
+                            text: Words.of("files.leavePicture")
                             onClicked: dialog.without(tile.modelData.path)
                             background: Rectangle {
                                 radius: 11
@@ -149,7 +148,7 @@ Popup {
                     objectName: "removeFile"
                     anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                     drawing: "trash"
-                    text: "Bỏ tệp này"
+                    text: Words.of("files.leaveFile")
                     onClicked: dialog.without(entry.modelData.path)
                 }
             }
@@ -157,7 +156,7 @@ Popup {
         ActionButton {
             objectName: "addMore"
             kind: "link"
-            text: "Thêm tệp…"
+            text: Words.of("files.add")
             onClicked: dialog.moreChosen()
         }
         ScrollView {
@@ -167,7 +166,7 @@ Popup {
             TextArea {
                 id: words
                 objectName: "sendWords"
-                placeholderText: "Thêm lời nhắn"
+                placeholderText: Words.of("files.words")
                 placeholderTextColor: Theme.dim
                 textFormat: TextEdit.PlainText
                 wrapMode: TextArea.Wrap
@@ -193,14 +192,14 @@ Popup {
             spacing: 10
 
             ActionButton {
-                text: "Hủy"
+                text: Words.of("app.cancel")
                 onClicked: dialog.close()
             }
             ActionButton {
                 id: send
                 objectName: "sendFiles"
                 kind: "main"
-                text: "Gửi"
+                text: Words.of("app.send")
                 onClicked: {
                     Qt.inputMethod.commit();
                     dialog.submitted(dialog.files.map(file => file.path), words.text);

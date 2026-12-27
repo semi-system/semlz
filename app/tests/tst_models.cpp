@@ -1,6 +1,7 @@
 #include "ContactModel.h"
 #include "ContentText.h"
 #include "ConversationModel.h"
+#include "Language.h"
 #include "MessageModel.h"
 #include "Names.h"
 #include "Preferences.h"
@@ -60,6 +61,86 @@ class ModelsTest : public QObject
     Q_OBJECT
 
 private slots:
+    void init() { Preferences::instance().setProperty("language", u"vi"_s); }
+
+    void textsComeInTheChosenLanguage()
+    {
+        QCOMPARE(words(u"app.close"_s), u"Đóng"_s);
+        Preferences::instance().setProperty("language", u"en"_s);
+        QCOMPARE(words(u"app.close"_s), u"Close"_s);
+        QCOMPARE(words(u"files.fileCount"_s, {{u"count"_s, 1}}), u"1 file"_s);
+        QCOMPARE(words(u"files.fileCount"_s, {{u"count"_s, 1234}}), u"1,234 files"_s);
+        QCOMPARE(words(u"chat.drop"_s, {{u"name"_s, u"{app} {name}"_s}}), u"Drop here to send to {app} {name}"_s);
+        QCOMPARE(words(u"login.problem.noCode"_s, {{u"code"_s, 9001}}).count(u"9001"_s), 1);
+        QCOMPARE(words(u"no.such"_s), u"no.such"_s);
+        QCOMPARE(sizeText(1258291), u"1.2 MB"_s);
+        QCOMPARE(dayText(QDateTime(QDate(2025, 12, 28), QTime(12, 0)).toMSecsSinceEpoch(), QDateTime(QDate(2026, 3, 1), QTime(9, 0))),
+                 u"Sunday, 28 December 2025"_s);
+        QCOMPARE(nameText(u"\u0001notes"_s), u"My notes"_s);
+    }
+
+    void theSystemDecidesIfNobodyChose()
+    {
+        const QStringList have{u"en"_s, u"vi"_s, u"pt-BR"_s};
+        QCOMPARE(Language::bestOf({u"vi-VN"_s, u"en-US"_s}, have), u"vi"_s);
+        QCOMPARE(Language::bestOf({u"pt-PT"_s}, have), u"pt-BR"_s);
+        QCOMPARE(Language::bestOf({u"ja-JP"_s}, have), u"en"_s);
+    }
+
+    void peopleCanBringTheirOwnLanguages()
+    {
+        QTemporaryDir folder;
+        const auto write = [&](const QString &name, const QByteArray &json) {
+            QFile file(folder.filePath(name));
+            QVERIFY(file.open(QIODevice::WriteOnly) && file.write(json) == json.size());
+        };
+        write(u"mine.json"_s, R"({"code": "vi-Hue", "name": "Huế", "fallback": "vi",
+            "texts": {"app.close": "Đóng lại hí", "app.open": "<img src='https://a.b/c'>", "app.cancel": 5}})");
+        write(u"ours.json"_s, R"({"code": "en", "texts": {"app.close": "Shut"}})");
+        write(u"bad.json"_s, "{\n\"code\": \"xx\",\n oops}");
+        write(u"empty.json"_s, "");
+        Language &language = Language::instance();
+        QSignalSpy changed(&language, &Language::changed);
+        language.lookIn(folder.path());
+        QCOMPARE(language.unusable(), QStringList({u"bad.json:3"_s, u"empty.json:1"_s}));
+        QCOMPARE(language.available().size(), 3);
+        QCOMPARE(language.available().last().toMap()[u"name"_s].toString(), u"Huế"_s);
+        Preferences::instance().setProperty("language", u"vi-Hue"_s);
+        QCOMPARE(changed.size(), 2);
+        QCOMPARE(words(u"app.close"_s), u"Đóng lại hí"_s);
+        QCOMPARE(words(u"app.cancel"_s), u"Hủy"_s);
+        QCOMPARE(words(u"app.open"_s), u"Mở"_s); // Marks are refused.
+        QCOMPARE(sizeText(1258291), u"1,2 MB"_s);
+        Preferences::instance().setProperty("language", u"en"_s);
+        QCOMPARE(words(u"app.close"_s), u"Shut"_s);
+        QCOMPARE(words(u"app.cancel"_s), u"Cancel"_s);
+
+        QVERIFY(language.writeSamples() && language.writeSamples());
+        language.reload();
+        QCOMPARE(language.available().size(), 3); // Samples are no languages.
+        QVERIFY(QFile::exists(folder.filePath(u"vi.json.sample"_s)));
+        // One that is gone gives way to that of the system.
+        Preferences::instance().setProperty("language", u"vi-Hue"_s);
+        QFile::remove(folder.filePath(u"mine.json"_s));
+        language.reload();
+        QVERIFY(language.code() != u"vi-Hue");
+        language.lookIn({});
+    }
+
+    void listsFollowTheLanguage()
+    {
+        ConversationModel model;
+        ConversationRow mine = conversation(u"d:1"_s);
+        mine.previewOutgoing = true;
+        model.setRows({mine});
+        const auto preview = [&] { return model.index(0).data(ConversationModel::PreviewRole).toString(); };
+        QCOMPARE(preview(), u"Bạn: hi"_s);
+        QSignalSpy changed(&model, &QAbstractItemModel::dataChanged);
+        Preferences::instance().setProperty("language", u"en"_s);
+        QCOMPARE(changed.size(), 1);
+        QCOMPARE(preview(), u"You: hi"_s);
+    }
+
     void choicesAreKeptAndOnlyWhatDiffers()
     {
         QTemporaryDir folder;
@@ -394,9 +475,9 @@ private slots:
         QCOMPARE(shape(4), u"first last"_s);
         QCOMPARE(shape(5), u"first last"_s);
         const auto dayOf = [&](qint64 id) { return model.index(int(rows.size() - id)).data(MessageModel::DayRole).toString(); };
-        QVERIFY(dayOf(1).startsWith(u"Thứ hai, 21/12"_s));
+        QVERIFY(dayOf(1).startsWith(u"Thứ Hai, 21/12"_s));
         QCOMPARE(dayOf(2), QString());
-        QVERIFY(dayOf(6).startsWith(u"Thứ ba, 22/12"_s));
+        QVERIFY(dayOf(6).startsWith(u"Thứ Ba, 22/12"_s));
 
         // A new message ends the group further down, and only the last row has to be told.
         Spies spies(&model);
@@ -565,7 +646,7 @@ private slots:
         QCOMPARE(messageTime(ms(2026, 1, 1, 7, 9)), u"07:09"_s);
         QCOMPARE(dayText(ms(2026, 1, 1, 0, 5), now), u"Hôm nay"_s);
         QCOMPARE(dayText(ms(2025, 12, 31, 23, 59), now), u"Hôm qua"_s);
-        QCOMPARE(dayText(ms(2025, 12, 28, 12, 0), now), u"Chủ nhật, 28/12/2025"_s);
+        QCOMPARE(dayText(ms(2025, 12, 28, 12, 0), now), u"Chủ Nhật, 28/12/2025"_s);
     }
 };
 

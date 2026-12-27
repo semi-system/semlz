@@ -1,10 +1,10 @@
 {
-  "what": "Các hội thoại đang tắt thông báo",
+  "what": "Silenced conversations",
   "seen": "2026-12-27",
   "request": {
     "method": "GET",
     "params": {
-      "imei": "<chuỗi 69>"
+      "imei": "<text 69>"
     },
     "path": "/api/social/profile/getmute",
     "service": "profile"
@@ -24,6 +24,6 @@
     "groupChatEntries": []
   },
   "notes": [
-    "`duration` tính bằng giây, -1 là mãi mãi; `startTime` tính bằng giây. Nhóm nằm ở `groupChatEntries` (chưa thấy mục nào)."
+    "`duration` is in seconds, -1 for ever; `startTime` is in seconds. Groups are in `groupChatEntries` (no entry seen yet)."
   ]
 }

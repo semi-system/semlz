@@ -75,6 +75,8 @@ MessageKind toQt(ffi::MessageKind kind)
         return MessageKind::Reminder;
     case ffi::MessageKind::BankCard:
         return MessageKind::BankCard;
+    case ffi::MessageKind::Drawn:
+        return MessageKind::Drawn;
     }
     Q_UNREACHABLE_RETURN(MessageKind::Unsupported);
 }

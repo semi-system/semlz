@@ -38,35 +38,35 @@ Rectangle {
     }
     readonly property string problem: {
         if (login.state === LoginController.Limited)
-            return "Bạn đã thử quá nhiều lần. " + (login.secondsLeft > 0 ? "Thử lại sau " + clock(login.secondsLeft) + "." : "Giờ có thể thử lại.");
+            return login.secondsLeft > 0 ? Words.of("login.problem.limited", { time: clock(login.secondsLeft) }) : Words.of("login.problem.limitOver");
         if (login.state === LoginController.Refused && byCode)
-            return "Zalo không cấp mã (mã lỗi " + login.serverCode + "). Hãy thử lại sau ít phút, hoặc dùng số điện thoại.";
+            return Words.of("login.problem.noCode", { code: login.serverCode });
         if (login.state === LoginController.Refused) {
             switch (login.serverCode) {
             case 0:
-                return "Zalo cần xác minh thêm mà Semlz chưa hỗ trợ. Hãy dùng mã QR.";
+                return Words.of("login.problem.verify");
             case 18022:
             case 18060:
-                return "Semlz cần được cập nhật để đăng nhập cách này. Hãy dùng mã QR.";
+                return Words.of("login.problem.outdated");
             default:
-                return "Zalo từ chối đăng nhập (mã " + login.serverCode + "). Kiểm tra số điện thoại và mật khẩu, hoặc dùng mã QR.";
+                return Words.of("login.problem.refused", { code: login.serverCode });
             }
         }
         if (login.state !== LoginController.Failed)
             return "";
         switch (login.error) {
         case LoginController.Network:
-            return "Không tới được máy chủ Zalo. Kiểm tra mạng rồi thử lại.";
+            return Words.of("login.problem.network");
         case LoginController.Timeout:
-            return "Zalo trả lời quá lâu. Hãy thử lại.";
+            return Words.of("login.problem.timeout");
         case LoginController.RateLimited:
-            return "Bạn đã thử quá nhiều lần. Đợi vài phút rồi thử lại.";
+            return Words.of("login.problem.tooOften");
         case LoginController.WrongAccount:
-            return "Đây là một tài khoản khác. Hãy đăng nhập bằng tài khoản " + (renewName || "cũ") + ".";
+            return renewName ? Words.of("login.problem.otherAccount", { name: renewName }) : Words.of("login.problem.notOldAccount");
         case LoginController.Unavailable:
-            return "Không mở được dữ liệu cũ của tài khoản này trên máy. Mở khóa kho khóa của hệ thống rồi thử lại, hoặc xóa dữ liệu của tài khoản trên máy này.";
+            return Words.of("login.problem.unreadable");
         default:
-            return "Không đăng nhập được. Hãy thử lại.";
+            return Words.of("login.problem.other");
         }
     }
 
@@ -90,7 +90,7 @@ Rectangle {
         Text {
             x: 24
             y: 62
-            text: "Đăng nhập bằng"
+            text: Words.of("login.with")
             color: Theme.dim
             font.pixelSize: 13
         }
@@ -100,8 +100,8 @@ Rectangle {
             spacing: 6
 
             Repeater {
-                model: [{ mode: "code", icon: "code", title: "Mã QR", hint: "Quét bằng điện thoại" },
-                        { mode: "password", icon: "phone", title: "Số điện thoại", hint: "Dùng mật khẩu Zalo" }]
+                model: [{ mode: "code", icon: "code", title: Words.of("login.code"), hint: Words.of("login.codeHint") },
+                        { mode: "password", icon: "phone", title: Words.of("login.phone"), hint: Words.of("login.phoneHint") }]
 
                 AbstractButton {
                     id: choice
@@ -142,13 +142,19 @@ Rectangle {
                 }
             }
         }
+        LanguageButton {
+            x: 14
+            anchors { bottom: parent.bottom; bottomMargin: view.canGoBack ? 64 : 18 }
+            kind: "link"
+            above: true
+        }
         ActionButton {
             visible: view.canGoBack
             objectName: "back"
             x: 14
             anchors { bottom: parent.bottom; bottomMargin: 18 }
             kind: "link"
-            text: "Quay lại tin nhắn"
+            text: Words.of("login.back")
             onClicked: view.back()
         }
         Rectangle {
@@ -172,8 +178,8 @@ Rectangle {
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: Math.min(implicitWidth, 420)
                 elide: Text.ElideRight
-                text: view.login.state === LoginController.WaitingConfirm ? "Chào " + (view.login.scannedName || "bạn")
-                      : view.login.state === LoginController.CodeEnded ? "Mã đã hết hạn" : "Quét mã để đăng nhập"
+                text: view.login.state === LoginController.WaitingConfirm ? view.login.scannedName ? Words.of("login.hello", { name: view.login.scannedName }) : Words.of("login.helloYou")
+                      : view.login.state === LoginController.CodeEnded ? Words.of("login.codeEnded") : Words.of("login.scan")
                 textFormat: Text.PlainText
                 color: Theme.text
                 font { pixelSize: 22; weight: Font.DemiBold }
@@ -214,7 +220,7 @@ Rectangle {
                     visible: [LoginController.CodeEnded, LoginController.Failed, LoginController.Refused].includes(view.login.state)
                              || (view.login.state === LoginController.Limited && view.login.secondsLeft === 0)
                     kind: "main"
-                    text: view.login.state === LoginController.CodeEnded ? "Lấy mã mới" : "Thử lại"
+                    text: view.login.state === LoginController.CodeEnded ? Words.of("login.newCode") : Words.of("app.retry")
                     onClicked: view.login.startCode(view.renew)
                 }
             }
@@ -224,8 +230,8 @@ Rectangle {
                 width: 380
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
-                text: view.problem || (view.login.state === LoginController.WaitingConfirm ? "Bấm Đăng nhập trên điện thoại để tiếp tục"
-                      : view.login.state === LoginController.CodeEnded ? "Mỗi mã chỉ dùng được trong vài phút" : view.login.codeChanged ? "Zalo vừa đổi mã. Hãy quét tiếp mã mới này" : "Mở Zalo trên điện thoại, chọn biểu tượng quét mã")
+                text: view.problem || (view.login.state === LoginController.WaitingConfirm ? Words.of("login.confirmOnPhone")
+                      : view.login.state === LoginController.CodeEnded ? Words.of("login.codeIsShort") : view.login.codeChanged ? Words.of("login.codeChanged") : Words.of("login.howToScan"))
                 textFormat: Text.PlainText
                 color: view.problem ? Theme.error : view.login.codeChanged && code.visible ? Theme.warning : Theme.text
                 font { pixelSize: 15; weight: view.login.codeChanged && code.visible ? Font.DemiBold : Font.Normal }
@@ -233,7 +239,7 @@ Rectangle {
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
                 opacity: view.login.state === LoginController.WaitingScan ? 1 : 0
-                text: "Mã hết hạn sau " + view.clock(view.login.secondsLeft)
+                text: Words.of("login.codeEnds", { time: view.clock(view.login.secondsLeft) })
                 color: Theme.dim
                 font.pixelSize: 13
             }
@@ -247,12 +253,12 @@ Rectangle {
             spacing: 8
 
             Text {
-                text: "Đăng nhập bằng số điện thoại"
+                text: Words.of("login.withPhone")
                 color: Theme.text
                 bottomPadding: 12
                 font { pixelSize: 22; weight: Font.DemiBold }
             }
-            Text { text: "Số điện thoại"; color: Theme.dim; font.pixelSize: 13 }
+            Text { text: Words.of("login.phone"); color: Theme.dim; font.pixelSize: 13 }
             TextInputField {
                 id: phone
                 objectName: "phone"
@@ -260,10 +266,10 @@ Rectangle {
                 enabled: !view.busy
                 placeholderText: "0912 345 678"
                 inputMethodHints: Qt.ImhDialableCharactersOnly
-                Accessible.name: "Số điện thoại"
+                Accessible.name: Words.of("login.phone")
                 onAccepted: password.forceActiveFocus()
             }
-            Text { text: "Mật khẩu"; color: Theme.dim; topPadding: 6; font.pixelSize: 13 }
+            Text { text: Words.of("login.password"); color: Theme.dim; topPadding: 6; font.pixelSize: 13 }
             TextInputField {
                 id: password
                 objectName: "password"
@@ -273,7 +279,7 @@ Rectangle {
                 wrong: view.login.state === LoginController.Refused
                 echoMode: reveal.checked ? TextInput.Normal : TextInput.Password
                 inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
-                Accessible.name: "Mật khẩu"
+                Accessible.name: Words.of("login.password")
                 onAccepted: view.submit()
 
                 ActionButton {
@@ -282,7 +288,7 @@ Rectangle {
                     kind: "link"
                     checkable: true
                     focusPolicy: Qt.NoFocus
-                    text: checked ? "Ẩn" : "Hiện"
+                    text: checked ? Words.of("app.hide") : Words.of("app.show")
                 }
             }
             Text {
@@ -304,13 +310,13 @@ Rectangle {
                 kind: "main"
                 enabled: !view.busy && phone.text.replace(/\D/g, "").length >= 9 && password.text !== ""
                          && !(view.login.state === LoginController.Limited && view.login.secondsLeft > 0)
-                text: view.busy ? "Đang đăng nhập…" : "Đăng nhập"
+                text: view.busy ? Words.of("login.signingIn") : Words.of("login.signIn")
                 onClicked: view.submit()
             }
             Text {
                 width: parent.width
                 topPadding: 8
-                text: "Mật khẩu chỉ gửi tới máy chủ Zalo và không được lưu lại. Zalo có thể yêu cầu xác minh thêm trên điện thoại."
+                text: Words.of("login.passwordNote")
                 wrapMode: Text.Wrap
                 lineHeight: 1.2
                 color: Theme.dim
@@ -335,8 +341,8 @@ Rectangle {
         Text {
             id: warningText
             anchors { left: parent.left; leftMargin: 50; right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
-            text: "Đây là ứng dụng không chính thức. Zalo có thể hạn chế tài khoản dùng ứng dụng bên thứ ba, và Zalo PC của tài khoản này sẽ bị đăng xuất."
-                  + (view.keysInFile ? " Máy này không có kho khóa hệ thống, nên khóa được lưu trong một tệp chỉ bạn đọc được." : "")
+            text: Words.of("login.warning")
+                  + (view.keysInFile ? " " + Words.of("login.keyInFile") : "")
             wrapMode: Text.Wrap
             lineHeight: 1.2
             color: Theme.text

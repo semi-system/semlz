@@ -1,45 +1,45 @@
-# Hội thoại
+# Conversations
 
-Mọi yêu cầu theo phong bì "sau khi đăng nhập". Mã người dùng và nhóm là số nguyên dài: giữ dạng chuỗi.
+Every request uses the envelope of "After signing in". Ids of users and groups are long integers: keep them as text.
 
-## Bạn bè
+## Friends
 
-`GET {profile}/api/social/friend/getfriends` **[đối chiếu]** Dịch vụ là `profile`; gọi ở `friend` thì nhận 404.
-**[thật, 2026-12-26]**
+`GET {profile}/api/social/friend/getfriends` **[agreed]** The service is `profile`; asking `friend` gives 404.
+**[live, 2026-12-26]**
 
 ```json
 {"incInvalid": 1, "page": 1, "count": 20000, "avatar_size": 160, "actiontime": 0, "imei": "<device_id>"}
 ```
 
-Trả mảng, hoặc đối tượng có `friends`. Mỗi mục: `userId`, `displayName` (tên gợi nhớ), `zaloName`, `avatar`. Tên hiển thị
-là `displayName`, trống thì `zaloName`.
+Answers with an array, or an object that has `friends`. Each entry: `userId`, `displayName` (the name we gave them), `zaloName`,
+`avatar`. The name to show is `displayName`, or `zaloName` if that is empty.
 
-## Nhóm
+## Groups
 
-1. `GET {group}/api/group/getlg/v4`, không có `params`. Trả `gridVerMap`: mã nhóm → phiên bản. **[đối chiếu]**
-2. `POST {group}/api/group/getmg-v2` với `{"gridVerMap": "{\"2000001\":0}", "imei": "<device_id>"}`. `gridVerMap` là **chuỗi**
-   JSON; để mọi phiên bản bằng 0 thì máy chủ luôn trả đủ thông tin. **[đối chiếu]**
-3. Trả `gridInfoMap` (mã nhóm → `name`, `avt`, `totalMember`…) và `removedsGroup` (mảng mã nhóm đã rời).
+1. `GET {group}/api/group/getlg/v4`, without `params`. Returns `gridVerMap`: group id → version. **[agreed]**
+2. `POST {group}/api/group/getmg-v2` with `{"gridVerMap": "{\"2000001\":0}", "imei": "<device_id>"}`. `gridVerMap` is JSON as
+   **text**; with version 0 for every group the server always sends all details. **[agreed]**
+3. Returns `gridInfoMap` (group id → `name`, `avt`, `totalMember`…) and `removedsGroup` (ids of groups we have left).
 
-Gửi tối đa 50 nhóm mỗi yêu cầu. Số nhóm tối đa máy chủ nhận mỗi lần: **[chưa rõ]**
+Send at most 50 groups per request. How many the server accepts at once: **[unclear]**
 
-## Tin gần nhất
+## Latest messages
 
-`GET {conversation}/api/preloadconvers/get-last-msgs` với `{"threadIdLocalMsgId": "{}", "imei": "<device_id>"}`; giá trị đầu là chuỗi
-JSON. **[thật]** Trả `msgs` và `groupMsgs`, cùng dạng với tin realtime.
+`GET {conversation}/api/preloadconvers/get-last-msgs` with `{"threadIdLocalMsgId": "{}", "imei": "<device_id>"}`; the first value is JSON
+as text. **[live]** Returns `msgs` and `groupMsgs`, in the same form as messages over the socket.
 
-Máy vừa đăng nhập nhận danh sách trống, và các hàng đợi cũng trống: lịch sử cũ chỉ có qua đồng bộ từ điện thoại.
-Tin gửi từ máy này thì có trong lần gọi sau. **[thật, 2026-12-26]**
+A computer that has just signed in gets an empty list, and its queues are empty as well: older history only comes by syncing with
+the phone. Messages sent from this computer are there the next time. **[live, 2026-12-26]**
 
-Tin trả về không chắc là mới nhất của nhóm đông người **[một nguồn]**, nên chỉ dùng để dựng danh sách ban đầu.
+What is returned is not always the latest message of a busy group **[one source]**, so it is only used to fill the list at first.
 
-## Lịch sử nhóm
+## Group history
 
-`GET {group}/api/group/history` với `{"grid": "2000001", "count": 50, "imei": "<device_id>"}`. **[đối chiếu]** Trả `groupMsgs`. Không có
-điểm cuối tương đương cho hội thoại riêng: lịch sử cũ chỉ có trên điện thoại.
+`GET {group}/api/group/history` with `{"grid": "2000001", "count": 50, "imei": "<device_id>"}`. **[agreed]** Returns `groupMsgs`. There is no
+such address for conversations of two: their older history is only on the phone.
 
-## Thành viên nhóm
+## Members of a group
 
-1. `getmg-v2` cho nhóm đó trả `gridInfoMap[mã].memVerList`: mảng `"<mã người>_<phiên bản>"`. **[đối chiếu]**
-2. `POST {profile}/api/social/group/members` với `{"friend_pversion_map": ["<mã người>_0", …]}`, tối đa 50 người mỗi lần, trả
-   `profiles`: mã người → `displayName, zaloName, avatar`. **[một nguồn: zalux-r]**
+1. `getmg-v2` for that group returns `gridInfoMap[id].memVerList`: an array of `"<user id>_<version>"`. **[agreed]**
+2. `POST {profile}/api/social/group/members` with `{"friend_pversion_map": ["<user id>_0", …]}`, at most 50 people at a time, returns
+   `profiles`: user id → `displayName, zaloName, avatar`. **[one source: zalux-r]**

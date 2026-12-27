@@ -26,7 +26,7 @@ Window {
     ActionButton {
         anchors { right: parent.right; bottom: parent.bottom; margins: 20 }
         kind: "main"
-        text: "Đóng"
+        text: Words.of("app.close")
         onClicked: window.close()
     }
 }

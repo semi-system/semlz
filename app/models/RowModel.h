@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Language.h"
 #include "RowSync.h"
 
 #include <QAbstractListModel>
@@ -12,7 +13,13 @@ class RowModel : public QAbstractListModel
     QML_ANONYMOUS
 
 protected:
-    using QAbstractListModel::QAbstractListModel;
+    explicit RowModel(QObject *parent) : QAbstractListModel(parent)
+    {
+        connect(&Language::instance(), &Language::changed, this, [this] {
+            if (rowCount() > 0)
+                emit dataChanged(index(0), index(rowCount() - 1));
+        });
+    }
 
     template<typename Row, typename Key>
     void replaceRows(QList<Row> &rows, const QList<Row> &next, Key keyOf)

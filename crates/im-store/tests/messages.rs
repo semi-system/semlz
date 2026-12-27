@@ -347,7 +347,7 @@ async fn unsupported_messages_keep_their_original() {
     let photo = IncomingMessage {
         kind: MessageKind::Unsupported,
         raw: Some(r#"{"msgType":"chat.photo"}"#.into()),
-        ..message(&a, "1", 1, "Tin nhắn chưa được hỗ trợ")
+        ..message(&a, "1", 1, "")
     };
     f.store.apply(vec![photo], None).await.unwrap();
     let row = f.store.window(&a, None, 1).await.unwrap().remove(0);

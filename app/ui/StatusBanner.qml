@@ -14,12 +14,12 @@ Rectangle {
     property bool wasOnline
     readonly property string text: {
         if (status === AccountController.Expired)
-            return "Phiên đăng nhập đã hết hạn. Đăng nhập lại để tiếp tục, lịch sử vẫn được giữ.";
+            return Words.of("status.expired");
         if (status === AccountController.Unavailable)
-            return "Không mở được dữ liệu của tài khoản này, có thể vì kho khóa của hệ thống đang khóa. Các tệp vẫn còn nguyên.";
+            return Words.of("status.locked");
         if (status === AccountController.Online || !late)
             return "";
-        return wasOnline || status === AccountController.Offline ? "Mất kết nối. Đang thử lại…" : "Đang kết nối…";
+        return wasOnline || status === AccountController.Offline ? Words.of("status.retrying") : Words.of("status.connecting");
     }
 
     objectName: "banner"
@@ -61,7 +61,7 @@ Rectangle {
         visible: banner.ended
         anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
         kind: "main"
-        text: banner.status === AccountController.Expired ? "Đăng nhập lại" : "Thử lại"
+        text: banner.status === AccountController.Expired ? Words.of("status.signInAgain") : Words.of("app.retry")
         onClicked: banner.status === AccountController.Expired ? banner.loginChosen() : banner.retryChosen()
     }
 }

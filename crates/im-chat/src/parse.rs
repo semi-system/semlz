@@ -1,10 +1,10 @@
-use im_model::{ConversationId, ConversationKind, MessageKind};
+use im_model::{ConversationId, ConversationKind, MessageKind, clean_name};
 use im_store::{IncomingMessage, Recalled};
 use serde_json::Value;
 
 use crate::content;
 
-/// Reads `msgs` and `groupMsgs`: see "Tin đến" in docs/protocol/messages.md. Entries that make
+/// Reads `msgs` and `groupMsgs`: see "Incoming messages" in docs/protocol/messages.md. Entries that make
 /// no sense are left out. `live` tells newly arrived messages from history.
 pub fn parse_messages(data: &Value, self_uid: &str, live: bool) -> Vec<IncomingMessage> {
     let list = |name: &str, kind| {
@@ -49,7 +49,7 @@ fn parse(
             .and_then(|n| u64::try_from(n).ok())
             .filter(|n| *n > 0),
         sender_id: sender.unwrap_or_else(|| self_uid.to_owned()),
-        sender_name: entry["dName"].as_str().unwrap_or_default().to_owned(),
+        sender_name: clean_name(entry["dName"].as_str().unwrap_or_default()),
         raw: (content.kind == MessageKind::Unsupported).then(|| entry.to_string()),
         kind: content.kind,
         body: content.body,
@@ -63,7 +63,7 @@ fn parse(
     })
 }
 
-/// See "Thu hồi" in docs/protocol/messages.md.
+/// See "Recalling" in docs/protocol/messages.md.
 fn recalls(entry: &Value) -> Option<Recalled> {
     if entry["msgType"] != "chat.undo" {
         return None;

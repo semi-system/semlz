@@ -1,20 +1,20 @@
 {
-  "what": "Lời nhắc trong nhóm",
+  "what": "Reminders of a group",
   "seen": null,
   "request": {
     "method": "GET",
     "params": {
-      "imei": "<chuỗi 69>",
+      "imei": "<text 69>",
       "objectData": "{\"board_type\":1,\"count\":20,\"group_id\":\"1000000000000000068\",\"last_id\":0,\"last_type\":0,\"page\":1}"
     },
     "path": "/api/board/listReminder",
     "service": "group_board"
   },
   "errors": {
-    "-1": "không có lời nhắc nào (theo nguồn tham chiếu)",
-    "114": "mã nhóm trống"
+    "-1": "there are none (according to a reference project)",
+    "114": "the group's id is empty"
   },
   "notes": [
-    "Đã gọi thật ngày 2026-12-27."
+    "Called for real on 2026-12-27."
   ]
 }
