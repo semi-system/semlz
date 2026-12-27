@@ -10,6 +10,7 @@ from pathlib import Path
 
 from check_package import embedded_browsers
 from package_windows import branding
+from qt_parts import is_unused
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -25,6 +26,9 @@ def main():
             [qt / "bin/windeployqt.exe", "--release", "--no-translations", "--no-system-d3d-compiler",
              "--no-opengl-sw", "--compiler-runtime", "--qmldir", ROOT / "app/ui", program],
             check=True)
+        for part in sorted(output.rglob("*"), reverse=True):
+            if is_unused(part.relative_to(output)):
+                shutil.rmtree(part) if part.is_dir() else part.unlink()
     else:
         bundle = output / f"{name}.app"
         shutil.copytree(build / f"{identifier}.app", bundle, symlinks=True)

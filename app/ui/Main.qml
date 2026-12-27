@@ -21,7 +21,11 @@ Window {
     flags: passive ? Qt.Window | Qt.WindowDoesNotAcceptFocus : Qt.Window
     visible: true
     // The command line wins over what was chosen before.
-    Binding { Theme.choice: window.theme || Preferences.theme }
+    Binding {
+        target: Theme
+        property: "choice"
+        value: window.theme || Preferences.theme
+    }
 
     Root {
         anchors.fill: parent

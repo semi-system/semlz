@@ -12,6 +12,7 @@ import sys
 from pathlib import Path
 
 from check_package import embedded_browsers
+from qt_parts import is_unused
 
 ROOT = Path(__file__).resolve().parent.parent
 HOME = Path.home() / "build/semlz"
@@ -42,7 +43,9 @@ def qml_modules(qt):
         ["/usr/lib/qt6/libexec/qmlimportscanner", "-rootPath", ROOT / "app/ui",
          "-importPath", qt / "qml"],
         check=True, capture_output=True, text=True).stdout
-    return {Path(entry["path"]) for entry in json.loads(output) if entry.get("path")}
+    # Scripts of our own are listed as well.
+    return {Path(entry["path"]) for entry in json.loads(output)
+            if entry.get("path") and entry["type"] == "module"}
 
 
 def copy_module(source, target):
@@ -69,6 +72,8 @@ def main():
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(qt / "plugins" / plugin, target)
     for module in qml_modules(qt):
+        if is_unused(module):
+            continue
         copy_module(module, package / "qml" / module.relative_to(qt / "qml"))
     (package / "qt.conf").write_text("[Paths]\nPrefix = .\nPlugins = plugins\nQmlImports = qml\n")
 

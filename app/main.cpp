@@ -20,6 +20,7 @@
 #include <QLocalSocket>
 #include <QLockFile>
 #include <QQmlApplicationEngine>
+#include <QQuickStyle>
 #include <QQuickWindow>
 #include <QScreen>
 #include <QStandardPaths>
@@ -44,6 +45,7 @@ int main(int argc, char *argv[])
 {
     followDisplayRefreshRate();
     QGuiApplication app(argc, argv);
+    QQuickStyle::setStyle(u"Basic"_s);
     qml_register_types_App();
     app.setApplicationName(QStringLiteral(APP_ID));
     app.setApplicationDisplayName(QStringLiteral(APP_NAME));

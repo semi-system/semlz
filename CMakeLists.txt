@@ -117,3 +117,8 @@ if(TEST_HOOKS)
 endif()
 app_test(tst_models app_models)
 app_test(tst_ui app_models)
+# The application itself, from the command line to the first picture of its window.
+if(NOT WIN32 AND NOT APPLE)
+  add_test(NAME starts COMMAND ${APP_ID} --demo 50,200 --screenshot "${CMAKE_BINARY_DIR}/started.png")
+  set_tests_properties(starts PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_FORCE_STDERR_LOGGING=1" TIMEOUT 30)
+endif()
