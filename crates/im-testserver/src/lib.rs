@@ -734,6 +734,10 @@ async fn file(
 
 /// Pins, silence and labels.
 fn arrange(user: &mut User, path: &str, body: &Value) -> Option<Value> {
+    let changes = path.contains("/update") || path.ends_with("/setmute");
+    if changes && user.refuse.is_some() {
+        return None;
+    }
     Some(match path {
         "/api/pinconvers/list" => json!({"conversations": user.pinned, "version": 1}),
         "/api/pinconvers/updatev2" => {

@@ -40,6 +40,9 @@ Item {
         sliders: "M4 8h9M17 8h3M4 16h3M11 16h9M15 10.200a2.200 2.200 0 1 0 0-4.400a2.200 2.200 0 0 0 0 4.400zM9 18.200a2.200 2.200 0 1 0 0-4.400a2.200 2.200 0 0 0 0 4.400z",
         palette: "M12 3a9 9 0 1 0 0 18c1.500 0 2-1 1.500-2.200c-.6-1.500.3-2.800 2-2.800H18a3 3 0 0 0 3-3c0-5.500-4-10-9-10zM8 11v.1M11 7.500v.1M15.500 8.500v.1",
         bell: "M6 16V11a6 6 0 0 1 12 0v5l1.500 2h-15zM10 20.500h4",
+        bellOff: "M6 16V11a6 6 0 0 1 9.500-4.900M18 11v5l1.500 2H8M10 20.500h4M4 4l16 16",
+        pin: "M9 4h6l-1 6l3 3v1.500H7V13l3-3zM12 14.500V20.500",
+        tag: "M4 7h11l5 5l-5 5H4z",
         lock: "M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3",
         data: "M12 9c4.500 0 7.500-1.200 7.500-2.700S16.500 3.500 12 3.500S4.500 4.800 4.500 6.300S7.500 9 12 9zM4.500 6.300V17.500c0 1.600 3 3 7.500 3s7.500-1.400 7.500-3V6.300M4.500 12c0 1.600 3 2.800 7.500 2.800s7.500-1.200 7.500-2.800",
         info: "M12 21a9 9 0 1 0 0-18a9 9 0 0 0 0 18zM12 11v5.500M12 7.500v.1",
@@ -59,7 +62,7 @@ Item {
         ShapePath {
             strokeColor: icon.color
             strokeWidth: 1.8
-            fillColor: ["send", "play"].includes(icon.name) ? icon.color : "transparent"
+            fillColor: ["send", "play", "tag"].includes(icon.name) ? icon.color : "transparent"
             capStyle: ShapePath.RoundCap
             joinStyle: ShapePath.RoundJoin
             PathSvg { path: icon.paths[icon.name] ?? "" }

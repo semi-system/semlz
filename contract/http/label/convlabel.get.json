@@ -15,6 +15,7 @@
     "version": 1
   },
   "notes": [
-    "`labelData` là chuỗi JSON. `conversations` của từng thẻ dùng tiền tố `u`, `g` (chưa thấy thật)."
+    "`labelData` là chuỗi JSON. `conversations` của từng thẻ dùng tiền tố `u` cho một người, `g` cho nhóm (chưa thấy).",
+    "`color` có dạng `#rrggbb`."
   ]
 }

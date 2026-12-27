@@ -49,8 +49,20 @@ struct ConversationRow
     MessageKind previewKind = MessageKind::Text;
     qint64 timestamp = 0;
     quint32 unread = 0;
+    bool pinned = false;
+    qint64 mutedUntil = 0; // no notifications until then
+    qint64 label = 0;      // the id of its label, or 0
 
     bool operator==(const ConversationRow &) const = default;
+};
+
+struct LabelRow
+{
+    qint64 id = 0;
+    QString name;
+    QString color; // as #rrggbb, or empty
+
+    bool operator==(const LabelRow &) const = default;
 };
 
 struct ContactRow
@@ -186,8 +198,10 @@ public:
     // Tries again to open an account that was unavailable.
     quint64 reopen(const QString &account);
 
-    // Newest first.
+    // Pinned ones first, then the newest.
     QList<ConversationRow> conversations(const QString &account) const;
+    // Change together with the conversations.
+    QList<LabelRow> labels(const QString &account) const;
     // Everyone the account can write to, sorted by name.
     QList<ContactRow> contacts(const QString &account) const;
     // Oldest first. A conversation key is "d:<id>" for a person and "g:<id>" for a group.
@@ -230,6 +244,12 @@ public:
     quint64 retrySend(const QString &account, qint64 localId);
     // `tell` lets the others know that we have seen their messages.
     quint64 markRead(const QString &account, const QString &conversationKey, bool tell = true);
+    // These three change the conversation on every device.
+    quint64 setPinned(const QString &account, const QString &conversationKey, bool pinned);
+    // For so many seconds, for ever if negative, or no longer if 0.
+    quint64 mute(const QString &account, const QString &conversationKey, qint64 seconds);
+    // 0 is no label.
+    quint64 setLabel(const QString &account, const QString &conversationKey, qint64 label);
     // Lets the others know that we are writing. Not to be called at every letter.
     quint64 tellTyping(const QString &account, const QString &conversationKey);
     // Everyone in a group. Collect them with the same request number. Works once.

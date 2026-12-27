@@ -1,6 +1,6 @@
 {
   "what": "Tắt, bật thông báo của một hội thoại",
-  "seen": null,
+  "seen": "2026-12-27",
   "request": {
     "service": "profile",
     "method": "POST",
@@ -14,8 +14,8 @@
       "imei": "<chuỗi 69>"
     }
   },
+  "response": "",
   "notes": [
-    "Chưa gọi thật: request lấy từ một nguồn tham chiếu.",
-    "`action`: 1 tắt, 3 bật lại. `muteType`: 1 một người, 2 nhóm. `duration` tính bằng giây, -1 là mãi mãi; `startTime` tính bằng giây."
+    "`action`: 1 tắt, 3 bật lại. `muteType`: 1 một người, 2 nhóm (chưa gọi thật). `duration` tính bằng giây, -1 là mãi mãi; `startTime` tính bằng giây."
   ]
 }

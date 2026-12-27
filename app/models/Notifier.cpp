@@ -3,6 +3,8 @@
 #include "ContentText.h"
 #include "TimeText.h"
 
+#include <QDateTime>
+
 #include <algorithm>
 #include <utility>
 
@@ -28,12 +30,13 @@ void Notifier::setInSight(const QString &account, const QString &conversationKey
 void Notifier::look(const QString &account)
 {
     const bool first = !m_known.contains(account);
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
     QHash<QString, Known> known = m_known.value(account);
     for (const ConversationRow &row : m_core->conversations(account)) {
         const Known before = known.value(row.key);
-        known.insert(row.key, {row.unread, row.timestamp});
+        known.insert(row.key, {row.unread, row.timestamp, row.mutedUntil});
         // What was there before the application started is not news.
-        if (first || row.unread <= before.unread || row.previewOutgoing)
+        if (first || row.unread <= before.unread || row.previewOutgoing || row.mutedUntil > now)
             continue;
         if (account == m_account && row.key == m_key)
             continue;
@@ -61,9 +64,10 @@ void Notifier::tell()
 int Notifier::unread() const
 {
     int sum = 0;
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
     for (const auto &conversations : m_known) {
         for (const Known &conversation : conversations)
-            sum += int(conversation.unread);
+            sum += conversation.mutedUntil > now ? 0 : int(conversation.unread);
     }
     return sum;
 }

@@ -76,8 +76,8 @@ có mẫu, mẫu có dữ liệu trông như thật, hoặc mục lục cũ. `cr
 | [GET /api/conv/autodelete/getConvers](http/conversation/conv.autodelete.getConvers.json) | Các hội thoại có tin tự xóa | 2026-12-27 | chưa dùng |
 | [GET /api/conv/getUnreadMark](http/conversation/conv.getUnreadMark.json) | Các hội thoại được đánh dấu chưa đọc bằng tay | 2026-12-27 | chưa dùng |
 | [GET /api/hiddenconvers/get-all](http/conversation/hiddenconvers.get-all.json) | Các hội thoại bị ẩn và mã PIN | 2026-12-27 | chưa dùng |
-| [GET /api/pinconvers/list](http/conversation/pinconvers.list.json) | Các hội thoại đã ghim | 2026-12-27 | chưa dùng |
-| [POST /api/pinconvers/updatev2](http/conversation/pinconvers.updatev2.json) | Ghim, bỏ ghim hội thoại | chưa | chưa dùng |
+| [GET /api/pinconvers/list](http/conversation/pinconvers.list.json) | Các hội thoại đã ghim | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
+| [POST /api/pinconvers/updatev2](http/conversation/pinconvers.updatev2.json) | Ghim, bỏ ghim hội thoại | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
 | [GET /api/preloadconvers/get-last-msgs](http/conversation/preloadconvers.get-last-msgs.json) | Tin gần nhất của mọi hội thoại | 2026-12-27 | [history.rs](../crates/im-chat/src/history.rs) |
 
 ### HTTP, dịch vụ `file`
@@ -129,8 +129,8 @@ có mẫu, mẫu có dữ liệu trông như thật, hoặc mục lục cũ. `cr
 | Mẫu | Việc | Đã thấy thật | Mã |
 |---|---|---|---|
 | [GET /api/archivedchat/list](http/label/archivedchat.list.json) | Các hội thoại đã lưu trữ | 2026-12-27 | chưa dùng |
-| [GET /api/convlabel/get](http/label/convlabel.get.json) | Thẻ phân loại và hội thoại của từng thẻ | 2026-12-27 | chưa dùng |
-| [POST /api/convlabel/update](http/label/convlabel.update.json) | Lưu lại mọi thẻ phân loại | chưa | chưa dùng |
+| [GET /api/convlabel/get](http/label/convlabel.get.json) | Thẻ phân loại và hội thoại của từng thẻ | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
+| [POST /api/convlabel/update](http/label/convlabel.update.json) | Lưu lại mọi thẻ phân loại | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
 
 ### HTTP, dịch vụ `profile`
 
@@ -139,8 +139,8 @@ có mẫu, mẫu có dữ liệu trông như thật, hoặc mục lục cũ. `cr
 | [GET /api/social/friend/getfriends](http/profile/social.friend.getfriends.json) | Danh sách bạn bè | 2026-12-27 | [lib.rs](../crates/im-contacts/src/lib.rs) |
 | [POST /api/social/friend/getprofiles/v2](http/profile/social.friend.getprofiles.v2.json) | Hồ sơ của vài người | 2026-12-27 | chưa dùng |
 | [POST /api/social/group/members](http/profile/social.group.members.json) | Tên và ảnh của thành viên nhóm | chưa | [lib.rs](../crates/im-contacts/src/lib.rs) |
-| [GET /api/social/profile/getmute](http/profile/social.profile.getmute.json) | Các hội thoại đang tắt thông báo | 2026-12-27 | chưa dùng |
-| [POST /api/social/profile/setmute](http/profile/social.profile.setmute.json) | Tắt, bật thông báo của một hội thoại | chưa | chưa dùng |
+| [GET /api/social/profile/getmute](http/profile/social.profile.getmute.json) | Các hội thoại đang tắt thông báo | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
+| [POST /api/social/profile/setmute](http/profile/social.profile.setmute.json) | Tắt, bật thông báo của một hội thoại | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
 
 ### HTTP, dịch vụ `reaction`
 

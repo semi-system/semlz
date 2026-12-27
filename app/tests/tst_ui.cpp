@@ -341,7 +341,7 @@ private slots:
         QVERIFY(view);
         QCOMPARE(messages.conversationKey(), QString());
 
-        QTest::mouseClick(view.get(), Qt::LeftButton, {}, QPoint(64 + 100, 64 + 70 + 30));
+        QTest::mouseClick(view.get(), Qt::LeftButton, {}, QPoint(64 + 100, 64 + 34 + 70 + 30));
 
         QTRY_COMPARE(messages.conversationKey(), u"d:1"_s);
         QTRY_COMPARE(messages.rowCount(), 50);

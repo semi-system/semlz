@@ -10,6 +10,7 @@ Dùng tài khoản phụ. Chương trình `try_out` (`crates/im-engine/examples/
 | Thu hồi, xóa ở phía mình | Đạt, 2026-12-27 |
 | Gửi hai ảnh cùng lúc, tải lại | Đạt, 2026-12-27: 0,1 giây, không cần cookie |
 | Gửi tệp 3 MB | Đạt, 2026-12-27: 1,6 giây, địa chỉ đến qua WebSocket |
+| Ghim, tắt thông báo, gắn nhãn, rồi trả lại như cũ | Đạt, 2026-12-27: 16 đến 46 ms |
 
 ## Với người thứ hai
 

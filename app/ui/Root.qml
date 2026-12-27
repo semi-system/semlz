@@ -51,6 +51,12 @@ Item {
             toast.show("Đã lưu " + path.split(/[\\/]/).pop() + " vào thư mục Tải xuống", "Mở", () => root.messages.openFile(path));
         }
     }
+    Connections {
+        target: root.conversations
+        function onChangeFailed() {
+            toast.show("Không thay đổi được. Hãy kiểm tra kết nối rồi thử lại.");
+        }
+    }
     Loader {
         anchors.fill: parent
         active: !root.atLogin

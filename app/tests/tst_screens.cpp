@@ -521,6 +521,58 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void conversationsArePinnedSilencedAndLabelled()
+    {
+        World world;
+        world.core->tellFakeServer(u"labels"_s, u"[{\"id\": 1, \"text\": \"Công việc\", \"color\": \"#4763b8\", \"conversations\": []}, "
+                                                u"{\"id\": 2, \"text\": \"Gia đình\", \"color\": \"#1f8a4c\", \"offset\": 1, \"conversations\": [\"u1000002\"]}]"_s);
+        QVERIFY(world.open());
+        QTRY_VERIFY(world.find(u"tab label"_s));
+        const auto openMenu = [&](int row) {
+            const QQuickItem *list = world.find(u"conversations"_s);
+            QTest::mouseClick(&world.view, Qt::RightButton, {}, list->mapToScene({120, 34 + row * 70.0}).toPoint());
+            return QTest::qWaitFor([&] { return world.find(u"menu pin"_s) != nullptr; });
+        };
+        const auto of = [&](int row, int role) { return world.conversations.index(row).data(role); };
+        QVERIFY(openMenu(1));
+        world.picture(u"conversation-menu"_s);
+        QVERIFY(world.click(u"menu pin"_s));
+        QTRY_COMPARE(of(0, ConversationModel::KeyRole), u"d:1000003"_s);
+        QVERIFY(of(0, ConversationModel::PinnedRole).toBool());
+        QTRY_VERIFY(!world.find(u"conversationMenu"_s) && !world.find(u"menu pin"_s));
+
+        QVERIFY(openMenu(0));
+        QVERIFY(world.click(u"menu mute"_s));
+        QVERIFY(world.click(u"menu mute hour"_s));
+        QTRY_VERIFY(of(0, ConversationModel::MutedRole).toBool());
+        QTRY_VERIFY(!world.find(u"menu mute hour"_s));
+        QVERIFY(openMenu(0));
+        QVERIFY(world.find(u"menu unmute"_s));
+        QVERIFY(world.click(u"menu label"_s));
+        QTRY_VERIFY(world.find(u"menu label 1"_s));
+        world.picture(u"conversation-labels"_s);
+        QVERIFY(world.click(u"menu label 1"_s));
+        QTRY_COMPARE(of(0, ConversationModel::LabelRole).toInt(), 1);
+        QTest::mouseMove(&world.view, {700, 300});
+        world.picture(u"conversations-arranged"_s);
+
+        QVERIFY(world.click(u"tab label"_s));
+        QVERIFY(world.click(u"menu show label 2"_s));
+        QTRY_COMPARE(world.conversations.rowCount(), 1);
+        QCOMPARE(of(0, ConversationModel::KeyRole), u"d:1000002"_s);
+        QVERIFY(world.click(u"tab unread"_s));
+        QCOMPARE(of(0, ConversationModel::KeyRole), u"d:1000003"_s);
+        QVERIFY(world.click(u"tab all"_s));
+        QTRY_COMPARE(world.conversations.rowCount(), 2);
+
+        world.core->tellFakeServer(u"refuse"_s, u"1"_s);
+        QVERIFY(openMenu(0));
+        QVERIFY(world.click(u"menu pin"_s));
+        QTRY_COMPARE(world.text(u"toast"_s), u"Không thay đổi được. Hãy kiểm tra kết nối rồi thử lại."_s);
+        QVERIFY(of(0, ConversationModel::PinnedRole).toBool());
+        QCOMPARE(world.warnings, QStringList());
+    }
+
     void anActionTheServerRefusesIsExplained()
     {
         World world;
@@ -743,7 +795,7 @@ private slots:
         QTest::qWait(300);
         world.picture(u"faces"_s);
         const QImage window = world.view.grabWindow();
-        QCOMPARE(window.pixelColor((QPointF(64 + 18 + 22, 64 + 34) * window.devicePixelRatio()).toPoint()), QColor(200, 120, 60));
+        QCOMPARE(window.pixelColor((QPointF(64 + 18 + 22, 64 + 34 + 34) * window.devicePixelRatio()).toPoint()), QColor(200, 120, 60));
         QCOMPARE(world.warnings, QStringList());
     }
 

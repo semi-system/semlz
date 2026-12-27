@@ -278,8 +278,19 @@ QList<ConversationRow> CoreClient::conversations(const QString &account) const
                      .previewRecalled = item.preview_recalled,
                      .previewKind = toQt(item.preview_kind),
                      .timestamp = item.last_ts_ms,
-                     .unread = item.unread});
+                     .unread = item.unread,
+                     .pinned = item.pinned,
+                     .mutedUntil = item.muted_until_ms,
+                     .label = item.label});
     }
+    return rows;
+}
+
+QList<LabelRow> CoreClient::labels(const QString &account) const
+{
+    QList<LabelRow> rows;
+    for (const ffi::LabelItem &item : (*d->core)->labels(Utf8(account)))
+        rows.append({.id = item.id, .name = toQt(item.name), .color = toQt(item.color)});
     return rows;
 }
 
@@ -468,6 +479,21 @@ quint64 CoreClient::retrySend(const QString &account, qint64 localId)
 quint64 CoreClient::markRead(const QString &account, const QString &conversationKey, bool tell)
 {
     return (*d->core)->mark_read(Utf8(account), Utf8(conversationKey), tell);
+}
+
+quint64 CoreClient::setPinned(const QString &account, const QString &conversationKey, bool pinned)
+{
+    return (*d->core)->set_pinned(Utf8(account), Utf8(conversationKey), pinned);
+}
+
+quint64 CoreClient::mute(const QString &account, const QString &conversationKey, qint64 seconds)
+{
+    return (*d->core)->mute(Utf8(account), Utf8(conversationKey), seconds);
+}
+
+quint64 CoreClient::setLabel(const QString &account, const QString &conversationKey, qint64 label)
+{
+    return (*d->core)->set_label(Utf8(account), Utf8(conversationKey), label);
 }
 
 quint64 CoreClient::tellTyping(const QString &account, const QString &conversationKey)

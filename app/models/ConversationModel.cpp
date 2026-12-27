@@ -21,11 +21,21 @@ static QString previewOf(const ConversationRow &row)
 ConversationModel::ConversationModel(CoreClient *core, QObject *parent)
     : RowModel(parent), m_core(core)
 {
+    m_silenceEnds.setSingleShot(true);
+    connect(&m_silenceEnds, &QTimer::timeout, this, [this] {
+        if (!m_rows.isEmpty())
+            emit dataChanged(index(0), index(int(m_rows.size()) - 1), {MutedRole});
+        show();
+    });
     if (!core)
         return;
     connect(core, &CoreClient::conversationsChanged, this, [this](const QString &account) {
         if (account == m_account)
             refresh();
+    });
+    connect(core, &CoreClient::commandDone, this, [this](quint64 request, int errorCode) {
+        if (m_asked.remove(request) && errorCode)
+            emit changeFailed();
     });
 }
 
@@ -35,15 +45,109 @@ void ConversationModel::setAccount(const QString &account)
         return;
     m_account = account;
     clearRows(m_rows);
+    m_all.clear();
+    setFilter({});
     emit accountChanged();
     refresh();
 }
 
 void ConversationModel::setRows(const QList<ConversationRow> &rows)
 {
-    replaceRows(m_rows, rows, [](const ConversationRow &row) { return row.key; });
+    m_all = rows;
+    show();
     ++m_revision;
     emit updated();
+}
+
+void ConversationModel::show()
+{
+    QList<ConversationRow> rows = m_all;
+    if (m_filter == u"unread")
+        rows.removeIf([](const ConversationRow &row) { return row.unread == 0; });
+    else if (!m_filter.isEmpty())
+        rows.removeIf([label = m_filter.toLongLong()](const ConversationRow &row) { return row.label != label; });
+    replaceRows(m_rows, rows, [](const ConversationRow &row) { return row.key; });
+
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    qint64 next = now + 24 * 3600 * 1000;
+    for (const ConversationRow &row : m_all) {
+        if (row.mutedUntil > now)
+            next = std::min(next, row.mutedUntil);
+    }
+    m_silenceEnds.start(int(next - now) + 1);
+}
+
+void ConversationModel::setLabels(const QList<LabelRow> &labels)
+{
+    if (labels == m_labels)
+        return;
+    m_labels = labels;
+    emit labelsChanged();
+    // The label that was looked at may be gone.
+    const qint64 shown = m_filter.toLongLong();
+    if (shown && std::ranges::find(m_labels, shown, &LabelRow::id) == m_labels.end())
+        setFilter({});
+    if (!m_rows.isEmpty())
+        emit dataChanged(index(0), index(int(m_rows.size()) - 1), {LabelColorRole});
+}
+
+QVariantList ConversationModel::labels() const
+{
+    QVariantList labels;
+    for (const LabelRow &label : m_labels)
+        labels.append(QVariantMap{{u"id"_s, label.id}, {u"name"_s, label.name}, {u"color"_s, label.color}});
+    return labels;
+}
+
+void ConversationModel::setFilter(const QString &filter)
+{
+    if (filter == m_filter)
+        return;
+    m_filter = filter;
+    show();
+    emit filterChanged();
+}
+
+void ConversationModel::ask(quint64 request)
+{
+    m_asked.insert(request);
+}
+
+void ConversationModel::setPinned(const QString &key, bool pinned)
+{
+    if (m_core)
+        ask(m_core->setPinned(m_account, key, pinned));
+}
+
+void ConversationModel::mute(const QString &key, Silence silence)
+{
+    if (m_core)
+        ask(m_core->mute(m_account, key, lengthOf(silence, QDateTime::currentDateTime())));
+}
+
+qint64 ConversationModel::lengthOf(Silence silence, const QDateTime &now)
+{
+    switch (silence) {
+    case NotAtAll:
+        return 0;
+    case Hour:
+        return 3600;
+    case FourHours:
+        return 4 * 3600;
+    case UntilMorning: {
+        const QTime morning(8, 0);
+        return now.secsTo(QDateTime(now.time() < morning ? now.date() : now.date().addDays(1), morning));
+    }
+    case Always:
+        break;
+    }
+    return -1;
+}
+
+void ConversationModel::setLabel(const QString &key, qint64 label)
+{
+    if (m_core)
+        ask(m_core->setLabel(m_account, key, label));
 }
 
 int ConversationModel::rowCount(const QModelIndex &parent) const
@@ -72,6 +176,16 @@ QVariant ConversationModel::data(const QModelIndex &index, int role) const
         return row->unread;
     case AvatarRole:
         return PictureProvider::source(m_account, row->avatar);
+    case PinnedRole:
+        return row->pinned;
+    case MutedRole:
+        return row->mutedUntil > QDateTime::currentMSecsSinceEpoch();
+    case LabelRole:
+        return row->label;
+    case LabelColorRole: {
+        const auto label = std::ranges::find(m_labels, row->label, &LabelRow::id);
+        return label == m_labels.end() ? QString() : label->color;
+    }
     }
     return {};
 }
@@ -84,23 +198,29 @@ QHash<int, QByteArray> ConversationModel::roleNames() const
             {TimestampRole, "timestamp"},
             {TimeRole, "time"},
             {UnreadRole, "unread"},
-            {AvatarRole, "avatar"}};
+            {AvatarRole, "avatar"},
+            {PinnedRole, "pinned"},
+            {MutedRole, "muted"},
+            {LabelRole, "label"},
+            {LabelColorRole, "labelColor"}};
 }
 
 void ConversationModel::refresh()
 {
-    if (m_core)
-        setRows(m_core->conversations(m_account));
+    if (!m_core)
+        return;
+    setLabels(m_core->labels(m_account));
+    setRows(m_core->conversations(m_account));
 }
 
 QString ConversationModel::titleOf(const QString &key) const
 {
-    const auto row = std::ranges::find(m_rows, key, &ConversationRow::key);
-    return row == m_rows.end() ? QString() : row->title;
+    const auto row = std::ranges::find(m_all, key, &ConversationRow::key);
+    return row == m_all.end() ? QString() : row->title;
 }
 
 QString ConversationModel::avatarOf(const QString &key) const
 {
-    const auto row = std::ranges::find(m_rows, key, &ConversationRow::key);
-    return row == m_rows.end() ? QString() : PictureProvider::source(m_account, row->avatar);
+    const auto row = std::ranges::find(m_all, key, &ConversationRow::key);
+    return row == m_all.end() ? QString() : PictureProvider::source(m_account, row->avatar);
 }

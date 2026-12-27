@@ -100,6 +100,11 @@ pub(crate) fn tell(server: &TestServer, action: &str, argument: &str) {
             let url = server.put_file("avatar", std::fs::read(argument).expect("a file"));
             server.set_avatar(ME, &url);
         }
+        // As in contract/http/label/convlabel.get.json. Known from the next sign-in on.
+        "labels" => {
+            let labels = serde_json::from_str(argument).expect("JSON");
+            server.set_labels(ME, &labels);
+        }
         "hold files" => server.hold_files(ME, argument == "yes"),
         "react" => server.react(ME, FRIEND, &server.last_message(), argument),
         "recall" => server.recall(ME, FRIEND, &server.last_message()),

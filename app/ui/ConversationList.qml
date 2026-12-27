@@ -7,6 +7,7 @@ ListView {
     property string currentKey
     // Whether someone is looking at the current conversation, so that nothing in it is unread.
     property bool reading
+    required property ConversationModel conversations
     signal chosen(string key)
 
     clip: true
@@ -24,6 +25,10 @@ ListView {
         required property string time
         required property int unread
         required property string avatar
+        required property bool pinned
+        required property bool muted
+        required property int label
+        required property string labelColor
         readonly property string shownTitle: title || Theme.unnamed
         readonly property bool current: key === list.currentKey
         readonly property int news: current && list.reading ? 0 : unread
@@ -34,10 +39,19 @@ ListView {
         Rectangle {
             anchors { fill: parent; leftMargin: 8; rightMargin: 8 }
             radius: 11
-            color: row.current ? Theme.selected : hover.hovered ? Theme.hover : "transparent"
+            color: row.current ? Theme.selected : hover.hovered || (menu.active && menu.conversation.key === row.key) ? Theme.hover : "transparent"
         }
         HoverHandler { id: hover }
         TapHandler { onTapped: list.chosen(row.key) }
+        TapHandler {
+            acceptedButtons: Qt.RightButton
+            onTapped: point => {
+                menu.conversation = { key: row.key, pinned: row.pinned, muted: row.muted, label: row.label };
+                menu.place = row.mapToItem(list, point.position);
+                menu.active = false;
+                menu.active = true;
+            }
+        }
 
         Avatar {
             id: face
@@ -54,7 +68,22 @@ ListView {
             elide: Text.ElideRight
             color: Theme.text
             font { pixelSize: 15; weight: row.news > 0 ? Font.DemiBold : Font.Normal }
-            anchors { left: face.right; leftMargin: 12; right: timeText.left; rightMargin: 8; bottom: parent.verticalCenter; bottomMargin: 2 }
+            anchors { left: face.right; leftMargin: 12; right: silent.visible ? silent.left : timeText.left; rightMargin: silent.visible ? 4 : 8; bottom: parent.verticalCenter; bottomMargin: 2 }
+        }
+        Icon {
+            id: silent
+            visible: row.muted
+            name: "bellOff"
+            size: 14
+            anchors { right: timeText.left; rightMargin: 6; verticalCenter: titleText.verticalCenter }
+        }
+        Icon {
+            id: tag
+            visible: row.labelColor !== ""
+            name: "tag"
+            size: 15
+            color: row.labelColor || Theme.dim
+            anchors { left: titleText.left; verticalCenter: previewText.verticalCenter }
         }
         Text {
             id: timeText
@@ -65,18 +94,46 @@ ListView {
             anchors { right: parent.right; rightMargin: 20; baseline: titleText.baseline }
         }
         Text {
+            id: previewText
             text: row.preview
             textFormat: Text.PlainText
             elide: Text.ElideRight
             maximumLineCount: 1
             color: row.news > 0 ? Theme.text : Theme.dim
             font.pixelSize: 13
-            anchors { left: titleText.left; right: badge.visible ? badge.left : parent.right; rightMargin: badge.visible ? 8 : 20; top: parent.verticalCenter; topMargin: 4 }
+            anchors { left: titleText.left; leftMargin: tag.visible ? 20 : 0; right: marks.left; rightMargin: marks.width > 0 ? 8 : 0; top: parent.verticalCenter; topMargin: 4 }
         }
-        Badge {
-            id: badge
-            count: row.news
+        Row {
+            id: marks
+            spacing: 6
             anchors { right: parent.right; rightMargin: 20; top: parent.verticalCenter; topMargin: 4 }
+
+            Icon {
+                visible: row.pinned
+                name: "pin"
+                size: 15
+                anchors.verticalCenter: parent.verticalCenter
+            }
+            Badge {
+                count: row.news
+                quiet: row.muted
+            }
+        }
+    }
+    // Created when asked for and gone when closed.
+    Loader {
+        id: menu
+        property var conversation: ({ key: "" })
+        property point place
+        parent: list
+        active: false
+        sourceComponent: ConversationMenu {
+            conversations: list.conversations
+            conversation: menu.conversation
+            x: Math.min(menu.place.x, list.width - 24)
+            y: Math.max(8, Math.min(menu.place.y, list.height - height - 8))
+            visible: true
+            onClosed: menu.active = false
         }
     }
 }
