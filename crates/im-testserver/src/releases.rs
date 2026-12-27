@@ -27,7 +27,8 @@ impl TestServer {
         let mut packer = bzip2::read::BzEncoder::new(&content[..], bzip2::Compression::fast());
         std::io::Read::read_to_end(&mut packer, &mut packed).expect("room in memory");
         let url = self.put_file("openh264.bz2", packed);
-        OpenH264File::for_tests(url.parse().expect("an address"), "openh264", &content)
+        // Without an ending Windows would look for another file.
+        OpenH264File::for_tests(url.parse().expect("an address"), "openh264.dll", &content)
     }
 
     /// Looks for newer versions here instead of where the real ones are.
