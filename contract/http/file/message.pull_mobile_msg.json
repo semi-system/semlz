@@ -1,0 +1,22 @@
+{
+  "what": "Asks a phone with Android for everything it has",
+  "seen": null,
+  "request": {
+    "service": "file",
+    "method": "GET",
+    "path": "/api/message/pull_mobile_msg",
+    "params": {
+      "pc_name": "<text 5>",
+      "public_key": "<text 392>",
+      "imei": "<text 69>",
+      "from_seq_id": 0,
+      "is_retry": 0,
+      "min_seq_id": 0,
+      "temp_key": ""
+    }
+  },
+  "response": {},
+  "notes": [
+    "How it goes on is in docs/protocol/transfer.md."
+  ]
+}

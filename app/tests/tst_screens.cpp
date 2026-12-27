@@ -613,6 +613,50 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void aTextIsSentLater()
+    {
+        World world;
+        QVERIFY(world.open());
+        QVERIFY(!world.find(u"sendLater"_s) && !world.find(u"laterCount"_s));
+        world.find(u"input"_s)->forceActiveFocus();
+        world.insert(u"Nhớ mang theo hợp đồng nhé"_s);
+        QVERIFY(world.click(u"sendLater"_s));
+        QTRY_VERIFY(world.find(u"laterTime"_s));
+        world.find(u"laterTime"_s)->setProperty("text", u"25:00"_s);
+        QVERIFY(!world.find(u"confirmLater"_s)->isEnabled());
+        world.find(u"laterDay"_s)->setProperty("text", u"1/2/"_s + QString::number(QDate::currentDate().year() + 1));
+        world.find(u"laterTime"_s)->setProperty("text", u"8:00"_s);
+        world.picture(u"later-dialog"_s);
+        QVERIFY(world.click(u"confirmLater"_s));
+        QTRY_COMPARE(world.text(u"laterCount"_s), u"1 tin chờ gửi"_s);
+        QCOMPARE(world.text(u"input"_s), QString());
+        QCOMPARE(world.messages.rowCount(), 1);
+
+        world.messages.send(u"Chúc ngủ ngon"_s, 0, {}, {}, QDateTime::currentMSecsSinceEpoch() - 3600 * 1000);
+        QTRY_COMPARE(world.text(u"laterCount"_s), u"1 tin đã lỡ giờ gửi"_s);
+        QVERIFY(world.click(u"laterCount"_s));
+        QTRY_VERIFY(world.find(u"sendNow"_s));
+        world.picture(u"later"_s);
+        // The one that was missed is no longer wanted, and the other one goes at once.
+        for (int n = 0; n < 2; ++n) {
+            const int before = world.find(u"laterCount"_s) ? 1 : 0;
+            QCOMPARE(before, 1);
+            QVERIFY(world.click(u"sendNow"_s));
+            QTRY_COMPARE(world.messages.rowCount(), 2 + n);
+        }
+        QTRY_VERIFY(!world.find(u"laterCount"_s));
+        QTRY_COMPARE(world.newestState(), int(MessageRow::Sent));
+        world.messages.setConversationKey(u"d:1000003"_s);
+        world.messages.send(u"x"_s, 0, {}, {}, QDateTime::currentMSecsSinceEpoch() + 3600 * 1000);
+        QTRY_VERIFY(world.find(u"laterCount"_s));
+        QVERIFY(world.click(u"laterCount"_s));
+        QVERIFY(world.click(u"sure dropLater"_s));
+        QVERIFY(world.click(u"yes dropLater"_s));
+        QTRY_VERIFY(!world.find(u"laterCount"_s));
+        QCOMPARE(world.messages.rowCount(), 1);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
     void remindersAreMadeAndRemoved()
     {
         World world;
@@ -700,6 +744,54 @@ private slots:
         QVERIFY(world.click(u"menu pin"_s));
         QTRY_COMPARE(world.text(u"toast"_s), u"Không thay đổi được. Hãy kiểm tra kết nối rồi thử lại."_s);
         QVERIFY(of(0, ConversationModel::PinnedRole).toBool());
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void conversationsCanHaveTwoBoxes()
+    {
+        World world;
+        QVERIFY(world.open());
+        const auto openMenu = [&](int row) {
+            const QQuickItem *list = world.find(u"conversations"_s);
+            QTest::mouseClick(&world.view, Qt::RightButton, {}, list->mapToScene({120, 34 + row * 70.0}).toPoint());
+            return QTest::qWaitFor([&] { return world.find(u"menu pin"_s) != nullptr; });
+        };
+        const auto of = [&](int row, int role) { return world.conversations.index(row).data(role); };
+        QVERIFY(!world.find(u"tab aside"_s));
+        QVERIFY(openMenu(1));
+        QVERIFY(!world.find(u"menu aside"_s));
+        QTest::keyClick(&world.view, Qt::Key_Escape);
+        QTRY_VERIFY(!world.find(u"menu pin"_s));
+
+        world.conversations.setTwoBoxes(true);
+        QTRY_VERIFY(world.find(u"tab aside"_s));
+        QCOMPARE(world.conversations.rowCount(), 2);
+        QVERIFY(openMenu(1));
+        QVERIFY(world.click(u"menu aside"_s));
+        QTRY_COMPARE(world.conversations.rowCount(), 1);
+        QCOMPARE(of(0, ConversationModel::KeyRole), u"d:1000002"_s);
+        QCOMPARE(world.conversations.asideUnread(), 1);
+        QTRY_VERIFY(!world.find(u"menu pin"_s));
+        QTest::mouseMove(&world.view, {700, 300});
+        world.picture(u"two-boxes"_s);
+
+        QVERIFY(world.click(u"tab aside"_s));
+        QCOMPARE(world.conversations.rowCount(), 1);
+        // Until the next frame, the row that was there before still takes the clicks.
+        const auto shown = [&] {
+            QQuickItem *row = nullptr;
+            QMetaObject::invokeMethod(world.find(u"conversations"_s), "itemAtIndex", Q_RETURN_ARG(QQuickItem *, row), Q_ARG(int, 0));
+            return row ? row->property("key").toString() : QString();
+        };
+        QTRY_COMPARE(shown(), u"d:1000003"_s);
+        QVERIFY(openMenu(0));
+        world.picture(u"aside-menu"_s);
+        QVERIFY(world.click(u"menu first"_s));
+        QTRY_COMPARE(world.conversations.rowCount(), 0);
+        world.picture(u"nothing-aside"_s);
+        world.conversations.setTwoBoxes(false);
+        QTRY_VERIFY(!world.find(u"tab aside"_s));
+        QTRY_COMPARE(world.conversations.rowCount(), 2);
         QCOMPARE(world.warnings, QStringList());
     }
 
@@ -1248,7 +1340,7 @@ private slots:
         const QQuickItem *list = world.find(u"messageList"_s);
         QTest::mouseClick(&world.view, Qt::LeftButton, {}, list->mapToScene({130, list->height() - 60}).toPoint());
         QTRY_VERIFY(world.find(u"viewed"_s));
-        QTRY_VERIFY(world.find(u"letters"_s) && world.find(u"letters"_s)->isEnabled());
+        QTRY_VERIFY(world.find(u"letters"_s) && world.find(u"letters"_s)->property("enabled").toBool());
         const QQuickItem *letters = world.find(u"letters"_s);
         // In points of the picture, as it was made.
         const auto at = [&](qreal x, qreal y) { return letters->mapToScene({x / 340 * letters->width(), y / 170 * letters->height()}).toPoint(); };
@@ -1282,6 +1374,20 @@ private slots:
         QTest::mouseClick(&world.view, Qt::LeftButton, {}, at(330, 5));
         QTRY_VERIFY(!world.find(u"pickedWords"_s));
         QVERIFY(world.find(u"viewer"_s) || world.find(u"viewed"_s));
+        world.press(Qt::Key_Escape);
+        QTRY_VERIFY(!world.find(u"viewed"_s));
+
+        // Whoever has switched it off asks for it.
+        Preferences::instance().setProperty("readPictures", false);
+        QTest::mouseClick(&world.view, Qt::LeftButton, {}, list->mapToScene({130, list->height() - 60}).toPoint());
+        QTRY_VERIFY(world.find(u"readPicture"_s));
+        QTest::qWait(300);
+        QVERIFY(!world.find(u"letters"_s)->property("enabled").toBool());
+        world.picture(u"picture-read"_s);
+        QVERIFY(world.click(u"readPicture"_s));
+        QTRY_VERIFY(world.find(u"letters"_s)->property("enabled").toBool());
+        QVERIFY(!world.find(u"readPicture"_s) && !world.find(u"noWords"_s));
+        Preferences::instance().setProperty("readPictures", true);
         world.press(Qt::Key_Escape);
         QTRY_VERIFY(!world.find(u"viewed"_s));
         QCOMPARE(world.warnings, QStringList());
@@ -1740,6 +1846,53 @@ private slots:
         QCOMPARE(world.accounts.unread(), 0);
         world.messages.setConversationKey(u"d:1000002"_s);
         QTRY_COMPARE(world.newestBody(), u"Mình cũng vậy"_s);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void theHistoryGoesIntoAFileAndBack()
+    {
+        World world;
+        QVERIFY(world.open());
+        const QTemporaryDir folder;
+        const QUrl file = QUrl::fromLocalFile(folder.filePath(u"lịch sử.semlz"_s));
+        QVERIFY(world.click(u"section-settings"_s));
+        QVERIFY(world.click(u"page data"_s));
+        QVERIFY(world.click(u"writeHistoryFile"_s));
+        QTRY_VERIFY(world.view.focusObject() == world.find(u"filePassword"_s));
+        world.type(u"mot cau"_s);
+        QVERIFY(!world.find(u"useFilePassword"_s)->isEnabled());
+        world.type(u" dai"_s);
+        QTest::keyClick(&world.view, Qt::Key_Tab);
+        world.type(u"mot cau"_s);
+        QVERIFY(!world.find(u"useFilePassword"_s)->isEnabled());
+        world.type(u" dai"_s);
+        QVERIFY(world.find(u"useFilePassword"_s)->isEnabled());
+        world.picture(u"history-file-password"_s);
+        QVERIFY(world.click(u"useFilePassword"_s));
+        QTRY_VERIFY(!world.find(u"filePassword"_s));
+        // The dialog of the system cannot be clicked here.
+        const auto choose = [&] {
+            QMetaObject::invokeMethod(world.find(u"historyFileCard"_s), "chosen", Q_ARG(QVariant, file));
+            // Nobody has closed its window, and a desktop would give the focus back.
+            if (QWindow *window = QGuiApplication::modalWindow())
+                window->close();
+            QTRY_VERIFY(!QGuiApplication::modalWindow());
+            world.view.requestActivate();
+        };
+        choose();
+        QTRY_COMPARE(world.text(u"historyFileState"_s), u"Xong: tệp có 2 tin nhắn."_s);
+        world.picture(u"history-file"_s);
+        QVERIFY(world.click(u"section-chats"_s));
+        QVERIFY(world.click(u"section-settings"_s));
+        QVERIFY(world.text(u"historyFileState"_s).startsWith(u"Xong"));
+        for (const auto &[password, state] : {std::pair(u"sai"_s, u"Sai mật khẩu"_s), std::pair(u"mot cau dai"_s, u"Xong: đã có đủ 2"_s)}) {
+            QVERIFY(world.click(u"takeInHistoryFile"_s));
+            choose();
+            QTRY_VERIFY(world.view.focusObject() == world.find(u"filePassword"_s));
+            world.type(password);
+            QVERIFY(world.click(u"useFilePassword"_s));
+            QTRY_VERIFY(world.text(u"historyFileState"_s).startsWith(state));
+        }
         QCOMPARE(world.warnings, QStringList());
     }
 

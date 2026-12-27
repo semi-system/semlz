@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
@@ -14,6 +14,8 @@ type Job = Box<dyn FnOnce(&mut Connection) + Send>;
 
 /// One thread that writes and a few that read, each with a connection of its own.
 pub(crate) struct Workers {
+    pub(crate) path: PathBuf,
+    pub(crate) key: DbKey,
     queues: Mutex<Option<Queues>>,
     readers: Mutex<Vec<JoinHandle<()>>>,
     writer: Mutex<Option<JoinHandle<()>>>,
@@ -41,6 +43,8 @@ impl Workers {
             .collect();
         let writer = spawn(writer, Arc::new(Mutex::new(write_jobs)));
         Ok(Self {
+            path: path.to_owned(),
+            key: key.clone(),
             queues: Mutex::new(Some(Queues { write, read })),
             readers: Mutex::new(readers),
             writer: Mutex::new(Some(writer)),

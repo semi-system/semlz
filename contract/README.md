@@ -71,8 +71,8 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 | [GET /api/login/getLoginInfo](http/auth/login.getLoginInfo.json) | Session key, list of servers, configuration | 2026-12-27 | [info.rs](../crates/im-auth/src/info.rs) |
 | [POST /api/login/loginByPasswv2](http/auth/login.loginByPasswv2.json) | Signs in with phone number and password | no | [password.rs](../crates/im-auth/src/password.rs) |
 | [GET /api/login/reqqr](http/auth/login.reqqr.json) | Asks for a QR code to sign in | no | [qr.rs](../crates/im-auth/src/qr.rs) |
-| [GET /api/setting/me](http/auth/setting.me.json) | Settings of the account, for all of its devices | 2026-12-27 | [settings.rs](../crates/im-auth/src/settings.rs) |
-| [GET /api/setting/update](http/auth/setting.update.json) | Changes settings of the account | 2026-12-27 | [settings.rs](../crates/im-auth/src/settings.rs) |
+| [GET /api/setting/me](http/auth/setting.me.json) | Settings of the account, for all of its devices | 2026-12-27 | [settings.rs](../crates/im-auth/src/settings.rs), [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
+| [GET /api/setting/update](http/auth/setting.update.json) | Changes settings of the account | 2026-12-27 | [settings.rs](../crates/im-auth/src/settings.rs), [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
 
 ### HTTP, service `chat`
 
@@ -115,10 +115,13 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 | [POST /api/group/voice/upload](http/file/group.voice.upload.json) | Uploads a recording for a group | 2026-12-27 | not used yet |
 | [POST /api/message/asyncfile/msg](http/file/message.asyncfile.msg.json) | Sends an uploaded file | 2026-12-27 | [send.rs](../crates/im-chat/src/send.rs) |
 | [POST /api/message/asyncfile/upload](http/file/message.asyncfile.upload.json) | Uploads a file, piece by piece | 2026-12-27 | [upload.rs](../crates/im-media/src/upload.rs) |
+| [GET /api/message/cancel_pull_mobile_msg](http/file/message.cancel_pull_mobile_msg.json) | Gives up asking a phone with Android | no | [android.rs](../crates/im-chat/src/android.rs) |
+| [GET /api/message/delete_snapshot_mobile_msg](http/file/message.delete_snapshot_mobile_msg.json) | Says that the archive of the phone is not needed any more | no | [android.rs](../crates/im-chat/src/android.rs) |
 | [POST /api/message/forward](http/file/message.forward.json) | Sends a recording, a video or a contact card by its address | 2026-12-27 | [send.rs](../crates/im-chat/src/send.rs) |
 | [POST /api/message/mforward](http/file/message.mforward.json) | Sends text to several people at once | 2026-12-27 | not used yet |
 | [POST /api/message/photo_original/send](http/file/message.photo_original.send.json) | Sends an uploaded picture | 2026-12-27 | [send.rs](../crates/im-chat/src/send.rs) |
 | [POST /api/message/photo_original/upload](http/file/message.photo_original.upload.json) | Uploads a picture, piece by piece | 2026-12-27 | [upload.rs](../crates/im-media/src/upload.rs) |
+| [GET /api/message/pull_mobile_msg](http/file/message.pull_mobile_msg.json) | Asks a phone with Android for everything it has | no | [android.rs](../crates/im-chat/src/android.rs) |
 | [POST /api/message/voice/upload](http/file/message.voice.upload.json) | Uploads a recording | 2026-12-27 | not used yet |
 | [POST /api/profile/upavatar](http/file/profile.upavatar.json) | Changes our own picture | no | [own.rs](../crates/im-contacts/src/own.rs) |
 
@@ -211,7 +214,8 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 
 | Sample | What for | Seen for real | Code |
 |---|---|---|---|
-| [GET /api/archivedchat/list](http/label/archivedchat.list.json) | Archived conversations | 2026-12-27 | not used yet |
+| [GET /api/archivedchat/list](http/label/archivedchat.list.json) | Archived conversations | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
+| [POST /api/archivedchat/update](http/label/archivedchat.update.json) | Puts conversations into the box "Other" or takes them out | 2026-12-28 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
 | [GET /api/convlabel/get](http/label/convlabel.get.json) | Labels and their conversations | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
 | [POST /api/convlabel/update](http/label/convlabel.update.json) | Saves all labels | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
 
@@ -265,6 +269,12 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 | [GET /api/voicecall/request](http/voice_call/voicecall.request.json) | Lets the call ring | no | [calls.rs](../crates/im-chat/src/calls.rs) |
 | [GET /api/voicecall/requestcall](http/voice_call/voicecall.requestcall.json) | Asks for a call, without letting it ring | no | [calls.rs](../crates/im-chat/src/calls.rs) |
 | [GET /api/voicecall/ringring](http/voice_call/voicecall.ringring.json) | Tells the caller that it rings | no | [calls.rs](../crates/im-chat/src/calls.rs) |
+
+### HTTP, service `zwid`
+
+| Sample | What for | Seen for real | Code |
+|---|---|---|---|
+| [POST /api/znoise](http/zwid/znoise.json) | Turns the numbers of phones with Android into ids | 2026-12-27 | [android.rs](../crates/im-chat/src/android.rs) |
 
 ### WebSocket frames
 

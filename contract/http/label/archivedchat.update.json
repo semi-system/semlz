@@ -1,0 +1,28 @@
+{
+  "what": "Puts conversations into the box \"Other\" or takes them out",
+  "seen": "2026-12-28",
+  "request": {
+    "method": "POST",
+    "params": {
+      "actionType": 0,
+      "ids": [
+        {
+          "id": "1000000000000000075",
+          "type": 0
+        }
+      ],
+      "imei": "<text 69>",
+      "version": 1700000000081
+    },
+    "path": "/api/archivedchat/update",
+    "service": "label"
+  },
+  "response": {
+    "needResync": false,
+    "version": 1700000000081
+  },
+  "notes": [
+    "`actionType`: 0 puts them there, 1 takes them back. `version` is the time now in ms.",
+    "The server keeps the list even while the account has only one box (`archived_chat_status` in `/api/setting/me`)."
+  ]
+}

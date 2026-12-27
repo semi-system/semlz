@@ -19,14 +19,17 @@ class ConversationModel : public RowModel
     // Changes with every update. Read it to have `titleOf` looked up again.
     // Each with `id`, `name` and `color`.
     Q_PROPERTY(QVariantList labels READ labels NOTIFY labelsChanged)
-    // Empty for all conversations, "unread", "hidden", or the id of a label.
+    // Whether there is a box for conversations that matter less, and how many of those there are unread.
+    Q_PROPERTY(bool twoBoxes READ twoBoxes NOTIFY updated)
+    Q_PROPERTY(int asideUnread READ asideUnread NOTIFY updated)
+    // Empty for all conversations but those aside, "aside", "unread", "hidden", or the id of a label.
     Q_PROPERTY(QString filter READ filter WRITE setFilter NOTIFY filterChanged)
     // Whether someone has shown that they know the digits.
     Q_PROPERTY(bool hiddenOpen READ hiddenOpen NOTIFY updated)
     Q_PROPERTY(int revision READ revision NOTIFY updated)
 
 public:
-    enum Role { KeyRole = Qt::UserRole, TitleRole, PreviewRole, TimestampRole, TimeRole, UnreadRole, AvatarRole, PinnedRole, MutedRole, LabelRole, LabelColorRole, MarkedRole, HiddenRole, LifetimeRole };
+    enum Role { KeyRole = Qt::UserRole, TitleRole, PreviewRole, TimestampRole, TimeRole, UnreadRole, AvatarRole, PinnedRole, MutedRole, LabelRole, LabelColorRole, MarkedRole, HiddenRole, LifetimeRole, AsideRole };
     enum Silence { NotAtAll, Hour, FourHours, UntilMorning, Always };
     Q_ENUM(Silence)
 
@@ -40,6 +43,12 @@ public:
     QVariantList labels() const;
     QString filter() const { return m_filter; }
     void setFilter(const QString &filter);
+
+    bool twoBoxes() const { return m_twoBoxes; }
+    int asideUnread() const;
+    // For all devices.
+    Q_INVOKABLE void setTwoBoxes(bool on);
+    Q_INVOKABLE void setAside(const QString &key, bool aside);
 
     bool hiddenOpen() const { return m_hiddenOpen; }
     // Shows what is hidden if these are the digits for it. Whether they are.
@@ -110,6 +119,7 @@ private:
     QSet<quint64> m_lifetimes;
     quint64 m_pinRequest = 0;
     bool m_hiddenOpen = false;
+    bool m_twoBoxes = false;
     QTimer m_silenceEnds;
     QString m_account;
     int m_revision = 0;

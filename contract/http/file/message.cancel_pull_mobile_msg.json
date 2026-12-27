@@ -1,0 +1,15 @@
+{
+  "what": "Gives up asking a phone with Android",
+  "seen": null,
+  "request": {
+    "service": "file",
+    "method": "GET",
+    "path": "/api/message/cancel_pull_mobile_msg",
+    "params": {
+      "pc_name": "<text 5>",
+      "public_key": "<text 392>",
+      "imei": "<text 69>"
+    }
+  },
+  "response": ""
+}

@@ -2,10 +2,11 @@ use std::path::Path;
 
 use rusqlite::config::DbConfig;
 use rusqlite::{Connection, OpenFlags};
+use zeroize::Zeroizing;
 
 use crate::{DbKey, StoreError, messages};
 
-const VERSION: u32 = 10;
+const VERSION: u32 = 11;
 
 /// The first version. Later ones are made from it by `UPGRADES`, also in new files.
 const CREATE: &str = "
@@ -60,7 +61,7 @@ CREATE TABLE cursors (
 /// `lifetime_ms` is how long new messages of a conversation stay, `expires_ms` when one of them goes.
 /// What is not later than `cleared_ms` was removed here by the person and stays away.
 /// `pinned` is the place among the pinned ones, starting at 1, or 0.
-const UPGRADES: [&str; 9] = [
+const UPGRADES: [&str; 10] = [
     "
 ALTER TABLE messages ADD COLUMN recalled INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE messages ADD COLUMN quiet INTEGER NOT NULL DEFAULT 0;
@@ -167,6 +168,21 @@ CREATE TABLE seen (
     PRIMARY KEY (conversation, user_id)
 ) STRICT, WITHOUT ROWID;
 ",
+    "
+CREATE TABLE kept (
+    name TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+) STRICT, WITHOUT ROWID;
+CREATE TABLE later (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    conversation INTEGER NOT NULL REFERENCES conversations (id),
+    due_ms INTEGER NOT NULL,
+    body TEXT NOT NULL,
+    looks TEXT NOT NULL,
+    missed INTEGER NOT NULL DEFAULT 0
+) STRICT;
+ALTER TABLE conversations ADD COLUMN aside INTEGER NOT NULL DEFAULT 0;
+",
 ];
 
 /// Opens the connection that writes, and brings the database up to date.
@@ -186,17 +202,25 @@ pub(crate) fn open_writer(path: &Path, key: &DbKey) -> Result<Connection, StoreE
          PRAGMA temp_store = MEMORY; PRAGMA cache_size = -4096; PRAGMA busy_timeout = 5000;",
     )?;
     let transaction = db.transaction()?;
-    if version == 0 {
-        transaction.execute_batch(CREATE)?;
-    }
-    for upgrade in UPGRADES.iter().skip(version.saturating_sub(1) as usize) {
-        transaction.execute_batch(upgrade)?;
-    }
-    transaction.pragma_update(None, "user_version", VERSION)?;
+    bring_up_to_date(&transaction, version)?;
     // Whatever was being sent when the application ended may or may not have arrived.
     messages::doubt_sends(&transaction)?;
     transaction.commit()?;
     Ok(db)
+}
+
+/// From the version it has, or from 0 if there is nothing in it yet.
+pub(crate) fn bring_up_to_date(db: &Connection, version: u32) -> Result<(), StoreError> {
+    if version > VERSION {
+        return Err(StoreError::NewerSchema(version));
+    }
+    if version == 0 {
+        db.execute_batch(CREATE)?;
+    }
+    for upgrade in UPGRADES.iter().skip(version.saturating_sub(1) as usize) {
+        db.execute_batch(upgrade)?;
+    }
+    Ok(db.pragma_update(None, "user_version", VERSION)?)
 }
 
 pub(crate) fn open_reader(path: &Path, key: &DbKey) -> Result<Connection, StoreError> {
@@ -211,7 +235,11 @@ pub(crate) fn open_reader(path: &Path, key: &DbKey) -> Result<Connection, StoreE
 pub(crate) fn unlock(db: &Connection, key: &DbKey) -> Result<(), StoreError> {
     // A wrong key is an answer we handle, not something for the library to print.
     db.execute_batch("PRAGMA cipher_log_level = NONE")?;
-    db.execute_batch(&key.pragma())?;
+    let mut sql = Zeroizing::new(String::with_capacity(96));
+    for part in ["PRAGMA key = \"", &key.text(), "\""] {
+        sql.push_str(part);
+    }
+    db.execute_batch(&sql)?;
     // The key is only tried when something is read.
     db.query_row("SELECT count(*) FROM sqlite_master", [], |_| Ok(()))?;
     Ok(())

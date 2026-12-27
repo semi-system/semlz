@@ -1,0 +1,14 @@
+{
+  "what": "Says that the archive of the phone is not needed any more",
+  "seen": null,
+  "request": {
+    "service": "file",
+    "method": "GET",
+    "path": "/api/message/delete_snapshot_mobile_msg",
+    "params": {
+      "public_key": "<text 392>",
+      "imei": "<text 69>"
+    }
+  },
+  "response": ""
+}

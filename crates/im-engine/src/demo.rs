@@ -192,6 +192,7 @@ impl Demo {
                     muted_until_ms: 0,
                     label: None,
                     hidden: false,
+                    aside: false,
                     lifetime_ms: 0,
                 }
             })

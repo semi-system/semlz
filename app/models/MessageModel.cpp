@@ -244,7 +244,7 @@ void MessageModel::markRead()
         m_core->markRead(m_account, m_conversationKey, m_tellSeen);
 }
 
-void MessageModel::send(const QString &text, qint64 replyTo, const QVariantList &people, const QVariantList &styles)
+void MessageModel::send(const QString &text, qint64 replyTo, const QVariantList &people, const QVariantList &styles, qint64 due)
 {
     const QString trimmed = text.trimmed();
     if (!m_core || trimmed.isEmpty() || m_conversationKey.isEmpty())
@@ -277,7 +277,7 @@ void MessageModel::send(const QString &text, qint64 replyTo, const QVariantList 
         if (from < to)
             looks.append({.start = quint32(from), .length = quint32(to - from), .look = style[u"look"_s].toString()});
     }
-    m_sending.insert(m_core->sendText(m_account, m_conversationKey, trimmed, replyTo, mentions, looks), {draftName(), trimmed});
+    m_sending.insert(m_core->sendText(m_account, m_conversationKey, trimmed, replyTo, mentions, looks, due), {draftName(), trimmed});
     m_toldTyping.invalidate();
 }
 

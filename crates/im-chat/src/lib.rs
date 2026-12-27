@@ -1,5 +1,6 @@
 //! Messages: reading what the server sends, and sending our own.
 
+mod android;
 mod bank_card;
 mod board;
 mod calls;
@@ -18,6 +19,7 @@ mod stickers;
 mod transfer;
 mod voice;
 
+pub use android::{Archives, end_archive};
 pub use bank_card::{BankCard, parse_bank_card};
 pub use board::{add_option, board, close_poll, create_poll, poll, save_note, vote};
 pub use calls::{

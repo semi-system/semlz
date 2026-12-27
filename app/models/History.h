@@ -11,6 +11,8 @@ class History : public QObject
     Q_PROPERTY(Step step READ step NOTIFY changed)
     // Of conversations, from 0 to 1.
     Q_PROPERTY(qreal progress READ progress NOTIFY changed)
+    // Somebody has agreed, and the phone gets everything together before any of it comes.
+    Q_PROPERTY(bool packing READ packing NOTIFY changed)
     // So many messages have arrived.
     Q_PROPERTY(int arrived READ arrived NOTIFY changed)
     // How the last one ended.
@@ -28,6 +30,7 @@ public:
     void setMessages(MessageModel *messages);
     Step step() const { return Step(m_state.step); }
     qreal progress() const { return m_state.all ? qreal(m_state.done) / m_state.all : 0; }
+    bool packing() const { return step() == Receiving && m_state.all == 0; }
     int arrived() const { return m_state.messages; }
     Result result() const { return m_result; }
 

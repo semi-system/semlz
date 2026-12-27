@@ -12,6 +12,14 @@ They are recognized, and a line in place of each message says that they cannot b
 
 The next step would be to record what arrives when somebody writes to the test account in such a conversation.
 
+## Backups of the official client for computers
+
+Semlz reads and writes files of its own (`crates/im-store/src/backup.rs`). Those of the official client, `.zl.zip`, are known in outline (looked up on 2026-12-28, nothing of it tried):
+
+- A TAR archive in AES-256-CBC, without anything that would show a change. The key is the SHA-256 of an internal text of 32 characters that belongs to the account; the vector is `zie` and its first 13 characters.
+- Inside, `<user id>/…/<user id>_zmessage.zdb` has one message per line as JSON, and other `.zdb` files the conversations.
+- That text is only known from inside the running official client, where others read it with a debugger. Semlz does not do that. Whether it is among what signing in answers has to be checked with a real file.
+
 ## Others
 
 - A choice to show a map inside place messages, off by default, because the map service learns the place.

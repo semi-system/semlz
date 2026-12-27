@@ -45,16 +45,31 @@ void PictureText::setSource(const QString &source)
         return;
     clear();
     m_source = source;
+    if (m_request && m_messages)
+        m_messages->core()->cancel(std::exchange(m_request, 0));
     emit sourceChanged();
     emit wordsChanged();
-    if (!m_messages)
+    if (m_automatic)
+        read();
+}
+
+void PictureText::setAutomatic(bool automatic)
+{
+    if (automatic == m_automatic)
         return;
-    CoreClient *core = m_messages->core();
-    if (m_request)
-        core->cancel(std::exchange(m_request, 0));
-    const auto [account, address] = PictureProvider::parts(source);
-    if (!address.isEmpty() && !m_known.contains(source))
-        m_request = core->loadWords(account, address);
+    m_automatic = automatic;
+    emit automaticChanged();
+    if (automatic)
+        read();
+}
+
+void PictureText::read()
+{
+    const auto [account, address] = PictureProvider::parts(m_source);
+    if (!m_messages || m_request || address.isEmpty() || isRead())
+        return;
+    m_request = m_messages->core()->loadWords(account, address);
+    emit wordsChanged();
 }
 
 qsizetype PictureText::at(const QPointF &place) const

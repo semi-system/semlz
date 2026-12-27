@@ -75,6 +75,51 @@ fn what_the_phone_has_comes_in_without_being_news() {
     assert_eq!(bodies(&world, account, &with(ANH)).len(), 3);
 }
 
+fn asked(world: &World, path: &str) -> Vec<serde_json::Value> {
+    let requests = world.server.requests();
+    let of = requests.iter().filter(|request| request.path == path);
+    of.map(|request| request.body.clone()).collect()
+}
+
+#[test]
+fn a_phone_with_android_hands_over_everything_at_once() {
+    let (world, account) = start(PhoneSays::Android);
+    for round in 1..=2 {
+        let request = world.engine().bring_history(&account, 1_700_000_000_001);
+        world.answer(request).unwrap();
+        assert_eq!(world.engine().take_size(request), Some(3), "since then");
+        let done = asked(&world, "/api/message/delete_snapshot_mobile_msg");
+        assert_eq!(done.len(), round, "it need not be kept any longer");
+    }
+    let direct = bodies(&world, account, &with(ANH));
+    assert_eq!(direct.len(), 1);
+    assert_eq!((&*direct[0].0, direct[0].2), ("hai", true));
+    let group = ConversationId {
+        kind: ConversationKind::Group,
+        remote_id: GROUP.into(),
+    };
+    assert_eq!(
+        bodies(&world, account, &group),
+        [("ba".into(), "Hoa".into(), false)]
+    );
+    // The phone knows us again.
+    let asks = asked(&world, "/api/message/pull_mobile_msg");
+    assert_eq!(asks.len(), 2);
+    assert_eq!(asks[0]["public_key"], asks[1]["public_key"]);
+    assert!(asked(&world, "/api/message/cancel_pull_mobile_msg").is_empty());
+}
+
+#[test]
+fn whoever_says_no_on_a_phone_with_android_is_understood() {
+    let (world, account) = start(PhoneSays::AndroidNo);
+    let answer = world.answer(world.engine().bring_history(&account, 0));
+    assert_eq!(answer, Err(ErrorCode::Rejected));
+    assert_eq!(
+        asked(&world, "/api/message/cancel_pull_mobile_msg").len(),
+        1
+    );
+}
+
 #[test]
 fn a_phone_that_does_not_want_to_is_understood() {
     for (says, expected) in [

@@ -24,6 +24,9 @@ class Preferences : public QObject
     // Frames per second at most, or 0 for what the display does.
     Q_PROPERTY(int frameRate MEMBER m_frameRate NOTIFY changed)
 
+    // Whether the text in a picture is read as soon as it is opened, or only when asked for.
+    Q_PROPERTY(bool readPictures MEMBER m_readPictures NOTIFY changed)
+
     Q_PROPERTY(bool startWithSystem MEMBER m_startWithSystem NOTIFY changed)
     // Whether closing the window only puts the application away.
     Q_PROPERTY(bool stayInTray MEMBER m_stayInTray NOTIFY changed)
@@ -80,6 +83,7 @@ private:
     int m_textSize = 15;
     bool m_compactList = false;
     int m_frameRate = 0;
+    bool m_readPictures = true;
     bool m_startWithSystem = false;
     bool m_stayInTray = true;
     bool m_lookForUpdates = true;

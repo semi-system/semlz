@@ -47,6 +47,7 @@ Popup {
         PictureText {
             id: letters
             messages: viewer.keeper
+            automatic: Preferences.readPictures
             source: viewer.picture?.source ?? ""
         }
 
@@ -165,6 +166,24 @@ Popup {
             anchors { right: parent.right; top: parent.top; margins: 16 }
             spacing: 10
 
+            Text {
+                objectName: "noWords"
+                visible: !letters.automatic && letters.isRead && !letters.hasWords
+                height: parent.height
+                verticalAlignment: Text.AlignVCenter
+                text: Words.of("picture.noText")
+                color: "#ffffff"
+                font.pixelSize: 14
+            }
+            OverlayButton {
+                objectName: "readPicture"
+                visible: !letters.automatic && !letters.isRead
+                enabled: !letters.busy
+                opacity: enabled ? 1 : 0.5
+                drawing: "format"
+                text: Words.of("picture.read")
+                onClicked: letters.read()
+            }
             OverlayButton {
                 objectName: "savePicture"
                 drawing: "save"

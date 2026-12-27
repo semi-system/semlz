@@ -52,6 +52,7 @@ struct ConversationRow
     qint64 timestamp = 0;
     quint32 unread = 0;
     bool marked = false; // as unread, by hand
+    bool aside = false; // in the box for those that matter less
     bool pinned = false;
     qint64 mutedUntil = 0; // no notifications until then
     qint64 label = 0;      // the id of its label, or 0
@@ -215,6 +216,14 @@ struct ReminderRow
     qint64 start = 0;
     int repeat = 0; // never, daily, weekly, monthly
     bool ours = false;
+};
+
+struct LaterRow
+{
+    qint64 id = 0;
+    qint64 due = 0; // in ms
+    QString text;
+    bool missed = false; // Its time has passed without a chance to send it.
 };
 
 struct BankCard
@@ -432,8 +441,9 @@ public:
     quint64 loadNewer(const QString &account, const QString &conversationKey);
 
     // `replyTo` is the local id of the message that is answered, or 0.
+    // At `due` in ms, or at once if that is 0.
     quint64 sendText(const QString &account, const QString &conversationKey, const QString &text,
-                     qint64 replyTo = 0, const QList<Mention> &mentions = {}, const QList<Style> &styles = {});
+                     qint64 replyTo = 0, const QList<Mention> &mentions = {}, const QList<Style> &styles = {}, qint64 due = 0);
     // Files on this machine, all of them or none. Pictures among them are sent as pictures.
     quint64 sendFiles(const QString &account, const QString &conversationKey, const QStringList &paths,
                       const QString &words);
@@ -465,6 +475,10 @@ public:
     // These two change the conversation on every device.
     quint64 setPinned(const QString &account, const QString &conversationKey, bool pinned);
     quint64 setMarked(const QString &account, const QString &conversationKey, bool marked);
+    // Whether there is a box for conversations that matter less.
+    bool hasTwoBoxes(const QString &account) const;
+    quint64 setTwoBoxes(const QString &account, bool on);
+    quint64 setAside(const QString &account, const QString &conversationKey, bool aside);
     // Removes its messages from this machine only.
     quint64 clearConversation(const QString &account, const QString &conversationKey);
     // A new one if `id` is 0. The colour is written as #rrggbb.
@@ -497,6 +511,7 @@ public:
     static constexpr int RateLimitedError = 5;
     static constexpr int RejectedError = 6;
     static constexpr int NotFoundError = 7;
+    static constexpr int WrongAccountError = 8;
     static constexpr int UnavailableError = 9;
 
     // Plays the recording at the address, from where it stands if it was the last one.
@@ -586,6 +601,10 @@ public:
     quint64 bringHistory(const QString &account, qint64 from);
     HistoryState historyState(const QString &account) const;
     void cancelHistory(const QString &account);
+    // The history in one file that opens with the password. `progress` and `cancel` work for both, and
+    // `takeSize` tells how many messages the file has.
+    quint64 backUp(const QString &account, const QString &path, const QString &password);
+    quint64 takeIn(const QString &account, const QString &path, const QString &password);
     // Polls and notes of a group.
     quint64 loadBoard(const QString &account, const QString &group);
     QList<BoardEntry> takeBoard(quint64 request);
@@ -604,6 +623,11 @@ public:
     quint64 createReminder(const QString &account, const QString &conversationKey, const QString &title, qint64 start, int repeat);
     quint64 removeReminder(const QString &account, const QString &conversationKey, const QString &id);
     QList<ReminderRow> takeReminders(quint64 request);
+    // Texts that wait for their time.
+    quint64 loadLater(const QString &account, const QString &conversationKey);
+    QList<LaterRow> takeLater(quint64 request);
+    quint64 sendLaterNow(const QString &account, qint64 id);
+    quint64 removeLater(const QString &account, qint64 id);
     // What is written in a picture, in the order in which one reads.
     quint64 loadWords(const QString &account, const QString &url);
     QList<PictureWord> takeWords(quint64 request);
@@ -660,6 +684,7 @@ signals:
     void typing(const QString &account, const QString &conversationKey);
     // Somewhere there is a reminder or a pinned message more or less, or a poll or a note has changed.
     void remindersChanged(const QString &account);
+    void laterChanged(const QString &account);
     void progressed(quint64 request);
     // Files on their way out have moved on.
     void sendingChanged(const QString &account);

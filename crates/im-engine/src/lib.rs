@@ -1,6 +1,7 @@
 //! Connects the feature modules and presents them to the interface.
 
 mod account;
+mod backup;
 mod bell;
 mod calls;
 mod changes;
@@ -39,8 +40,8 @@ pub use im_codec::{Film, FilmPicture, FilmState, Output, PlayerState, RecorderSt
 pub use im_contacts::{FriendAct, GroupAct, LabelChange, OwnChange};
 pub use im_media::{Frame, Picture};
 pub use im_model::{
-    BoardItem, FriendRequest, FriendRequests, GroupInfo, GroupSetting, Member, Note, Person, Pin,
-    Poll, PollOption, PollRules, Reminder, Repeat, Role,
+    BoardItem, FriendRequest, FriendRequests, GroupInfo, GroupSetting, Later, Member, Note, Person,
+    Pin, Poll, PollOption, PollRules, Reminder, Repeat, Role,
 };
 pub use im_ocr::Word;
 pub use im_store::Shared;
@@ -315,6 +316,50 @@ impl Engine {
         self.command(|live, request| live.send(request, account, to, content, reply_to))
     }
 
+    /// Like [`Self::send_styled`], but at that time. It is only sent while the application runs and is connected. If
+    /// that is not so within some minutes, it waits for a decision.
+    pub fn send_later(
+        &self,
+        account: &AccountId,
+        to: &ConversationId,
+        text: String,
+        mentions: Vec<Mention>,
+        styles: Vec<Style>,
+        due_ms: i64,
+    ) -> RequestId {
+        if text.trim().is_empty() {
+            return self.reject(ErrorCode::Rejected);
+        }
+        let content = Content {
+            body: text,
+            mentions,
+            styles,
+            ..Content::default()
+        };
+        self.command(|live, request| live.send_later(request, account, to, content, due_ms))
+    }
+
+    /// Collect them with [`Self::take_later`]. `Change::Later` tells when it is time to ask again.
+    pub fn load_later(&self, account: &AccountId, to: &ConversationId) -> RequestId {
+        self.command(|live, request| live.load_later(request, account, to))
+    }
+
+    /// The next one first.
+    pub fn take_later(&self, request: RequestId) -> Option<Vec<Later>> {
+        match self.live()?.take_result(request)? {
+            Fetched::Later(later) => Some(later),
+            _ => None,
+        }
+    }
+
+    pub fn send_later_now(&self, account: &AccountId, id: i64) -> RequestId {
+        self.command(|live, request| live.decide_later(request, account, id, true))
+    }
+
+    pub fn remove_later(&self, account: &AccountId, id: i64) -> RequestId {
+        self.command(|live, request| live.decide_later(request, account, id, false))
+    }
+
     /// Sends files from this machine, pictures among them as pictures, together with some words if
     /// there are any. Refused as a whole if one of them cannot be sent. Answers once all are in the
     /// conversation.
@@ -576,6 +621,23 @@ impl Engine {
     /// `old` are not the present ones, or `new` are not four digits.
     pub fn set_hidden_pin(&self, account: &AccountId, old: &str, new: &str) -> RequestId {
         self.command(|live, request| live.set_hidden_pin(request, account, old, new))
+    }
+
+    /// Whether the user has a box for conversations that matter less. `Change::Conversations` also tells when this is
+    /// different.
+    pub fn has_two_boxes(&self, account: &AccountId) -> bool {
+        let account = self.live().and_then(|live| live.account(account));
+        account.is_some_and(|account| account.has_two_boxes())
+    }
+
+    /// For all devices of the user.
+    pub fn set_two_boxes(&self, account: &AccountId, on: bool) -> RequestId {
+        self.command(|live, request| live.set_two_boxes(request, account, on))
+    }
+
+    /// Into the box for those that matter less, or out of it.
+    pub fn set_aside(&self, account: &AccountId, id: &ConversationId, is_aside: bool) -> RequestId {
+        self.command(|live, request| live.set_aside(request, account, id, is_aside))
     }
 
     pub fn has_hidden_pin(&self, account: &AccountId) -> bool {
@@ -869,6 +931,19 @@ impl Engine {
     /// tells how many messages there were.
     pub fn bring_history(&self, account: &AccountId, from_ms: i64) -> RequestId {
         self.command(|live, request| live.bring_history(request, account, from_ms))
+    }
+
+    /// Writes the history into one file that opens with the password. [`Self::progress`] tells how far it
+    /// is, [`Self::cancel`] ends it, and [`Self::take_size`] tells how many messages it has.
+    pub fn back_up(&self, account: &AccountId, to: &Path, password: &str) -> RequestId {
+        self.command(|live, request| live.back_up(request, account, to, password))
+    }
+
+    /// Adds what is in such a file and not here. `Rejected` is a wrong password or no such file at all,
+    /// `WrongAccount` the history of someone else, and `Unavailable` a file of a newer version or a
+    /// damaged one. After [`Self::cancel`], what has been added stays.
+    pub fn take_in(&self, account: &AccountId, from: &Path, password: &str) -> RequestId {
+        self.command(|live, request| live.take_in(request, account, from, password))
     }
 
     /// `None` if nothing is being brought in.

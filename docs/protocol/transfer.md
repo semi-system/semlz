@@ -70,3 +70,30 @@ The kinds, which are not the numbers of the server; a kind of 0 is left out of t
 A third of the messages of one phone had no server id (**[live]**, 2026-12-27). They are kept under the client id, and left out if a message with the same one is there already.
 
 People and groups have other ids in here. `GET /api/gid/decrypt` of the service `profile` turns up to 50 at a time back: `{globalUids: "[…]"}`, JSON as text; the answer has another `data` inside. The id −1 in mentions is everyone.
+
+## Phones with Android
+
+They do not answer `590` at all, but have a way of their own. **[one source]**, except where it says otherwise. Semlz asks like this as well when a phone has said nothing for 6 seconds, or when the server refuses `590`; whichever
+answer comes first counts. A phone that sleeps still says so (status 2) within that time.
+
+| Request, service `file` | |
+|---|---|
+| `GET /api/message/pull_mobile_msg` | `{pc_name, public_key, from_seq_id: 0, is_retry: 0, min_seq_id: 0, temp_key: "", imei}` asks. `public_key` is RSA with 2048 bits, SubjectPublicKeyInfo in base64. It should stay the same, or the phone takes us for another computer |
+| `GET /api/message/cancel_pull_mobile_msg` | `{pc_name, public_key, imei}` gives up |
+| `GET /api/message/delete_snapshot_mobile_msg` | `{public_key, imei}` says that nobody needs the file any more |
+
+The controls have the `act_type` `transfer_msg` or `syncmsgmb`:
+
+- `user_confirm`: `user_action` 1 or 3 yes, 0 no, 2 busy.
+- `transfer_error`: with `error_code` 0 only a `status`, 1 active or 2 idle.
+- `syncmsg_info`: `{url, file_name, encrypted_key, checksum_code}`. The file is there. The checksum is MD5 or SHA-256 in hexadecimal digits, or missing.
+
+`encrypted_key` is encrypted with RSA and PKCS #1 v1.5. The first 16 bytes of what comes out, written as 32 capital hexadecimal digits, are the key of AES-256-CBC. Every 65536 bytes of the file are encrypted anew with 16 zeros to
+begin with; what does not fill a block at the end is not encrypted. Inside is `ZDB4.0` and a zero, 7 bytes of unknown meaning, the number of files, and for each the length of its name, the name and its size, all numbers with four
+bytes and the largest first. Then come all files in that order, packed together as one XZ stream, with some bytes behind it.
+
+Each file is an SQLite database, `<number>.db` for a person and `group_<number>.db` for a group, with the table `ChatContent (SenderId, CliMsgId, GlbMsgId, MsgStatus, MsgType, TimeStamp, MsgContent, BinNet)`. `MsgType` are the kinds
+from above, and `BinNet` holds the card as JSON between other bytes.
+
+The numbers are none of the usual ids. `POST /api/znoise` of the service `zwid`, or `profile`, turns them: `{fids: [numbers of people], gids: [of groups]}`, and the answer has both lists in the same order. With both empty it refuses
+with 114. **[live, 2026-12-27]** Between two people, whoever is not the one of the file is us.

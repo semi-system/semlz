@@ -41,6 +41,7 @@ pub(crate) fn conversation_item(summary: &ConversationSummary) -> ffi::Conversat
         last_ts_ms: summary.last_ts_ms,
         unread: summary.unread,
         marked: summary.marked,
+        aside: summary.aside,
         pinned: summary.pinned,
         muted_until_ms: summary.muted_until_ms,
         label: summary.label.unwrap_or(0),
@@ -423,6 +424,10 @@ pub(crate) fn change_item(change: Change) -> ffi::ChangeItem {
         }
         Change::Reminders(account) => {
             item.kind = ffi::ChangeKind::Reminders;
+            item.account = account.to_string();
+        }
+        Change::Later(account) => {
+            item.kind = ffi::ChangeKind::Later;
             item.account = account.to_string();
         }
         Change::Progress(request) => {

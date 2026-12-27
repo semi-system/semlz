@@ -23,17 +23,17 @@ impl DbKey {
         self.0.clone()
     }
 
-    /// The statement that unlocks a connection. A raw key, so no password hashing is needed.
-    pub(crate) fn pragma(&self) -> Zeroizing<String> {
-        let mut sql = Zeroizing::new(String::with_capacity(96));
-        sql.push_str("PRAGMA key = \"x'");
+    /// The key itself instead of a password, as the database writes it, so that nothing has to be derived.
+    pub(crate) fn text(&self) -> Zeroizing<String> {
+        let mut text = Zeroizing::new(String::with_capacity(67));
+        text.push_str("x'");
         for byte in self.0.iter() {
             for digit in [byte >> 4, byte & 15] {
-                sql.push(char::from(b"0123456789abcdef"[usize::from(digit)]));
+                text.push(char::from(b"0123456789abcdef"[usize::from(digit)]));
             }
         }
-        sql.push_str("'\"");
-        sql
+        text.push('\'');
+        text
     }
 }
 

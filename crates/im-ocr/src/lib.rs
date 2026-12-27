@@ -2,6 +2,7 @@
 //! somebody looks at a picture.
 
 use std::ffi::{CStr, c_char, c_int, c_void};
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::ptr::{NonNull, null};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
@@ -9,7 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use libloading::Library;
 
 /// Of include/ocr.h.
-const INTERFACE: c_int = 1;
+const INTERFACE: c_int = 2;
 const NAME: &str = "ocr";
 /// What it knows about a language, which here is Vietnamese. That reads English almost as well: 98 of 100 words.
 const KNOWLEDGE: &str = "vie.traineddata";
@@ -17,6 +18,10 @@ const LANGUAGE: &CStr = c"vie";
 /// Of screenshots of chats, 3 right words of 1600 were below this. At 50 it would be 21.
 const SURE_ENOUGH: i32 = 30;
 /// Signs that stand alone between words. Others are drawings that were taken for letters.
+/// How many rows of points are read at a time. Reading a page as a whole takes 67 MB, and like this 26 MB.
+const STRIP: usize = 400;
+/// Rows whose points differ by less than this are empty.
+const EVEN: u8 = 24;
 const SIGNS: &str = "-–—&+/=…:•|";
 
 /// Something that was read. Places are parts of the width and the height of the picture, from 0 to 1.
@@ -54,6 +59,7 @@ struct RawWord {
 type Stop = unsafe extern "C" fn(*mut c_void) -> c_int;
 
 struct Functions {
+    new: unsafe extern "C" fn(*const u8, usize, *const c_char) -> *mut c_void,
     read: unsafe extern "C" fn(
         *mut c_void,
         *const u8,
@@ -65,14 +71,15 @@ struct Functions {
         *mut usize,
     ) -> c_int,
     free: unsafe extern "C" fn(*mut c_void),
+    give_way: unsafe extern "C" fn(),
     /// Whatever was found in it is only good for as long as it is here.
     _library: Library,
 }
 
-/// Takes about 15 MB for as long as it is there.
+/// Uses one thread, and as little memory as possible: see docs/plans/2026-12-27-m6-text-in-pictures.md.
 pub struct Reader {
     functions: Functions,
-    state: NonNull<c_void>,
+    raw: NonNull<c_void>,
 }
 
 // SAFETY: it is plain memory that belongs to nobody else, and every use takes `&mut self`.
@@ -83,10 +90,6 @@ impl Reader {
     pub fn load() -> Result<Self, OcrError> {
         let folder = folder().ok_or_else(|| {
             log::error!("{NAME} is missing");
-            OcrError::Unavailable
-        })?;
-        let knowledge = std::fs::read(folder.join(KNOWLEDGE)).map_err(|error| {
-            log::error!("{KNOWLEDGE} cannot be read: {error}");
             OcrError::Unavailable
         })?;
         let file = libloading::library_filename(NAME);
@@ -107,24 +110,35 @@ impl Reader {
             OcrError::Unavailable
         })?;
         // SAFETY: the types are those of the header of this version, which our own build has made.
-        let (functions, state) = unsafe {
+        let functions = unsafe {
             let interface: unsafe extern "C" fn() -> c_int = find(&library, "ocr_interface")?;
             if interface() != INTERFACE {
                 log::error!("{NAME} is of another version");
                 return Err(OcrError::Unavailable);
             }
-            let new: unsafe extern "C" fn(*const u8, usize, *const c_char) -> *mut c_void =
-                find(&library, "ocr_new")?;
-            let functions = Functions {
+            Functions {
+                new: find(&library, "ocr_new")?,
                 read: find(&library, "ocr_read")?,
                 free: find(&library, "ocr_free")?,
+                give_way: find(&library, "ocr_give_way")?,
                 _library: library,
-            };
-            let state = new(knowledge.as_ptr(), knowledge.len(), LANGUAGE.as_ptr());
-            (functions, state)
+            }
         };
-        let state = NonNull::new(state).ok_or(OcrError::Unavailable)?;
-        Ok(Self { functions, state })
+        let knowledge = std::fs::read(folder.join(KNOWLEDGE)).map_err(|error| {
+            log::error!("{KNOWLEDGE} cannot be read: {error}");
+            OcrError::Unavailable
+        })?;
+        // SAFETY: it copies what it is given.
+        let raw =
+            unsafe { (functions.new)(knowledge.as_ptr(), knowledge.len(), LANGUAGE.as_ptr()) };
+        let raw = NonNull::new(raw).ok_or(OcrError::Unavailable)?;
+        Ok(Self { functions, raw })
+    }
+
+    /// From now on this thread lets all others go first. It should not be used for anything else afterwards.
+    pub fn give_way(&self) {
+        // SAFETY: it takes nothing.
+        unsafe { (self.functions.give_way)() }
     }
 
     /// `grey` has one byte for each point, in rows from top to bottom. Gives up soon after `stop` was set.
@@ -136,17 +150,38 @@ impl Reader {
         stop: &AtomicBool,
     ) -> Result<Vec<Word>, OcrError> {
         let points = u64::from(width) * u64::from(height);
-        let (Ok(across), Ok(down)) = (i32::try_from(width), i32::try_from(height)) else {
-            return Err(OcrError::Failed);
-        };
         if points == 0 || points != grey.len() as u64 {
             return Err(OcrError::Failed);
         }
+        let page = Page {
+            grey,
+            width: width as usize,
+            height: height as usize,
+        };
+        let strips = page.strips();
+        let words: Result<Vec<_>, _> = strips
+            .iter()
+            .map(|rows| self.read_strip(&page, rows, stop))
+            .collect();
+        Ok(tidied(words?))
+    }
+
+    /// Reads `rows` of the picture. Places are parts of the whole one.
+    fn read_strip(
+        &mut self,
+        page: &Page<'_>,
+        rows: &Range<usize>,
+        stop: &AtomicBool,
+    ) -> Result<Vec<Word>, OcrError> {
         let (mut words, mut count) = (null(), 0);
-        // SAFETY: `grey` is as large as was checked, and `stop` and the places for the answer outlive the call.
+        let grey = &page.grey[rows.start * page.width..rows.end * page.width];
+        let (Ok(across), Ok(down)) = (i32::try_from(page.width), i32::try_from(rows.len())) else {
+            return Err(OcrError::Failed);
+        };
+        // SAFETY: `grey` is as large as is said here, and `stop` and the places for the answer outlive the call.
         let result = unsafe {
             (self.functions.read)(
-                self.state.as_ptr(),
+                self.raw.as_ptr(),
                 grey.as_ptr(),
                 across,
                 down,
@@ -162,30 +197,66 @@ impl Reader {
             1 => return Err(OcrError::Stopped),
             _ => return Err(OcrError::Failed),
         }
-        // SAFETY: there are so many, and they are good until the reader is used again.
+        // SAFETY: there are so many, and they are good until this is used again.
         let words = unsafe { std::slice::from_raw_parts(words, count) };
         let found = words.iter().filter_map(|word| {
             // SAFETY: every word has a text that ends with a zero.
             let text = unsafe { CStr::from_ptr(word.text) }.to_str().ok()?.trim();
             let sure = word.confidence >= SURE_ENOUGH && is_text(text);
-            let part = |length: i32, whole: u32| (length as f32 / whole as f32).clamp(0.0, 1.0);
+            let part = |length: f32, whole: usize| (length / whole as f32).clamp(0.0, 1.0);
             sure.then(|| Word {
                 text: text.into(),
                 line: u32::try_from(word.line).unwrap_or(0),
-                x: part(word.x, width),
-                y: part(word.y, height),
-                width: part(word.width, width),
-                height: part(word.height, height),
+                x: part(word.x as f32, page.width),
+                y: part(rows.start as f32 + word.y as f32, page.height),
+                width: part(word.width as f32, page.width),
+                height: part(word.height as f32, page.height),
             })
         });
-        Ok(tidied(found.collect()))
+        Ok(found.collect())
     }
 }
 
 impl Drop for Reader {
     fn drop(&mut self) {
         // SAFETY: it was created by the function that belongs to this one, and is not used again.
-        unsafe { (self.functions.free)(self.state.as_ptr()) }
+        unsafe { (self.functions.free)(self.raw.as_ptr()) }
+    }
+}
+
+struct Page<'a> {
+    grey: &'a [u8],
+    width: usize,
+    height: usize,
+}
+
+impl Page<'_> {
+    /// A tall picture in pieces, each up to an empty row, because that takes less memory. A wide one may have
+    /// columns, whose lines would get mixed up.
+    fn strips(&self) -> Vec<Range<usize>> {
+        let is_empty = |row: usize| {
+            let row = &self.grey[row * self.width..(row + 1) * self.width];
+            let (least, most) = row.iter().fold((u8::MAX, 0), |(least, most), point| {
+                (least.min(*point), most.max(*point))
+            });
+            most - least < EVEN
+        };
+        let mut strips = Vec::new();
+        let mut start = 0;
+        while start < self.height {
+            let far = start + STRIP;
+            // A small rest is no strip of its own.
+            let end = if self.height <= self.width || far + STRIP / 2 >= self.height {
+                self.height
+            } else {
+                let before = (start + STRIP / 3..far).rev().find(|row| is_empty(*row));
+                let after = || (far..self.height).find(|row| is_empty(*row));
+                before.or_else(after).unwrap_or(self.height)
+            };
+            strips.push(start..end);
+            start = end;
+        }
+        strips
     }
 }
 
@@ -195,15 +266,17 @@ fn is_text(word: &str) -> bool {
 }
 
 /// Without lines that have neither letters nor digits, which are drawings. The others are counted anew.
-fn tidied(words: Vec<Word>) -> Vec<Word> {
+fn tidied(strips: Vec<Vec<Word>>) -> Vec<Word> {
     let mut lines: Vec<Vec<Word>> = Vec::new();
-    let mut last = None;
-    for word in words {
-        if last != Some(word.line) {
-            last = Some(word.line);
-            lines.push(Vec::new());
+    for words in strips {
+        let mut last = None;
+        for word in words {
+            if last != Some(word.line) {
+                last = Some(word.line);
+                lines.push(Vec::new());
+            }
+            lines.last_mut().expect("one was just put there").push(word);
         }
-        lines.last_mut().expect("one was just put there").push(word);
     }
     let says = |line: &Vec<Word>| {
         line.iter()
@@ -283,9 +356,35 @@ mod tests {
             word("…", 2),
             word("hai", 4),
         ];
-        let kept = tidied(words);
+        let kept = tidied(vec![words]);
         let kept: Vec<_> = kept.iter().map(|word| (&*word.text, word.line)).collect();
         assert_eq!(kept, [("một", 0), ("–", 0), ("hai", 1)]);
         assert!(is_text("b2") && is_text("–") && !is_text("®%") && !is_text(""));
+    }
+
+    #[test]
+    fn a_tall_page_is_cut_where_nothing_is_written() {
+        // Lines of 30 rows every 60, and once a drawing of 700.
+        let (width, height) = (50, 3000);
+        let is_dark = |row: usize| (900..1600).contains(&row) || row % 60 < 30;
+        let mut grey = vec![255; width * height];
+        for row in (0..height).filter(|row| is_dark(*row)) {
+            grey[row * width + 20] = 0;
+        }
+        let page = |width, height| Page {
+            grey: &grey,
+            width,
+            height,
+        };
+        let strips = page(width, height).strips();
+        assert!(strips.len() > 4, "{strips:?}");
+        assert_eq!((strips[0].start, strips.last().unwrap().end), (0, height));
+        for pair in strips.windows(2) {
+            assert_eq!(pair[0].end, pair[1].start);
+            assert!(!is_dark(pair[1].start), "{strips:?}");
+        }
+        // What has columns, or is small, stays whole.
+        assert_eq!(page(height, width).strips().len(), 1);
+        assert_eq!(page(width, 550).strips().len(), 1);
     }
 }

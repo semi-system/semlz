@@ -4,10 +4,19 @@
 #include <tesseract/baseapi.h>
 #include <tesseract/ocrclass.h>
 
-#include <cstring>
 #include <memory>
 #include <string>
 #include <vector>
+
+#if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#elif defined(__APPLE__)
+#include <pthread/qos.h>
+#else
+#include <sys/resource.h>
+#endif
 
 struct ocr_reader {
     tesseract::TessBaseAPI tesseract;
@@ -58,6 +67,18 @@ Picture prepared(const uint8_t *grey, int32_t width, int32_t height)
 } // namespace
 
 int ocr_interface(void) { return OCR_INTERFACE; }
+
+void ocr_give_way(void)
+{
+#if defined(_WIN32)
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_LOWEST);
+#elif defined(__APPLE__)
+    pthread_set_qos_class_self_np(QOS_CLASS_UTILITY, 0);
+#else
+    // Of this thread alone, although it is called after the process.
+    setpriority(PRIO_PROCESS, 0, 10);
+#endif
+}
 
 ocr_reader *ocr_new(const uint8_t *data, size_t size, const char *language)
 {

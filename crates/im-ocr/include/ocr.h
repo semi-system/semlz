@@ -19,7 +19,7 @@ extern "C" {
 #endif
 
 /* The number that ocr_interface() returns. It changes whenever something here does. */
-#define OCR_INTERFACE 1
+#define OCR_INTERFACE 2
 
 typedef struct ocr_reader ocr_reader;
 
@@ -34,6 +34,10 @@ typedef struct ocr_word {
 typedef int (*ocr_stop)(void *context);
 
 OCR_API int ocr_interface(void);
+
+/* From now on the thread that calls this lets all others go first. There is no way back on every system, so it should
+ * be a thread that does nothing else. */
+OCR_API void ocr_give_way(void);
 
 /* `data` is a file `.traineddata` with the name `language`. It is copied. NULL if it cannot be used. */
 OCR_API ocr_reader *ocr_new(const uint8_t *data, size_t size, const char *language);

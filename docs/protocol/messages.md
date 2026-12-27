@@ -90,6 +90,12 @@ is over at `ts + ttl`. We remove it then, and do not take it in if it arrives la
 `/api/hiddenconvers/*` keeps the list and the digits for all devices. The server goes on delivering their messages like all others, so hiding is up to the client. The digits arrive as an unsalted
 MD5, which anyone with the list could undo at once: they keep out eyes, not attackers. They are never logged.
 
+## Two boxes
+
+An account can have a second box for conversations that matter less. The official clients call the two "Ưu tiên" and "Khác". Whether there are two is `archived_chat_status` in `/api/setting/me`, and
+`/api/archivedchat/list` in the service `label` says which conversations are in the second one. **[live, 2026-12-27]** `/api/archivedchat/update` moves a conversation there or back. **[live, 2026-12-28]**
+The list is said to stay while there is only one box, which `/api/setting/update` with `archivedChatStatus` decides. Other devices learn of changes by the control messages `archived_chat` and `my_settings`. **[one source]**
+
 ## Replying
 
 `POST {chat}/api/message/quote` or `{group}/api/group/quote`. **[live for one person, 2026-12-27; groups after the notes of ctdozlite]**

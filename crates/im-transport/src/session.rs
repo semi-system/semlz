@@ -62,13 +62,15 @@ pub enum Service {
     Quick,
     /// Everything about a call but the sound.
     Call,
+    /// The ids behind the numbers that phones with Android use.
+    Numbers,
     /// The settings of the account, which are kept where one signs in.
     Account,
 }
 
 impl Service {
     /// Those in the service's list of addresses, which is all but `Account`.
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::Profile,
         Self::Conversation,
         Self::Chat,
@@ -84,6 +86,7 @@ impl Service {
         Self::Ai,
         Self::Quick,
         Self::Call,
+        Self::Numbers,
     ];
 
     /// How the service calls it in its list of addresses.
@@ -104,6 +107,7 @@ impl Service {
             Self::Ai => "ai_features",
             Self::Quick => "quick_message",
             Self::Call => "voice_call",
+            Self::Numbers => "zwid",
             Self::Account => "auth",
         }
     }

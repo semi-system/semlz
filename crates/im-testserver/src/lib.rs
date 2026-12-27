@@ -118,6 +118,10 @@ struct User {
     marked: Vec<(String, String, i64)>,
     hides_seen: bool,
     refuses_calls: bool,
+    /// Whether conversations have two boxes, and those in the second one, as in
+    /// `contract/http/label/archivedchat.list.json`.
+    two_boxes: bool,
+    aside: Vec<Value>,
     /// Prepared texts, and how many there have ever been.
     quick: (Vec<Value>, usize),
     /// Our own profile: birthday, gender, words and picture.
@@ -989,6 +993,35 @@ fn remind(user: &mut User, path: &str, body: &Value) -> Option<Value> {
     })
 }
 
+/// A phone with Android packs what it has into one file.
+fn hand_over(
+    user: &mut User,
+    path: &str,
+    body: &Value,
+    place: &str,
+    files: &mut Vec<(String, Vec<u8>)>,
+) -> Option<Value> {
+    let data = match path {
+        "/api/message/pull_mobile_msg" => {
+            let answer = user.phone.as_ref().map(|phone| phone.pack(body));
+            let answer = answer.unwrap_or_default();
+            for (act, data) in answer.controls {
+                let data = data.to_string().replace("$files", place);
+                let content = json!({"act_type": "transfer_msg", "act": act, "data": data});
+                user.tell(601, &json!({"controls": [{"content": content}]}));
+            }
+            files.extend(answer.files);
+            json!({})
+        }
+        "/api/message/cancel_pull_mobile_msg" | "/api/message/delete_snapshot_mobile_msg" => {
+            json!("")
+        }
+        "/api/znoise" => phone::unnumber(body),
+        _ => return None,
+    };
+    Some(json!({"error_code": 0, "data": data}))
+}
+
 /// Pinned messages. A conversation has room for three.
 fn keep_in_sight(user: &mut User, uid: &str, path: &str, body: &Value) -> Option<Value> {
     let direct = path.starts_with("/api/friendboard/");
@@ -1099,7 +1132,22 @@ fn arrange(user: &mut User, path: &str, body: &Value) -> Option<Value> {
             };
             json!({"labelData": labels, "version": 1, "lastUpdateTime": 1})
         }
-        "/api/setting/me" => json!({"display_seen_status": i32::from(!user.hides_seen)}),
+        "/api/setting/me" => json!({"display_seen_status": i32::from(!user.hides_seen),
+            "archived_chat_status": i32::from(user.two_boxes)}),
+        "/api/setting/update" if body.get("archivedChatStatus").is_some() => {
+            user.two_boxes = body["archivedChatStatus"] == 1;
+            json!("")
+        }
+        "/api/archivedchat/list" => json!({"items": user.aside, "version": 1}),
+        "/api/archivedchat/update" => {
+            for entry in body["ids"].as_array().unwrap() {
+                user.aside.retain(|known| known != entry);
+                if body["actionType"] == 0 {
+                    user.aside.push(entry.clone());
+                }
+            }
+            json!({"needResync": false, "version": 2})
+        }
         "/api/setting/update" => {
             user.hides_seen = body["display_seen_status"] == 0;
             json!("")
@@ -1627,16 +1675,19 @@ async fn service(
             payload_user: device,
             body: body.clone(),
         });
+        let mut packed = Vec::new();
         let arranged = arrange(state.users.get_mut(&uid).unwrap(), &path, &body);
         let user = state.users.get_mut(&uid).unwrap();
         let reminded = listen(user, &path, &body)
             .or_else(|| keep_in_sight(user, &uid, &path, &body))
+            .or_else(|| hand_over(user, &path, &body, &shared.at("files"), &mut packed))
             .or_else(|| remind(user, &path, &body))
             .or_else(|| prepare(user, &path, &body))
             .or_else(|| calls::answer(user, &path, &body))
             .or_else(|| acquaint(user, &path, &body))
             .or_else(|| gather(user, &uid, &path, &body))
             .or_else(|| state.put_up(&uid, &path, &body));
+        state.files.extend(packed);
         let user = &state.users[&uid];
         let (delay, mut lose) = (user.delay, false);
         let answer = if user.expired {

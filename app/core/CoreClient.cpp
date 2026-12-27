@@ -304,6 +304,7 @@ QList<ConversationRow> CoreClient::conversations(const QString &account) const
                      .timestamp = item.last_ts_ms,
                      .unread = item.unread,
                      .marked = item.marked,
+                     .aside = item.aside,
                      .pinned = item.pinned,
                      .mutedUntil = item.muted_until_ms,
                      .label = item.label,
@@ -439,7 +440,7 @@ quint64 CoreClient::loadNewer(const QString &account, const QString &conversatio
 
 quint64 CoreClient::sendText(const QString &account, const QString &conversationKey,
                              const QString &text, qint64 replyTo, const QList<Mention> &mentions,
-                             const QList<Style> &styles)
+                             const QList<Style> &styles, qint64 due)
 {
     rust::Vec<ffi::MentionItem> list;
     for (const Mention &mention : mentions)
@@ -447,7 +448,7 @@ quint64 CoreClient::sendText(const QString &account, const QString &conversation
     rust::Vec<ffi::StyleItem> looks;
     for (const Style &style : styles)
         looks.push_back({.start = style.start, .length = style.length, .look = style.look.toStdString()});
-    return (*d->core)->send_text(Utf8(account), Utf8(conversationKey), Utf8(text), replyTo, std::move(list), std::move(looks));
+    return (*d->core)->send_text(Utf8(account), Utf8(conversationKey), Utf8(text), replyTo, std::move(list), std::move(looks), due);
 }
 
 quint64 CoreClient::sendFiles(const QString &account, const QString &conversationKey,
@@ -534,6 +535,21 @@ quint64 CoreClient::retrySend(const QString &account, qint64 localId)
 quint64 CoreClient::markRead(const QString &account, const QString &conversationKey, bool tell)
 {
     return (*d->core)->mark_read(Utf8(account), Utf8(conversationKey), tell);
+}
+
+bool CoreClient::hasTwoBoxes(const QString &account) const
+{
+    return (*d->core)->has_two_boxes(Utf8(account));
+}
+
+quint64 CoreClient::setTwoBoxes(const QString &account, bool on)
+{
+    return (*d->core)->set_two_boxes(Utf8(account), on);
+}
+
+quint64 CoreClient::setAside(const QString &account, const QString &conversationKey, bool aside)
+{
+    return (*d->core)->set_aside(Utf8(account), Utf8(conversationKey), aside);
 }
 
 quint64 CoreClient::setMarked(const QString &account, const QString &conversationKey, bool marked)
@@ -965,6 +981,16 @@ void CoreClient::cancelHistory(const QString &account)
     (*d->core)->cancel_history(Utf8(account));
 }
 
+quint64 CoreClient::backUp(const QString &account, const QString &path, const QString &password)
+{
+    return (*d->core)->back_up(Utf8(account), Utf8(path), Utf8(password));
+}
+
+quint64 CoreClient::takeIn(const QString &account, const QString &path, const QString &password)
+{
+    return (*d->core)->take_in(Utf8(account), Utf8(path), Utf8(password));
+}
+
 static PollState pollFrom(const ffi::PollItem &item)
 {
     PollState poll{.id = item.id, .question = toQt(item.question), .options = {}, .voters = int(item.voters),
@@ -1085,6 +1111,29 @@ QList<PictureWord> CoreClient::takeWords(quint64 request)
 void CoreClient::closeEyes()
 {
     (*d->core)->close_eyes();
+}
+
+quint64 CoreClient::loadLater(const QString &account, const QString &conversationKey)
+{
+    return (*d->core)->load_later(Utf8(account), Utf8(conversationKey));
+}
+
+QList<LaterRow> CoreClient::takeLater(quint64 request)
+{
+    QList<LaterRow> rows;
+    for (const ffi::LaterItem &item : (*d->core)->take_later(request))
+        rows.append({.id = item.id, .due = item.due_ms, .text = toQt(item.text), .missed = item.missed});
+    return rows;
+}
+
+quint64 CoreClient::sendLaterNow(const QString &account, qint64 id)
+{
+    return (*d->core)->send_later_now(Utf8(account), id);
+}
+
+quint64 CoreClient::removeLater(const QString &account, qint64 id)
+{
+    return (*d->core)->remove_later(Utf8(account), id);
 }
 
 quint64 CoreClient::loadPins(const QString &account, const QString &conversationKey)
@@ -1252,6 +1301,9 @@ void CoreClient::deliverChanges()
             break;
         case ffi::ChangeKind::Typing:
             emit typing(toQt(change.account), toQt(change.conversation));
+            break;
+        case ffi::ChangeKind::Later:
+            emit laterChanged(toQt(change.account));
             break;
         case ffi::ChangeKind::Reminders:
             emit remindersChanged(toQt(change.account));
