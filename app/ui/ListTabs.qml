@@ -74,13 +74,20 @@ Item {
     Row {
         visible: !tabs.atHidden
         x: 20
-        spacing: 18
+        spacing: 16
 
         Tab {
             objectName: "tab all"
-            text: Words.of("chats.all")
+            text: Words.of(tabs.conversations.twoBoxes ? "chats.first" : "chats.all")
             current: tabs.conversations.filter === ""
             onClicked: tabs.conversations.filter = ""
+        }
+        Tab {
+            objectName: "tab aside"
+            visible: tabs.conversations.twoBoxes
+            text: tabs.conversations.asideUnread > 0 ? Words.of("chats.asideUnread", { count: tabs.conversations.asideUnread }) : Words.of("chats.aside")
+            current: tabs.conversations.filter === "aside"
+            onClicked: tabs.conversations.filter = "aside"
         }
         Tab {
             objectName: "tab unread"
@@ -94,7 +101,7 @@ Item {
         objectName: "tab label"
         visible: !tabs.atHidden && tabs.conversations.labels.length > 0
         anchors { right: parent.right; rightMargin: 20 }
-        width: Math.min(implicitWidth, tabs.width - 180)
+        width: Math.min(implicitWidth, tabs.width - (tabs.conversations.twoBoxes ? 240 : 180))
         rightPadding: 16
         text: tabs.label?.name ?? Words.of("chats.labels")
         current: tabs.label !== undefined

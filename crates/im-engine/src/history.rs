@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use im_chat::realtime::Outbox;
-use im_chat::{Patience, Phone, PhoneNews, TransferStep};
+use im_chat::{Archives, Patience, Phone, PhoneNews, TransferStep, end_archive};
 use im_model::{ConversationKind, ErrorCode};
 use im_store::IncomingMessage;
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
@@ -15,6 +15,8 @@ use crate::{Change, RequestId};
 
 /// How others see this computer.
 const NAME: &str = "Semlz";
+/// The key for phones with Android, in the store.
+const ARCHIVE_KEY: &str = "archive key";
 
 /// The transfer of one account, if there is one.
 #[derive(Default)]
@@ -75,12 +77,21 @@ impl Account {
                 step: TransferStep::default(),
             });
         }
+        let store = self.store();
+        let key = match &store {
+            Some(store) => store.kept(ARCHIVE_KEY).await.ok().flatten(),
+            None => None,
+        };
+        let archives = Archives::new(key.clone());
+        let (new_key, mut new_keys) = unbounded_channel();
         let phone = Phone {
             http: &self.http,
             session: &session,
             outbox: &self.history.outbox,
             news,
             patience,
+            archives: &archives,
+            new_key,
         };
         let tell = |step| {
             if let Some(running) = &mut *self.history.running() {
@@ -90,7 +101,7 @@ impl Account {
         };
         let (keep, mut arrived) = unbounded_channel();
         let work = cancel.run_until_cancelled(phone.hand_over(from_ms, NAME, tell, keep));
-        let store = async {
+        let taking = async {
             let mut names = Names::default();
             let mut count = 0;
             while let Some(mut messages) = arrived.recv().await {
@@ -100,7 +111,16 @@ impl Account {
             }
             Ok(count)
         };
-        let (result, stored) = tokio::join!(work, store);
+        let keeping = async {
+            while let Some(made) = new_keys.recv().await {
+                if let Some(store) = store.as_ref().filter(|_| key.as_ref() != Some(&made)) {
+                    let _ = store.keep(ARCHIVE_KEY, &made).await;
+                }
+            }
+        };
+        let (result, stored, ()) = tokio::join!(work, taking, keeping);
+        let failed = !matches!(result, Some(Ok(())));
+        end_archive(&self.http, &session, &archives, NAME, failed).await;
         *self.history.running() = None;
         self.changes().mark(Change::Progress(request));
         // Whoever stops it does not want to hear of a failure.

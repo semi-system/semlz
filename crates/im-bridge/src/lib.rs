@@ -24,6 +24,7 @@ use convert::{
 };
 
 #[cxx::bridge(namespace = "im::ffi")]
+#[allow(clippy::too_many_arguments)] // The interface cannot take a struct of borrowed texts.
 mod ffi {
     struct ConversationItem {
         key: String,
@@ -39,6 +40,8 @@ mod ffi {
         unread: u32,
         /// As unread, by hand.
         marked: bool,
+        /// In the box for those that matter less.
+        aside: bool,
         pinned: bool,
         muted_until_ms: i64,
         /// The id of its label, or 0.
@@ -258,6 +261,15 @@ mod ffi {
         height: f32,
     }
 
+    /// A text that is to be sent at a certain time.
+    struct LaterItem {
+        id: i64,
+        due_ms: i64,
+        text: String,
+        /// Its time has passed without a chance to send it.
+        missed: bool,
+    }
+
     /// A message that everyone in a conversation keeps in sight.
     struct PinItem {
         id: String,
@@ -449,6 +461,8 @@ mod ffi {
         Typing,
         /// Somewhere there is a reminder more or less.
         Reminders,
+        /// Texts that are to be sent later have come or gone.
+        Later,
         /// A transfer has moved on.
         Progress,
         /// Files on their way out have moved on.
@@ -552,6 +566,7 @@ mod ffi {
         fn login(self: &Core, id: u64) -> LoginItem;
         fn cancel_login(self: &Core, id: u64);
         /// `reply_to` is the local id of the message that is answered, or 0.
+        /// At `due_ms`, or at once if that is 0. Then `reply_to` counts as well.
         fn send_text(
             self: &Core,
             account: &str,
@@ -560,7 +575,13 @@ mod ffi {
             reply_to: i64,
             mentions: Vec<MentionItem>,
             styles: Vec<StyleItem>,
+            due_ms: i64,
         ) -> u64;
+        /// Texts that wait for their time. Collected with `take_later`.
+        fn load_later(self: &Core, account: &str, conversation: &str) -> u64;
+        fn take_later(self: &Core, request: u64) -> Vec<LaterItem>;
+        fn send_later_now(self: &Core, account: &str, id: i64) -> u64;
+        fn remove_later(self: &Core, account: &str, id: i64) -> u64;
         /// `paths` are files on this machine. All of them or none.
         fn send_files(
             self: &Core,
@@ -657,6 +678,10 @@ mod ffi {
         /// Four digits. `old` is empty if there were none.
         fn set_hidden_pin(self: &Core, account: &str, old: &str, fresh: &str) -> u64;
         fn has_hidden_pin(self: &Core, account: &str) -> bool;
+        /// Whether there is a box for conversations that matter less.
+        fn has_two_boxes(self: &Core, account: &str) -> bool;
+        fn set_two_boxes(self: &Core, account: &str, on: bool) -> u64;
+        fn set_aside(self: &Core, account: &str, conversation: &str, is_aside: bool) -> u64;
         fn opens_hidden(self: &Core, account: &str, digits: &str) -> bool;
         /// New messages stay for so many ms, or for ever if 0.
         fn set_lifetime(self: &Core, account: &str, conversation: &str, lifetime_ms: i64) -> u64;
@@ -712,6 +737,10 @@ mod ffi {
         fn bring_history(self: &Core, account: &str, from_ms: i64) -> u64;
         fn history_step(self: &Core, account: &str) -> HistoryItem;
         fn cancel_history(self: &Core, account: &str);
+        /// The history in one file that opens with the password. `progress` and `cancel` work for both, and
+        /// `take_size` tells how many messages the file has.
+        fn back_up(self: &Core, account: &str, to: &str, password: &str) -> u64;
+        fn take_in(self: &Core, account: &str, from: &str, password: &str) -> u64;
         fn load_board(self: &Core, account: &str, group: &str) -> u64;
         fn take_board(self: &Core, request: u64) -> Vec<BoardEntry>;
         fn load_poll(self: &Core, account: &str, poll: i64) -> u64;
@@ -959,6 +988,7 @@ impl Core {
         guard(|| self.engine.cancel_login(id));
     }
 
+    #[allow(clippy::too_many_arguments)] // Bundling them would only move the list elsewhere.
     fn send_text(
         &self,
         account: &str,
@@ -967,6 +997,7 @@ impl Core {
         reply_to: i64,
         mentions: Vec<ffi::MentionItem>,
         styles: Vec<ffi::StyleItem>,
+        due_ms: i64,
     ) -> RequestId {
         let mentions = mentions.into_iter().map(|mention| Mention {
             user_id: mention.user_id,
@@ -982,8 +1013,39 @@ impl Core {
         let styles = styles.collect();
         let reply_to = Some(reply_to).filter(|id| *id != 0);
         self.command(account, conversation, |engine, account, id| {
-            engine.send_styled(account, id, text.to_owned(), reply_to, mentions, styles)
+            let text = text.to_owned();
+            if due_ms > 0 {
+                engine.send_later(account, id, text, mentions, styles, due_ms)
+            } else {
+                engine.send_styled(account, id, text, reply_to, mentions, styles)
+            }
         })
+    }
+
+    fn load_later(&self, account: &str, conversation: &str) -> RequestId {
+        self.command(account, conversation, Engine::load_later)
+    }
+
+    fn take_later(&self, request: RequestId) -> Vec<ffi::LaterItem> {
+        let later = guard(|| self.engine.take_later(request)).flatten();
+        let items = later.unwrap_or_default().into_iter();
+        let items = items.map(|one| ffi::LaterItem {
+            id: one.id,
+            due_ms: one.due_ms,
+            text: one.content.body,
+            missed: one.missed,
+        });
+        items.collect()
+    }
+
+    fn send_later_now(&self, account: &str, id: i64) -> RequestId {
+        self.account_command(account, |engine, account| {
+            engine.send_later_now(account, id)
+        })
+    }
+
+    fn remove_later(&self, account: &str, id: i64) -> RequestId {
+        self.account_command(account, |engine, account| engine.remove_later(account, id))
     }
 
     fn send_files(
@@ -1314,6 +1376,21 @@ impl Core {
         })
     }
 
+    fn has_two_boxes(&self, account: &str) -> bool {
+        let account = account.parse().ok();
+        account.is_some_and(|account| self.engine.has_two_boxes(&account))
+    }
+
+    fn set_two_boxes(&self, account: &str, on: bool) -> RequestId {
+        self.account_command(account, |engine, account| engine.set_two_boxes(account, on))
+    }
+
+    fn set_aside(&self, account: &str, conversation: &str, is_aside: bool) -> RequestId {
+        self.command(account, conversation, |engine, account, id| {
+            engine.set_aside(account, id, is_aside)
+        })
+    }
+
     fn has_hidden_pin(&self, account: &str) -> bool {
         let account = account.parse().ok();
         account.is_some_and(|account| self.engine.has_hidden_pin(&account))
@@ -1571,6 +1648,18 @@ impl Core {
                 self.engine.cancel_history(&account);
             }
         });
+    }
+
+    fn back_up(&self, account: &str, to: &str, password: &str) -> RequestId {
+        self.account_command(account, |engine, account| {
+            engine.back_up(account, Path::new(to), password)
+        })
+    }
+
+    fn take_in(&self, account: &str, from: &str, password: &str) -> RequestId {
+        self.account_command(account, |engine, account| {
+            engine.take_in(account, Path::new(from), password)
+        })
     }
 
     fn load_board(&self, account: &str, group: &str) -> RequestId {

@@ -8,8 +8,10 @@ Rectangle {
 
     property var actions: []
     signal finished()
+    // As wide as the longest text needs, within reason.
+    property real longest
 
-    implicitWidth: 236
+    implicitWidth: Math.max(236, Math.min(320, Math.ceil(longest) + 12))
     implicitHeight: entries.height + 12
     radius: 12
     color: Theme.card
@@ -60,8 +62,9 @@ Rectangle {
                     color: Theme.accent
                 }
                 contentItem: Text {
+                    onImplicitWidthChanged: list.longest = Math.max(list.longest, implicitWidth)
                     leftPadding: 40
-                    rightPadding: 30
+                    rightPadding: entry.modelData.ticked === undefined ? 12 : 30
                     verticalAlignment: Text.AlignVCenter
                     text: entry.text
                     textFormat: Text.PlainText

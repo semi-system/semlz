@@ -24,11 +24,14 @@ PopupMenu {
             : { name: "unread", icon: "chat", text: Words.of("chats.markUnread"), run: () => conversations.setUnread(key, true) },
         { name: "label", icon: "tag", text: Words.of("chats.label"), stays: true, run: () => menu.page = "label" },
         { name: "lifetime", icon: "clock", text: Words.of("chats.lifetime"), stays: true, run: () => menu.page = "lifetime" },
+        conversation.aside
+            ? { name: "first", icon: "chat", text: Words.of("chats.toFirst"), run: () => conversations.setAside(key, false) }
+            : { name: "aside", icon: "down", text: Words.of("chats.toAside"), shown: conversations.twoBoxes, run: () => conversations.setAside(key, true) },
         conversation.hidden
             ? { name: "unhide", icon: "lock", text: Words.of("chats.unhide"), run: () => conversations.setHidden(key, false) }
             : { name: "hide", icon: "lock", text: Words.of("chats.hide"), run: () => conversations.hasHiddenPin() ? conversations.setHidden(key, true) : menu.pinNeeded() },
         { name: "clear", icon: "trash", text: Words.of("chats.clear"), danger: true, run: () => menu.clearChosen() }
-    ]
+    ].filter(action => action.shown !== false)
     readonly property var silence: [
         ["hour", Words.of("chats.muteFor.hour"), ConversationModel.Hour], ["fourHours", Words.of("chats.muteFor.fourHours"), ConversationModel.FourHours],
         ["morning", Words.of("chats.muteFor.morning"), ConversationModel.UntilMorning], ["always", Words.of("chats.muteFor.always"), ConversationModel.Always]

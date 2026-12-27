@@ -14,7 +14,9 @@ Item {
     property var answering: null
     // `people` are those whose names were chosen after an @.
     // `styles` say how parts of the text look.
-    signal submitted(string text, var people, var styles)
+    // `due` is a time in ms, or 0 for now.
+    signal submitted(string text, var people, var styles, double due)
+    signal laterWanted()
     signal picturesWanted()
     signal filesWanted()
     signal reminderWanted()
@@ -75,7 +77,7 @@ Item {
         panel.section = section;
         panel.active = true;
     }
-    function submit() {
+    function submit(due = 0) {
         if (!ready)
             return;
         if (recording)
@@ -89,7 +91,7 @@ Item {
         const styles = input.preeditText === "" ? formatter.styles() : [];
         Qt.inputMethod.reset();
         input.clear();
-        submitted(text, input.people, styles);
+        submitted(text, input.people, styles, due);
         input.people = [];
         formatter.reset();
         answering = null;
@@ -346,8 +348,18 @@ Item {
             text: Words.of("composer.emoji")
             onClicked: composer.openPanel("emoji")
         }
+        IconButton {
+            id: laterButton
+            objectName: "sendLater"
+            anchors { right: faceButton.left; bottom: parent.bottom; bottomMargin: 5 }
+            visible: composer.ready && input.text.trim() !== ""
+            drawing: "later"
+            text: Words.of("later.title")
+            onClicked: composer.laterWanted()
+        }
         ScrollView {
-            anchors { fill: parent; leftMargin: 8; rightMargin: 42 }
+            // As much room as both buttons take, so that the text does not move when the second one comes.
+            anchors { fill: parent; leftMargin: 8; rightMargin: 78 }
 
             TextArea {
                 id: input

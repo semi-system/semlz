@@ -36,6 +36,10 @@ const READY_WITHIN: Duration = Duration::from_secs(30);
 const HEARD_WITHIN: Duration = Duration::from_secs(40);
 /// How long to wait before looking again whether a message has reached its end. The clock may be set.
 const LOOK_AGAIN: Duration = Duration::from_secs(600);
+/// How long a text may be late. Whoever wrote "good night" does not want it to arrive in the morning.
+const LATE_MS: i64 = 5 * 60 * 1000;
+/// While something waits for its time. A computer that has slept may have missed it.
+const LOOK_AT_CLOCK: Duration = Duration::from_secs(20);
 /// To be raised whenever messages can be shown that an earlier version could not.
 const READER: u32 = 4;
 
@@ -88,6 +92,7 @@ pub(crate) struct Account {
     ending: tokio::sync::Notify,
     /// Friends or groups came, went or changed.
     acquainted: tokio::sync::Notify,
+    appointments: tokio::sync::Notify,
     /// Held while the labels are read, changed and written.
     labelling: tokio::sync::Mutex<()>,
     /// How often something was arranged from here. Held while the lists are written.
@@ -119,6 +124,8 @@ struct State {
     labels: Arc<Vec<Label>>,
     /// The digits for what is hidden, as the server keeps them. Empty if there are none.
     hidden_pin: String,
+    /// Whether the user has a box for conversations that matter less.
+    two_boxes: bool,
     running: Option<Running>,
     media: Option<Arc<Media>>,
     /// Present while the server can be asked for something.
@@ -189,6 +196,7 @@ impl Account {
             contacts: Arc::default(),
             labels: Arc::default(),
             hidden_pin: String::new(),
+            two_boxes: false,
             running: None,
             media: None,
             session: None,
@@ -208,6 +216,7 @@ impl Account {
             rearranged: tokio::sync::Notify::new(),
             ending: tokio::sync::Notify::new(),
             acquainted: tokio::sync::Notify::new(),
+            appointments: tokio::sync::Notify::new(),
             labelling: tokio::sync::Mutex::default(),
             arranged: tokio::sync::Mutex::default(),
             reloading: tokio::sync::Mutex::default(),
@@ -315,6 +324,36 @@ impl Account {
         .await
     }
 
+    pub(crate) fn has_two_boxes(&self) -> bool {
+        self.lock().two_boxes
+    }
+
+    /// Into the box for those that matter less, or out of it.
+    pub(crate) async fn set_aside(
+        &self,
+        id: &ConversationId,
+        is_aside: bool,
+    ) -> Result<(), ErrorCode> {
+        let session = self.session()?;
+        let aside = im_contacts::set_aside(&self.http, &session, id, is_aside, now_ms()).await?;
+        let aside = Some(aside);
+        self.arrange(Arrangement {
+            aside,
+            ..Arrangement::default()
+        })
+        .await
+    }
+
+    pub(crate) async fn set_two_boxes(&self, on: bool) -> Result<(), ErrorCode> {
+        let session = self.session()?;
+        let aside = Some(im_contacts::set_two_boxes(&self.http, &session, on).await?);
+        self.arrange(Arrangement {
+            aside,
+            ..Arrangement::default()
+        })
+        .await
+    }
+
     pub(crate) fn has_hidden_pin(&self) -> bool {
         !self.lock().hidden_pin.is_empty()
     }
@@ -389,6 +428,74 @@ impl Account {
             let wait = Duration::from_millis(left).clamp(Duration::from_millis(100), LOOK_AGAIN);
             let _ = timeout(wait, self.ending.notified()).await;
         }
+    }
+
+    /// Sends texts when their time has come, for as long as the account works.
+    async fn keep_appointments(&self, store: &Store) {
+        loop {
+            let waiting = store.waiting_later().await.unwrap_or_default();
+            let mut wait = if waiting.is_empty() {
+                LOOK_AGAIN
+            } else {
+                LOOK_AT_CLOCK
+            };
+            for one in waiting {
+                let left = one.due_ms - now_ms();
+                if left > 0 {
+                    wait = wait.min(Duration::from_millis(left.unsigned_abs()));
+                    break;
+                }
+                if left < -LATE_MS {
+                    let _ = store.miss_later(one.id).await;
+                    self.changes.mark(Change::Later(self.id));
+                } else if self.session().is_ok() && self.lock().status == AccountStatus::Online {
+                    let _ = self.send_later_now(one.id).await;
+                } else {
+                    wait = Duration::from_secs(1);
+                    break;
+                }
+            }
+            let wait = wait.max(Duration::from_millis(20));
+            let _ = timeout(wait, self.appointments.notified()).await;
+        }
+    }
+
+    /// Sends one before its time, or after it was missed.
+    pub(crate) async fn send_later_now(&self, id: i64) -> Result<(), ErrorCode> {
+        // Before it is taken out, because it would be lost otherwise.
+        self.session()?;
+        let store = self.store().ok_or(ErrorCode::Internal)?;
+        let taken = store.take_later(id).await.map_err(internal)?;
+        let taken = taken.ok_or(ErrorCode::NotFound)?;
+        self.changes.mark(Change::Later(self.id));
+        self.send(Outgoing::New {
+            request: None,
+            to: taken.to,
+            content: Box::new(taken.content),
+            reply_to: None,
+            with_files: false,
+        })
+    }
+
+    pub(crate) async fn send_later(
+        &self,
+        to: &ConversationId,
+        due_ms: i64,
+        content: Content,
+    ) -> Result<(), ErrorCode> {
+        let store = self.store().ok_or(ErrorCode::Internal)?;
+        let added = store.add_later(to, due_ms, content).await;
+        added.map_err(internal)?;
+        self.changes.mark(Change::Later(self.id));
+        self.appointments.notify_one();
+        Ok(())
+    }
+
+    pub(crate) async fn remove_later(&self, id: i64) -> Result<(), ErrorCode> {
+        let store = self.store().ok_or(ErrorCode::Internal)?;
+        store.take_later(id).await.map_err(internal)?;
+        self.changes.mark(Change::Later(self.id));
+        Ok(())
     }
 
     pub(crate) async fn befriend(&self, person: &str, act: FriendAct) -> Result<(), ErrorCode> {
@@ -634,6 +741,7 @@ impl Account {
         tokio::join!(
             self.accept(orders, lines, store, &me),
             self.keep_ending(store),
+            self.keep_appointments(store),
             self.connect(
                 session,
                 stored,
@@ -1473,10 +1581,11 @@ impl Account {
     pub(crate) async fn reload(&self) {
         let Some(store) = self.store() else { return };
         let _guard = self.reloading.lock().await;
-        let (Ok(list), Ok(labels), Ok(hidden_pin)) = (
+        let (Ok(list), Ok(labels), Ok(hidden_pin), Ok(two_boxes)) = (
             store.conversations().await,
             store.labels().await,
             store.hidden_pin().await,
+            store.has_two_boxes().await,
         ) else {
             return;
         };
@@ -1487,8 +1596,9 @@ impl Account {
             let relabelled = *state.labels != labels;
             state.labels = Arc::new(labels);
             state.hidden_pin = hidden_pin;
+            let split = std::mem::replace(&mut state.two_boxes, two_boxes) != two_boxes;
             (
-                relabelled || old != state.conversations,
+                relabelled || split || old != state.conversations,
                 unread(&old) != unread(&state.conversations),
             )
         };

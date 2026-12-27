@@ -2,7 +2,7 @@
 
 mod common;
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use common::{ANH, World, wait, with};
 use im_engine::{AccountStatus, LabelChange};
@@ -263,4 +263,46 @@ fn a_cleared_conversation_is_gone_from_here_only() {
     let window = || world.engine().message_window(&account, &with(ANH)).len();
     wait("it in the window", || window() > 0);
     assert_eq!(window(), 1);
+}
+
+#[test]
+fn there_can_be_a_box_for_those_that_matter_less() {
+    let mut world = World::new();
+    let account = written_to(&world);
+    let aside = |world: &World| {
+        let list = world.engine().conversations(&account);
+        let aside = list.iter().filter(|c| c.aside);
+        aside.map(|c| c.id.clone()).collect::<Vec<_>>()
+    };
+    assert!(!world.engine().has_two_boxes(&account));
+    let two = world.engine().set_two_boxes(&account, true);
+    world.answer(two).unwrap();
+    assert!(world.engine().has_two_boxes(&account));
+    assert!(aside(&world).is_empty());
+    let put = world.engine().set_aside(&account, &with(ANH), true);
+    world.answer(put).unwrap();
+    assert_eq!(aside(&world), [with(ANH)]);
+
+    // Before the server can have said anything about it.
+    let silence = Duration::from_secs(5);
+    world.server.delay_replies(ME, silence);
+    let start = Instant::now();
+    world.restart();
+    wait("what is kept here", || aside(&world) == [with(ANH)]);
+    assert!(world.engine().has_two_boxes(&account));
+    assert!(start.elapsed() < silence);
+    world.server.delay_replies(ME, Duration::ZERO);
+    world.wait_status(account, AccountStatus::Online);
+    wait("the overview", || world.info(account).complete);
+    assert_eq!(aside(&world), [with(ANH)]);
+
+    let one = world.engine().set_two_boxes(&account, false);
+    world.answer(one).unwrap();
+    assert!(aside(&world).is_empty(), "there is only one box");
+    let two = world.engine().set_two_boxes(&account, true);
+    world.answer(two).unwrap();
+    assert_eq!(aside(&world), [with(ANH)], "the server has kept it");
+    let back = world.engine().set_aside(&account, &with(ANH), false);
+    world.answer(back).unwrap();
+    assert!(aside(&world).is_empty());
 }

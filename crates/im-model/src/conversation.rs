@@ -46,6 +46,8 @@ pub struct ConversationSummary {
     pub label: Option<i64>,
     /// Only shown to someone who knows the digits.
     pub hidden: bool,
+    /// Not among those that matter most: in the box "Other".
+    pub aside: bool,
     /// How long new messages stay, or 0 for ever.
     pub lifetime_ms: i64,
 }
@@ -61,8 +63,18 @@ pub struct Arrangement {
     /// Those that the user has marked as unread.
     pub marked: Option<Vec<ConversationId>>,
     pub hidden: Option<Hidden>,
+    pub aside: Option<Aside>,
     /// How long new messages stay in these, in ms.
     pub lifetimes: Option<Vec<(ConversationId, i64)>>,
+}
+
+/// The user can have two boxes for conversations, one for those that matter and one for all others.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Aside {
+    /// Whether there are two.
+    pub on: bool,
+    /// Those in the other one. The server keeps them even while there is only one.
+    pub conversations: Vec<ConversationId>,
 }
 
 /// Conversations that only show to someone who knows four digits.

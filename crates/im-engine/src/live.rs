@@ -13,8 +13,9 @@ use im_contacts::{FriendAct, GroupAct, LabelChange, OwnChange};
 use im_media::{Frame, LocalFile, Picture};
 use im_model::{
     AccountId, Attachment, BoardItem, Contact, Content, ConversationId, ConversationKind,
-    ConversationSummary, ErrorCode, FriendRequests, GroupInfo, Label, MessageKind, MessageRow,
-    Person, Pin, Poll, PollRules, QuickMessage, Reminder, Repeat, StickerId, StickerPack,
+    ConversationSummary, ErrorCode, FriendRequests, GroupInfo, Label, Later, MessageKind,
+    MessageRow, Person, Pin, Poll, PollRules, QuickMessage, Reminder, Repeat, StickerId,
+    StickerPack,
 };
 use im_ocr::Word;
 use im_transport::AuthorizedSession;
@@ -114,6 +115,7 @@ pub(crate) enum Fetched {
     Settings(AccountSettings),
     Reminders(Vec<Reminder>),
     Pins(Vec<Pin>),
+    Later(Vec<Later>),
     Words(Vec<Word>),
     /// Where a message is that something points to.
     Place(i64),
@@ -311,6 +313,45 @@ impl Live {
             }),
         };
         self.shared.failed(request, result);
+    }
+
+    pub(crate) fn send_later(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        to: &ConversationId,
+        content: Content,
+        due_ms: i64,
+    ) {
+        let to = to.clone();
+        self.with_account(request, account, async move |_, account| {
+            account.send_later(&to, due_ms, content).await
+        });
+    }
+
+    pub(crate) fn load_later(&self, request: RequestId, account: &AccountId, to: &ConversationId) {
+        let to = to.clone();
+        self.start_job(request, account, async move |_, account| {
+            let store = account.store().ok_or(ErrorCode::Unavailable)?;
+            let later = store.later(&to).await.map_err(|_| ErrorCode::Internal)?;
+            Ok(Fetched::Later(later))
+        });
+    }
+
+    pub(crate) fn decide_later(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        id: i64,
+        send: bool,
+    ) {
+        self.with_account(request, account, async move |_, account| {
+            if send {
+                account.send_later_now(id).await
+            } else {
+                account.remove_later(id).await
+            }
+        });
     }
 
     pub(crate) fn retry_send(&self, request: RequestId, account: &AccountId, local_id: i64) {
@@ -634,6 +675,25 @@ impl Live {
     ) {
         self.with_account(request, account, async move |_, account| {
             account.change_label(change).await
+        });
+    }
+
+    pub(crate) fn set_aside(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        id: &ConversationId,
+        is_aside: bool,
+    ) {
+        let id = id.clone();
+        self.with_account(request, account, async move |_, account| {
+            account.set_aside(&id, is_aside).await
+        });
+    }
+
+    pub(crate) fn set_two_boxes(&self, request: RequestId, account: &AccountId, on: bool) {
+        self.with_account(request, account, async move |_, account| {
+            account.set_two_boxes(on).await
         });
     }
 
@@ -973,6 +1033,36 @@ impl Live {
         self.start_job(request, account, async move |_, account| {
             let patience = im_chat::Patience::default();
             let count = account.bring_history(request, from_ms, patience).await?;
+            Ok(Fetched::Size(count))
+        });
+    }
+
+    pub(crate) fn back_up(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        to: &Path,
+        password: &str,
+    ) {
+        let (to, password) = (to.to_owned(), Zeroizing::new(password.to_owned()));
+        self.start_job(request, account, async move |shared, account| {
+            let progressed = move |done, all| shared.progressed(request, done, all);
+            let count = account.back_up(&to, &password, progressed).await?;
+            Ok(Fetched::Size(count))
+        });
+    }
+
+    pub(crate) fn take_in(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        from: &Path,
+        password: &str,
+    ) {
+        let (from, password) = (from.to_owned(), Zeroizing::new(password.to_owned()));
+        self.start_job(request, account, async move |shared, account| {
+            let progressed = move |done, all| shared.progressed(request, done, all);
+            let count = account.take_in(from, password, progressed).await?;
             Ok(Fetched::Size(count))
         });
     }

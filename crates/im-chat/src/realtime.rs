@@ -334,6 +334,7 @@ impl Link {
             let code = code.into_iter().filter_map(number).find(|code| *code != 0);
             let news = PhoneNews {
                 act: "answer".into(),
+                old: false,
                 data: json!({"code": code.unwrap_or(0)}),
             };
             // Nobody waits for the answers to the others.
@@ -361,9 +362,15 @@ impl Link {
         for file in parse_ready_files(data) {
             let _ = self.events.send(RealtimeEvent::FileReady(file)).await;
         }
-        for content in controls(data).filter(|content| content["act_type"] == "transfer_sync2") {
+        for content in controls(data) {
+            let old = match content["act_type"].as_str() {
+                Some("transfer_sync2") => false,
+                Some("transfer_msg" | "syncmsgmb") => true,
+                _ => continue,
+            };
             let news = PhoneNews {
                 act: content["act"].as_str().unwrap_or_default().to_owned(),
+                old,
                 data: unfold(&content["data"]),
             };
             let _ = self.events.send(RealtimeEvent::Phone(news)).await;
@@ -517,7 +524,14 @@ pub fn parse_calls(data: &Value, own_id: &str, now_ms: i64) -> Vec<CallNews> {
 
 /// See `contract/socket/0601-0.json`.
 fn tells_of_arranging(data: &Value) -> bool {
-    let kinds = ["pinned_convers", "mute", "label_convers", "mark_unread"];
+    let kinds = [
+        "pinned_convers",
+        "mute",
+        "label_convers",
+        "mark_unread",
+        "archived_chat",
+        "my_settings",
+    ];
     controls(data).any(|content| kinds.iter().any(|kind| content["act_type"] == *kind))
 }
 

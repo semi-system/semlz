@@ -71,9 +71,29 @@ void ConversationModel::setAccount(const QString &account)
     refresh();
 }
 
+int ConversationModel::asideUnread() const
+{
+    return int(std::ranges::count_if(m_all, [](const ConversationRow &row) { return row.aside && !row.hidden && (row.unread > 0 || row.marked); }));
+}
+
+void ConversationModel::setTwoBoxes(bool on)
+{
+    if (m_core)
+        ask(m_core->setTwoBoxes(m_account, on));
+}
+
+void ConversationModel::setAside(const QString &key, bool aside)
+{
+    if (m_core)
+        ask(m_core->setAside(m_account, key, aside));
+}
+
 void ConversationModel::setRows(const QList<ConversationRow> &rows)
 {
     m_all = rows;
+    m_twoBoxes = m_core && !m_account.isEmpty() && m_core->hasTwoBoxes(m_account);
+    if (!m_twoBoxes && m_filter == u"aside")
+        setFilter({});
     show();
     ++m_revision;
     emit updated();
@@ -85,9 +105,13 @@ void ConversationModel::show()
     rows.removeIf([only = m_filter == u"hidden"](const ConversationRow &row) { return row.hidden != only; });
     if (m_filter == u"hidden")
         ;
+    else if (m_filter.isEmpty())
+        rows.removeIf([](const ConversationRow &row) { return row.aside; });
+    else if (m_filter == u"aside")
+        rows.removeIf([](const ConversationRow &row) { return !row.aside; });
     else if (m_filter == u"unread")
         rows.removeIf([](const ConversationRow &row) { return row.unread == 0 && !row.marked; });
-    else if (!m_filter.isEmpty())
+    else
         rows.removeIf([label = m_filter.toLongLong()](const ConversationRow &row) { return row.label != label; });
     replaceRows(m_rows, rows, [](const ConversationRow &row) { return row.key; });
 
@@ -302,6 +326,8 @@ QVariant ConversationModel::data(const QModelIndex &index, int role) const
         return row->mutedUntil > QDateTime::currentMSecsSinceEpoch();
     case MarkedRole:
         return row->marked;
+    case AsideRole:
+        return row->aside;
     case HiddenRole:
         return row->hidden;
     case LifetimeRole:
@@ -329,7 +355,7 @@ QHash<int, QByteArray> ConversationModel::roleNames() const
             {MutedRole, "muted"},
             {LabelRole, "label"},
             {LabelColorRole, "labelColor"},
-            {MarkedRole, "marked"},
+            {MarkedRole, "marked"}, {AsideRole, "aside"},
             {HiddenRole, "hidden"},
             {LifetimeRole, "lifetime"}};
 }

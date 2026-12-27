@@ -1,7 +1,7 @@
 //! How the user has arranged the conversations: pinned, silenced, labelled. See
 //! `contract/http/{conversation,profile,label}`.
 
-use im_model::{Arrangement, ConversationId, ConversationKind, ErrorCode, Hidden, Label};
+use im_model::{Arrangement, Aside, ConversationId, ConversationKind, ErrorCode, Hidden, Label};
 use im_transport::{AuthorizedSession, HttpClient, Method, Service, ServiceError, shape};
 use md5::{Digest, Md5};
 use serde_json::{Value, json};
@@ -16,13 +16,14 @@ pub enum LabelChange {
 
 /// What the server could not tell is missing.
 pub async fn fetch_arrangement(http: &HttpClient, session: &AuthorizedSession) -> Arrangement {
-    let (pinned, muted, labels, marked, hidden, lifetimes) = tokio::join!(
+    let (pinned, muted, labels, marked, hidden, lifetimes, aside) = tokio::join!(
         pinned(http, session),
         muted(http, session),
         labels(http, session),
         marked(http, session),
         hidden(http, session),
-        lifetimes(http, session)
+        lifetimes(http, session),
+        aside(http, session)
     );
     Arrangement {
         pinned: pinned.ok(),
@@ -31,7 +32,71 @@ pub async fn fetch_arrangement(http: &HttpClient, session: &AuthorizedSession) -
         marked: marked.ok(),
         hidden: hidden.ok(),
         lifetimes: lifetimes.ok(),
+        aside: aside.ok(),
     }
+}
+
+/// Which conversations matter less, and whether there is a box for them at all.
+async fn aside(http: &HttpClient, session: &AuthorizedSession) -> Result<Aside, ServiceError> {
+    let nothing = json!({});
+    let settings = http.call(
+        session,
+        Service::Account,
+        Method::Get,
+        "/api/setting/me",
+        Some(&nothing),
+    );
+    let body = json!({"version": 1, "imei": session.identity.device_id});
+    let path = "/api/archivedchat/list";
+    let list = http.call(session, Service::Label, Method::Get, path, Some(&body));
+    let (settings, list) = tokio::join!(settings, list);
+    let entries = list?;
+    let entries = entries["items"].as_array().into_iter().flatten();
+    let conversations = entries.filter_map(|entry| {
+        let kind = match number(&entry["type"]) {
+            Some(1) => ConversationKind::Group,
+            _ => ConversationKind::Direct,
+        };
+        crate::id(kind, &entry["id"])
+    });
+    Ok(Aside {
+        on: number(&settings?["archived_chat_status"]) == Some(1),
+        conversations: conversations.collect(),
+    })
+}
+
+/// Returns how it is afterwards.
+pub async fn set_aside(
+    http: &HttpClient,
+    session: &AuthorizedSession,
+    id: &ConversationId,
+    is_aside: bool,
+    now_ms: i64,
+) -> Result<Aside, ErrorCode> {
+    let entry = json!({
+        "id": id.remote_id, "type": i32::from(id.kind == ConversationKind::Group),
+    });
+    let body = json!({
+        "actionType": i32::from(!is_aside), "ids": [entry], "version": now_ms,
+        "imei": session.identity.device_id,
+    });
+    let path = "/api/archivedchat/update";
+    http.call(session, Service::Label, Method::Post, path, Some(&body))
+        .await?;
+    Ok(aside(http, session).await?)
+}
+
+/// Whether there are two boxes, on all devices. Returns how it is afterwards.
+pub async fn set_two_boxes(
+    http: &HttpClient,
+    session: &AuthorizedSession,
+    on: bool,
+) -> Result<Aside, ErrorCode> {
+    let body = json!({"archivedChatStatus": i32::from(on)});
+    let path = "/api/setting/update";
+    http.call(session, Service::Account, Method::Get, path, Some(&body))
+        .await?;
+    Ok(aside(http, session).await?)
 }
 
 /// Returns everything that is pinned afterwards.

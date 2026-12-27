@@ -1,11 +1,14 @@
 //! One encrypted database per account. Everything here is local; nothing knows the network.
 
+mod backup;
 mod content;
 mod conversations;
 mod cursors;
 mod fold;
 mod key;
+mod later;
 mod messages;
+mod phone;
 mod reactions;
 mod receipts;
 mod schema;
@@ -14,20 +17,23 @@ mod workers;
 #[cfg(feature = "test-support")]
 pub mod testing;
 
-use std::fmt;
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
+use std::{fmt, io};
 
 use im_model::{
     Arrangement, Attachment, Contact, Content, ConversationId, ConversationKind,
-    ConversationSummary, Label, Mention, MessageKind, MessageRow, MessageState, Quote, StickerId,
-    Style,
+    ConversationSummary, Label, Later, Mention, MessageKind, MessageRow, MessageState, Quote,
+    StickerId, Style,
 };
-use rusqlite::{Connection, ErrorCode};
+use rusqlite::{Connection, ErrorCode, OptionalExtension};
 
+pub use backup::Backup;
 pub use key::DbKey;
 pub use messages::Shared;
+pub use phone::{PhoneRow, read_phone_database};
 use workers::Workers;
+use zeroize::Zeroizing;
 
 /// Cheap to clone; all clones share the same connections. Reads do not wait for writes.
 #[derive(Clone)]
@@ -124,6 +130,10 @@ pub enum StoreError {
     /// A message without a usable id.
     InvalidMessage,
     Closed,
+    /// By whoever asked for it.
+    Stopped,
+    /// The history of someone else.
+    OtherAccount,
     /// Only the numeric code: SQLite's texts can quote content.
     Sqlite(i32),
     Io,
@@ -152,6 +162,15 @@ impl From<rusqlite::Error> for StoreError {
     }
 }
 
+impl From<io::Error> for StoreError {
+    fn from(error: io::Error) -> Self {
+        match error.kind() {
+            io::ErrorKind::StorageFull => Self::Full,
+            _ => Self::Io,
+        }
+    }
+}
+
 impl Store {
     /// Creates the database if there is none. An existing one is left untouched on failure.
     pub fn open(path: &Path, key: &DbKey) -> Result<Self, StoreError> {
@@ -174,6 +193,41 @@ impl Store {
             }
             transaction.commit()?;
             Ok(changed)
+        })
+        .await
+    }
+
+    /// Writes everything the server knows of into one file that opens with the password. What deletes itself
+    /// is left out. `goes_on` hears how many messages are done and of how many, and may end it; a file
+    /// that was there stays then. Returns how many there are.
+    pub async fn back_up(
+        &self,
+        to: &Path,
+        password: &str,
+        account: &str,
+        goes_on: impl FnMut(u64, u64) -> bool + Send + 'static,
+    ) -> Result<u64, StoreError> {
+        if password.is_empty() {
+            return Err(StoreError::WrongKey);
+        }
+        let workers = self.workers()?;
+        let (to, account) = (to.to_owned(), account.to_owned());
+        let password = Zeroizing::new(password.to_owned());
+        // Neither what is read nor what is written has to wait for it.
+        let written = tokio::task::spawn_blocking(move || {
+            let here = (&*workers.path, &workers.key);
+            backup::write(here, &to, &password, &account, goes_on)
+        });
+        written.await.unwrap_or(Err(StoreError::Closed))
+    }
+
+    /// For people who have no name here yet.
+    pub async fn name_unknown(&self, people: Vec<Contact>) -> Result<(), StoreError> {
+        self.write(move |db| {
+            let transaction = db.transaction()?;
+            conversations::name_unknown(&transaction, &people)?;
+            transaction.commit()?;
+            Ok(())
         })
         .await
     }
@@ -417,6 +471,73 @@ impl Store {
         .await
     }
 
+    /// A text that is to be sent at a certain time.
+    pub async fn add_later(
+        &self,
+        to: &ConversationId,
+        due_ms: i64,
+        content: Content,
+    ) -> Result<(), StoreError> {
+        let to = to.clone();
+        self.write(move |db| {
+            let transaction = db.transaction()?;
+            later::add(&transaction, &to, due_ms, &content)?;
+            transaction.commit()?;
+            Ok(())
+        })
+        .await
+    }
+
+    /// Of one conversation, the next one first.
+    pub async fn later(&self, to: &ConversationId) -> Result<Vec<Later>, StoreError> {
+        let to = to.clone();
+        self.read(move |db| later::of(db, &to)).await
+    }
+
+    /// Of all conversations, those that wait for their time, the next one first.
+    pub async fn waiting_later(&self) -> Result<Vec<Later>, StoreError> {
+        self.read(later::waiting).await
+    }
+
+    /// Takes one out, whether to send or to forget it. `None` if somebody else has done so before.
+    pub async fn take_later(&self, id: i64) -> Result<Option<Later>, StoreError> {
+        self.write(move |db| {
+            let transaction = db.transaction()?;
+            let taken = later::take(&transaction, id)?;
+            transaction.commit()?;
+            Ok(taken)
+        })
+        .await
+    }
+
+    /// Its time has passed without a chance to send it.
+    pub async fn miss_later(&self, id: i64) -> Result<(), StoreError> {
+        self.write(move |db| later::miss(db, id)).await
+    }
+
+    /// Something that this account has to remember, under a name of our own.
+    pub async fn keep(&self, name: &'static str, value: &str) -> Result<(), StoreError> {
+        let value = value.to_owned();
+        self.write(move |db| {
+            db.execute(
+                "INSERT INTO kept (name, value) VALUES (?1, ?2)
+                 ON CONFLICT DO UPDATE SET value = excluded.value",
+                [name, &value],
+            )?;
+            Ok(())
+        })
+        .await
+    }
+
+    pub async fn kept(&self, name: &'static str) -> Result<Option<String>, StoreError> {
+        self.read(move |db| {
+            let mut query = db.prepare_cached("SELECT value FROM kept WHERE name = ?1")?;
+            let found = query.query_row([name], |row| row.get(0));
+            Ok(found.optional()?)
+        })
+        .await
+    }
+
     /// The address of the picture of this account itself.
     pub async fn set_own_avatar(&self, avatar: &str) -> Result<(), StoreError> {
         let avatar = avatar.to_owned();
@@ -464,6 +585,9 @@ impl Store {
             if let Some(hidden) = news.hidden {
                 conversations::set_hidden(&transaction, &hidden)?;
             }
+            if let Some(aside) = news.aside {
+                conversations::set_aside(&transaction, &aside)?;
+            }
             if let Some(lifetimes) = news.lifetimes {
                 conversations::set_lifetimes(&transaction, &lifetimes)?;
             }
@@ -471,6 +595,11 @@ impl Store {
             Ok(())
         })
         .await
+    }
+
+    /// Whether the user has a box for conversations that matter less.
+    pub async fn has_two_boxes(&self) -> Result<bool, StoreError> {
+        self.read(conversations::has_two_boxes).await
     }
 
     /// The digits for hidden conversations as the server keeps them, or empty.

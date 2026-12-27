@@ -134,8 +134,10 @@ qt_add_library(app_models STATIC
   app/models/Formatter.cpp app/models/Formatter.h
   app/models/Groups.cpp app/models/Groups.h
   app/models/History.cpp app/models/History.h
+  app/models/HistoryFile.cpp app/models/HistoryFile.h
   app/models/Language.cpp app/models/Language.h
   app/models/LoginController.cpp app/models/LoginController.h
+  app/models/LaterModel.cpp app/models/LaterModel.h
   app/models/Looks.cpp app/models/Looks.h
   app/models/MessageModel.cpp app/models/MessageModel.h
   app/models/Names.cpp app/models/Names.h
@@ -164,7 +166,7 @@ target_link_libraries(app_models PUBLIC app_core Qt6::Gui Qt6::Qml Qt6::Quick)
 
 set_source_files_properties(app/ui/Theme.qml app/ui/Words.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set(qml_files)
-foreach(file ActionButton Avatar Badge BankCard BlockedList ChatView Composer ContactList CutView ConversationList ConversationMenu FileCard FilmViewer FormatBar DetailsPanel HiddenDoor HiddenPinDialog HistoryCard Icon LabelsDialog LanguageButton ListTabs LockScreen OwnProfileDialog PasscodeDialog NoteDialog PersonCard PollCard PollDialog IconButton Login Main MentionList MenuList
+foreach(file ActionButton Avatar Badge BankCard BlockedList ChatView Composer ContactList CutView ConversationList ConversationMenu FileCard FilePasswordDialog FilmViewer FormatBar DetailsPanel HiddenDoor HiddenPinDialog HistoryCard HistoryFileCard Icon LabelsDialog LanguageButton LaterDialog LaterStrip ListTabs LockScreen OwnProfileDialog PasscodeDialog NoteDialog PersonCard PollCard PollDialog IconButton Login Main MentionList MenuList
              MessageList MessageMenu MovingSticker Notice PictureGrid PictureViewer PinStrip PopupMenu Question QuickDialog QuickList Rail RecipientDialog ReactionPill ReminderCard ReminderDialog ReminderStrip RequestList Root ScreenCutter SearchResults SeenList Segmented SendDialog SendingRing SettingRow SettingsView Skeleton StatusBanner SureButton StickerPanel TextInputField
              RecordingBar OverlayButton Theme TickBox Toast ToggleSwitch UpdateCard VoiceCard Words)
   set_source_files_properties(app/ui/${file}.qml PROPERTIES QT_RESOURCE_ALIAS ${file}.qml)

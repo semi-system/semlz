@@ -37,6 +37,7 @@ Rectangle {
             width: parent.width
             text: history.step === History.Calling ? Words.of("history.calling")
                   : history.step === History.Asking ? Words.of("history.asking")
+                  : history.packing ? Words.of("history.packing")
                   : history.step === History.Receiving ? Words.of("history.receiving", { count: history.arrived })
                   : history.result === History.Done ? Words.of(history.arrived > 0 ? "history.done" : "history.nothing", { count: history.arrived })
                   : history.result === History.Declined ? Words.of("history.declined")

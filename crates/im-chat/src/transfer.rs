@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
+use im_crypto::archive::ArchiveKey;
 use im_crypto::transfer::{Field, TransferKey, TransferSession, fields, pieces};
 use im_model::{ErrorCode, ONLY_NUMBERED_HERE};
 use im_store::IncomingMessage;
@@ -16,6 +17,7 @@ use tokio::task::spawn_blocking;
 use tokio::time::{Instant, sleep_until};
 use url::Url;
 
+use crate::android::Archives;
 use crate::content::unfold;
 use crate::parse::{id, number, parse_messages};
 use crate::realtime::Outbox;
@@ -40,6 +42,11 @@ pub struct Patience {
     pub answer: Duration,
     /// Between two batches.
     pub batch: Duration,
+    /// Until a phone that says nothing is asked in the way of Android as well. Others say something at once, even
+    /// when they sleep.
+    pub silence: Duration,
+    /// While it packs an archive, after somebody has agreed.
+    pub packing: Duration,
 }
 
 impl Default for Patience {
@@ -47,6 +54,8 @@ impl Default for Patience {
         Self {
             answer: Duration::from_secs(120),
             batch: Duration::from_secs(60),
+            silence: Duration::from_secs(6),
+            packing: Duration::from_secs(600),
         }
     }
 }
@@ -56,6 +65,8 @@ impl Default for Patience {
 pub struct PhoneNews {
     /// `answer` is what the server says to our own request.
     pub act: String,
+    /// In the way of phones with Android.
+    pub old: bool,
     pub data: Value,
 }
 
@@ -77,10 +88,20 @@ pub struct Phone<'a> {
     pub outbox: &'a Outbox,
     pub news: UnboundedReceiver<PhoneNews>,
     pub patience: Patience,
+    pub archives: &'a Archives,
+    /// Gets the key to be kept for the next time.
+    pub new_key: UnboundedSender<String>,
+}
+
+/// What a phone has to say to the first question.
+enum Answer {
+    Batches(Vec<Value>),
+    /// It has Android, and this is what it says about its archive.
+    Archive(Value, Box<ArchiveKey>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Place {
+pub(crate) enum Place {
     Person,
     Group,
 }
@@ -108,7 +129,14 @@ impl Phone<'_> {
             "partition": "", "from": from_ms, "to": 9_007_199_254_740_991_i64, "limit": NO_LIMIT,
         }]);
         let asked = json!({"type": "conversation", "priority": 0, "queries": everything});
-        let found = self.request(0, name, asked, &ours, &mut tell).await?;
+        let found = match self.request(0, name, asked, &ours, &mut tell).await? {
+            Found::Chunks(found) => found,
+            Found::Archive(about, key) => {
+                return self
+                    .take_archive(&about, *key, from_ms, &mut tell, &keep)
+                    .await;
+            }
+        };
         let mut partitions = Vec::new();
         for chunk in &found {
             read_conversations(chunk, &mut partitions).ok_or(ErrorCode::Internal)?;
@@ -129,9 +157,12 @@ impl Phone<'_> {
             let asked =
                 json!({"type": "message", "priority": 2, "queries": Value::from_iter(queries)});
             // Whatever has arrived before stays, if this fails.
-            let chunks = self
+            let found = self
                 .request(number + 1, name, asked, &ours, &mut |_| {})
                 .await?;
+            let Found::Chunks(chunks) = found else {
+                return Err(ErrorCode::Internal);
+            };
             let read = spawn_blocking(move || {
                 let mut read = Vec::new();
                 for chunk in &chunks {
@@ -165,7 +196,7 @@ impl Phone<'_> {
         mut asked: Value,
         ours: &TransferKey,
         tell: &mut impl FnMut(TransferStep),
-    ) -> Result<Vec<Vec<u8>>, ErrorCode> {
+    ) -> Result<Found, ErrorCode> {
         let once = TransferKey::random().map_err(|_| ErrorCode::Internal)?;
         let mut random = [0; 16];
         getrandom::fill(&mut random).map_err(|_| ErrorCode::Internal)?;
@@ -176,13 +207,23 @@ impl Phone<'_> {
             "toDevice": 0, "tempKey": "", "deviceName": name, "req": asked, "ver": 1, "ussidx": number,
         });
         self.say(ASK, &sync, body);
-        let batches = self.listen(&sync, tell).await;
+        // Only the first question finds out what kind of phone it is.
+        let old = (number == 0).then_some(name);
+        let answer = self.listen(&sync, old, tell).await;
         // The phone is always told, so that it does not wait for us.
-        let reason = if batches.is_ok() { 1 } else { 2 };
+        let reason = if matches!(answer, Ok(Answer::Batches(_))) {
+            1
+        } else {
+            2
+        };
         let end = json!({"syncId": sync, "toDevice": 0, "reason": reason});
         self.say(END, &sync, end);
+        let batches = match answer? {
+            Answer::Batches(batches) => batches,
+            Answer::Archive(about, key) => return Ok(Found::Archive(about, key)),
+        };
         let mut files = Vec::new();
-        for batch in batches? {
+        for batch in batches {
             let address = batch["msgUrl"].as_str().unwrap_or_default();
             if number_of(&batch, "err") != 0 || address.is_empty() {
                 log::warn!(
@@ -198,7 +239,7 @@ impl Phone<'_> {
         files.sort_by_key(|(with_keys, _)| !with_keys);
         let keys = (ours.again(), once);
         let opened = spawn_blocking(move || open(&files, &keys.0, &keys.1)).await;
-        opened.map_err(|_| ErrorCode::Internal)?
+        opened.map_err(|_| ErrorCode::Internal)?.map(Found::Chunks)
     }
 
     /// The server wants a name for each request, and only answers those that have one.
@@ -208,34 +249,89 @@ impl Phone<'_> {
             .send(cmd, 0, json!({"data": body, "reqId": name}));
     }
 
-    /// Waits until the last batch is there, in the order of their numbers.
+    /// Waits until the last batch is there, in the order of their numbers. With `old`, which is our name, a phone
+    /// that says nothing is asked for an archive as well, and whatever comes first counts.
     async fn listen(
         &mut self,
         sync: &str,
+        mut old: Option<&str>,
         tell: &mut impl FnMut(TransferStep),
-    ) -> Result<Vec<Value>, ErrorCode> {
+    ) -> Result<Answer, ErrorCode> {
+        let silent_until = Instant::now() + self.patience.silence;
+        let mut key = None;
         let mut batches = BTreeMap::new();
         let mut last = None;
         let mut until = Instant::now() + self.patience.answer;
         let mut woken = false;
         loop {
             let news = tokio::select! {
-                news = self.news.recv() => news.ok_or(ErrorCode::Network)?,
+                news = self.news.recv() => Some(news.ok_or(ErrorCode::Network)?),
+                () = sleep_until(silent_until), if old.is_some() => None,
                 () = sleep_until(until) => return Err(ErrorCode::Timeout),
             };
-            let data = news.data;
-            if news.act == "answer" {
-                match number_of(&data, "code") {
-                    0 => continue,
-                    code => {
-                        log::warn!("the server refused the transfer with code {code}");
-                        return Err(ErrorCode::Unavailable);
+            let refused = match &news {
+                Some(news) if news.act == "answer" => number_of(&news.data, "code"),
+                _ => 0,
+            };
+            if refused != 0 {
+                log::warn!("the server refused the transfer with code {refused}");
+            }
+            if let (Some(name), true) = (old, news.is_none() || refused != 0) {
+                old = None;
+                log::info!("the phone is asked for an archive");
+                match self.ask_for_archive(name).await {
+                    Ok(made) => {
+                        key = Some(made);
+                        until = Instant::now() + self.patience.answer;
+                        tell(TransferStep::Asking);
+                        continue;
                     }
+                    Err(error) if refused != 0 => return Err(error),
+                    Err(error) => log::info!("no archive: {error:?}"),
                 }
+            } else if refused != 0 {
+                return Err(ErrorCode::Unavailable);
+            }
+            let Some(news) = news.filter(|news| news.act != "answer") else {
+                continue;
+            };
+            let data = news.data;
+            if news.old {
+                if key.is_none() {
+                    continue;
+                }
+                match (&*news.act, number_of(&data, "user_action")) {
+                    ("user_confirm", 1 | 3) => {
+                        until = Instant::now() + self.patience.packing;
+                        tell(TransferStep::Receiving {
+                            done: 0,
+                            all: 0,
+                            messages: 0,
+                        });
+                    }
+                    ("user_confirm", 0) => return Err(ErrorCode::Rejected),
+                    ("user_confirm", _) => return Err(ErrorCode::Unavailable),
+                    ("transfer_error", _) => {
+                        let code = number_of(&data, "error_code");
+                        log::info!("the phone says {}, code {code}", number_of(&data, "status"));
+                        if code != 0 {
+                            return Err(ErrorCode::Unavailable);
+                        }
+                    }
+                    ("syncmsg_info", _) => {
+                        let has_file = data["url"].as_str().is_some_and(|url| !url.is_empty());
+                        if let Some(key) = key.take_if(|_| has_file) {
+                            return Ok(Answer::Archive(data, Box::new(key)));
+                        }
+                    }
+                    _ => {}
+                }
+                continue;
             }
             if data["syncId"] != sync {
                 continue;
             }
+            old = None;
             match &*news.act {
                 "transfer_status" => {
                     let status = number_of(&data, "status");
@@ -274,7 +370,7 @@ impl Phone<'_> {
                     batches.insert(place, batch);
                     until = Instant::now() + self.patience.batch;
                     if last.is_some_and(|last| batches.len() as i64 > last) {
-                        return Ok(batches.into_values().collect());
+                        return Ok(Answer::Batches(batches.into_values().collect()));
                     }
                 }
                 _ => {}
@@ -282,7 +378,7 @@ impl Phone<'_> {
         }
     }
 
-    async fn fetch(&self, address: &str) -> Result<Vec<u8>, ErrorCode> {
+    pub(crate) async fn fetch(&self, address: &str) -> Result<Vec<u8>, ErrorCode> {
         let url = Url::parse(address).map_err(|_| ErrorCode::Internal)?;
         let mut bytes = Vec::new();
         let fetched = self.http.download(url, |piece, _| {
@@ -322,6 +418,12 @@ impl Phone<'_> {
         }
         Ok(())
     }
+}
+
+/// What came of a question.
+enum Found {
+    Chunks(Vec<Vec<u8>>),
+    Archive(Value, Box<ArchiveKey>),
 }
 
 fn number_of(value: &Value, name: &str) -> i64 {
@@ -366,7 +468,7 @@ fn unpack(packed: &[u8]) -> Option<Vec<u8>> {
 }
 
 /// What kinds of messages there are, and what they lack, but nothing of what they say.
-fn log_kinds(told: &[Told]) {
+pub(crate) fn log_kinds(told: &[Told]) {
     let mut kinds = BTreeMap::new();
     for one in told {
         let entry = &one.entry;
@@ -422,12 +524,12 @@ fn read_conversations(chunk: &[u8], into: &mut Vec<Partition>) -> Option<()> {
 }
 
 /// A message with the ids of the phone.
-struct Told {
-    place: Place,
-    conversation: String,
-    sender: String,
+pub(crate) struct Told {
+    pub(crate) place: Place,
+    pub(crate) conversation: String,
+    pub(crate) sender: String,
     /// Like an entry of the server's queues, but without the ids of people.
-    entry: Value,
+    pub(crate) entry: Value,
 }
 
 impl Told {
@@ -555,6 +657,41 @@ fn read_message(record: &[u8]) -> Option<(Value, String)> {
             _ => {}
         }
     }
+    Some((finished(entry, content, cards), sender))
+}
+
+/// A message of a phone with Android: its kind, its words, and its card if there is one.
+pub(crate) fn dress(mut entry: Value, kind: u64, words: Value, card: Option<Value>) -> Value {
+    let name = kind_of(kind).map(|(name, _)| name.to_owned());
+    entry["msgType"] = json!(name.unwrap_or_else(|| format!("phone {kind}")));
+    let mut card = card.unwrap_or_default();
+    for name in ["quote", "mentions"] {
+        if let Some(more) = card.get(name).filter(|more| !more.is_null()) {
+            entry[name] = unfold(more);
+        }
+    }
+    // A text with nothing but an answer or a name is still a text.
+    let is_text = entry["msgType"] == "webchat";
+    let cards = if is_text || card.is_null() {
+        vec![]
+    } else {
+        // The one that a message as a whole is shown with may be named otherwise.
+        for (usual, other) in [
+            ("href", "url"),
+            ("thumb", "thumbUrl"),
+            ("description", "desc"),
+        ] {
+            if card[usual].is_null() && !card[other].is_null() {
+                card[usual] = card[other].clone();
+            }
+        }
+        vec![card]
+    };
+    finished(entry, words, cards)
+}
+
+/// Puts what stands beside the words where the server would have it.
+fn finished(mut entry: Value, mut content: Value, mut cards: Vec<Value>) -> Value {
     if id(&entry["msgId"]).is_none_or(|id| id.starts_with('-')) {
         // Better with the number of its sender than not at all.
         entry["msgId"] = json!(format!("{ONLY_NUMBERED_HERE}{}", entry["cliMsgId"]));
@@ -584,7 +721,7 @@ fn read_message(record: &[u8]) -> Option<(Value, String)> {
         content = json!({"title": content});
     }
     entry["content"] = content;
-    Some((entry, sender))
+    entry
 }
 
 /// The phone counts the kinds in its own way: see docs/protocol/transfer.md. Beside the usual name is the
@@ -615,7 +752,7 @@ const OF_AN_OFFICE: &str = "chat.list.action";
 
 /// Puts the usual ids in, and reads the messages like all others. Those whose place nobody knows are
 /// left out.
-fn understand(
+pub(crate) fn understand(
     told: &[Told],
     ids: &HashMap<String, String>,
     self_uid: &str,
