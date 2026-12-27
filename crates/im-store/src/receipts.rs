@@ -27,7 +27,18 @@ pub(crate) fn apply(
         let Some(ts_ms) = named.or(receipt.ts_ms) else {
             continue;
         };
-        let news = match receipt.progress {
+        let mut news = 0;
+        if receipt.progress == Progress::Seen {
+            for person in &receipt.people {
+                news += db
+                    .prepare_cached(
+                        "INSERT INTO seen (conversation, user_id, until_ms) VALUES (?1, ?2, ?3)
+                         ON CONFLICT DO UPDATE SET until_ms = excluded.until_ms WHERE until_ms < excluded.until_ms",
+                    )?
+                    .execute(params![conversation, person, ts_ms])?;
+            }
+        }
+        news += match receipt.progress {
             // Whoever has seen a message has also received it.
             Progress::Seen => db
                 .prepare_cached(
@@ -53,6 +64,18 @@ pub(crate) fn apply(
         }
     }
     Ok(changed)
+}
+
+/// Who has seen how much of a group.
+pub(crate) fn seen_in(
+    db: &Connection,
+    conversation: i64,
+) -> Result<Vec<(String, i64)>, StoreError> {
+    let mut query = db.prepare_cached(
+        "SELECT user_id, until_ms FROM seen WHERE conversation = ?1 ORDER BY user_id",
+    )?;
+    let rows = query.query_map([conversation], |row| Ok((row.get(0)?, row.get(1)?)))?;
+    Ok(rows.collect::<Result<_, _>>()?)
 }
 
 pub(crate) fn save_mentions(

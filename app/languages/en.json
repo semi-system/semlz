@@ -406,6 +406,8 @@
     "message.sent": "Sent",
     "message.received": "Received",
     "message.seen": "Seen",
+    "message.seenBy.one": "Seen by {count}",
+    "message.seenBy.other": "Seen by {count}",
     "message.lookAgain": "Show again",
     "message.notSent": "Not sent",
     "message.uncertain": "Not certain whether it was sent",

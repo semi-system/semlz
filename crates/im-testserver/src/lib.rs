@@ -392,6 +392,17 @@ impl TestServer {
             .tell(502, &seen);
     }
 
+    /// These have seen everything in the group up to this message.
+    pub fn see_in_group(&self, uid: &str, group: &str, people: &[&str], message: &str) {
+        let seen = json!({"groupSeens": [{"groupId": group, "msgId": message, "seenUids": people}]});
+        self.shared
+            .lock()
+            .users
+            .get_mut(uid)
+            .unwrap()
+            .tell(522, &seen);
+    }
+
     /// The user changes how the conversations are arranged on another device: `path` and `body` as sent
     /// there, and `kind` as in `contract/socket/0601-0.json`.
     pub fn arrange_elsewhere(&self, uid: &str, path: &str, body: &Value, kind: &str) {

@@ -618,7 +618,12 @@ fn add_details(
     conversation: i64,
     rows: &mut [MessageRow],
 ) -> Result<(), StoreError> {
+    let seen = receipts::seen_in(db, conversation)?;
     for row in rows {
+        if row.outgoing {
+            let by = seen.iter().filter(|(_, until_ms)| *until_ms >= row.ts_ms);
+            row.seen_by = by.map(|(person, _)| person.clone()).collect();
+        }
         row.mentions = receipts::mentions_of(db, row.local_id)?;
         row.styles = content::styles_of(db, row.local_id)?;
         if let Some(server_id) = &row.server_id {
@@ -882,6 +887,7 @@ fn read_row(row: &Row<'_>) -> rusqlite::Result<MessageRow> {
             _ => Reached::Eyes,
         },
         expires_ms: row.get(13)?,
+        seen_by: Vec::new(),
         mentions: Vec::new(),
         styles: Vec::new(),
     })
