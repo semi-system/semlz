@@ -25,6 +25,7 @@ mod ffi {
         preview_outgoing: bool,
         preview_sender: String,
         preview_recalled: bool,
+        preview_kind: MessageKind,
         last_ts_ms: i64,
         unread: u32,
     }
@@ -41,9 +42,56 @@ mod ffi {
         body: String,
         ts_ms: i64,
         outgoing: bool,
-        supported: bool,
+        kind: MessageKind,
         state: MessageState,
         recalled: bool,
+        /// Whether the server knows it, so that others can find it.
+        on_server: bool,
+        /// Whether an answer can name it.
+        answerable: bool,
+        attachment: AttachmentItem,
+        /// `id` is empty if nothing is quoted.
+        quote: QuoteItem,
+        reactions: Vec<ReactionItem>,
+    }
+
+    enum MessageKind {
+        Text,
+        Unsupported,
+        Photo,
+        Sticker,
+        File,
+        Voice,
+        Video,
+        Gif,
+        Link,
+    }
+
+    /// Fields that do not apply are empty or 0.
+    #[derive(Default)]
+    struct AttachmentItem {
+        url: String,
+        thumb: String,
+        name: String,
+        size: u64,
+        width: u32,
+        height: u32,
+        duration_ms: u32,
+        album: String,
+        album_place: u32,
+    }
+
+    struct QuoteItem {
+        id: String,
+        kind: MessageKind,
+        sender_name: String,
+        text: String,
+    }
+
+    struct ReactionItem {
+        icon: String,
+        count: u32,
+        mine: bool,
     }
 
     enum MessageState {
@@ -147,7 +195,18 @@ mod ffi {
         fn start_password_login(self: &Core, phone: &str, password: &str, renew: &str) -> u64;
         fn login(self: &Core, id: u64) -> LoginItem;
         fn cancel_login(self: &Core, id: u64);
-        fn send_text(self: &Core, account: &str, conversation: &str, text: &str) -> u64;
+        /// `reply_to` is the local id of the message that is answered, or 0.
+        fn send_text(
+            self: &Core,
+            account: &str,
+            conversation: &str,
+            text: &str,
+            reply_to: i64,
+        ) -> u64;
+        /// An empty `icon` takes back all of our reactions.
+        fn react(self: &Core, account: &str, local_id: i64, icon: &str) -> u64;
+        fn recall(self: &Core, account: &str, local_id: i64) -> u64;
+        fn hide(self: &Core, account: &str, local_id: i64) -> u64;
         fn retry_send(self: &Core, account: &str, local_id: i64) -> u64;
         fn mark_read(self: &Core, account: &str, conversation: &str) -> u64;
         fn sign_out(self: &Core, account: &str) -> u64;
@@ -283,10 +342,25 @@ impl Core {
         guard(|| self.engine.cancel_login(id));
     }
 
-    fn send_text(&self, account: &str, conversation: &str, text: &str) -> RequestId {
+    fn send_text(&self, account: &str, conversation: &str, text: &str, reply_to: i64) -> RequestId {
+        let reply_to = Some(reply_to).filter(|id| *id != 0);
         self.command(account, conversation, |engine, account, id| {
-            engine.send_text(account, id, text.to_owned())
+            engine.send_text(account, id, text.to_owned(), reply_to)
         })
+    }
+
+    fn react(&self, account: &str, local_id: i64, icon: &str) -> RequestId {
+        self.account_command(account, |engine, account| {
+            engine.react(account, local_id, icon)
+        })
+    }
+
+    fn recall(&self, account: &str, local_id: i64) -> RequestId {
+        self.account_command(account, |engine, account| engine.recall(account, local_id))
+    }
+
+    fn hide(&self, account: &str, local_id: i64) -> RequestId {
+        self.account_command(account, |engine, account| engine.hide(account, local_id))
     }
 
     fn retry_send(&self, account: &str, local_id: i64) -> RequestId {

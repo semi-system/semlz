@@ -1,4 +1,5 @@
 #include "ContactModel.h"
+#include "ContentText.h"
 #include "ConversationModel.h"
 #include "MessageModel.h"
 #include "Names.h"
@@ -54,6 +55,55 @@ class ModelsTest : public QObject
     Q_OBJECT
 
 private slots:
+    void contentIsPutInWords()
+    {
+        QCOMPARE(contentText(MessageKind::Text, u"chữ"_s), u"chữ"_s);
+        QCOMPARE(contentText(MessageKind::Photo, {}), u"Hình ảnh"_s);
+        QCOMPARE(contentText(MessageKind::Photo, u"Biển"_s), u"Hình ảnh: Biển"_s);
+        QCOMPARE(contentText(MessageKind::File, u"a.pdf"_s), u"Tệp: a.pdf"_s);
+        QCOMPARE(fileDetail(u"Lịch trình.pdf"_s, 880640), u"PDF · 860 KB"_s);
+        QCOMPARE(fileDetail(u"không đuôi"_s, 0), QString());
+        QCOMPARE(sizeText(12), u"12 B"_s);
+        QCOMPARE(sizeText(1258291), u"1,2 MB"_s);
+        QCOMPARE(sizeText(1023 * 1024), u"1 MB"_s);
+        QCOMPARE(sizeText(5ull << 30), u"5 GB"_s);
+        QCOMPARE(durationText(12'400), u"0:12"_s);
+        QCOMPARE(durationText(3'900'000), u"1:05:00"_s);
+        QCOMPARE(reactionEmoji(u"/-heart"_s), u"❤️"_s);
+        QCOMPARE(reactionEmoji(u"chưa biết"_s), u"🙂"_s);
+    }
+
+    void previewsNameWhatHasNoWords()
+    {
+        ConversationModel model;
+        ConversationRow row = conversation(u"d:1"_s, {});
+        row.previewKind = MessageKind::Sticker;
+        row.previewOutgoing = true;
+        model.setRows({row});
+        QCOMPARE(model.index(0).data(ConversationModel::PreviewRole), u"Bạn: Nhãn dán"_s);
+    }
+
+    void messagesShowWhatTheyAre()
+    {
+        MessageModel model;
+        MessageRow file{.localId = 1, .senderName = u"An"_s, .body = u"a.pdf"_s, .timestamp = 1, .kind = MessageKind::File};
+        file.attachment = {.url = u"https://f.zdn.vn/1"_s, .name = u"a.pdf"_s, .size = 2048};
+        file.quote = {.id = u"5"_s, .kind = MessageKind::Photo, .senderName = u"Bình"_s, .text = {}};
+        file.reactions = {{.icon = u"/-heart"_s, .count = 2, .mine = true}};
+        MessageRow gone{.localId = 2, .body = {}, .timestamp = 2, .kind = MessageKind::Photo, .recalled = true};
+        model.setRows({file, gone});
+        const auto at = [&](int row, int role) { return model.index(row).data(role); };
+        QCOMPARE(at(1, MessageModel::KindRole).toInt(), int(MessageModel::File));
+        QCOMPARE(at(1, MessageModel::NameRole), u"a.pdf"_s);
+        QCOMPARE(at(1, MessageModel::DetailRole), u"PDF · 2 KB"_s);
+        QCOMPARE(at(1, MessageModel::QuoteTextRole), u"Hình ảnh"_s);
+        QCOMPARE(at(1, MessageModel::ReactionsRole).toList()[0].toMap()[u"picture"_s], u"❤️"_s);
+        QCOMPARE(at(0, MessageModel::BodyRole), u"Tin nhắn đã được thu hồi"_s);
+        QVERIFY(at(0, MessageModel::RevealableRole).toBool());
+        QCOMPARE(model.quoted(1)[u"text"_s], u"Tệp: a.pdf"_s);
+        QVERIFY(model.quoted(99).isEmpty());
+    }
+
     void movedConversationEmitsMoveNotReset()
     {
         ConversationModel model;

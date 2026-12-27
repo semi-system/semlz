@@ -1,8 +1,15 @@
 #include "MessageModel.h"
 
+#include "ContentText.h"
 #include "TimeText.h"
 
+#include <QClipboard>
+#include <QGuiApplication>
+#include <QUrl>
+
 #include <algorithm>
+
+using namespace Qt::StringLiterals;
 
 // Messages further apart than this do not belong together.
 static constexpr qint64 GroupGapMs = 5 * 60 * 1000;
@@ -19,6 +26,12 @@ MessageModel::MessageModel(CoreClient *core, QObject *parent) : RowModel(parent)
                 markRead();
             });
     connect(core, &CoreClient::commandDone, this, [this](quint64 request, int errorCode) {
+        if (const auto action = m_actions.constFind(request); action != m_actions.constEnd()) {
+            const Action what = *action;
+            m_actions.erase(action);
+            if (errorCode)
+                emit actionFailed(what);
+        }
         if (const Sending sent = m_sending.take(request); errorCode && !sent.text.isEmpty()) {
             keepDraft(sent.conversation, joined(sent.text, draft(sent.conversation)));
             emit sendFailed(sent.conversation, sent.text);
@@ -82,11 +95,11 @@ void MessageModel::markRead()
         m_core->markRead(m_account, m_conversationKey);
 }
 
-void MessageModel::send(const QString &text)
+void MessageModel::send(const QString &text, qint64 replyTo)
 {
     const QString trimmed = text.trimmed();
     if (m_core && !trimmed.isEmpty() && !m_conversationKey.isEmpty())
-        m_sending.insert(m_core->sendText(m_account, m_conversationKey, trimmed), {draftName(), trimmed});
+        m_sending.insert(m_core->sendText(m_account, m_conversationKey, trimmed, replyTo), {draftName(), trimmed});
 }
 
 QString MessageModel::draftName() const
@@ -113,6 +126,76 @@ void MessageModel::retry(qint64 localId)
 {
     if (m_core)
         m_core->retrySend(m_account, localId);
+}
+
+void MessageModel::react(qint64 localId, const QString &icon)
+{
+    const MessageRow *row = find(localId);
+    if (!m_core || !row)
+        return;
+    const auto same = std::ranges::find(row->reactions, icon, &Reaction::icon);
+    const bool again = same != row->reactions.end() && same->mine;
+    m_actions.insert(m_core->react(m_account, localId, again ? QString() : icon), Reacting);
+}
+
+void MessageModel::recall(qint64 localId)
+{
+    if (m_core)
+        m_actions.insert(m_core->recall(m_account, localId), Recalling);
+}
+
+void MessageModel::hide(qint64 localId)
+{
+    if (m_core)
+        m_actions.insert(m_core->hide(m_account, localId), Hiding);
+}
+
+void MessageModel::copy(qint64 localId) const
+{
+    const MessageRow *row = find(localId);
+    if (row && !row->body.isEmpty() && (!row->recalled || isRevealed(*row)))
+        QGuiApplication::clipboard()->setText(row->body);
+}
+
+QVariantMap MessageModel::quoted(qint64 localId) const
+{
+    const MessageRow *row = find(localId);
+    if (!row)
+        return {};
+    return {{u"localId"_s, localId},
+            {u"name"_s, row->outgoing ? u"chính mình"_s : row->senderName},
+            {u"text"_s, contentText(row->kind, row->body).simplified()}};
+}
+
+const MessageRow *MessageModel::find(qint64 localId) const
+{
+    const int row = rowOf(localId);
+    return row < 0 ? nullptr : &m_rows[row];
+}
+
+// Something was said, whether in words or not.
+static bool hasContent(const MessageRow &row)
+{
+    return !row.body.isEmpty() || row.kind != MessageKind::Text;
+}
+
+bool MessageModel::isRevealed(const MessageRow &row) const
+{
+    return hasContent(row) && m_revealed.contains(row.localId);
+}
+
+// What stands in the bubble. Files and links have a card of their own.
+QString MessageModel::textOf(const MessageRow &row) const
+{
+    if (row.recalled && !isRevealed(row))
+        return RecalledText;
+    switch (row.kind) {
+    case MessageKind::File:
+    case MessageKind::Voice:
+        return {};
+    default:
+        return contentText(row.kind, row.body);
+    }
 }
 
 void MessageModel::reveal(qint64 localId, bool shown)
@@ -242,19 +325,18 @@ QVariant MessageModel::data(const QModelIndex &index, int role) const
     const MessageRow *row = rowAt(m_rows, index);
     if (!row)
         return {};
-    const auto revealed = [&] { return !row->body.isEmpty() && m_revealed.contains(row->localId); };
     switch (role) {
     case LocalIdRole:
         return row->localId;
     case BodyRole:
     case Qt::DisplayRole:
-        return row->recalled && !revealed() ? RecalledText : row->body;
+        return textOf(*row);
     case RecalledRole:
         return row->recalled;
     case RevealedRole:
-        return revealed();
+        return isRevealed(*row);
     case RevealableRole:
-        return row->recalled && !row->body.isEmpty();
+        return row->recalled && hasContent(*row);
     case SenderNameRole:
         return row->senderName;
     case TimestampRole:
@@ -266,7 +348,42 @@ QVariant MessageModel::data(const QModelIndex &index, int role) const
     case StateRole:
         return int(row->state);
     case SupportedRole:
-        return row->supported;
+        return row->kind != MessageKind::Unsupported;
+    case KindRole:
+        return int(row->kind);
+    case NameRole:
+        return row->kind == MessageKind::Voice ? u"Tin thoại"_s : row->attachment.name;
+    case DetailRole:
+        switch (row->kind) {
+        case MessageKind::File:
+            return fileDetail(row->attachment.name, row->attachment.size);
+        case MessageKind::Voice:
+        case MessageKind::Video:
+            return row->attachment.durationMs ? durationText(row->attachment.durationMs) : QString();
+        case MessageKind::Link:
+            return QUrl(row->attachment.url).host();
+        default:
+            return QString();
+        }
+    case UrlRole:
+        return row->attachment.url;
+    case QuoteNameRole:
+        return row->quote.senderName;
+    case QuoteTextRole:
+        return row->quote.id.isEmpty() ? QString() : contentText(row->quote.kind, row->quote.text).simplified();
+    case ReactionsRole: {
+        QVariantList list;
+        for (const Reaction &reaction : row->reactions)
+            list.append(QVariantMap{{u"icon"_s, reaction.icon},
+                                    {u"picture"_s, reactionEmoji(reaction.icon)},
+                                    {u"count"_s, reaction.count},
+                                    {u"mine"_s, reaction.mine}});
+        return list;
+    }
+    case OnServerRole:
+        return row->onServer;
+    case AnswerableRole:
+        return row->answerable;
     case FirstInGroupRole:
         return placeOf(index.row()).first;
     case LastInGroupRole:
@@ -284,5 +401,8 @@ QHash<int, QByteArray> MessageModel::roleNames() const
             {TimestampRole, "timestamp"}, {TimeRole, "time"},       {OutgoingRole, "outgoing"},
             {StateRole, "messageState"}, {SupportedRole, "supported"},
             {FirstInGroupRole, "firstInGroup"}, {LastInGroupRole, "lastInGroup"}, {DayRole, "day"},
-            {RecalledRole, "recalled"}, {RevealedRole, "revealed"}, {RevealableRole, "revealable"}};
+            {RecalledRole, "recalled"}, {RevealedRole, "revealed"}, {RevealableRole, "revealable"},
+            {KindRole, "kind"},         {NameRole, "attachmentName"}, {DetailRole, "attachmentDetail"},
+            {UrlRole, "url"},           {QuoteNameRole, "quoteName"}, {QuoteTextRole, "quoteText"},
+            {ReactionsRole, "reactions"}, {OnServerRole, "onServer"}, {AnswerableRole, "answerable"}};
 }

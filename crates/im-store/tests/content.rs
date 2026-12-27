@@ -371,6 +371,10 @@ async fn what_we_send_is_stored_whole_and_can_be_retried_whole() {
     let copy = IncomingMessage {
         kind: MessageKind::Photo,
         attachment: Some(served.clone()),
+        quote: Some(Quote {
+            sender_name: String::new(),
+            ..quote()
+        }),
         ..echo(&a, "50", 11, "lời kèm")
     };
     f.store.apply(vec![copy], None).await.unwrap();

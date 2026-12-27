@@ -56,7 +56,7 @@ private slots:
         QCOMPARE(rows.last().localId, 499);
         QCOMPARE(rows.last().body, core->conversations(account)[1].preview);
         QCOMPARE(rows.last().state, MessageRow::Sent);
-        QVERIFY(rows.last().supported);
+        QCOMPARE(rows.last().kind, MessageKind::Text);
     }
 
     void loadsOlderAndNewer()

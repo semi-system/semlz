@@ -10,13 +10,17 @@ Item {
     property string placeholder
     // Keeps the unfinished texts, also while this view is gone.
     required property MessageModel drafts
+    // What is being answered, as from MessageModel.quoted, or null.
+    property var answering: null
     signal submitted(string text)
 
     property string shown
 
-    implicitHeight: Math.max(44, Math.min(160, input.implicitHeight)) + 24
+    readonly property real fieldHeight: Math.max(44, Math.min(160, input.implicitHeight))
+    implicitHeight: fieldHeight + 24 + (answering ? 60 : 0)
 
     onConversationChanged: {
+        answering = null;
         drafts.keepDraft(shown, input.text);
         shown = conversation;
         input.text = drafts.draft(shown);
@@ -34,6 +38,8 @@ Item {
         }
     }
 
+    onAnsweringChanged: focusInput()
+
     function focusInput() {
         if (ready && conversation !== "")
             input.forceActiveFocus();
@@ -50,11 +56,68 @@ Item {
         Qt.inputMethod.reset();
         input.clear();
         submitted(text);
+        answering = null;
     }
 
+    Loader {
+        active: composer.answering !== null
+        anchors { left: parent.left; right: parent.right; leftMargin: 16; rightMargin: 16 }
+        y: 8
+        sourceComponent: Rectangle {
+            height: 52
+            radius: 10
+            color: Theme.field
+
+            Rectangle {
+                x: 10
+                y: 9
+                width: 3
+                height: 34
+                radius: 1.5
+                color: Theme.accent
+            }
+            Text {
+                objectName: "answering"
+                anchors { left: parent.left; leftMargin: 22; right: cancel.left; rightMargin: 8 }
+                y: 7
+                text: "Trả lời " + (composer.answering?.name || Theme.unnamed)
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                color: Theme.text
+                font { pixelSize: 13; weight: Font.DemiBold }
+            }
+            Text {
+                anchors { left: parent.left; leftMargin: 22; right: cancel.left; rightMargin: 8 }
+                y: 27
+                text: composer.answering?.text ?? ""
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                color: Theme.dim
+                font.pixelSize: 13
+            }
+            AbstractButton {
+                id: cancel
+                objectName: "cancelAnswer"
+                anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                width: 34
+                height: 34
+                text: "Bỏ trả lời"
+                onClicked: composer.answering = null
+                background: Rectangle {
+                    radius: 17
+                    color: cancel.hovered || cancel.visualFocus ? Theme.hover : "transparent"
+                }
+                Icon {
+                    anchors.centerIn: parent
+                    name: "close"
+                    size: 16
+                }
+            }
+        }
+    }
     Rectangle {
-        anchors { left: parent.left; right: sendButton.left; verticalCenter: parent.verticalCenter; leftMargin: 16; rightMargin: 10 }
-        height: parent.height - 24
+        anchors { left: parent.left; right: sendButton.left; bottom: parent.bottom; bottomMargin: 12; leftMargin: 16; rightMargin: 10 }
+        height: composer.fieldHeight
         radius: 22
         color: Theme.field
 
@@ -77,6 +140,11 @@ Item {
                 bottomPadding: 12
                 background: null
                 Keys.onPressed: event => {
+                    if (event.key === Qt.Key_Escape && composer.answering) {
+                        composer.answering = null;
+                        event.accepted = true;
+                        return;
+                    }
                     if ((event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter) || event.modifiers & Qt.ShiftModifier)
                         return;
                     event.accepted = true;

@@ -269,7 +269,8 @@ fn confirm(
     let Some(row) = row.optional()? else {
         return Ok(false);
     };
-    save_extras(db, row, message)?;
+    // Addresses are only known now. Our own quote names the person better than the copy does.
+    save_attachment(db, row, message.attachment.as_ref())?;
     Ok(true)
 }
 

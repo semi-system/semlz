@@ -53,6 +53,13 @@ pub(crate) fn tell(server: &TestServer, action: &str, argument: &str) {
             let (from, text) = argument.split_once(':').unwrap_or((FRIEND, argument));
             server.push(ME, from, text);
         }
+        // `<type>:<content as JSON>`
+        "send other" => {
+            let (kind, content) = argument.split_once(':').expect("a type");
+            let content = serde_json::from_str(content).expect("JSON");
+            server.push_other(ME, FRIEND, kind, content);
+        }
+        "react" => server.react(ME, FRIEND, &server.last_message(), argument),
         "recall" => server.recall(ME, FRIEND, &server.last_message()),
         "expire" => server.expire(ME),
         "renew" => server.renew(ME),

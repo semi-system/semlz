@@ -1,7 +1,7 @@
 use im_engine::{AccountInfo, AccountStatus, Change, LoginState};
 use im_model::{
-    Contact, ConversationId, ConversationKind, ConversationSummary, MessageKind, MessageRow,
-    MessageState,
+    Attachment, Contact, ConversationId, ConversationKind, ConversationSummary, MessageKind,
+    MessageRow, MessageState, Quote,
 };
 
 use crate::ffi;
@@ -35,6 +35,7 @@ pub(crate) fn conversation_item(summary: &ConversationSummary) -> ffi::Conversat
         preview_outgoing: summary.preview_outgoing,
         preview_sender: summary.preview_sender.clone(),
         preview_recalled: summary.preview_recalled,
+        preview_kind: kind_item(summary.preview_kind),
         last_ts_ms: summary.last_ts_ms,
         unread: summary.unread,
     }
@@ -117,7 +118,24 @@ pub(crate) fn message_item(row: &MessageRow) -> ffi::MessageItem {
         body: row.body.clone(),
         ts_ms: row.ts_ms,
         outgoing: row.outgoing,
-        supported: row.kind == MessageKind::Text,
+        kind: kind_item(row.kind),
+        on_server: row.server_id.is_some(),
+        answerable: row.server_id.is_some() && row.client_id.is_some(),
+        attachment: row
+            .attachment
+            .as_ref()
+            .map(attachment_item)
+            .unwrap_or_default(),
+        quote: quote_item(row.quote.as_ref()),
+        reactions: row
+            .reactions
+            .iter()
+            .map(|reaction| ffi::ReactionItem {
+                icon: reaction.icon.clone(),
+                count: reaction.count,
+                mine: reaction.mine,
+            })
+            .collect(),
         recalled: row.recalled,
         state: match row.state {
             MessageState::Sending => ffi::MessageState::Sending,
@@ -125,6 +143,44 @@ pub(crate) fn message_item(row: &MessageRow) -> ffi::MessageItem {
             MessageState::Failed => ffi::MessageState::Failed,
             MessageState::Uncertain => ffi::MessageState::Uncertain,
         },
+    }
+}
+
+fn kind_item(kind: MessageKind) -> ffi::MessageKind {
+    match kind {
+        MessageKind::Text => ffi::MessageKind::Text,
+        MessageKind::Unsupported => ffi::MessageKind::Unsupported,
+        MessageKind::Photo => ffi::MessageKind::Photo,
+        MessageKind::Sticker => ffi::MessageKind::Sticker,
+        MessageKind::File => ffi::MessageKind::File,
+        MessageKind::Voice => ffi::MessageKind::Voice,
+        MessageKind::Video => ffi::MessageKind::Video,
+        MessageKind::Gif => ffi::MessageKind::Gif,
+        MessageKind::Link => ffi::MessageKind::Link,
+    }
+}
+
+fn attachment_item(attachment: &Attachment) -> ffi::AttachmentItem {
+    ffi::AttachmentItem {
+        url: attachment.url.clone(),
+        thumb: attachment.thumb.clone(),
+        name: attachment.name.clone(),
+        size: attachment.size,
+        width: attachment.width,
+        height: attachment.height,
+        duration_ms: attachment.duration_ms,
+        album: attachment.album.clone(),
+        album_place: attachment.album_place,
+    }
+}
+
+fn quote_item(quote: Option<&Quote>) -> ffi::QuoteItem {
+    let quote = quote.cloned().unwrap_or_default();
+    ffi::QuoteItem {
+        id: quote.server_id,
+        kind: kind_item(quote.kind),
+        sender_name: quote.sender_name,
+        text: quote.text,
     }
 }
 

@@ -43,6 +43,61 @@ MessageRow::State toQt(ffi::MessageState state)
     Q_UNREACHABLE_RETURN(MessageRow::Uncertain);
 }
 
+// Checked against the engine's list here, so that the rest of the application can rely on it.
+MessageKind toQt(ffi::MessageKind kind)
+{
+    switch (kind) {
+    case ffi::MessageKind::Text:
+        return MessageKind::Text;
+    case ffi::MessageKind::Unsupported:
+        return MessageKind::Unsupported;
+    case ffi::MessageKind::Photo:
+        return MessageKind::Photo;
+    case ffi::MessageKind::Sticker:
+        return MessageKind::Sticker;
+    case ffi::MessageKind::File:
+        return MessageKind::File;
+    case ffi::MessageKind::Voice:
+        return MessageKind::Voice;
+    case ffi::MessageKind::Video:
+        return MessageKind::Video;
+    case ffi::MessageKind::Gif:
+        return MessageKind::Gif;
+    case ffi::MessageKind::Link:
+        return MessageKind::Link;
+    }
+    Q_UNREACHABLE_RETURN(MessageKind::Unsupported);
+}
+
+Attachment toQt(const ffi::AttachmentItem &item)
+{
+    return {.url = toQt(item.url),
+            .thumb = toQt(item.thumb),
+            .name = toQt(item.name),
+            .size = item.size,
+            .width = item.width,
+            .height = item.height,
+            .durationMs = item.duration_ms,
+            .album = toQt(item.album),
+            .albumPlace = item.album_place};
+}
+
+Quote toQt(const ffi::QuoteItem &item)
+{
+    return {.id = toQt(item.id),
+            .kind = toQt(item.kind),
+            .senderName = toQt(item.sender_name),
+            .text = toQt(item.text)};
+}
+
+QList<Reaction> toQt(const rust::Vec<ffi::ReactionItem> &items)
+{
+    QList<Reaction> reactions;
+    for (const ffi::ReactionItem &item : items)
+        reactions.append({.icon = toQt(item.icon), .count = item.count, .mine = item.mine});
+    return reactions;
+}
+
 AccountRow::Status toQt(ffi::AccountStatus status)
 {
     switch (status) {
@@ -212,6 +267,7 @@ QList<ConversationRow> CoreClient::conversations(const QString &account) const
                      .previewOutgoing = item.preview_outgoing,
                      .previewSender = toQt(item.preview_sender),
                      .previewRecalled = item.preview_recalled,
+                     .previewKind = toQt(item.preview_kind),
                      .timestamp = item.last_ts_ms,
                      .unread = item.unread});
     }
@@ -239,9 +295,14 @@ QList<MessageRow> CoreClient::messageWindow(const QString &account,
                      .body = toQt(item.body),
                      .timestamp = item.ts_ms,
                      .outgoing = item.outgoing,
-                     .supported = item.supported,
+                     .kind = toQt(item.kind),
                      .state = toQt(item.state),
-                     .recalled = item.recalled});
+                     .recalled = item.recalled,
+                     .onServer = item.on_server,
+                     .answerable = item.answerable,
+                     .attachment = toQt(item.attachment),
+                     .quote = toQt(item.quote),
+                     .reactions = toQt(item.reactions)});
     }
     return rows;
 }
@@ -262,9 +323,24 @@ quint64 CoreClient::loadNewer(const QString &account, const QString &conversatio
 }
 
 quint64 CoreClient::sendText(const QString &account, const QString &conversationKey,
-                             const QString &text)
+                             const QString &text, qint64 replyTo)
 {
-    return (*d->core)->send_text(Utf8(account), Utf8(conversationKey), Utf8(text));
+    return (*d->core)->send_text(Utf8(account), Utf8(conversationKey), Utf8(text), replyTo);
+}
+
+quint64 CoreClient::react(const QString &account, qint64 localId, const QString &icon)
+{
+    return (*d->core)->react(Utf8(account), localId, Utf8(icon));
+}
+
+quint64 CoreClient::recall(const QString &account, qint64 localId)
+{
+    return (*d->core)->recall(Utf8(account), localId);
+}
+
+quint64 CoreClient::hide(const QString &account, qint64 localId)
+{
+    return (*d->core)->hide(Utf8(account), localId);
 }
 
 quint64 CoreClient::retrySend(const QString &account, qint64 localId)
