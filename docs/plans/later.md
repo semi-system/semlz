@@ -23,7 +23,7 @@ Semlz reads and writes files of its own (`crates/im-store/src/backup.rs`). Those
 ## Others
 
 - A choice to show a map inside place messages, off by default, because the map service learns the place.
-- Pictures of the screen on Wayland, through the desktop's portal.
+- Pictures of the screen on Wayland come from the desktop's portal. That was only tried with a stand-in for the desktop, not yet with a real one.
 
 ## Reporting someone
 

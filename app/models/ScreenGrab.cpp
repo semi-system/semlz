@@ -1,6 +1,9 @@
 #include "ScreenGrab.h"
 
 #include "MessageModel.h"
+#ifdef HAS_PORTAL
+#include "PortalShot.h"
+#endif
 
 #include <QGuiApplication>
 #include <QPixmap>
@@ -36,13 +39,13 @@ ScreenGrab::~ScreenGrab()
         engine->removeImageProvider(m_name);
 }
 
-bool ScreenGrab::available()
+void ScreenGrab::take()
 {
-    return !QGuiApplication::platformName().startsWith(u"wayland");
-}
-
-bool ScreenGrab::take()
-{
+    // There, programs may not look at the screen by themselves.
+    if (QGuiApplication::platformName().startsWith(u"wayland")) {
+        askDesktop();
+        return;
+    }
     QList<QImage> images;
     QList<QScreen *> screens;
     for (QScreen *screen : QGuiApplication::screens()) {
@@ -53,9 +56,30 @@ bool ScreenGrab::take()
         screens.append(screen);
     }
     if (images.isEmpty())
-        return false;
-    show(images, screens);
-    return true;
+        emit refused();
+    else
+        show(images, screens);
+}
+
+void ScreenGrab::askDesktop()
+{
+#ifdef HAS_PORTAL
+    if (!m_portal) {
+        auto *portal = new PortalShot(QDBusConnection::sessionBus(), this);
+        connect(portal, &PortalShot::refused, this, &ScreenGrab::refused);
+        connect(portal, &PortalShot::taken, this, [this](const QImage &all) {
+            const QList<QScreen *> screens = QGuiApplication::screens();
+            QList<QRect> places;
+            for (const QScreen *screen : screens)
+                places.append(screen->geometry());
+            show(PortalShot::split(all, QGuiApplication::primaryScreen()->virtualGeometry(), places), screens);
+        });
+        m_portal = portal;
+    }
+    static_cast<PortalShot *>(m_portal)->ask();
+#else
+    emit refused();
+#endif
 }
 
 void ScreenGrab::show(const QList<QImage> &images, const QList<QScreen *> &screens)
@@ -75,9 +99,11 @@ void ScreenGrab::show(const QList<QImage> &images, const QList<QScreen *> &scree
     emit shotsChanged();
 }
 
-QUrl ScreenGrab::cut(int shot, const QRectF &part)
+QUrl ScreenGrab::cut(int shot, const QRectF &part, const ShotMarks *marks)
 {
-    const QImage image = m_images->value(shot);
+    QImage image = m_images->value(shot);
+    if (marks)
+        marks->drawOnto(image);
     const QRectF inside = part.normalized() & QRectF(0, 0, 1, 1);
     const QRect pixels = QRectF(inside.x() * image.width(), inside.y() * image.height(), inside.width() * image.width(),
                                 inside.height() * image.height()).toRect() & image.rect();
