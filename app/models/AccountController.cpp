@@ -1,5 +1,7 @@
 #include "AccountController.h"
 
+#include "PictureProvider.h"
+
 #include <QSettings>
 
 #include <algorithm>
@@ -45,7 +47,7 @@ QVariantList AccountController::all() const
 {
     QVariantList list;
     for (const AccountRow &row : m_rows) {
-        list.append(QVariantMap{{u"account"_s, row.id}, {u"name"_s, row.name}, {u"unread"_s, row.unread}});
+        list.append(QVariantMap{{u"account"_s, row.id}, {u"name"_s, row.name}, {u"avatar"_s, PictureProvider::source(row.id, row.avatar)}, {u"unread"_s, row.unread}});
     }
     return list;
 }

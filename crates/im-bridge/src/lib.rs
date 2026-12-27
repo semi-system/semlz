@@ -384,6 +384,8 @@ mod ffi {
     struct AccountItem {
         id: String,
         name: String,
+        /// The address of a picture, or empty.
+        avatar: String,
         status: AccountStatus,
         unread: u32,
         complete: bool,

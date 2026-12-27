@@ -13,6 +13,7 @@ struct AccountRow
 
     QString id;
     QString name;
+    QString avatar; // the address of a picture, or empty
     Status status = Connecting;
     quint32 unread = 0;
     bool complete = false; // whether no conversation is missing because it is still on its way

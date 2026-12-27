@@ -230,6 +230,7 @@ QList<AccountRow> CoreClient::accounts() const
     for (const ffi::AccountItem &item : (*d->core)->accounts()) {
         rows.append({.id = toQt(item.id),
                      .name = toQt(item.name),
+                     .avatar = toQt(item.avatar),
                      .status = toQt(item.status),
                      .unread = item.unread,
                      .complete = item.complete});

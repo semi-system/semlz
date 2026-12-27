@@ -144,6 +144,7 @@ impl Engine {
             Source::Demo(demo) => vec![AccountInfo {
                 id: demo.account(),
                 display_name: "Demo".into(),
+                avatar: String::new(),
                 status: AccountStatus::Online,
                 unread: 0,
                 complete: true,

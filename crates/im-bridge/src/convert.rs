@@ -169,6 +169,7 @@ pub(crate) fn account_item(info: AccountInfo) -> ffi::AccountItem {
     ffi::AccountItem {
         id: info.id.to_string(),
         name: info.display_name,
+        avatar: info.avatar,
         status: match info.status {
             AccountStatus::Connecting => ffi::AccountStatus::Connecting,
             AccountStatus::Online => ffi::AccountStatus::Online,

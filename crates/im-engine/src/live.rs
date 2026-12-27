@@ -479,6 +479,7 @@ impl Live {
             shared
                 .rename(&account, &session.remote_uid, &me.own_name)
                 .await;
+            account.set_avatar(&me.avatar).await;
             Ok(Fetched::Person(Some(me)))
         });
     }
@@ -492,6 +493,7 @@ impl Live {
             shared
                 .rename(&account, &session.remote_uid, &me.own_name)
                 .await;
+            account.set_avatar(&me.avatar).await;
             Ok(Fetched::Person(Some(me)))
         });
     }

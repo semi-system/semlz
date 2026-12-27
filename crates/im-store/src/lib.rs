@@ -415,6 +415,18 @@ impl Store {
         .await
     }
 
+    /// The address of the picture of this account itself.
+    pub async fn set_own_avatar(&self, avatar: &str) -> Result<(), StoreError> {
+        let avatar = avatar.to_owned();
+        self.write(move |db| conversations::set_own_avatar(db, &avatar))
+            .await
+    }
+
+    /// Empty if it is not known.
+    pub async fn own_avatar(&self) -> Result<String, StoreError> {
+        self.read(conversations::own_avatar).await
+    }
+
     /// The whole list of friends or of groups. Whoever is missing is no contact any more, but keeps
     /// the name in old conversations.
     pub async fn set_listed(
