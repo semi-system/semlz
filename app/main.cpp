@@ -5,6 +5,7 @@
 #include "FramePacing.h"
 #include "LoginController.h"
 #include "MessageModel.h"
+#include "PictureProvider.h"
 #include "RegisterTypes.h"
 
 #include <QCommandLineParser>
@@ -90,6 +91,7 @@ int main(int argc, char *argv[])
     messages.setConversationKey(parser.value(open));
 
     auto engine = std::make_unique<QQmlApplicationEngine>();
+    engine->addImageProvider(u"media"_s, new PictureProvider(core.get()));
     engine->setInitialProperties({{u"accounts"_s, QVariant::fromValue(&accounts)},
                                  {u"login"_s, QVariant::fromValue(&login)},
                                  {u"contacts"_s, QVariant::fromValue(&contacts)},

@@ -25,7 +25,7 @@ Loại khác lưu nguyên văn và hiện dòng thay thế.
 |---|---|
 | Địa chỉ | `href`, `normalUrl`, `hdUrl`, `oriUrl` |
 | Bản xem trước | `thumb`, `thumbUrl` |
-| Bản nét của ảnh | `params.hd`, `hdUrl` |
+| Bản nét của ảnh | `params.hd`, `hdUrl`. Bong bóng hiện `href`, vì `thumb` quá nhỏ |
 | Lời kèm ảnh | `title`, rồi `description`. Bỏ qua khi trùng tên tệp trong địa chỉ **[một nguồn]** |
 | Tên tệp | `title`; thiếu đuôi thì thêm `params.fileExt` |
 | Cỡ tệp | `params.fileSize`, `params.totalSize` (số hoặc chuỗi) |

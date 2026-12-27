@@ -9,7 +9,7 @@ use std::path::Path;
 use std::sync::{Arc, Once};
 
 use cxx::UniquePtr;
-use im_engine::{Engine, EngineConfig, LoginId, PhoneLogin, RequestId, Waker, keep_log};
+use im_engine::{Engine, EngineConfig, Frame, LoginId, PhoneLogin, RequestId, Waker, keep_log};
 use im_model::{AccountId, ConversationId, ErrorCode};
 
 use convert::{
@@ -165,6 +165,28 @@ mod ffi {
         error: u8,
     }
 
+    /// Rows from top to bottom, four bytes per pixel, colours multiplied by opacity.
+    /// `width` is 0 if there is no picture.
+    struct PictureItem {
+        width: u32,
+        height: u32,
+        pixels: Vec<u8>,
+    }
+
+    /// In pixels. 0 does not limit.
+    struct FrameItem {
+        width: u32,
+        height: u32,
+        fill: bool,
+        radius: u32,
+    }
+
+    struct TransferItem {
+        done: u64,
+        /// 0 if nobody knows.
+        all: u64,
+    }
+
     enum TestHook {
         Panic,
         KeepMarking,
@@ -219,6 +241,13 @@ mod ffi {
         fn contacts(self: &Core, account: &str) -> Vec<ContactItem>;
         fn message_window(self: &Core, account: &str, conversation: &str) -> Vec<MessageItem>;
         fn take_changes(self: &Core) -> Vec<ChangeItem>;
+        fn load_picture(self: &Core, account: &str, url: &str, frame: FrameItem) -> u64;
+        fn take_picture(self: &Core, request: u64) -> PictureItem;
+        fn save_file(self: &Core, account: &str, url: &str, folder: &str, name: &str) -> u64;
+        /// Empty if there is none.
+        fn take_path(self: &Core, request: u64) -> String;
+        fn progress(self: &Core, request: u64) -> TransferItem;
+        fn cancel(self: &Core, request: u64);
         fn open_conversation(self: &Core, account: &str, conversation: &str) -> u64;
         fn load_older(self: &Core, account: &str, conversation: &str) -> u64;
         fn load_newer(self: &Core, account: &str, conversation: &str) -> u64;
@@ -440,6 +469,51 @@ impl Core {
             window.iter().map(message_item).collect()
         })
         .unwrap_or_default()
+    }
+
+    fn load_picture(&self, account: &str, url: &str, frame: ffi::FrameItem) -> RequestId {
+        let frame = Frame {
+            width: frame.width,
+            height: frame.height,
+            fill: frame.fill,
+            radius: frame.radius,
+        };
+        self.account_command(account, |engine, account| {
+            engine.load_picture(account, url, frame)
+        })
+    }
+
+    fn take_picture(&self, request: RequestId) -> ffi::PictureItem {
+        let picture = guard(|| self.engine.take_picture(request)).flatten();
+        let (width, height, pixels) =
+            picture.map_or_else(Default::default, |p| (p.width, p.height, p.pixels));
+        ffi::PictureItem {
+            width,
+            height,
+            pixels,
+        }
+    }
+
+    fn save_file(&self, account: &str, url: &str, folder: &str, name: &str) -> RequestId {
+        self.account_command(account, |engine, account| {
+            engine.save_file(account, url, Path::new(folder), name)
+        })
+    }
+
+    fn take_path(&self, request: RequestId) -> String {
+        let path = guard(|| self.engine.take_path(request)).flatten();
+        path.map(|path| path.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    }
+
+    fn progress(&self, request: RequestId) -> ffi::TransferItem {
+        let progress = guard(|| self.engine.progress(request)).flatten();
+        let (done, all) = progress.unwrap_or_default();
+        ffi::TransferItem { done, all }
+    }
+
+    fn cancel(&self, request: RequestId) {
+        guard(|| self.engine.cancel(request));
     }
 
     fn take_changes(&self) -> Vec<ffi::ChangeItem> {

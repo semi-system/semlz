@@ -1,7 +1,16 @@
 use std::io::Cursor;
 
-use im_media::{PictureError, decode, dimensions};
+use im_media::{Frame, Picture, PictureError, dimensions};
 use image::{DynamicImage, ImageFormat, Rgba, RgbaImage};
+
+fn decode(bytes: &[u8], width: u32, height: u32) -> Result<Picture, PictureError> {
+    let frame = Frame {
+        width,
+        height,
+        ..Frame::default()
+    };
+    im_media::decode(bytes, frame)
+}
 
 fn encoded(width: u32, height: u32, format: ImageFormat) -> Vec<u8> {
     let picture = RgbaImage::from_fn(width, height, |x, _| {
@@ -130,4 +139,67 @@ fn crc(bytes: &[u8]) -> u32 {
             }
         })
     })
+}
+
+#[test]
+fn a_frame_is_filled_from_the_middle() {
+    let bytes = encoded(400, 100, ImageFormat::Png);
+    let fill = |width, height| {
+        let frame = Frame {
+            width,
+            height,
+            fill: true,
+            radius: 0,
+        };
+        im_media::decode(&bytes, frame).unwrap()
+    };
+    let square = fill(50, 50);
+    assert_eq!((square.width, square.height), (50, 50));
+    let (first, last) = (&square.pixels[..4], &square.pixels[49 * 4..50 * 4]);
+    assert!(first[0] > 240 && last[2] > 240, "both halves are there");
+    let large = fill(1000, 500);
+    assert_eq!(
+        (large.width, large.height),
+        (200, 100),
+        "only the proportions"
+    );
+    let turned = fill(100, 400);
+    assert_eq!((turned.width, turned.height), (25, 100));
+}
+
+#[test]
+fn corners_are_round_and_the_rest_is_untouched() {
+    let bytes = encoded(100, 60, ImageFormat::Png);
+    let frame = Frame {
+        radius: 10,
+        ..Frame::default()
+    };
+    let round = im_media::decode(&bytes, frame).unwrap();
+    let opacity = |x: usize, y: usize| round.pixels[(y * 100 + x) * 4 + 3];
+    for (x, y) in [(0, 0), (99, 0), (0, 59), (99, 59)] {
+        assert_eq!(opacity(x, y), 0);
+    }
+    assert_eq!(
+        (
+            opacity(10, 0),
+            opacity(0, 10),
+            opacity(50, 30),
+            opacity(4, 4)
+        ),
+        (255, 255, 255, 255)
+    );
+    let plain = im_media::decode(&bytes, Frame::default()).unwrap();
+    assert_eq!(
+        round.pixels[20 * 400..40 * 400],
+        plain.pixels[20 * 400..40 * 400]
+    );
+    // Even a radius that is too large makes a pill and nothing worse.
+    let frame = Frame {
+        radius: 5000,
+        ..Frame::default()
+    };
+    assert_eq!(
+        im_media::decode(&bytes, frame).unwrap().pixels.len(),
+        24_000
+    );
 }

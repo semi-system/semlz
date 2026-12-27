@@ -3,10 +3,16 @@
 mod common;
 
 use common::{World, wait};
-use im_engine::Change;
+use im_engine::{Change, Frame};
 use im_model::{AccountId, ErrorCode};
 
 const ME: &str = "1000001";
+const FRAME: Frame = Frame {
+    width: 100,
+    height: 100,
+    fill: false,
+    radius: 0,
+};
 
 /// A white picture, two pixels wide and one high.
 const PNG: &[u8] = &[
@@ -16,7 +22,7 @@ const PNG: &[u8] = &[
 ];
 
 fn load(world: &World, account: AccountId, url: &str) -> Result<(u32, u32), ErrorCode> {
-    let request = world.engine().load_picture(&account, url, 100, 100);
+    let request = world.engine().load_picture(&account, url, FRAME);
     world.answer(request)?;
     let picture = world.engine().take_picture(request).expect("a picture");
     assert!(world.engine().take_picture(request).is_none(), "only once");
@@ -30,7 +36,7 @@ fn a_picture_is_fetched_once_and_kept() {
     let url = world.server.put_file("a.png", PNG.into());
     let engine = world.engine();
     let requests: Vec<_> = (0..5)
-        .map(|_| engine.load_picture(&account, &url, 100, 100))
+        .map(|_| engine.load_picture(&account, &url, FRAME))
         .collect();
     for request in requests {
         world.answer(request).unwrap();
@@ -76,7 +82,7 @@ fn a_cancelled_picture_is_never_announced() {
     let world = World::new();
     let account = world.sign_in(ME);
     let url = world.server.put_file("a.png", PNG.into());
-    let request = world.engine().load_picture(&account, &url, 100, 100);
+    let request = world.engine().load_picture(&account, &url, FRAME);
     world.engine().cancel(request);
     load(&world, account, &url).unwrap();
     assert!(world.engine().take_picture(request).is_none());

@@ -178,6 +178,12 @@ Rectangle {
                     hideQuestion.item.open();
                 }
                 onLinkChosen: url => Qt.openUrlExternally(url)
+                onPictureChosen: localId => {
+                    viewer.pictures = view.messages.allPictures();
+                    viewer.start = viewer.pictures.findIndex(picture => picture.localId === localId);
+                    viewer.active = viewer.start >= 0;
+                }
+                onFileChosen: localId => view.messages.saveFile(localId)
                 onCheckChosen: localId => {
                     checkQuestion.localId = localId;
                     checkQuestion.active = true;
@@ -237,6 +243,19 @@ Rectangle {
                     }
                 }
             ]
+        }
+    }
+    Loader {
+        id: viewer
+        property var pictures: []
+        property int start
+        active: false
+        sourceComponent: PictureViewer {
+            pictures: viewer.pictures
+            current: viewer.start
+            visible: true
+            onClosed: viewer.active = false
+            onSaveChosen: localId => view.messages.saveFile(localId)
         }
     }
     Loader {

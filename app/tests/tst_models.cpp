@@ -104,6 +104,42 @@ private slots:
         QVERIFY(model.quoted(99).isEmpty());
     }
 
+    void picturesSentTogetherAreOneRow()
+    {
+        MessageModel model;
+        QAbstractItemModelTester tester(&model);
+        const auto photo = [](qint64 id, const QString &album) {
+            MessageRow row{.localId = id, .senderId = u"1"_s, .timestamp = id, .kind = MessageKind::Photo};
+            row.attachment = {.url = u"https://p.zdn.vn/%1.jpg"_s.arg(id), .album = album};
+            return row;
+        };
+        QList<MessageRow> rows{photo(1, u"a"_s), photo(2, u"a"_s), photo(3, u"b"_s), photo(4, {}), photo(5, {})};
+        rows[0].body = u"Biển"_s;
+        rows[0].reactions = {{.icon = u":>"_s, .count = 1}};
+        rows[1].reactions = {{.icon = u":>"_s, .count = 2, .mine = true}};
+        model.setRows(rows);
+        const auto pictures = [&](int row) { return model.index(row).data(MessageModel::PicturesRole).toList().size(); };
+        QCOMPARE(model.rowCount(), 4);
+        QCOMPARE(pictures(3), 2);
+        QCOMPARE(pictures(2), 1);
+        QCOMPARE(model.index(3).data(MessageModel::BodyRole), u"Biển"_s);
+        const QVariantMap sum = model.index(3).data(MessageModel::ReactionsRole).toList()[0].toMap();
+        QCOMPARE(sum[u"count"_s].toInt(), 3);
+        QVERIFY(sum[u"mine"_s].toBool());
+        QCOMPARE(model.allPictures().size(), 5);
+        QCOMPARE(model.quoted(1)[u"text"_s], u"Hình ảnh: Biển"_s);
+
+        // One that failed has to be repairable by itself.
+        rows[1].state = MessageRow::Failed;
+        model.setRows(rows);
+        QCOMPARE(model.rowCount(), 5);
+        rows[0].recalled = true;
+        rows[1].state = MessageRow::Sent;
+        model.setRows(rows);
+        QCOMPARE(model.rowCount(), 5);
+        QCOMPARE(model.allPictures().size(), 4);
+    }
+
     void movedConversationEmitsMoveNotReset()
     {
         ConversationModel model;

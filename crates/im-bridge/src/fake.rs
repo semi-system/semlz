@@ -7,6 +7,7 @@ use std::time::Duration;
 use im_engine::{Engine, EngineConfig, FileSecrets, Waker};
 use im_model::ErrorCode;
 use im_testserver::TestServer;
+use serde_json::json;
 
 use crate::Core;
 
@@ -58,6 +59,31 @@ pub(crate) fn tell(server: &TestServer, action: &str, argument: &str) {
             let (kind, content) = argument.split_once(':').expect("a type");
             let content = serde_json::from_str(content).expect("JSON");
             server.push_other(ME, FRIEND, kind, content);
+        }
+        // `<name>:<path of a file on this machine>`; the address is <server>/files/<name>.
+        "offer file" => {
+            let (name, path) = argument.split_once(':').expect("a name");
+            server.put_file(name, std::fs::read(path).expect("a file"));
+        }
+        // `<name>[,<name>...]`: pictures that were sent together.
+        "send pictures" => {
+            let names: Vec<_> = argument.split(',').collect();
+            for (place, name) in names.iter().enumerate() {
+                let (name, size) = name.split_once('@').unwrap_or((name, "0x0"));
+                let (width, height) = size.split_once('x').expect("a size");
+                let url = server
+                    .url()
+                    .join(&format!("files/{name}"))
+                    .expect("an address");
+                let params = json!({"width": width, "height": height, "is_group_layout": 1,
+                    "group_layout_id": "77", "id_in_group": place, "total_item_in_group": names.len()});
+                server.push_other(
+                    ME,
+                    FRIEND,
+                    "chat.photo",
+                    json!({"href": url.as_str(), "params": params}),
+                );
+            }
         }
         "react" => server.react(ME, FRIEND, &server.last_message(), argument),
         "recall" => server.recall(ME, FRIEND, &server.last_message()),

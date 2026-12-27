@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QByteArray>
+#include <QImage>
 #include <QList>
 #include <QObject>
 
@@ -164,6 +165,24 @@ public:
     quint64 retrySend(const QString &account, qint64 localId);
     quint64 markRead(const QString &account, const QString &conversationKey);
 
+    // How a picture is to be shown, in pixels. 0 does not limit.
+    struct Frame
+    {
+        QSize size;
+        bool fill = false; // cuts off what sticks out
+        int radius = 0;    // of the corners
+    };
+    quint64 loadPicture(const QString &account, const QString &url, const Frame &frame);
+    // Null unless the request has been answered with success. Works once.
+    QImage takePicture(quint64 request);
+    // Nothing is overwritten. takePath tells where the file is once the request is answered.
+    quint64 saveFile(const QString &account, const QString &url, const QString &folder, const QString &name);
+    QString takePath(quint64 request);
+    // Between 0 and 1, or negative if nobody knows.
+    double progress(quint64 request) const;
+    // Gives up on a picture or a transfer. It will not be answered.
+    void cancel(quint64 request);
+
     // See crates/im-bridge/src/fake.rs for what can be said.
     void tellFakeServer(const QString &action, const QString &argument = {});
     enum class TestHook { Panic, KeepMarking, OutliveClient };
@@ -176,6 +195,7 @@ signals:
     void conversationsChanged(const QString &account);
     void contactsChanged(const QString &account);
     void messagesChanged(const QString &account, const QString &conversationKey);
+    void progressed(quint64 request);
     void commandDone(quint64 request, int errorCode); // 0 is success
 
 private:

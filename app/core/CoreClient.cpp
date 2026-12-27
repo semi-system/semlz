@@ -353,6 +353,49 @@ quint64 CoreClient::markRead(const QString &account, const QString &conversation
     return (*d->core)->mark_read(Utf8(account), Utf8(conversationKey));
 }
 
+quint64 CoreClient::loadPicture(const QString &account, const QString &url, const Frame &frame)
+{
+    return (*d->core)->load_picture(Utf8(account), Utf8(url),
+                                    {.width = quint32(qMax(0, frame.size.width())),
+                                     .height = quint32(qMax(0, frame.size.height())),
+                                     .fill = frame.fill,
+                                     .radius = quint32(qMax(0, frame.radius))});
+}
+
+QImage CoreClient::takePicture(quint64 request)
+{
+    // The image uses the pixels where they are and frees them at the end.
+    auto item = std::make_unique<ffi::PictureItem>((*d->core)->take_picture(request));
+    if (item->width == 0)
+        return {};
+    ffi::PictureItem *owned = item.release();
+    return QImage(owned->pixels.data(), int(owned->width), int(owned->height), qsizetype(owned->width) * 4,
+                  QImage::Format_RGBA8888_Premultiplied,
+                  [](void *pixels) { delete static_cast<ffi::PictureItem *>(pixels); }, owned);
+}
+
+quint64 CoreClient::saveFile(const QString &account, const QString &url, const QString &folder,
+                             const QString &name)
+{
+    return (*d->core)->save_file(Utf8(account), Utf8(url), Utf8(folder), Utf8(name));
+}
+
+QString CoreClient::takePath(quint64 request)
+{
+    return toQt((*d->core)->take_path(request));
+}
+
+double CoreClient::progress(quint64 request) const
+{
+    const ffi::TransferItem item = (*d->core)->progress(request);
+    return item.all > 0 ? qMin(1.0, double(item.done) / double(item.all)) : -1;
+}
+
+void CoreClient::cancel(quint64 request)
+{
+    (*d->core)->cancel(request);
+}
+
 void CoreClient::tellFakeServer(const QString &action, const QString &argument)
 {
     (*d->core)->tell_fake_server(Utf8(action), Utf8(argument));
@@ -389,6 +432,9 @@ void CoreClient::deliverChanges()
             break;
         case ffi::ChangeKind::Messages:
             emit messagesChanged(toQt(change.account), toQt(change.conversation));
+            break;
+        case ffi::ChangeKind::Progress:
+            emit progressed(change.request);
             break;
         case ffi::ChangeKind::CommandDone:
             emit commandDone(change.request, change.error);

@@ -19,6 +19,8 @@ ListView {
     signal recallChosen(var localId)
     signal hideChosen(var localId)
     signal linkChosen(string url)
+    signal pictureChosen(var localId)
+    signal fileChosen(var localId)
 
     readonly property real toOldest: contentY - originY
     readonly property real toNewest: originY + contentHeight - contentY - height
@@ -105,6 +107,7 @@ ListView {
         required property string url
         required property string quoteName
         required property string quoteText
+        required property var pictures
         required property var reactions
         required property bool onServer
         required property bool answerable
@@ -113,11 +116,18 @@ ListView {
         readonly property bool troubled: messageState === MessageList.Failed || messageState === MessageList.Uncertain
         readonly property real start: day ? 40 : 0
         readonly property bool hasCard: !hidden && [MessageModel.File, MessageModel.Voice, MessageModel.Link].includes(kind)
+        readonly property bool hasPictures: !hidden && pictures.length > 0
+        // Pictures alone need no bubble around them.
+        readonly property bool bare: hasPictures && body === "" && quoteText === ""
+        readonly property real side: bare ? 0 : 14
+        readonly property real edge: bare ? 0 : 9
         readonly property real below: reactions.length > 0 ? 14 : 0
 
-        function openMenu(x, y) {
+        function openMenu(x, y, part) {
+            // Of an album, only the picture that was pointed at.
+            const target = part ?? localId;
             menu.message = {
-                localId: localId, outgoing: outgoing, onServer: onServer, answerable: answerable, recalled: recalled,
+                localId: target, row: localId, outgoing: outgoing, onServer: onServer, answerable: answerable, recalled: recalled,
                 sending: messageState === MessageList.Sending, words: body !== "" && !hidden && supported,
                 mine: reactions.filter(reaction => reaction.mine).map(reaction => reaction.icon)
             };
@@ -171,15 +181,15 @@ ListView {
             id: bubble
 
             readonly property real room: Math.min(row.width * 0.72, 560) - 28
-            readonly property bool menuFor: menu.active && menu.message.localId === row.localId
+            readonly property bool menuFor: menu.active && menu.message.row === row.localId
 
             x: row.outgoing ? row.width - width - 20 : 62
             y: sender.visible ? sender.y + sender.height + 4 : row.start + (row.firstInGroup ? 10 : 3)
-            width: Math.min(Math.max(bodyText.visible ? bodyText.implicitWidth : 0, quote.item?.implicitWidth ?? 0, card.item?.implicitWidth ?? 0), room) + 28
-            height: (card.active ? card.y + card.height : bodyText.y + bodyText.height) + 9
+            width: Math.min(Math.max(bodyText.visible ? bodyText.implicitWidth : 0, quote.item?.implicitWidth ?? 0, card.item?.implicitWidth ?? 0, picture.item?.implicitWidth ?? 0), room) + row.side * 2
+            height: (card.active ? card.y + card.height : bodyText.visible ? bodyText.y + bodyText.height : picture.y + picture.height) + row.edge
             radius: 16
-            color: row.hidden ? "transparent" : row.outgoing ? Theme.outgoing : Theme.incoming
-            border { width: row.recalled || menuFor ? 1 : 0; color: menuFor ? Theme.accent : Theme.line }
+            color: row.hidden || row.bare ? "transparent" : row.outgoing ? Theme.outgoing : Theme.incoming
+            border { width: (row.recalled && !row.bare) || menuFor ? 1 : 0; color: menuFor ? Theme.accent : Theme.line }
             opacity: row.messageState === MessageList.Sending ? 0.65 : 1
 
             Loader {
@@ -221,6 +231,22 @@ ListView {
                 }
             }
             Loader {
+                id: picture
+                active: row.hasPictures
+                x: row.side
+                y: row.edge + quote.height
+                height: item?.implicitHeight ?? 0
+                sourceComponent: PictureGrid {
+                    pictures: row.pictures
+                    room: bubble.room
+                    sticker: row.kind === MessageModel.Sticker
+                    video: row.kind === MessageModel.Video || row.kind === MessageModel.Gif
+                    duration: row.attachmentDetail
+                    onOpened: localId => row.kind === MessageModel.Photo ? list.pictureChosen(localId) : list.fileChosen(localId)
+                    onMenuAsked: (localId, x, y) => row.openMenu(bubble.x + picture.x + x, bubble.y + picture.y + y, localId)
+                }
+            }
+            Loader {
                 id: card
                 active: row.hasCard
                 x: 14
@@ -234,20 +260,16 @@ ListView {
                     width: bubble.width - 28
 
                     TapHandler {
-                        enabled: row.kind === MessageModel.Link
-                        onTapped: list.linkChosen(row.url)
+                        onTapped: row.kind === MessageModel.Link ? list.linkChosen(row.url) : list.fileChosen(row.localId)
                     }
-                    HoverHandler {
-                        enabled: row.kind === MessageModel.Link
-                        cursorShape: Qt.PointingHandCursor
-                    }
+                    HoverHandler { cursorShape: Qt.PointingHandCursor }
                 }
             }
             Text {
                 id: bodyText
                 visible: text !== ""
                 x: 14
-                y: 9 + quote.height
+                y: 9 + quote.height + (picture.active ? picture.height + 8 : 0)
                 width: bubble.room
                 text: row.body
                 textFormat: Text.PlainText
@@ -375,7 +397,7 @@ ListView {
     // Created when asked for and gone when closed.
     Loader {
         id: menu
-        property var message: ({ localId: undefined })
+        property var message: ({ localId: undefined, row: undefined })
         property point place
         parent: list
         active: false

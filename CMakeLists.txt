@@ -51,7 +51,7 @@ endif()
 
 add_library(app_core STATIC app/core/CoreClient.cpp app/core/CoreClient.h app/core/UiWaker.cpp app/core/UiWaker.h)
 target_include_directories(app_core PUBLIC app/core)
-target_link_libraries(app_core PUBLIC Qt6::Core PRIVATE im_bridge_cxx)
+target_link_libraries(app_core PUBLIC Qt6::Core Qt6::Gui PRIVATE im_bridge_cxx)
 target_compile_definitions(app_core PRIVATE APP_ID="${APP_ID}")
 
 qt_add_library(app_models STATIC
@@ -62,15 +62,16 @@ qt_add_library(app_models STATIC
   app/models/LoginController.cpp app/models/LoginController.h
   app/models/MessageModel.cpp app/models/MessageModel.h
   app/models/Names.cpp app/models/Names.h
+  app/models/PictureProvider.cpp app/models/PictureProvider.h
   app/models/TimeText.cpp app/models/TimeText.h
   app/models/RowModel.h app/models/RowSync.h)
 target_include_directories(app_models PUBLIC app/models)
-target_link_libraries(app_models PUBLIC app_core Qt6::Gui Qt6::Qml)
+target_link_libraries(app_models PUBLIC app_core Qt6::Gui Qt6::Qml Qt6::Quick)
 
 set_source_files_properties(app/ui/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set(qml_files)
 foreach(file ActionButton Avatar Badge ChatView Composer ContactList ConversationList FileCard Icon Login Main
-             MessageList MessageMenu Notice Question Rail ReactionPill Root Skeleton StatusBanner TextInputField
+             MessageList MessageMenu Notice PictureGrid PictureViewer Question Rail ReactionPill Root Skeleton StatusBanner TextInputField
              Theme TickBox Toast)
   set_source_files_properties(app/ui/${file}.qml PROPERTIES QT_RESOURCE_ALIAS ${file}.qml)
   list(APPEND qml_files app/ui/${file}.qml)

@@ -29,7 +29,7 @@ fn reads_a_photo() {
     );
     assert_eq!(
         (&*photo.url, &*photo.thumb),
-        ("https://p.zdn.vn/hd.jpg", "https://p.zdn.vn/t.jpg")
+        ("https://p.zdn.vn/hd.jpg", "https://p.zdn.vn/a.jpg")
     );
     assert_eq!((photo.width, photo.height), (1200, 800));
     assert!(message.raw.is_none());

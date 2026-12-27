@@ -3,6 +3,7 @@
 #include "ConversationModel.h"
 #include "LoginController.h"
 #include "MessageModel.h"
+#include "PictureProvider.h"
 #include "RegisterTypes.h"
 
 #include <QDir>
@@ -10,6 +11,9 @@
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickView>
+#include <QPainter>
+#include <QSignalSpy>
+#include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -48,6 +52,7 @@ class ScreensTest : public QObject
                 for (const QQmlError &error : errors)
                     warnings.append(error.toString());
             });
+            view.engine()->addImageProvider(u"media"_s, new PictureProvider(core.get()));
             view.setInitialProperties({{u"accounts"_s, QVariant::fromValue(&accounts)},
                                        {u"login"_s, QVariant::fromValue(&login)},
                                        {u"contacts"_s, QVariant::fromValue(&contacts)},
@@ -531,6 +536,77 @@ private slots:
         world.messages.setConversationKey(u"d:1000003"_s);
         QTRY_VERIFY(!world.find(u"answering"_s));
         QCOMPARE(world.warnings, QStringList());
+    }
+
+    void picturesAreShownOpenedAndSaved()
+    {
+        World world;
+        QVERIFY(world.open());
+        // Three landscapes, the first one tall, and one address that leads nowhere.
+        const QStringList names{u"cao.png"_s, u"hai.png"_s, u"ba.png"_s};
+        for (int n = 0; n < names.size(); ++n) {
+            QImage image(n == 0 ? QSize(600, 900) : QSize(1200, 800), QImage::Format_RGB32);
+            image.fill(QColor::fromHsv(n * 90 + 20, 140, 220));
+            QPainter painter(&image);
+            painter.setBrush(QColor::fromHsv(n * 90 + 40, 90, 120));
+            painter.drawEllipse(image.rect().adjusted(100, 300, -100, 300));
+            painter.end();
+            const QString path = world.ownFolder.filePath(names[n]);
+            QVERIFY(image.save(path));
+            world.core->tellFakeServer(u"offer file"_s, names[n] + u':' + path);
+        }
+        world.core->tellFakeServer(u"send pictures"_s, u"cao.png@600x900"_s);
+        QTRY_COMPARE(world.messages.rowCount(), 2);
+        const auto shown = [&] {
+            int ready = 0;
+            QList<QQuickItem *> items{world.find(u"messageList"_s)};
+            while (!items.isEmpty()) {
+                const QQuickItem *item = items.takeLast();
+                ready += item->inherits("QQuickImage") && item->property("status").toInt() == 1 && item->isVisible();
+                items.append(item->childItems());
+            }
+            return ready;
+        };
+        QTRY_COMPARE(shown(), 1);
+        world.picture(u"picture"_s);
+
+        // Of a different album: the first picture is not part of it.
+        world.core->tellFakeServer(u"write"_s, u"Thêm nữa này"_s);
+        world.core->tellFakeServer(u"send pictures"_s, u"hai.png@1200x800,ba.png@1200x800,thieu.png"_s);
+        QTRY_COMPARE(world.messages.rowCount(), 4);
+        QCOMPARE(world.messages.index(0).data(MessageModel::PicturesRole).toList().size(), 3);
+        QTRY_COMPARE(shown(), 3);
+        QTest::qWait(200);
+        world.picture(u"album"_s);
+
+        // The viewer goes through all of them, in the order in which they came.
+        const QVariantList all = world.messages.allPictures();
+        QCOMPARE(all.size(), 4);
+        const QQuickItem *list = world.find(u"messageList"_s);
+        QTest::mouseClick(&world.view, Qt::LeftButton, {}, list->mapToScene({130, list->height() - 60}).toPoint());
+        QTRY_VERIFY(world.find(u"viewer"_s) || world.find(u"viewed"_s));
+        QTRY_COMPARE(world.find(u"viewed"_s)->property("status").toInt(), 1);
+        QCOMPARE(world.find(u"viewed"_s)->property("source").toString(), all[1].toMap()[u"source"_s].toString());
+        QTest::qWait(100);
+        world.picture(u"viewer"_s);
+        world.press(Qt::Key_Left);
+        QTRY_COMPARE(world.find(u"viewed"_s)->property("source").toString(), all[0].toMap()[u"source"_s].toString());
+        QVERIFY(!world.find(u"previousPicture"_s));
+
+        QStandardPaths::setTestModeEnabled(true);
+        QSignalSpy saved(&world.messages, &MessageModel::fileSaved);
+        QVERIFY(world.click(u"savePicture"_s));
+        QTRY_COMPARE(saved.size(), 1);
+        const QString path = saved[0][0].toString();
+        QVERIFY2(QFileInfo(path).fileName().startsWith(u"Zalo ") && path.endsWith(u".png"), qPrintable(path));
+        QCOMPARE(QImage(path).size(), QSize(600, 900));
+        QVERIFY(QFile::remove(path));
+        QStandardPaths::setTestModeEnabled(false);
+        world.press(Qt::Key_Escape);
+        QTRY_VERIFY(!world.find(u"viewed"_s));
+        // The one that leads nowhere.
+        QCOMPARE(world.warnings.size(), 1);
+        QVERIFY(world.warnings[0].contains(u"no picture"));
     }
 
     void anUnclearMessageAsksBeforeSendingAgain()

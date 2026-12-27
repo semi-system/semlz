@@ -6,4 +6,4 @@ mod picture;
 
 pub use cache::MediaCache;
 pub use names::{free_path, safe_name};
-pub use picture::{Picture, PictureError, decode, dimensions};
+pub use picture::{Frame, Picture, PictureError, decode, dimensions};

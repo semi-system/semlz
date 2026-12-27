@@ -25,11 +25,11 @@ public:
     enum Role { LocalIdRole = Qt::UserRole, BodyRole, SenderNameRole, TimestampRole, TimeRole,
                 OutgoingRole, StateRole, SupportedRole, FirstInGroupRole, LastInGroupRole, DayRole,
                 RecalledRole, RevealedRole, RevealableRole, KindRole, NameRole, DetailRole, UrlRole,
-                QuoteNameRole, QuoteTextRole, ReactionsRole, OnServerRole, AnswerableRole };
+                QuoteNameRole, QuoteTextRole, PicturesRole, ReactionsRole, OnServerRole, AnswerableRole };
     // The same order as MessageKind.
     enum Kind { Text, Unsupported, Photo, Sticker, File, Voice, Video, Gif, Link };
     Q_ENUM(Kind)
-    enum Action { Reacting, Recalling, Hiding };
+    enum Action { Reacting, Recalling, Hiding, Saving };
     Q_ENUM(Action)
 
     explicit MessageModel(CoreClient *core = nullptr, QObject *parent = nullptr);
@@ -51,6 +51,12 @@ public:
     Q_INVOKABLE void recall(qint64 localId);
     Q_INVOKABLE void hide(qint64 localId);
     Q_INVOKABLE void copy(qint64 localId) const;
+    // All pictures that are loaded, oldest first: `localId` and `source`.
+    Q_INVOKABLE QVariantList allPictures() const;
+    // Saves the picture or file of a message where downloads go.
+    Q_INVOKABLE void saveFile(qint64 localId);
+    // With whatever the system uses for it. Programs are only shown in their folder.
+    Q_INVOKABLE static void openFile(const QString &path);
     // What an answer to this message shows of it: `localId`, `name` and `text`.
     Q_INVOKABLE QVariantMap quoted(qint64 localId) const;
 
@@ -90,12 +96,22 @@ signals:
     // conversation it belongs to; whoever shows that draft has to add it.
     void sendFailed(const QString &conversation, const QString &text);
     void actionFailed(MessageModel::Action action);
+    void fileSaved(const QString &path);
     // Around every update of the rows, for a view that has to stay at the newest message.
     void aboutToUpdate();
     void updated();
 
 private:
+    // A message, or several pictures that were sent together and look like one.
+    struct Shown : MessageRow
+    {
+        QList<MessageRow> album; // all of them, oldest first, or empty
+        bool operator==(const Shown &) const = default;
+    };
+    static QList<Shown> joined(const QList<MessageRow> &oldestFirst);
+    QVariantMap picture(const MessageRow &row) const;
     void open();
+    // Also finds a picture that is part of an album.
     const MessageRow *find(qint64 localId) const;
     bool isRevealed(const MessageRow &row) const;
     QString textOf(const MessageRow &row) const;
@@ -113,7 +129,7 @@ private:
     void setLoading(quint64 request);
 
     QPointer<CoreClient> m_core;
-    QList<MessageRow> m_rows;
+    QList<Shown> m_rows;
     QString m_account;
     QString m_conversationKey;
     QHash<qint64, Place> m_places;

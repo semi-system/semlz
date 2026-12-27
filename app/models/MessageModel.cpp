@@ -1,10 +1,14 @@
 #include "MessageModel.h"
 
 #include "ContentText.h"
+#include "PictureProvider.h"
 #include "TimeText.h"
 
 #include <QClipboard>
+#include <QDesktopServices>
+#include <QFileInfo>
 #include <QGuiApplication>
+#include <QStandardPaths>
 #include <QUrl>
 
 #include <algorithm>
@@ -31,6 +35,8 @@ MessageModel::MessageModel(CoreClient *core, QObject *parent) : RowModel(parent)
             m_actions.erase(action);
             if (errorCode)
                 emit actionFailed(what);
+            else if (what == Saving)
+                emit fileSaved(m_core->takePath(request));
         }
         if (const Sending sent = m_sending.take(request); errorCode && !sent.text.isEmpty()) {
             keepDraft(sent.conversation, joined(sent.text, draft(sent.conversation)));
@@ -169,8 +175,14 @@ QVariantMap MessageModel::quoted(qint64 localId) const
 
 const MessageRow *MessageModel::find(qint64 localId) const
 {
-    const int row = rowOf(localId);
-    return row < 0 ? nullptr : &m_rows[row];
+    for (const Shown &row : m_rows) {
+        if (row.localId == localId)
+            return &row;
+        const auto part = std::ranges::find(row.album, localId, &MessageRow::localId);
+        if (part != row.album.end())
+            return &*part;
+    }
+    return nullptr;
 }
 
 // Something was said, whether in words or not.
@@ -192,7 +204,12 @@ QString MessageModel::textOf(const MessageRow &row) const
     switch (row.kind) {
     case MessageKind::File:
     case MessageKind::Voice:
+    case MessageKind::Sticker:
+    case MessageKind::Gif:
         return {};
+    case MessageKind::Photo:
+    case MessageKind::Video:
+        return row.body;
     default:
         return contentText(row.kind, row.body);
     }
@@ -262,17 +279,94 @@ void MessageModel::setRows(const QList<MessageRow> &oldestFirst)
             return std::ranges::find(oldestFirst, row.localId, &MessageRow::localId) != oldestFirst.end();
         };
         m_atNewest = m_atNewest && holds(m_rows.first());
-        m_atOldest = m_atOldest && holds(m_rows.last());
+        m_atOldest = m_atOldest && holds(m_rows.last().album.isEmpty() ? m_rows.last() : m_rows.last().album.first());
     }
-    QList<MessageRow> newestFirst = oldestFirst;
+    QList<Shown> newestFirst = joined(oldestFirst);
     std::reverse(newestFirst.begin(), newestFirst.end());
     // How the last loaded row looks depends on the next one, which will be known when it arrives.
     // Showing it before would move everything above it then.
     if (!m_atNewest && newestFirst.size() > 1)
         newestFirst.removeFirst();
-    replaceRows(m_rows, newestFirst, [](const MessageRow &row) { return row.localId; });
+    replaceRows(m_rows, newestFirst, [](const Shown &row) { return row.localId; });
     announcePlaces();
     emit updated();
+}
+
+// Pictures of one album that follow each other. One in trouble stays alone, so that it can be repaired.
+QList<MessageModel::Shown> MessageModel::joined(const QList<MessageRow> &oldestFirst)
+{
+    const auto fits = [](const MessageRow &row) {
+        return row.kind == MessageKind::Photo && !row.attachment.album.isEmpty() && !row.recalled
+            && (row.state == MessageRow::Sent || row.state == MessageRow::Sending);
+    };
+    QList<Shown> rows;
+    rows.reserve(oldestFirst.size());
+    for (const MessageRow &row : oldestFirst) {
+        const bool more = !rows.isEmpty() && fits(row) && fits(rows.last()) && rows.last().state == row.state
+            && rows.last().attachment.album == row.attachment.album && rows.last().senderId == row.senderId
+            && rows.last().outgoing == row.outgoing;
+        if (!more) {
+            rows.append(Shown{row, {}});
+            continue;
+        }
+        QList<MessageRow> album = rows.last().album;
+        if (album.isEmpty())
+            album.append(rows.last());
+        album.append(row);
+        // The newest one stands for all, but everything said and done about any of them is shown.
+        Shown whole{row, album};
+        if (whole.body.isEmpty())
+            whole.body = rows.last().body;
+        for (const Reaction &reaction : std::as_const(rows.last().reactions)) {
+                const auto same = std::ranges::find(whole.reactions, reaction.icon, &Reaction::icon);
+                if (same == whole.reactions.end()) {
+                    whole.reactions.append(reaction);
+                } else {
+                    same->count += reaction.count;
+                    same->mine = same->mine || reaction.mine;
+                }
+        }
+        rows.last() = whole;
+    }
+    return rows;
+}
+
+QVariantMap MessageModel::picture(const MessageRow &row) const
+{
+    const Attachment &file = row.attachment;
+    return {{u"localId"_s, row.localId},
+            {u"source"_s, PictureProvider::source(m_account, file.thumb.isEmpty() ? file.url : file.thumb)},
+            {u"width"_s, file.width},
+            {u"height"_s, file.height}};
+}
+
+QVariantList MessageModel::allPictures() const
+{
+    QVariantList pictures;
+    for (const Shown &row : m_rows) {
+        const QList<MessageRow> parts = row.album.isEmpty() ? QList<MessageRow>{row} : row.album;
+        for (auto part = parts.crbegin(); part != parts.crend(); ++part) {
+            if (part->kind == MessageKind::Photo && (!part->recalled || isRevealed(*part)))
+                pictures.prepend(QVariantMap{{u"localId"_s, part->localId},
+                                             {u"source"_s, PictureProvider::source(m_account, part->attachment.url)}});
+        }
+    }
+    return pictures;
+}
+
+void MessageModel::saveFile(qint64 localId)
+{
+    const MessageRow *row = find(localId);
+    if (!m_core || !row || row->attachment.url.isEmpty())
+        return;
+    QString name = row->attachment.name;
+    if (row->kind == MessageKind::Photo) {
+        const QString ending = QUrl(row->attachment.url).fileName().section(u'.', -1);
+        name = QDateTime::fromMSecsSinceEpoch(row->timestamp).toString(u"'Zalo' yyyy-MM-dd HH-mm-ss"_s) + u'.'
+            + (ending.size() > 2 && ending.size() < 5 ? ending : u"jpg"_s);
+    }
+    const QString folder = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
+    m_actions.insert(m_core->saveFile(m_account, row->attachment.url, folder, name), Saving);
 }
 
 MessageModel::Place MessageModel::placeOf(qsizetype row) const
@@ -322,7 +416,7 @@ int MessageModel::rowCount(const QModelIndex &parent) const
 
 QVariant MessageModel::data(const QModelIndex &index, int role) const
 {
-    const MessageRow *row = rowAt(m_rows, index);
+    const Shown *row = rowAt(m_rows, index);
     if (!row)
         return {};
     switch (role) {
@@ -367,6 +461,17 @@ QVariant MessageModel::data(const QModelIndex &index, int role) const
         }
     case UrlRole:
         return row->attachment.url;
+    case PicturesRole: {
+        QVariantList pictures;
+        if (row->kind != MessageKind::Photo && row->kind != MessageKind::Sticker && row->kind != MessageKind::Gif
+            && row->kind != MessageKind::Video)
+            return pictures;
+        for (const MessageRow &part : row->album)
+            pictures.append(picture(part));
+        if (pictures.isEmpty())
+            pictures.append(picture(*row));
+        return pictures;
+    }
     case QuoteNameRole:
         return row->quote.senderName;
     case QuoteTextRole:
@@ -404,5 +509,18 @@ QHash<int, QByteArray> MessageModel::roleNames() const
             {RecalledRole, "recalled"}, {RevealedRole, "revealed"}, {RevealableRole, "revealable"},
             {KindRole, "kind"},         {NameRole, "attachmentName"}, {DetailRole, "attachmentDetail"},
             {UrlRole, "url"},           {QuoteNameRole, "quoteName"}, {QuoteTextRole, "quoteText"},
-            {ReactionsRole, "reactions"}, {OnServerRole, "onServer"}, {AnswerableRole, "answerable"}};
+            {PicturesRole, "pictures"},   {ReactionsRole, "reactions"}, {OnServerRole, "onServer"}, {AnswerableRole, "answerable"}};
+}
+
+void MessageModel::openFile(const QString &path)
+{
+    // Opening a program that a stranger sent would run it.
+    static const QSet<QString> harmless{u"pdf"_s, u"txt"_s, u"csv"_s, u"doc"_s, u"docx"_s, u"xls"_s, u"xlsx"_s,
+                                        u"ppt"_s, u"pptx"_s, u"odt"_s, u"ods"_s, u"odp"_s, u"jpg"_s, u"jpeg"_s,
+                                        u"png"_s, u"gif"_s, u"webp"_s, u"heic"_s, u"bmp"_s, u"mp3"_s, u"m4a"_s,
+                                        u"aac"_s, u"wav"_s, u"ogg"_s, u"mp4"_s, u"mov"_s, u"mkv"_s, u"webm"_s,
+                                        u"zip"_s, u"rar"_s, u"7z"_s};
+    const QFileInfo file(path);
+    const bool open = harmless.contains(file.suffix().toLower());
+    QDesktopServices::openUrl(QUrl::fromLocalFile(open ? file.filePath() : file.path()));
 }

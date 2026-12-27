@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use im_auth::{LoginState, PhoneLogin, Vault, login_with_password, login_with_qr, new_identity};
-use im_media::Picture;
+use im_media::{Frame, Picture};
 use im_model::{
     AccountId, Contact, Content, ConversationId, ConversationSummary, ErrorCode, MessageRow,
 };
@@ -306,12 +306,11 @@ impl Live {
         request: RequestId,
         account: &AccountId,
         url: &str,
-        width: u32,
-        height: u32,
+        frame: Frame,
     ) {
         let url = url.to_owned();
         self.start_job(request, account, async move |_, media| {
-            let picture = media.picture(url, width, height).await?;
+            let picture = media.picture(url, frame).await?;
             Ok(Fetched::Picture(picture))
         });
     }

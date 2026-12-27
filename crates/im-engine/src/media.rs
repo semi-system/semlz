@@ -4,7 +4,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 
-use im_media::{MediaCache, Picture, decode, free_path};
+use im_media::{Frame, MediaCache, Picture, decode, free_path};
 use im_model::ErrorCode;
 use im_transport::{HttpClient, NetError};
 use tokio::sync::Semaphore;
@@ -49,16 +49,14 @@ impl Media {
         }
     }
 
-    /// A picture that fits into the given size.
     pub(crate) async fn picture(
         self: Arc<Self>,
         address: String,
-        width: u32,
-        height: u32,
+        frame: Frame,
     ) -> Result<Picture, ErrorCode> {
         let bytes = self.clone().bytes(address).await?;
         let _turn = self.gates.decoding.acquire().await;
-        let decoded = spawn_blocking(move || decode(&bytes, width, height)).await;
+        let decoded = spawn_blocking(move || decode(&bytes, frame)).await;
         decoded
             .map_err(|_| ErrorCode::Internal)?
             .map_err(|_| ErrorCode::Rejected)

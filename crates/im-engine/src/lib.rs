@@ -24,7 +24,7 @@ pub use account::{AccountInfo, AccountStatus};
 pub use changes::{Change, ChangeSet, LoginId, RequestId, Waker};
 use demo::DemoSource;
 pub use im_auth::{FileSecrets, LoginState, PhoneLogin};
-pub use im_media::Picture;
+pub use im_media::{Frame, Picture};
 use live::{Live, Method};
 pub use logbook::keep_log;
 
@@ -261,16 +261,10 @@ impl Engine {
         self.command(|live, request| live.delete_data(request, account))
     }
 
-    /// Loads a picture and decodes it so that it fits into the given size, in pixels. Collect it
-    /// with [`Self::take_picture`] once the request is answered.
-    pub fn load_picture(
-        &self,
-        account: &AccountId,
-        url: &str,
-        width: u32,
-        height: u32,
-    ) -> RequestId {
-        self.command(|live, request| live.load_picture(request, account, url, width, height))
+    /// Loads a picture and decodes it for the frame in which it will be shown. Collect it with
+    /// [`Self::take_picture`] once the request is answered.
+    pub fn load_picture(&self, account: &AccountId, url: &str, frame: Frame) -> RequestId {
+        self.command(|live, request| live.load_picture(request, account, url, frame))
     }
 
     pub fn take_picture(&self, request: RequestId) -> Option<Picture> {

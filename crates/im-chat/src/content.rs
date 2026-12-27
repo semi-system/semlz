@@ -78,7 +78,11 @@ fn rich(kind: &str, content: &Value) -> Option<Content> {
     };
     let (kind, body) = match kind {
         "chat.photo" | "chat.doodle" => {
-            attachment.url = first(&[&params["hd"], &content["hdUrl"]]).or_else(|| url.clone())?;
+            let normal = url.clone();
+            let best = first(&[&params["hd"], &content["hdUrl"]]);
+            // Bubbles show the middle size. The very small one is too coarse even for them.
+            attachment.thumb = best.as_ref().and(normal.clone()).unwrap_or_default();
+            attachment.url = best.or(normal)?;
             attachment.album = id(&params["group_layout_id"]).unwrap_or_default();
             attachment.album_place = size("id_in_group");
             let words = [text("title"), text("description")];
