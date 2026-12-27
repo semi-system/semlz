@@ -8,6 +8,7 @@ license.workspace = true
 
 [dependencies]
 bytes.workspace = true
+bzip2.workspace = true
 ed25519-dalek.workspace = true
 im-model.workspace = true
 log.workspace = true

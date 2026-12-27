@@ -50,6 +50,7 @@ lzma-rust2 = { version = "0.27", default-features = false, features = ["optimiza
 rsa = { version = "0.10", features = ["pkcs1v15"] }
 qrcodegen = "1.8"
 ruzstd = "0.8"
+bzip2 = "0.6"
 rqrr = { version = "0.9", default-features = false }
 zeroize = { version = "1", features = ["serde"] }
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "original-uri", "query", "tokio"] }
