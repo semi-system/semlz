@@ -156,7 +156,7 @@ Question {
             active: false
             sourceComponent: FileDialog {
                 title: Words.of("own.picture")
-                nameFilters: [Words.of("files.pictures") + " (*.jpg *.jpeg *.png *.webp)"]
+                nameFilters: [Words.of("files.pictures") + " (*.jpg *.jpeg *.png)"]
                 onAccepted: {
                     dialog.problem = "";
                     profile.setPicture(selectedFile);
