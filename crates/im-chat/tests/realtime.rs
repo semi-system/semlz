@@ -479,3 +479,22 @@ async fn an_empty_queue_counts_as_read_so_that_later_messages_are_news() {
     c.wait_until_stored().await;
     assert_eq!(c.store.conversations().await.unwrap()[0].unread, 2);
 }
+
+#[tokio::test(start_paused = true)]
+async fn whoever_is_pushed_aside_does_not_push_back_at_once() {
+    let c = client().await;
+    let mut peer = c.server.accept().await;
+    peer.greet(&[]).await;
+    tokio::time::sleep(Duration::from_secs(20)).await;
+    // The same session was opened somewhere else.
+    peer.send(
+        3000,
+        0,
+        json!({"error_code": 0, "data": {"err": -1, "message": "x"}}),
+    )
+    .await;
+    let start = Instant::now();
+    c.server.accept().await;
+    let waited = start.elapsed().as_secs();
+    assert!((60..=70).contains(&waited), "{waited} s");
+}

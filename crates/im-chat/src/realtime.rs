@@ -20,6 +20,8 @@ use crate::reactions::parse_reactions;
 use crate::receipts::{parse_receipts, parse_typing};
 
 const GREETING: u16 = 1;
+const OPENED_ELSEWHERE: u16 = 3000;
+const PUSHED_ASIDE: Duration = Duration::from_secs(60);
 const OLD_REACTIONS: [u16; 2] = [610, 611];
 const HEARTBEAT: (u16, u8) = (2, 1);
 const HEARTBEAT_S: i64 = 90;
@@ -137,6 +139,8 @@ enum End {
     Lost,
     /// The computer was asleep: the connection is gone, but the network is probably fine.
     Woke,
+    /// The same session was opened somewhere else.
+    Elsewhere,
     Expired,
 }
 
@@ -195,6 +199,8 @@ impl Link {
             let wait = match end {
                 End::Expired => return self.announce(LinkState::Expired).await,
                 End::Woke => Duration::ZERO,
+                // Coming back at once would only push the other one aside, and so on for ever.
+                End::Elsewhere => PUSHED_ASIDE,
                 End::Lost => backoff.next((self.settings.random)()),
             };
             let retry_at_ms = self
@@ -277,6 +283,10 @@ impl Link {
                 log::info!("frame {}/{} came with code {code}", frame.cmd, frame.sub);
                 return Ok(());
             }
+        }
+        if frame.cmd == OPENED_ELSEWHERE {
+            log::info!("this session was opened somewhere else");
+            return Err(End::Elsewhere);
         }
         let data = &frame.body["data"];
         if frame.cmd == GREETING {
