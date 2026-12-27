@@ -126,6 +126,11 @@ pub(crate) fn tell(server: &TestServer, action: &str, argument: &str) {
                 json!({"title": "x", "params": params}),
             );
         }
+        // `<when, in ms>:<what>`, in the conversation with the usual friend.
+        "remind" => {
+            let (start, title) = argument.split_once(':').expect("a time");
+            server.remind_elsewhere(ME, FRIEND, title, start.parse().expect("a number"));
+        }
         "hold files" => server.hold_files(ME, argument == "yes"),
         "react" => server.react(ME, FRIEND, &server.last_message(), argument),
         "recall" => server.recall(ME, FRIEND, &server.last_message()),

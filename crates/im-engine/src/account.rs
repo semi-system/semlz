@@ -488,6 +488,9 @@ impl Account {
                     }
                     RealtimeEvent::Link(LinkState::Expired) => self.expire(),
                     RealtimeEvent::Stored(conversations) => changed.extend(conversations),
+                    RealtimeEvent::Reminders => {
+                        self.changes.mark(Change::Reminders(self.id));
+                    }
                     RealtimeEvent::Rearranged => self.rearranged.notify_one(),
                     RealtimeEvent::Typing(places) => {
                         for (place, _) in places {

@@ -68,6 +68,7 @@ Item {
             messages: root.messages
             onLoginChosen: root.askToLogIn(root.accounts.current)
             onNewAccountChosen: root.askToLogIn("")
+            onReminderRefused: toast.show("Không lưu được nhắc hẹn. Hãy thử lại.")
             onSignedOutHere: root.askToLogIn("")
         }
     }

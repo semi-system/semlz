@@ -38,6 +38,14 @@ QString momentText(qint64 timestampMs, const QDateTime &now)
     return (tomorrow ? u"Ngày mai"_s : dayText(timestampMs, now)) + time.toString(u" 'lúc' H:mm"_s);
 }
 
+QVariantMap momentParts(qint64 timestampMs)
+{
+    const QDate day = QDateTime::fromMSecsSinceEpoch(timestampMs).date();
+    return {{u"month"_s, u"TH%1"_s.arg(day.month())},
+            {u"day"_s, QString::number(day.day())},
+            {u"when"_s, momentText(timestampMs, QDateTime::currentDateTime())}};
+}
+
 QString messageTime(qint64 timestampMs)
 {
     return QDateTime::fromMSecsSinceEpoch(timestampMs).toString(u"HH:mm"_s);

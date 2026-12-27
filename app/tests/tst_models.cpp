@@ -4,6 +4,7 @@
 #include "MessageModel.h"
 #include "Names.h"
 #include "Preferences.h"
+#include "ReminderModel.h"
 #include "SearchModel.h"
 #include "TimeText.h"
 
@@ -151,6 +152,17 @@ private slots:
         QVERIFY(model.index(0).data(ConversationModel::MutedRole).toBool());
         QTRY_VERIFY(!model.index(0).data(ConversationModel::MutedRole).toBool());
         QTRY_VERIFY(!changed.isEmpty());
+    }
+
+    void aTimeIsReadAsPeopleWriteIt()
+    {
+        const QString year = QString::number(QDate::currentDate().year() + 1);
+        const qint64 time = QDateTime(QDate(year.toInt(), 3, 2), QTime(9, 5)).toMSecsSinceEpoch();
+        QCOMPARE(ReminderModel::timeOf(u"2/3/"_s + year, u"9:05"_s), time);
+        QCOMPARE(ReminderModel::timeOf(u" 02/03/"_s + year, u"09:5 "_s), time);
+        for (const auto &[day, clock] : {std::pair{u"30/2/"_s + year, u"9:00"_s}, {u"2/3/"_s + year, u"24:00"_s}, {u"2/3/2020"_s, u"9:00"_s}, {QString(), QString()}})
+            QCOMPARE(ReminderModel::timeOf(day, clock), 0);
+        QVERIFY(ReminderModel::soon() > QDateTime::currentMSecsSinceEpoch());
     }
 
     void silenceLastsAsLongAsItSays()

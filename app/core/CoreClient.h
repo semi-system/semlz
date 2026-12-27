@@ -56,6 +56,15 @@ struct ConversationRow
     bool operator==(const ConversationRow &) const = default;
 };
 
+struct ReminderRow
+{
+    QString id;
+    QString title;
+    qint64 start = 0;
+    int repeat = 0; // never, daily, weekly, monthly
+    bool ours = false;
+};
+
 struct BankCard
 {
     QString bank; // empty if the card could not be read
@@ -269,6 +278,11 @@ public:
     quint64 tellTyping(const QString &account, const QString &conversationKey);
     // Collect them with the same request number. Works once.
     quint64 loadAccountSettings(const QString &account);
+    // What everyone in the conversation is reminded of. All three end with the list as it is then; works once.
+    quint64 loadReminders(const QString &account, const QString &conversationKey);
+    quint64 createReminder(const QString &account, const QString &conversationKey, const QString &title, qint64 start, int repeat);
+    quint64 removeReminder(const QString &account, const QString &conversationKey, const QString &id);
+    QList<ReminderRow> takeReminders(quint64 request);
     // The bank card at the address of a message. Works once.
     quint64 loadBankCard(const QString &account, const QString &url);
     BankCard takeBankCard(quint64 request);
@@ -310,6 +324,8 @@ signals:
     void contactsChanged(const QString &account);
     void messagesChanged(const QString &account, const QString &conversationKey);
     void typing(const QString &account, const QString &conversationKey);
+    // Somewhere there is a reminder more or less.
+    void remindersChanged(const QString &account);
     void progressed(quint64 request);
     // Files on their way out have moved on.
     void sendingChanged(const QString &account);

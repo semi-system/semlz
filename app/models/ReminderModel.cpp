@@ -1,0 +1,117 @@
+#include "ReminderModel.h"
+
+#include "TimeText.h"
+
+using namespace Qt::StringLiterals;
+
+void ReminderModel::setMessages(MessageModel *messages)
+{
+    if (messages == m_messages)
+        return;
+    if (m_messages) {
+        disconnect(m_messages, nullptr, this, nullptr);
+        disconnect(m_messages->core(), nullptr, this, nullptr);
+    }
+    m_messages = messages;
+    emit messagesChanged();
+    CoreClient *core = messages ? messages->core() : nullptr;
+    if (!core)
+        return;
+    connect(messages, &MessageModel::conversationKeyChanged, this, &ReminderModel::load);
+    connect(core, &CoreClient::remindersChanged, this, [this](const QString &account) {
+        if (m_messages && account == m_messages->account())
+            load();
+    });
+    // While there is no connection nothing can be asked.
+    connect(core, &CoreClient::accountsChanged, this, [this] {
+        if (m_coming.isEmpty() && !m_request)
+            load();
+    });
+    connect(core, &CoreClient::commandDone, this, [this, core](quint64 request, int errorCode) {
+        if (request == m_request || request == m_change) {
+            if (!errorCode)
+                show(core->takeReminders(request));
+        }
+        if (request == m_request)
+            m_request = 0;
+        if (request == m_change) {
+            m_change = 0;
+            emit busyChanged();
+            errorCode ? emit failed() : emit done();
+        }
+    });
+    load();
+}
+
+void ReminderModel::load()
+{
+    if (!m_messages)
+        return;
+    if (sender() == m_messages)
+        show({});
+    const QString key = m_messages->conversationKey();
+    m_request = key.isEmpty() ? 0 : m_messages->core()->loadReminders(m_messages->account(), key);
+}
+
+void ReminderModel::show(const QList<ReminderRow> &reminders)
+{
+    static const QStringList repeats{QString(), u"Hằng ngày"_s, u"Hằng tuần"_s, u"Hằng tháng"_s};
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    QVariantList coming;
+    for (const ReminderRow &reminder : reminders) {
+        if (reminder.start < now && !reminder.repeat)
+            continue;
+        coming.append(QVariantMap{{u"id"_s, reminder.id},
+                                  {u"title"_s, reminder.title},
+                                  {u"repeat"_s, repeats.value(reminder.repeat)},
+                                  {u"moment"_s, momentParts(reminder.start)}});
+    }
+    if (coming == m_coming)
+        return;
+    m_coming = coming;
+    emit comingChanged();
+}
+
+qint64 ReminderModel::timeOf(const QString &day, const QString &time)
+{
+    const QDate date = QDate::fromString(day.trimmed(), u"d/M/yyyy"_s);
+    const QTime clock = QTime::fromString(time.trimmed(), u"H:m"_s);
+    if (!date.isValid() || !clock.isValid())
+        return 0;
+    const qint64 moment = QDateTime(date, clock).toMSecsSinceEpoch();
+    return moment > QDateTime::currentMSecsSinceEpoch() ? moment : 0;
+}
+
+QString ReminderModel::inWords(qint64 time)
+{
+    return momentText(time, QDateTime::currentDateTime());
+}
+
+QString ReminderModel::dayOf(qint64 time)
+{
+    return QDateTime::fromMSecsSinceEpoch(time).toString(u"dd/MM/yyyy"_s);
+}
+
+qint64 ReminderModel::soon()
+{
+    constexpr qint64 hour = 3600 * 1000;
+    return (QDateTime::currentMSecsSinceEpoch() / hour + 1) * hour;
+}
+
+void ReminderModel::change(quint64 request)
+{
+    m_change = request;
+    emit busyChanged();
+}
+
+void ReminderModel::create(const QString &title, qint64 time, Repeat repeat)
+{
+    if (m_messages && !m_change && !title.trimmed().isEmpty())
+        change(m_messages->core()->createReminder(m_messages->account(), m_messages->conversationKey(), title.trimmed(), time, repeat));
+}
+
+void ReminderModel::remove(const QString &id)
+{
+    if (m_messages && !m_change)
+        change(m_messages->core()->removeReminder(m_messages->account(), m_messages->conversationKey(), id));
+}

@@ -511,6 +511,29 @@ quint64 CoreClient::tellTyping(const QString &account, const QString &conversati
     return (*d->core)->tell_typing(Utf8(account), Utf8(conversationKey));
 }
 
+quint64 CoreClient::loadReminders(const QString &account, const QString &conversationKey)
+{
+    return (*d->core)->load_reminders(Utf8(account), Utf8(conversationKey));
+}
+
+quint64 CoreClient::createReminder(const QString &account, const QString &conversationKey, const QString &title, qint64 start, int repeat)
+{
+    return (*d->core)->create_reminder(Utf8(account), Utf8(conversationKey), Utf8(title), start, quint8(repeat));
+}
+
+quint64 CoreClient::removeReminder(const QString &account, const QString &conversationKey, const QString &id)
+{
+    return (*d->core)->remove_reminder(Utf8(account), Utf8(conversationKey), Utf8(id));
+}
+
+QList<ReminderRow> CoreClient::takeReminders(quint64 request)
+{
+    QList<ReminderRow> rows;
+    for (const ffi::ReminderItem &item : (*d->core)->take_reminders(request))
+        rows.append({.id = toQt(item.id), .title = toQt(item.title), .start = item.start_ms, .repeat = item.repeat, .ours = item.ours});
+    return rows;
+}
+
 quint64 CoreClient::loadBankCard(const QString &account, const QString &url)
 {
     return (*d->core)->load_bank_card(Utf8(account), Utf8(url));
@@ -634,6 +657,9 @@ void CoreClient::deliverChanges()
             break;
         case ffi::ChangeKind::Typing:
             emit typing(toQt(change.account), toQt(change.conversation));
+            break;
+        case ffi::ChangeKind::Reminders:
+            emit remindersChanged(toQt(change.account));
             break;
         case ffi::ChangeKind::Progress:
             emit progressed(change.request);

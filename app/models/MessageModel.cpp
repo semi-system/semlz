@@ -700,14 +700,8 @@ QVariant MessageModel::data(const QModelIndex &index, int role) const
         }
     case UrlRole:
         return row->attachment.url;
-    case MomentRole: {
-        if (row->kind != MessageKind::Reminder)
-            return QVariantMap();
-        const auto start = qint64(row->attachment.size);
-        const QDate day = QDateTime::fromMSecsSinceEpoch(start).date();
-        return QVariantMap{{u"month"_s, u"TH%1"_s.arg(day.month())}, {u"day"_s, QString::number(day.day())},
-                           {u"when"_s, momentText(start, QDateTime::currentDateTime())}};
-    }
+    case MomentRole:
+        return row->kind == MessageKind::Reminder ? momentParts(qint64(row->attachment.size)) : QVariantMap();
     case BankCardRole: {
         const auto card = m_bankCards.constFind(row->attachment.url);
         return row->kind == MessageKind::BankCard && card != m_bankCards.constEnd() ? QVariant(*card) : QVariant();

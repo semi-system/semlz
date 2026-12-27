@@ -58,6 +58,8 @@ pub enum RealtimeEvent {
     Typing(Vec<(ConversationId, String)>),
     /// Pins, silence or labels are not what they were, here or on another device.
     Rearranged,
+    /// Somewhere there is a reminder more or less.
+    Reminders,
 }
 
 pub trait Clock: Send + Sync {
@@ -288,6 +290,12 @@ impl Link {
         }
         if tells_of_arranging(data) {
             let _ = self.events.send(RealtimeEvent::Rearranged).await;
+        }
+        if controls(data).any(|content| {
+            let what = content["act"].as_str().unwrap_or_default();
+            what.contains("reminder") || content["act_type"] == "group_board"
+        }) {
+            let _ = self.events.send(RealtimeEvent::Reminders).await;
         }
         let typing = parse_typing(data, &self.session.remote_uid);
         if !typing.is_empty() {

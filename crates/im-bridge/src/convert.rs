@@ -265,6 +265,10 @@ pub(crate) fn change_item(change: Change) -> ffi::ChangeItem {
             item.account = account.to_string();
             item.conversation = key(&conversation);
         }
+        Change::Reminders(account) => {
+            item.kind = ffi::ChangeKind::Reminders;
+            item.account = account.to_string();
+        }
         Change::Progress(request) => {
             item.kind = ffi::ChangeKind::Progress;
             item.request = request;

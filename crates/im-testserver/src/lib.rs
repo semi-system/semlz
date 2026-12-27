@@ -89,6 +89,8 @@ struct User {
     muted: Vec<(i64, Value)>,
     labels: String,
     hides_seen: bool,
+    /// As in `contract/http/group_board/board.oneone.list.json`.
+    reminders: Vec<Value>,
     cut_after_first_page: bool,
     /// Everything kept for a client that reads its queue.
     queue: Vec<Value>,
@@ -291,6 +293,17 @@ impl TestServer {
         let user = state.users.get_mut(uid).unwrap();
         arrange(user, path, body).unwrap();
         let content = json!({"act_type": kind, "act": "update", "data": null});
+        user.tell(601, &json!({"controls": [{"content": content}]}));
+    }
+
+    /// The user, or whoever they talk to, makes a reminder on another device.
+    pub fn remind_elsewhere(&self, uid: &str, with: &str, title: &str, start_ms: i64) {
+        let mut state = self.shared.lock();
+        let user = state.users.get_mut(uid).unwrap();
+        let reminder = json!({"toUid": with, "startTime": start_ms, "params": {"title": title}, "creatorUid": with});
+        let body = json!({"objectData": reminder.to_string()});
+        remind(user, "/api/board/oneone/create", &body).unwrap();
+        let content = json!({"act_type": "oneone", "act": "create_reminder11", "data": null});
         user.tell(601, &json!({"controls": [{"content": content}]}));
     }
 
@@ -743,6 +756,36 @@ async fn file(
     }
 }
 
+/// Answers with the error code and the data.
+fn remind(user: &mut User, path: &str, body: &Value) -> Option<Value> {
+    let data = |text: &Value| serde_json::from_str::<Value>(text.as_str().unwrap()).unwrap();
+    Some(match path {
+        "/api/board/oneone/list" => {
+            let uid = data(&body["objectData"])["uid"].clone();
+            let of = user.reminders.iter().filter(|entry| entry["toUid"] == uid);
+            let list: Vec<_> = of.cloned().collect();
+            if list.is_empty() {
+                json!({"error_code": -1, "data": "[]"})
+            } else {
+                json!({"error_code": 0, "data": list})
+            }
+        }
+        _ if user.refuse.is_some() => return None,
+        "/api/board/oneone/create" => {
+            let mut reminder = data(&body["objectData"]);
+            reminder["reminderId"] = json!((900_001 + user.reminders.len()).to_string());
+            user.reminders.push(reminder.clone());
+            json!({"error_code": 0, "data": reminder})
+        }
+        "/api/board/oneone/remove" => {
+            let kept = |entry: &Value| entry["reminderId"] != body["reminderId"];
+            user.reminders.retain(kept);
+            json!({"error_code": 0, "data": 1})
+        }
+        _ => return None,
+    })
+}
+
 /// Pins, silence and labels.
 fn arrange(user: &mut User, path: &str, body: &Value) -> Option<Value> {
     let changes = path.contains("/update") || path.ends_with("/setmute");
@@ -829,10 +872,13 @@ async fn service(
             body: body.clone(),
         });
         let arranged = arrange(state.users.get_mut(&uid).unwrap(), &path, &body);
+        let reminded = remind(state.users.get_mut(&uid).unwrap(), &path, &body);
         let user = &state.users[&uid];
         let (delay, mut lose) = (user.delay, false);
         let answer = if user.expired {
             json!({"error_code": 600})
+        } else if let Some(answer) = reminded {
+            answer
         } else if let Some(data) = arranged {
             json!({"error_code": 0, "data": data})
         } else {

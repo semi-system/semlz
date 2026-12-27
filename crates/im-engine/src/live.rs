@@ -11,7 +11,7 @@ use im_chat::BankCard;
 use im_media::{Frame, LocalFile, Picture};
 use im_model::{
     AccountId, Attachment, Contact, Content, ConversationId, ConversationSummary, ErrorCode, Label,
-    MessageKind, MessageRow, StickerId, StickerPack,
+    MessageKind, MessageRow, Reminder, Repeat, StickerId, StickerPack,
 };
 use im_transport::AuthorizedSession;
 use tokio::runtime::{Builder, Runtime};
@@ -87,8 +87,15 @@ pub(crate) enum Fetched {
     Hits(Vec<(ConversationId, MessageRow)>),
     Size(u64),
     Settings(AccountSettings),
+    Reminders(Vec<Reminder>),
     /// With a picture of its code, or nothing.
     BankCard(BankCard, Vec<u8>),
+}
+
+pub(crate) enum Reminding {
+    Look,
+    Create(String, i64, Repeat),
+    Remove(String),
 }
 
 impl Live {
@@ -484,6 +491,31 @@ impl Live {
             let media = account.media().ok_or(ErrorCode::Unavailable)?;
             let picture = media.picture(url, frame).await?;
             Ok(Fetched::Picture(picture))
+        });
+    }
+
+    /// Does something about them first, and ends with those that there are then.
+    pub(crate) fn reminders(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        of: &ConversationId,
+        first: Reminding,
+    ) {
+        let of = of.clone();
+        self.start_job(request, account, async move |_, account| {
+            let (http, session) = (&account.http, account.session()?);
+            match first {
+                Reminding::Look => {}
+                Reminding::Create(title, start, repeat) => {
+                    im_chat::create_reminder(http, &session, &of, &title, start, repeat).await?;
+                }
+                Reminding::Remove(id) => {
+                    im_chat::remove_reminder(http, &session, &of, &id).await?;
+                }
+            }
+            let reminders = im_chat::reminders(http, &session, &of).await?;
+            Ok(Fetched::Reminders(reminders))
         });
     }
 

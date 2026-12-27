@@ -10,8 +10,8 @@ use std::sync::{Arc, Once};
 
 use cxx::UniquePtr;
 use im_engine::{
-    Engine, EngineConfig, Frame, LoginId, PhoneLogin, RequestId, StickerChoice, Waker, keep_log,
-    sticker_url,
+    Engine, EngineConfig, Frame, LoginId, PhoneLogin, Repeat, RequestId, StickerChoice, Waker,
+    keep_log, sticker_url,
 };
 use im_model::{AccountId, ConversationId, ErrorCode, Mention, StickerId};
 
@@ -38,6 +38,15 @@ mod ffi {
         muted_until_ms: i64,
         /// The id of its label, or 0.
         label: i64,
+    }
+
+    struct ReminderItem {
+        id: String,
+        title: String,
+        start_ms: i64,
+        /// 0 never, 1 daily, 2 weekly, 3 monthly.
+        repeat: u8,
+        ours: bool,
     }
 
     /// All empty if there is none.
@@ -207,6 +216,8 @@ mod ffi {
         Messages,
         /// Someone is writing in the conversation.
         Typing,
+        /// Somewhere there is a reminder more or less.
+        Reminders,
         /// A transfer has moved on.
         Progress,
         /// Files on their way out have moved on.
@@ -363,6 +374,17 @@ mod ffi {
         fn tell_typing(self: &Core, account: &str, conversation: &str) -> u64;
         fn load_members(self: &Core, account: &str, group: &str) -> u64;
         fn take_members(self: &Core, request: u64) -> Vec<ContactItem>;
+        fn load_reminders(self: &Core, account: &str, conversation: &str) -> u64;
+        fn create_reminder(
+            self: &Core,
+            account: &str,
+            conversation: &str,
+            title: &str,
+            start_ms: i64,
+            repeat: u8,
+        ) -> u64;
+        fn remove_reminder(self: &Core, account: &str, conversation: &str, id: &str) -> u64;
+        fn take_reminders(self: &Core, request: u64) -> Vec<ReminderItem>;
         fn load_bank_card(self: &Core, account: &str, url: &str) -> u64;
         fn take_bank_card(self: &Core, request: u64) -> BankCardItem;
         fn load_account_settings(self: &Core, account: &str) -> u64;
@@ -398,6 +420,14 @@ mod ffi {
         fn run_test_hook(self: &Core, hook: TestHook) -> u64;
     }
 }
+
+/// By the numbers that the interface uses.
+const REPEATS: [Repeat; 4] = [
+    Repeat::Never,
+    Repeat::Daily,
+    Repeat::Weekly,
+    Repeat::Monthly,
+];
 
 struct QtWaker(UniquePtr<ffi::UiWaker>);
 
@@ -692,6 +722,49 @@ impl Core {
             .iter()
             .map(contact_item)
             .collect()
+    }
+
+    fn load_reminders(&self, account: &str, conversation: &str) -> RequestId {
+        self.command(account, conversation, Engine::load_reminders)
+    }
+
+    fn create_reminder(
+        &self,
+        account: &str,
+        conversation: &str,
+        title: &str,
+        start_ms: i64,
+        repeat: u8,
+    ) -> RequestId {
+        let repeat = REPEATS
+            .get(usize::from(repeat))
+            .copied()
+            .unwrap_or_default();
+        self.command(account, conversation, |engine, account, id| {
+            engine.create_reminder(account, id, title, start_ms, repeat)
+        })
+    }
+
+    fn remove_reminder(&self, account: &str, conversation: &str, id: &str) -> RequestId {
+        self.command(account, conversation, |engine, account, of| {
+            engine.remove_reminder(account, of, id)
+        })
+    }
+
+    fn take_reminders(&self, request: RequestId) -> Vec<ffi::ReminderItem> {
+        let reminders = guard(|| self.engine.take_reminders(request)).flatten();
+        let reminders = reminders.unwrap_or_default().into_iter();
+        let items = reminders.map(|reminder| ffi::ReminderItem {
+            id: reminder.id,
+            title: reminder.title,
+            start_ms: reminder.start_ms,
+            repeat: (0_u8..)
+                .zip(REPEATS)
+                .find(|(_, repeat)| *repeat == reminder.repeat)
+                .map_or(0, |(number, _)| number),
+            ours: reminder.ours,
+        });
+        items.collect()
     }
 
     fn load_bank_card(&self, account: &str, url: &str) -> RequestId {

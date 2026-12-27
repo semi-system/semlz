@@ -21,6 +21,8 @@ pub enum Change {
     Messages(AccountId, ConversationId),
     /// Someone is writing there.
     Typing(AccountId, ConversationId),
+    /// Somewhere there is a reminder more or less.
+    Reminders(AccountId),
     /// A transfer has moved on.
     Progress(RequestId),
     /// Files on their way out have moved on.

@@ -548,6 +548,43 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void remindersAreMadeAndRemoved()
+    {
+        World world;
+        QVERIFY(world.open());
+        QVERIFY(!world.find(u"nextReminder"_s));
+        QVERIFY(world.click(u"remind"_s));
+        QTRY_VERIFY(world.find(u"reminderTitle"_s));
+        QVERIFY(!world.find(u"createReminder"_s)->isEnabled());
+        world.insert(u"Họp dự án, phòng lớn"_s);
+        const QString nextYear = QString::number(QDate::currentDate().year() + 1);
+        world.find(u"reminderDay"_s)->setProperty("text", u"1/2/"_s + nextYear);
+        world.find(u"reminderTime"_s)->setProperty("text", u"25:00"_s);
+        QVERIFY(!world.find(u"createReminder"_s)->isEnabled());
+        world.find(u"reminderTime"_s)->setProperty("text", u"9:00"_s);
+        QVERIFY(world.click(u"option 2"_s));
+        world.picture(u"reminder-new"_s);
+        QVERIFY(world.click(u"createReminder"_s));
+        QTRY_COMPARE(world.text(u"nextReminder"_s), u"Họp dự án, phòng lớn"_s);
+        QTRY_VERIFY(!world.find(u"reminderTitle"_s));
+
+        // Someone else makes an earlier one.
+        world.core->tellFakeServer(u"remind"_s, u"%1:Gọi khách hàng"_s.arg(QDateTime::currentMSecsSinceEpoch() + 3600 * 1000));
+        QTRY_COMPARE(world.text(u"nextReminder"_s), u"Gọi khách hàng"_s);
+        QVERIFY(world.click(u"nextReminder"_s));
+        QTRY_VERIFY(world.find(u"removeReminder"_s));
+        world.picture(u"reminders"_s);
+        QVERIFY(world.click(u"removeReminder"_s));
+        QTRY_VERIFY(!world.find(u"nextReminder"_s) || !world.find(u"removeReminder"_s)
+                    || world.find(u"nextReminder"_s)->parentItem()->parentItem()->property("others").toInt() == 0);
+        world.press(Qt::Key_Escape);
+
+        // Another conversation has none.
+        world.messages.setConversationKey(u"d:1000003"_s);
+        QTRY_VERIFY(!world.find(u"nextReminder"_s));
+        QCOMPARE(world.warnings, QStringList());
+    }
+
     void conversationsArePinnedSilencedAndLabelled()
     {
         World world;

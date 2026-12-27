@@ -1,0 +1,17 @@
+{
+  "what": "Xóa lời nhắc trong nhóm",
+  "seen": null,
+  "request": {
+    "service": "group_board",
+    "method": "POST",
+    "path": "/api/board/topic/remove",
+    "params": {
+      "grid": "1000000000000000068",
+      "topicId": "100000000000000071",
+      "imei": "<chuỗi 69>"
+    }
+  },
+  "notes": [
+    "Chưa gọi thật: request lấy từ một nguồn tham chiếu."
+  ]
+}

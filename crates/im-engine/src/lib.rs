@@ -29,7 +29,8 @@ use demo::DemoSource;
 pub use im_auth::{AccountSettings, FileSecrets, LoginState, PhoneLogin};
 pub use im_chat::BankCard;
 pub use im_media::{Frame, Picture};
-use live::{Fetched, Live, Method};
+pub use im_model::{Reminder, Repeat};
+use live::{Fetched, Live, Method, Reminding};
 pub use logbook::keep_log;
 pub use stickers::StickerChoice;
 
@@ -399,6 +400,39 @@ impl Engine {
     pub fn take_account_settings(&self, request: RequestId) -> Option<AccountSettings> {
         match self.live()?.take_result(request)? {
             Fetched::Settings(settings) => Some(settings),
+            _ => None,
+        }
+    }
+
+    /// What everyone in the conversation is reminded of. Collect them with [`Self::take_reminders`].
+    pub fn load_reminders(&self, account: &AccountId, of: &ConversationId) -> RequestId {
+        self.command(|live, request| live.reminders(request, account, of, Reminding::Look))
+    }
+
+    /// Everyone in the conversation hears of it. Collect the new list with
+    /// [`Self::take_reminders`].
+    pub fn create_reminder(
+        &self,
+        account: &AccountId,
+        of: &ConversationId,
+        title: &str,
+        start_ms: i64,
+        repeat: Repeat,
+    ) -> RequestId {
+        let what = Reminding::Create(title.into(), start_ms, repeat);
+        self.command(|live, request| live.reminders(request, account, of, what))
+    }
+
+    /// For everyone. Collect the new list with [`Self::take_reminders`].
+    pub fn remove_reminder(&self, account: &AccountId, of: &ConversationId, id: &str) -> RequestId {
+        let what = Reminding::Remove(id.into());
+        self.command(|live, request| live.reminders(request, account, of, what))
+    }
+
+    /// The next one first.
+    pub fn take_reminders(&self, request: RequestId) -> Option<Vec<Reminder>> {
+        match self.live()?.take_result(request)? {
+            Fetched::Reminders(reminders) => Some(reminders),
             _ => None,
         }
     }
