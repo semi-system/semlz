@@ -18,6 +18,10 @@ Item {
     signal picturesWanted()
     signal filesWanted()
     signal reminderWanted()
+    // Only groups have a board for them.
+    property bool grouped
+    signal pollWanted()
+    signal noteWanted()
     signal contactWanted()
     signal screenTroubled()
     // Something other than text is to be pasted.
@@ -198,6 +202,20 @@ Item {
             drawing: "clock"
             text: Words.of("composer.remind")
             onClicked: composer.reminderWanted()
+        }
+        IconButton {
+            objectName: "makePoll"
+            visible: composer.grouped
+            drawing: "poll"
+            text: Words.of("poll.create")
+            onClicked: composer.pollWanted()
+        }
+        IconButton {
+            objectName: "makeNote"
+            visible: composer.grouped
+            drawing: "note"
+            text: Words.of("note.create")
+            onClicked: composer.noteWanted()
         }
     }
     Loader {

@@ -12,9 +12,9 @@ use im_codec::{Film, Output, Player, Recorder, Sound};
 use im_contacts::{FriendAct, GroupAct, LabelChange};
 use im_media::{Frame, LocalFile, Picture};
 use im_model::{
-    AccountId, Attachment, Contact, Content, ConversationId, ConversationKind, ConversationSummary,
-    ErrorCode, FriendRequests, GroupInfo, Label, MessageKind, MessageRow, Person, Reminder, Repeat,
-    StickerId, StickerPack,
+    AccountId, Attachment, BoardItem, Contact, Content, ConversationId, ConversationKind,
+    ConversationSummary, ErrorCode, FriendRequests, GroupInfo, Label, MessageKind, MessageRow,
+    Person, Poll, PollRules, Reminder, Repeat, StickerId, StickerPack,
 };
 use im_transport::AuthorizedSession;
 use tokio::runtime::{Builder, Runtime};
@@ -103,6 +103,8 @@ pub(crate) enum Fetched {
     Size(u64),
     Settings(AccountSettings),
     Reminders(Vec<Reminder>),
+    Board(Vec<BoardItem>),
+    Poll(Box<Poll>),
     /// How loud a recording is from beginning to end.
     Peaks(Vec<u8>),
     /// With a picture of its code, or nothing.
@@ -120,6 +122,34 @@ pub(crate) enum Knock {
     Look,
     Open(Zeroizing<String>),
     Change(Zeroizing<String>, Zeroizing<String>),
+}
+
+/// What to do on the board of a group. Everyone there hears of it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum BoardAct {
+    CreatePoll {
+        question: String,
+        options: Vec<String>,
+        rules: PollRules,
+    },
+    /// Chooses exactly these answers, or none.
+    Vote {
+        poll: i64,
+        options: Vec<i64>,
+    },
+    /// `chosen` are the ones we have chosen so far.
+    AddOption {
+        poll: i64,
+        text: String,
+        chosen: Vec<i64>,
+    },
+    ClosePoll(i64),
+    /// A new one without an id.
+    SaveNote {
+        id: Option<String>,
+        text: String,
+    },
+    RemoveNote(String),
 }
 
 pub(crate) enum Reminding {
@@ -720,6 +750,65 @@ impl Live {
             }
             let reminders = im_chat::reminders(http, &session, &of).await?;
             Ok(Fetched::Reminders(reminders))
+        });
+    }
+
+    pub(crate) fn load_board(&self, request: RequestId, account: &AccountId, group: &str) {
+        let group = group.to_owned();
+        self.start_job(request, account, async move |_, account| {
+            let session = account.session()?;
+            let items = im_chat::board(&account.http, &session, &group).await?;
+            Ok(Fetched::Board(items))
+        });
+    }
+
+    pub(crate) fn load_poll(&self, request: RequestId, account: &AccountId, poll: i64) {
+        self.start_job(request, account, async move |_, account| {
+            let session = account.session()?;
+            let poll = im_chat::poll(&account.http, &session, poll).await?;
+            Ok(Fetched::Poll(Box::new(poll)))
+        });
+    }
+
+    pub(crate) fn board_act(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        group: &str,
+        act: BoardAct,
+    ) {
+        let group = group.to_owned();
+        self.with_account(request, account, async move |shared, account| {
+            let (http, session) = (&account.http, account.session()?);
+            match act {
+                BoardAct::CreatePoll {
+                    question,
+                    options,
+                    rules,
+                } => {
+                    im_chat::create_poll(http, &session, &group, &question, &options, &rules)
+                        .await?;
+                }
+                BoardAct::Vote { poll, options } => {
+                    im_chat::vote(http, &session, poll, &options).await?;
+                }
+                BoardAct::AddOption { poll, text, chosen } => {
+                    im_chat::add_option(http, &session, poll, &text, &chosen).await?;
+                }
+                BoardAct::ClosePoll(poll) => im_chat::close_poll(http, &session, poll).await?,
+                BoardAct::SaveNote { id, text } => {
+                    im_chat::save_note(http, &session, &group, id.as_deref(), &text).await?;
+                }
+                BoardAct::RemoveNote(note) => {
+                    let of = ConversationId {
+                        kind: ConversationKind::Group,
+                        remote_id: group,
+                    };
+                    im_chat::remove_reminder(http, &session, &of, &note).await?;
+                }
+            }
+            shared.changes.mark(Change::Reminders(account.id));
+            Ok(())
         });
     }
 

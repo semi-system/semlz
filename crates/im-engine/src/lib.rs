@@ -34,9 +34,11 @@ pub use im_codec::{Film, FilmPicture, FilmState, Output, PlayerState, RecorderSt
 pub use im_contacts::{FriendAct, GroupAct, LabelChange};
 pub use im_media::{Frame, Picture};
 pub use im_model::{
-    FriendRequest, FriendRequests, GroupInfo, GroupSetting, Member, Person, Reminder, Repeat, Role,
+    BoardItem, FriendRequest, FriendRequests, GroupInfo, GroupSetting, Member, Note, Person, Poll,
+    PollOption, PollRules, Reminder, Repeat, Role,
 };
 pub use im_store::Shared;
+pub use live::BoardAct;
 use live::{Fetched, Knock, Live, Method, Reminding};
 pub use logbook::keep_log;
 pub use stickers::StickerChoice;
@@ -638,6 +640,33 @@ impl Engine {
             Fetched::Reminders(reminders) => Some(reminders),
             _ => None,
         }
+    }
+
+    /// Polls and notes of a group. `Change::Reminders` tells when it is time to ask again.
+    pub fn load_board(&self, account: &AccountId, group: &str) -> RequestId {
+        self.command(|live, request| live.load_board(request, account, group))
+    }
+
+    pub fn take_board(&self, request: RequestId) -> Option<Vec<BoardItem>> {
+        match self.live()?.take_result(request)? {
+            Fetched::Board(items) => Some(items),
+            _ => None,
+        }
+    }
+
+    pub fn load_poll(&self, account: &AccountId, poll: i64) -> RequestId {
+        self.command(|live, request| live.load_poll(request, account, poll))
+    }
+
+    pub fn take_poll(&self, request: RequestId) -> Option<Poll> {
+        match self.live()?.take_result(request)? {
+            Fetched::Poll(poll) => Some(*poll),
+            _ => None,
+        }
+    }
+
+    pub fn board_act(&self, account: &AccountId, group: &str, act: BoardAct) -> RequestId {
+        self.command(|live, request| live.board_act(request, account, group, act))
     }
 
     /// Plays the recording at the address, from where it stands if it was the last one. Collect with

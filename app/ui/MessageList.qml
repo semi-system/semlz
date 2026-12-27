@@ -12,6 +12,8 @@ ListView {
     // Without one, voice messages are only shown.
     property VoicePlayer voices: null
     property bool canSend: true
+    // Without one, polls only show their question.
+    property Board board: null
     signal retryChosen(var localId)
     signal checkChosen(var localId)
     signal revealChosen(var localId, bool shown)
@@ -118,6 +120,7 @@ ListView {
         required property string senderName
         required property string senderAvatar
         required property string senderId
+        required property string poll
         required property string time
         required property string day
         required property bool outgoing
@@ -154,6 +157,7 @@ ListView {
         readonly property bool hasCard: !hidden && [MessageModel.File, MessageModel.Link, MessageModel.Contact, MessageModel.Location].includes(kind)
         readonly property bool hasVoice: !hidden && kind === MessageModel.Voice && list.voices !== null
         readonly property bool hasReminder: !hidden && kind === MessageModel.Reminder
+        readonly property bool hasPoll: !hidden && kind === MessageModel.Poll
         readonly property bool hasBankCard: !hidden && kind === MessageModel.BankCard
         readonly property bool hasPictures: !hidden && pictures.length > 0
         // Pictures alone need no bubble around them.
@@ -294,11 +298,11 @@ ListView {
             }
             Loader {
                 id: card
-                active: row.hasCard || row.hasVoice || row.hasReminder || row.hasBankCard
+                active: row.hasCard || row.hasVoice || row.hasReminder || row.hasBankCard || row.hasPoll
                 x: row.side
                 y: row.edge + quote.height + (row.kind === MessageModel.Link ? bodyText.height + 8 : 0)
                 height: item?.implicitHeight ?? 0
-                sourceComponent: row.hasVoice ? voiceCard : row.hasBankCard ? bankCard : row.hasReminder ? reminderCard : fileCard
+                sourceComponent: row.hasVoice ? voiceCard : row.hasBankCard ? bankCard : row.hasPoll ? pollCard : row.hasReminder ? reminderCard : fileCard
             }
             Component {
                 id: reminderCard
@@ -307,6 +311,16 @@ ListView {
                     title: row.attachmentName
                     room: bubble.room
                     width: bubble.width - 28
+                }
+            }
+            Component {
+                id: pollCard
+                PollCard {
+                    board: list.board
+                    poll: row.poll
+                    question: row.attachmentName
+                    ready: list.canSend
+                    room: bubble.room
                 }
             }
             Component {

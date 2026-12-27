@@ -219,6 +219,22 @@ fn rich(kind: &str, content: &Value) -> Option<Content> {
             // The picture is only decoration, and there is nothing to open.
             return notice(&words.join("\n"));
         }
+        // Its other actions only tell what somebody did with it.
+        "group.poll" if content["action"] == "create" => {
+            let question = params["question"].as_str().unwrap_or_default().trim();
+            attachment.name = Some(question.to_owned()).filter(|name| !name.is_empty())?;
+            attachment.size = number(&params["pollId"])?.try_into().ok()?;
+            (MessageKind::Poll, attachment.name.clone())
+        }
+        "group.poll" => {
+            let words = &params["msg"];
+            return notice(
+                words["vi"]
+                    .as_str()
+                    .or_else(|| words["en"].as_str())?
+                    .trim(),
+            );
+        }
         "chat.webcontent" if bank_card(content, &params).is_some() => {
             attachment.url = bank_card(content, &params)?;
             (MessageKind::BankCard, String::new())

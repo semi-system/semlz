@@ -77,6 +77,8 @@ MessageKind toQt(ffi::MessageKind kind)
         return MessageKind::BankCard;
     case ffi::MessageKind::Drawn:
         return MessageKind::Drawn;
+    case ffi::MessageKind::Poll:
+        return MessageKind::Poll;
     }
     Q_UNREACHABLE_RETURN(MessageKind::Unsupported);
 }
@@ -799,6 +801,87 @@ quint64 CoreClient::sendRecording(const QString &account, const QString &convers
 quint64 CoreClient::readVoice(const QString &account, qint64 localId)
 {
     return (*d->core)->read_voice(Utf8(account), localId);
+}
+
+static PollState pollFrom(const ffi::PollItem &item)
+{
+    PollState poll{.id = item.id, .question = toQt(item.question), .options = {}, .voters = int(item.voters),
+                   .rules = {.several = item.rules.several, .extendable = item.rules.extendable, .anonymous = item.rules.anonymous,
+                             .hidden = item.rules.hidden, .closes = item.rules.closes_ms},
+                   .closed = item.closed, .ours = item.ours, .created = item.created_ms};
+    for (const ffi::PollOptionItem &one : item.options) {
+        PollOption option{.id = one.id, .text = toQt(one.text), .votes = int(one.votes), .ours = one.ours, .voters = {}};
+        for (const rust::String &voter : one.voters)
+            option.voters.append(toQt(voter));
+        poll.options.append(option);
+    }
+    return poll;
+}
+
+static rust::Vec<std::int64_t> toRust(const QList<qint64> &list)
+{
+    rust::Vec<std::int64_t> items;
+    for (const qint64 item : list)
+        items.push_back(item);
+    return items;
+}
+
+quint64 CoreClient::loadBoard(const QString &account, const QString &group)
+{
+    return (*d->core)->load_board(Utf8(account), Utf8(group));
+}
+
+QList<BoardEntry> CoreClient::takeBoard(quint64 request)
+{
+    QList<BoardEntry> entries;
+    for (const ffi::BoardEntry &item : (*d->core)->take_board(request))
+        entries.append({.poll = pollFrom(item.poll), .note = toQt(item.note), .text = toQt(item.text), .creator = toQt(item.creator),
+                        .ours = item.ours, .created = item.created_ms});
+    return entries;
+}
+
+quint64 CoreClient::loadPoll(const QString &account, qint64 poll)
+{
+    return (*d->core)->load_poll(Utf8(account), poll);
+}
+
+PollState CoreClient::takePoll(quint64 request)
+{
+    return pollFrom((*d->core)->take_poll(request));
+}
+
+quint64 CoreClient::createPoll(const QString &account, const QString &group, const QString &question, const QStringList &options,
+                               const PollRules &rules)
+{
+    return (*d->core)->create_poll(Utf8(account), Utf8(group), Utf8(question), toRust(options),
+                                   {.several = rules.several, .extendable = rules.extendable, .anonymous = rules.anonymous,
+                                    .hidden = rules.hidden, .closes_ms = rules.closes});
+}
+
+quint64 CoreClient::vote(const QString &account, const QString &group, qint64 poll, const QList<qint64> &options)
+{
+    return (*d->core)->vote(Utf8(account), Utf8(group), poll, toRust(options));
+}
+
+quint64 CoreClient::addPollOption(const QString &account, const QString &group, qint64 poll, const QString &text,
+                                  const QList<qint64> &chosen)
+{
+    return (*d->core)->add_poll_option(Utf8(account), Utf8(group), poll, Utf8(text), toRust(chosen));
+}
+
+quint64 CoreClient::closePoll(const QString &account, const QString &group, qint64 poll)
+{
+    return (*d->core)->close_poll(Utf8(account), Utf8(group), poll);
+}
+
+quint64 CoreClient::saveNote(const QString &account, const QString &group, const QString &note, const QString &text)
+{
+    return (*d->core)->save_note(Utf8(account), Utf8(group), Utf8(note), Utf8(text));
+}
+
+quint64 CoreClient::removeNote(const QString &account, const QString &group, const QString &note)
+{
+    return (*d->core)->remove_note(Utf8(account), Utf8(group), Utf8(note));
 }
 
 quint64 CoreClient::loadReminders(const QString &account, const QString &conversationKey)

@@ -43,6 +43,12 @@ checked in a group made for testing on 2026-12-27.
 
 ## Task 4: polls and notes of a group
 
+`im_model::{Poll, PollRules, Note, BoardItem}`; `im_chat::{board, create_poll, poll, vote, add_option, close_poll, save_note}`; `Engine::{load_board, load_poll, board_act}`.
+
+- [x] A poll is a message whose answers are loaded when it is shown, and again when the group hears of a change. What was done to it is a notice.
+- [x] Several answers, answers by everyone, hidden names, hidden results, and an end; closing takes a second press.
+- [x] The board of a group lists polls and notes. Both were tried at the real service.
+
 ## Task 5: videos are sent as videos
 
 - [ ] First picture, size and length come from `im-codec`; what cannot be read goes as a file, as today.

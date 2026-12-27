@@ -9,6 +9,7 @@ Rectangle {
     required property MessageModel messages
     required property ConversationModel conversations
     required property Groups groups
+    required property Board board
     required property string title
     required property string face
     readonly property string key: messages.conversationKey
@@ -17,7 +18,7 @@ Rectangle {
     readonly property bool owns: group.role === Groups.Owner
     readonly property bool pinned: conversations.revision >= 0 && conversations.isPinned(key)
     readonly property bool muted: conversations.revision >= 0 && conversations.isMuted(key)
-    // "", "members", "settings" or "shared".
+    // "", "members", "settings", "board" or "shared".
     property string page
     property bool renaming
     signal closeChosen()
@@ -30,6 +31,9 @@ Rectangle {
     signal filmChosen(SharedModel shared, var localId, string url)
     signal linkChosen(string url)
     signal messageChosen(var localId)
+    signal pollWanted()
+    // A new note without an id.
+    signal noteWanted(string note, string text)
 
     readonly property var settings: [
         { setting: Groups.JoinApproval, text: Words.of("group.setting.approval") },
@@ -344,6 +348,7 @@ Rectangle {
             verticalAlignment: Text.AlignVCenter
             text: panel.page === "members" ? Words.of("group.members", { count: panel.group.total ?? 0 })
                   : panel.page === "settings" ? Words.of("group.settings")
+                  : panel.page === "board" ? Words.of("board.title")
                   : panel.page === "shared" ? Words.of("shared.title")
                   : Words.of(panel.isGroup ? "group.title" : "details.title")
             color: Theme.text
@@ -541,6 +546,13 @@ Rectangle {
                 drawing: "people"
                 text: Words.of("group.members", { count: panel.group.total ?? 0 })
                 onClicked: panel.page = "members"
+            }
+            Entry {
+                objectName: "showBoard"
+                visible: panel.isGroup
+                drawing: "note"
+                text: Words.of("board.title")
+                onClicked: panel.page = "board"
             }
             Heading {
                 visible: panel.isGroup && ((panel.group.link ?? "") !== "" || (panel.group.manages ?? false))
@@ -756,6 +768,117 @@ Rectangle {
                         sure.active = true;
                     }
                 }
+            }
+        }
+    }
+
+    Loader {
+        anchors { left: parent.left; right: parent.right; top: top.bottom; bottom: parent.bottom }
+        active: panel.page === "board"
+        sourceComponent: ListView {
+            id: entries
+            objectName: "board"
+            clip: true
+            spacing: 10
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: ScrollBar {}
+            model: panel.board.items
+            header: Row {
+                x: 16
+                height: 46
+                spacing: 8
+                ActionButton {
+                    objectName: "boardPoll"
+                    implicitHeight: 34
+                    text: Words.of("poll.create")
+                    onClicked: panel.pollWanted()
+                }
+                ActionButton {
+                    objectName: "boardNote"
+                    implicitHeight: 34
+                    text: Words.of("note.create")
+                    onClicked: panel.noteWanted("", "")
+                }
+            }
+            delegate: Item {
+                id: entry
+                required property var modelData
+                width: ListView.view.width
+                height: inside.implicitHeight + 24
+                Rectangle {
+                    x: 16
+                    width: parent.width - 32
+                    height: parent.height
+                    radius: 12
+                    color: Theme.card
+                    border { width: 1; color: Theme.line }
+                }
+                Loader {
+                    id: inside
+                    x: 28
+                    y: 12
+                    width: parent.width - 56
+                    sourceComponent: entry.modelData.poll ? pollEntry : noteEntry
+                }
+                Component {
+                    id: pollEntry
+                    PollCard {
+                        board: panel.board
+                        poll: entry.modelData.poll
+                        room: entry.width - 56
+                    }
+                }
+                Component {
+                    id: noteEntry
+                    Column {
+                        spacing: 6
+                        Text {
+                            width: parent.width
+                            text: entry.modelData.text
+                            textFormat: Text.PlainText
+                            wrapMode: Text.Wrap
+                            color: Theme.text
+                            font.pixelSize: 14
+                        }
+                        Item {
+                            width: parent.width
+                            height: 34
+                            Text {
+                                anchors { left: parent.left; right: tools.left; verticalCenter: parent.verticalCenter }
+                                text: [entry.modelData.by, entry.modelData.time].filter(part => part).join(" · ")
+                                textFormat: Text.PlainText
+                                elide: Text.ElideRight
+                                color: Theme.dim
+                                font.pixelSize: 12
+                            }
+                            Row {
+                                id: tools
+                                visible: entry.modelData.ours || (panel.group.manages ?? false)
+                                anchors.right: parent.right
+                                IconButton {
+                                    objectName: "editNote"
+                                    drawing: "pencil"
+                                    drawingSize: 16
+                                    text: Words.of("note.edit")
+                                    onClicked: panel.noteWanted(entry.modelData.note, entry.modelData.text)
+                                }
+                                SureButton {
+                                    objectName: "removeNote"
+                                    enabled: !panel.board.busy
+                                    text: Words.of("note.remove")
+                                    onConfirmed: panel.board.removeNote(entry.modelData.note)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Text {
+                anchors.centerIn: parent
+                visible: entries.count === 0
+                text: Words.of(panel.board.loading ? "app.loading" : "board.none")
+                color: Theme.dim
+                font.pixelSize: 14
             }
         }
     }

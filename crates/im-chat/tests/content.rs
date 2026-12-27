@@ -234,6 +234,43 @@ fn a_card_leads_to_the_person_and_a_place_to_a_map() {
 }
 
 #[test]
+fn a_poll_carries_its_number() {
+    let params = |id: &Value| {
+        json!({"pollId": id, "question": "Đi đâu?", "msg": {"vi": "An đã bình chọn", "en": "An voted"}})
+            .to_string()
+    };
+    let read = |action: &str, id: &Value| {
+        read(
+            "group.poll",
+            json!({"action": action, "params": params(id)}),
+        )
+    };
+    let new = read("create", &json!(72));
+    assert_eq!((new.kind, &*new.body), (MessageKind::Poll, "Đi đâu?"));
+    assert_eq!(new.attachment.unwrap().size, 72);
+    let changed = read("vote", &json!(72));
+    assert_eq!(
+        (changed.kind, &*changed.body),
+        (MessageKind::Notice, "An đã bình chọn")
+    );
+    assert_eq!(read("create", &json!("x")).kind, MessageKind::Unsupported);
+}
+
+#[test]
+fn a_poll_is_from_whoever_asked() {
+    let from = |uid: i64| {
+        let params = json!({"pollId": 72, "question": "Đi đâu?", "uid": uid}).to_string();
+        let mut entry = entry("group.poll", json!({"action": "create", "params": params}));
+        entry["uidFrom"] = json!("0");
+        entry["idTo"] = json!("9");
+        let message = parse_messages(&json!({"groupMsgs": [entry]}), "1000001", true).remove(0);
+        (message.sender_id, message.outgoing)
+    };
+    assert_eq!(from(1_000_001), ("1000001".into(), true));
+    assert_eq!(from(1_000_002), ("1000002".into(), false));
+}
+
+#[test]
 fn what_only_the_service_can_draw_is_named() {
     let params =
         json!({"customMsg": {"msg": {"vi": "Tài khoản ngân hàng", "en": "Bank card"}}}).to_string();

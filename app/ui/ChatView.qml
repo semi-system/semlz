@@ -98,6 +98,12 @@ Rectangle {
             view.messages.conversationKey = key;
         }
     }
+    readonly property Board board: Board {
+        messages: view.messages
+        contacts: view.contacts
+        open: panel.item?.page === "board"
+        onFailed: view.toldOf("board.failed")
+    }
     PersonCard {
         people: view.finder
         contacts: view.contacts
@@ -391,6 +397,7 @@ Rectangle {
                 anchors { left: parent.left; right: parent.right; top: strip.bottom; bottom: composer.top; bottomMargin: 8 }
                 model: view.messages
                 voices: voicePlayer
+                board: view.board
                 canSend: composer.ready
                 onRetryChosen: localId => view.messages.retry(localId)
                 onRevealChosen: (localId, shown) => view.messages.reveal(localId, shown)
@@ -489,6 +496,9 @@ Rectangle {
                 onScreenTroubled: view.screenTroubled()
                 onRecordingTroubled: trouble => view.recordingTroubled(trouble)
                 onReminderWanted: reminderDialog.active = true
+                grouped: view.messages.conversationKey.startsWith("g:")
+                onPollWanted: pollDialog.active = true
+                onNoteWanted: noteDialog.write("", "")
                 onContactWanted: {
                     contactDialog.active = true;
                     contactDialog.item.open();
@@ -515,6 +525,7 @@ Rectangle {
             messages: view.messages
             conversations: view.conversations
             groups: view.groups
+            board: view.board
             title: view.title
             face: view.face
             onCloseChosen: panel.wanted = false
@@ -541,11 +552,40 @@ Rectangle {
                 filmViewer.active = true;
             }
             onLinkChosen: url => view.openLink(url)
+            onPollWanted: pollDialog.active = true
+            onNoteWanted: (note, text) => noteDialog.write(note, text)
             onMessageChosen: localId => view.messages.openAt(view.messages.conversationKey, localId)
             onTextCopied: text => {
                 view.messages.copyWords(text);
                 view.toldOf("group.linkCopied");
             }
+        }
+    }
+    Loader {
+        id: pollDialog
+        active: false
+        sourceComponent: PollDialog {
+            board: view.board
+            visible: true
+            onClosed: pollDialog.active = false
+        }
+    }
+    Loader {
+        id: noteDialog
+        property string note
+        property string text
+        function write(id, words) {
+            note = id;
+            text = words;
+            active = true;
+        }
+        active: false
+        sourceComponent: NoteDialog {
+            board: view.board
+            note: noteDialog.note
+            text: noteDialog.text
+            visible: true
+            onClosed: noteDialog.active = false
         }
     }
     Loader {

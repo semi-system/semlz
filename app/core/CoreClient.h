@@ -35,7 +35,7 @@ struct LoginStatus
 };
 
 // The same order as in the engine's MessageKind.
-enum class MessageKind { Text, Unsupported, Photo, Sticker, File, Voice, Video, Gif, Link, Notice, Contact, Location, Reminder, BankCard, Drawn };
+enum class MessageKind { Text, Unsupported, Photo, Sticker, File, Voice, Video, Gif, Link, Notice, Contact, Location, Reminder, BankCard, Drawn, Poll };
 
 struct ConversationRow
 {
@@ -81,6 +81,47 @@ struct Person
     bool isBlocked = false;
     QString words; // said with a request
     bool received = false; // Of a request: by them, or else by us.
+};
+
+struct PollOption
+{
+    qint64 id = 0;
+    QString text;
+    int votes = 0;
+    bool ours = false;
+    QStringList voters; // the ids of the others
+};
+
+struct PollRules
+{
+    bool several = false;    // More than one answer can be chosen.
+    bool extendable = false; // Everyone can add answers.
+    bool anonymous = false;  // Nobody learns who chose what.
+    bool hidden = false;     // The result is only shown to those who have chosen.
+    qint64 closes = 0;       // 0 if it stays open.
+};
+
+struct PollState
+{
+    qint64 id = 0; // 0 if there is none
+    QString question;
+    QList<PollOption> options;
+    int voters = 0;
+    PollRules rules;
+    bool closed = false;
+    bool ours = false;
+    qint64 created = 0;
+};
+
+// A poll, or else a note.
+struct BoardEntry
+{
+    PollState poll;
+    QString note;
+    QString text;
+    QString creator;
+    bool ours = false;
+    qint64 created = 0;
 };
 
 struct GroupMember
@@ -443,6 +484,20 @@ public:
     // Closes the microphone and sends what was said.
     quint64 sendRecording(const QString &account, const QString &conversationKey);
     // What everyone in the conversation is reminded of. All three end with the list as it is then; works once.
+    // Polls and notes of a group.
+    quint64 loadBoard(const QString &account, const QString &group);
+    QList<BoardEntry> takeBoard(quint64 request);
+    quint64 loadPoll(const QString &account, qint64 poll);
+    PollState takePoll(quint64 request);
+    quint64 createPoll(const QString &account, const QString &group, const QString &question, const QStringList &options,
+                       const PollRules &rules);
+    // Chooses exactly these answers, or none.
+    quint64 vote(const QString &account, const QString &group, qint64 poll, const QList<qint64> &options);
+    quint64 addPollOption(const QString &account, const QString &group, qint64 poll, const QString &text, const QList<qint64> &chosen);
+    quint64 closePoll(const QString &account, const QString &group, qint64 poll);
+    // A new one if `note` is empty.
+    quint64 saveNote(const QString &account, const QString &group, const QString &note, const QString &text);
+    quint64 removeNote(const QString &account, const QString &group, const QString &note);
     quint64 loadReminders(const QString &account, const QString &conversationKey);
     quint64 createReminder(const QString &account, const QString &conversationKey, const QString &title, qint64 start, int repeat);
     quint64 removeReminder(const QString &account, const QString &conversationKey, const QString &id);
@@ -488,7 +543,7 @@ signals:
     void contactsChanged(const QString &account);
     void messagesChanged(const QString &account, const QString &conversationKey);
     void typing(const QString &account, const QString &conversationKey);
-    // Somewhere there is a reminder more or less.
+    // Somewhere there is a reminder more or less, or a poll or a note has changed.
     void remindersChanged(const QString &account);
     void progressed(quint64 request);
     // Files on their way out have moved on.

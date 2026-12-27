@@ -1,0 +1,32 @@
+{
+  "what": "Adds answers to a poll",
+  "seen": "2026-12-27",
+  "request": {
+    "method": "GET",
+    "params": {
+      "new_options": "[{\"content\":\"<text 2>\",\"voted\":false}]",
+      "poll_id": 1000000072,
+      "voted_option_ids": [
+        1000000070
+      ]
+    },
+    "path": "/api/poll/option/add",
+    "service": "group"
+  },
+  "response": {
+    "options": [
+      {
+        "content": "<text 3>",
+        "option_id": 1000000070,
+        "voted": true,
+        "voters": [
+          "100000000000000067"
+        ],
+        "votes": 1
+      }
+    ]
+  },
+  "notes": [
+    "`new_options` is JSON as text: `[{\"voted\": false, \"content\": \"…\"}]`."
+  ]
+}

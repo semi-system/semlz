@@ -1,6 +1,7 @@
 //! Messages: reading what the server sends, and sending our own.
 
 mod bank_card;
+mod board;
 mod content;
 mod history;
 mod parse;
@@ -14,6 +15,7 @@ mod stickers;
 mod voice;
 
 pub use bank_card::{BankCard, parse_bank_card};
+pub use board::{add_option, board, close_poll, create_poll, poll, save_note, vote};
 pub use content::{parse_stored, sticker_url};
 pub use history::{group_history, preload};
 pub use parse::parse_messages;

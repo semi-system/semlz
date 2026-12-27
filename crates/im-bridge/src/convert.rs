@@ -1,8 +1,8 @@
 use im_engine::{AccountInfo, AccountStatus, Change, LoginState};
 use im_model::{
-    Attachment, Contact, ConversationId, ConversationKind, ConversationSummary, Gender, GroupInfo,
-    GroupSetting, Label, Member, MessageKind, MessageRow, MessageState, Person, Quote, Reached,
-    Role,
+    Attachment, BoardItem, Contact, ConversationId, ConversationKind, ConversationSummary, Gender,
+    GroupInfo, GroupSetting, Label, Member, MessageKind, MessageRow, MessageState, Note, Person,
+    Poll, Quote, Reached, Role,
 };
 
 use crate::ffi;
@@ -88,6 +88,47 @@ pub(crate) fn group_item(group: &GroupInfo) -> ffi::GroupItem {
             .collect(),
         link: group.link.clone(),
         waiting: member_items(&group.waiting),
+    }
+}
+
+pub(crate) fn poll_item(poll: Poll) -> ffi::PollItem {
+    let options = poll.options.into_iter().map(|option| ffi::PollOptionItem {
+        id: option.id,
+        text: option.text,
+        votes: option.votes,
+        ours: option.ours,
+        voters: option.voters,
+    });
+    ffi::PollItem {
+        id: poll.id,
+        question: poll.question,
+        options: options.collect(),
+        voters: poll.voters,
+        rules: ffi::PollRulesItem {
+            several: poll.rules.several,
+            extendable: poll.rules.extendable,
+            anonymous: poll.rules.anonymous,
+            hidden: poll.rules.hidden,
+            closes_ms: poll.rules.closes_ms,
+        },
+        closed: poll.closed,
+        ours: poll.ours,
+        created_ms: poll.created_ms,
+    }
+}
+
+pub(crate) fn board_entry(item: BoardItem) -> ffi::BoardEntry {
+    let (poll, note) = match item {
+        BoardItem::Poll(poll) => (poll, Note::default()),
+        BoardItem::Note(note) => (Poll::default(), note),
+    };
+    ffi::BoardEntry {
+        poll: poll_item(poll),
+        note: note.id,
+        text: note.text,
+        creator: note.creator,
+        ours: note.ours,
+        created_ms: note.created_ms,
     }
 }
 
@@ -273,6 +314,7 @@ fn kind_item(kind: MessageKind) -> ffi::MessageKind {
         MessageKind::Reminder => ffi::MessageKind::Reminder,
         MessageKind::BankCard => ffi::MessageKind::BankCard,
         MessageKind::Drawn => ffi::MessageKind::Drawn,
+        MessageKind::Poll => ffi::MessageKind::Poll,
     }
 }
 

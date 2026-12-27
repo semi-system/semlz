@@ -168,17 +168,24 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 | [POST /api/group/typing](http/group/group.typing.json) | Tells a group that we are typing | 2026-12-27 | [receipts.rs](../crates/im-chat/src/receipts.rs) |
 | [POST /api/group/undomsg](http/group/group.undomsg.json) | Recalls a message of ours in a group | 2026-12-27 | [remove.rs](../crates/im-chat/src/remove.rs) |
 | [POST /api/group/updateinfo](http/group/group.updateinfo.json) | Gives a group another name | 2026-12-27 | [groups.rs](../crates/im-contacts/src/groups.rs) |
+| [POST /api/poll/create](http/group/poll.create.json) | Asks a group a question | 2026-12-27 | [board.rs](../crates/im-chat/src/board.rs) |
+| [POST /api/poll/detail](http/group/poll.detail.json) | A poll with its answers and who chose them | 2026-12-27 | [board.rs](../crates/im-chat/src/board.rs) |
+| [POST /api/poll/end](http/group/poll.end.json) | Closes a poll for good | 2026-12-27 | [board.rs](../crates/im-chat/src/board.rs) |
+| [GET /api/poll/option/add](http/group/poll.option.add.json) | Adds answers to a poll | 2026-12-27 | [board.rs](../crates/im-chat/src/board.rs) |
+| [GET /api/poll/vote](http/group/poll.vote.json) | Chooses answers of a poll | 2026-12-27 | [board.rs](../crates/im-chat/src/board.rs) |
 
 ### HTTP, service `group_board`
 
 | Sample | What for | Seen for real | Code |
 |---|---|---|---|
+| [GET /api/board/list](http/group_board/board.list.json) | Polls and notes of a group | 2026-12-27 | [board.rs](../crates/im-chat/src/board.rs) |
 | [GET /api/board/listReminder](http/group_board/board.listReminder.json) | Reminders of a group | no | [reminders.rs](../crates/im-chat/src/reminders.rs) |
 | [POST /api/board/oneone/create](http/group_board/board.oneone.create.json) | Makes a reminder for two people | 2026-12-27 | [reminders.rs](../crates/im-chat/src/reminders.rs) |
 | [GET /api/board/oneone/list](http/group_board/board.oneone.list.json) | Reminders of a conversation of two | 2026-12-27 | [reminders.rs](../crates/im-chat/src/reminders.rs) |
 | [POST /api/board/oneone/remove](http/group_board/board.oneone.remove.json) | Removes a reminder of two people | 2026-12-27 | [reminders.rs](../crates/im-chat/src/reminders.rs) |
-| [POST /api/board/topic/createv2](http/group_board/board.topic.createv2.json) | Makes a reminder in a group | no | [reminders.rs](../crates/im-chat/src/reminders.rs) |
-| [POST /api/board/topic/remove](http/group_board/board.topic.remove.json) | Removes a reminder in a group | no | [reminders.rs](../crates/im-chat/src/reminders.rs) |
+| [POST /api/board/topic/createv2](http/group_board/board.topic.createv2.json) | Writes a note for a group, or a reminder | 2026-12-27 | [board.rs](../crates/im-chat/src/board.rs), [reminders.rs](../crates/im-chat/src/reminders.rs) |
+| [POST /api/board/topic/remove](http/group_board/board.topic.remove.json) | Removes a note or a reminder of a group | 2026-12-27 | [reminders.rs](../crates/im-chat/src/reminders.rs) |
+| [POST /api/board/topic/updatev2](http/group_board/board.topic.updatev2.json) | Changes a note of a group | 2026-12-27 | [board.rs](../crates/im-chat/src/board.rs) |
 
 ### HTTP, service `label`
 

@@ -65,6 +65,8 @@ struct Group {
     /// Those who want to join: ids and names.
     waiting: Vec<(String, String)>,
     avatar: String,
+    /// As in `contract/http/group_board/board.list.json`.
+    board: Vec<Value>,
 }
 
 #[derive(Default)]
@@ -558,6 +560,16 @@ impl Inner {
         id
     }
 
+    /// Tells a group what happened to a poll. The service itself is the sender.
+    fn push_poll(&mut self, owner: &str, group: &str, content: &Value) {
+        self.deliver(
+            owner,
+            "0",
+            group,
+            json!({"msgType": "group.poll", "content": content}),
+        );
+    }
+
     fn deliver_reaction(&mut self, owner: &str, from: &str, to: &str, content: &str) {
         self.next_id += 1;
         let entry = json!({"msgId": self.next_id.to_string(), "uidFrom": from, "idTo": to,
@@ -1000,6 +1012,7 @@ fn new_group(
         link: String::new(),
         waiting: vec![],
         avatar: String::new(),
+        board: vec![],
     }
 }
 
@@ -1007,6 +1020,112 @@ fn tell_of_group(user: &mut User, group: &str, act: &str) {
     let data = json!({"groupId": group}).to_string();
     let control = json!({"content": {"act_type": "group", "act": act, "data": data}});
     user.tell(601, &json!({"controls": [control]}));
+}
+
+impl Inner {
+    /// Polls and notes. See `contract/http/group` and `contract/http/group_board`.
+    fn put_up(&mut self, uid: &str, path: &str, body: &Value) -> Option<Value> {
+        let sent = |data: Value| Some(json!({"error_code": 0, "data": data}));
+        if !path.starts_with("/api/poll/") && !path.starts_with("/api/board/") {
+            return None;
+        }
+        self.next_id += 1;
+        let number = 700_000 + self.next_id;
+        let user = self.users.get_mut(uid)?;
+        if user.refuse.is_some() && !path.ends_with("/list") {
+            return None;
+        }
+        let name = user.name.clone();
+        if let Some(act) = path.strip_prefix("/api/poll/") {
+            if act == "create" {
+                let texts = body["options"].as_array()?.iter().enumerate();
+                let options = texts.map(|(place, text)| {
+                    json!({"option_id": number * 10 + place as u64, "content": text, "votes": 0, "voted": false, "voters": []})
+                });
+                let mut poll = body.clone();
+                poll["poll_id"] = json!(number);
+                poll["options"] = options.collect();
+                poll["creator"] = json!(uid);
+                poll["closed"] = json!(false);
+                poll["num_vote"] = json!(0);
+                poll["created_time"] = json!(1);
+                let group = body["group_id"].as_str()?.to_owned();
+                let home = user.groups.iter_mut().find(|one| one.id == group)?;
+                home.board.insert(0, json!({"boardType": 3, "data": poll}));
+                let params = json!({"pollId": number, "uid": uid, "question": body["question"], "groupId": group, "msg": {"vi": "x"}});
+                let content = json!({"action": "create", "params": params.to_string()});
+                self.push_poll(uid, &group, &content);
+                return sent(poll);
+            }
+            let boards = user
+                .groups
+                .iter_mut()
+                .map(|group| (group.id.clone(), &mut group.board));
+            let mut items =
+                boards.flat_map(|(id, board)| board.iter_mut().map(move |item| (id.clone(), item)));
+            let (group, item) =
+                items.find(|(_, item)| item["data"]["poll_id"] == body["poll_id"])?;
+            let poll = &mut item["data"];
+            if act == "detail" {
+                return sent(poll.clone());
+            }
+            if poll["closed"] == true {
+                return Some(json!({"error_code": 1}));
+            }
+            match act {
+                "vote" => {
+                    let chosen = body["option_ids"].as_array()?;
+                    for option in poll["options"].as_array_mut()? {
+                        let ours = chosen.contains(&option["option_id"]);
+                        option["voted"] = json!(ours);
+                        option["votes"] = json!(u8::from(ours));
+                        option["voters"] = if ours { json!([uid]) } else { json!([]) };
+                    }
+                    poll["num_vote"] = json!(u8::from(!chosen.is_empty()));
+                }
+                "option/add" => {
+                    let new: Value = serde_json::from_str(body["new_options"].as_str()?).ok()?;
+                    let option = json!({"option_id": number * 10, "content": new[0]["content"], "votes": 0, "voted": false, "voters": []});
+                    poll["options"].as_array_mut()?.push(option);
+                }
+                "end" => poll["closed"] = json!(true),
+                _ => return None,
+            }
+            let words = format!("{name} đã thay đổi bình chọn");
+            let params = json!({"pollId": body["poll_id"], "uid": uid, "question": poll["question"], "msg": {"vi": words}});
+            let content = json!({"action": act, "params": params.to_string()});
+            let answer = json!({"options": poll["options"]});
+            self.push_poll(uid, &group, &content);
+            return sent(answer);
+        }
+        let group = body["group_id"]
+            .as_str()
+            .or_else(|| body["grid"].as_str())?;
+        let board = &mut user.groups.iter_mut().find(|one| one.id == group)?.board;
+        let note = json!({"id": body["topicId"].as_str().map_or(number.to_string(), Into::into), "params": body["params"],
+            "creatorId": uid, "createTime": 1, "startTime": body["startTime"]});
+        let answer = match path {
+            "/api/board/list" => json!({"count": board.len(), "items": board}),
+            "/api/board/listReminder" => json!([]),
+            "/api/board/topic/createv2" => {
+                board.insert(0, json!({"boardType": 1, "data": note}));
+                note
+            }
+            "/api/board/topic/updatev2" => {
+                let old = board
+                    .iter_mut()
+                    .find(|item| item["data"]["id"] == body["topicId"])?;
+                old["data"] = note.clone();
+                note
+            }
+            "/api/board/topic/remove" => {
+                board.retain(|item| item["data"]["id"] != body["topicId"]);
+                json!("")
+            }
+            _ => return None,
+        };
+        sent(answer)
+    }
 }
 
 /// Members, settings and links of groups. See `contract/http/group`.
@@ -1307,7 +1426,8 @@ async fn service(
         let reminded = listen(user, &path, &body)
             .or_else(|| remind(user, &path, &body))
             .or_else(|| acquaint(user, &path, &body))
-            .or_else(|| gather(user, &uid, &path, &body));
+            .or_else(|| gather(user, &uid, &path, &body))
+            .or_else(|| state.put_up(&uid, &path, &body));
         let user = &state.users[&uid];
         let (delay, mut lose) = (user.delay, false);
         let answer = if user.expired {
