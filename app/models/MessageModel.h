@@ -37,7 +37,7 @@ class MessageModel : public RowModel
     Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
 
 public:
-    enum Role { LocalIdRole = Qt::UserRole, BodyRole, SenderNameRole, SenderAvatarRole, TimestampRole, TimeRole,
+    enum Role { LocalIdRole = Qt::UserRole, BodyRole, SenderNameRole, SenderIdRole, SenderAvatarRole, TimestampRole, TimeRole,
                 OutgoingRole, StateRole, SupportedRole, FirstInGroupRole, LastInGroupRole, DayRole,
                 RecalledRole, RevealedRole, RevealableRole, KindRole, NameRole, DetailRole, UrlRole, FaceRole, MomentRole, BankCardRole, VoiceWordsRole,
                 QuoteNameRole, QuoteTextRole, PicturesRole, ReactionsRole, ProgressRole, OnServerRole, AnswerableRole, ForwardableRole,

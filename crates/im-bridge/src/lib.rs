@@ -10,14 +10,14 @@ use std::sync::{Arc, Once};
 
 use cxx::UniquePtr;
 use im_engine::{
-    Engine, EngineConfig, Frame, LabelChange, LoginId, PhoneLogin, Repeat, RequestId,
-    StickerChoice, Waker, keep_log, sticker_url,
+    Engine, EngineConfig, Frame, FriendAct, FriendRequest, LabelChange, LoginId, PhoneLogin,
+    Repeat, RequestId, StickerChoice, Waker, keep_log, sticker_url,
 };
 use im_model::{AccountId, ConversationId, ErrorCode, Label, Mention, StickerId, Style};
 
 use convert::{
     account_item, change_item, contact_item, conversation_item, hit_item, label_item, login_item,
-    message_item, parse_key,
+    message_item, parse_key, person_item,
 };
 
 #[cxx::bridge(namespace = "im::ffi")]
@@ -48,6 +48,34 @@ mod ffi {
         playing: bool,
         position_ms: u32,
         duration_ms: u32,
+    }
+
+    #[derive(Clone)]
+    struct PersonItem {
+        /// Empty if there is nobody.
+        id: String,
+        name: String,
+        own_name: String,
+        avatar: String,
+        about: String,
+        birthday: String,
+        is_friend: bool,
+        is_blocked: bool,
+        /// What was said with a request.
+        words: String,
+        /// Of a request: by them, or else by us.
+        received: bool,
+    }
+
+    enum FriendDeed {
+        Ask,
+        TakeBack,
+        Accept,
+        Reject,
+        Remove,
+        Block,
+        Unblock,
+        Rename,
     }
 
     struct FilmItem {
@@ -388,6 +416,14 @@ mod ffi {
             category: u32,
             style: u32,
         ) -> u64;
+        /// `phone` has to be a whole number. The answer is collected with `take_person`.
+        fn find_person(self: &Core, account: &str, phone: &str) -> u64;
+        fn load_person(self: &Core, account: &str, id: &str) -> u64;
+        fn take_person(self: &Core, request: u64) -> PersonItem;
+        fn load_friend_requests(self: &Core, account: &str) -> u64;
+        fn take_friend_requests(self: &Core, request: u64) -> Vec<PersonItem>;
+        /// `words` go with `Ask`, and are the name for `Rename`, where none takes it away.
+        fn befriend(self: &Core, account: &str, id: &str, deed: FriendDeed, words: &str) -> u64;
         /// Sends what a message says to all of these conversations.
         fn forward(self: &Core, account: &str, local_id: i64, conversations: Vec<String>) -> u64;
         /// `person` is their id.
@@ -701,6 +737,57 @@ impl Core {
         self.command(account, conversation, |engine, account, to| {
             engine.send_sticker(account, to, sticker)
         })
+    }
+
+    fn find_person(&self, account: &str, phone: &str) -> RequestId {
+        self.account_command(account, |engine, account| {
+            engine.find_person(account, phone)
+        })
+    }
+
+    fn load_person(&self, account: &str, id: &str) -> RequestId {
+        self.account_command(account, |engine, account| engine.load_person(account, id))
+    }
+
+    fn take_person(&self, request: RequestId) -> ffi::PersonItem {
+        let person = guard(|| self.engine.take_person(request))
+            .flatten()
+            .flatten();
+        person_item(&person.unwrap_or_default(), "", false)
+    }
+
+    fn load_friend_requests(&self, account: &str) -> RequestId {
+        self.account_command(account, Engine::load_friend_requests)
+    }
+
+    fn take_friend_requests(&self, request: RequestId) -> Vec<ffi::PersonItem> {
+        let requests = guard(|| self.engine.take_friend_requests(request)).flatten();
+        let requests = requests.unwrap_or_default();
+        let items = |list: &[FriendRequest], received| {
+            let items = list.iter();
+            let items = items.map(|one| person_item(&one.person, &one.message, received));
+            items.collect::<Vec<_>>()
+        };
+        [
+            items(&requests.received, true),
+            items(&requests.sent, false),
+        ]
+        .concat()
+    }
+
+    fn befriend(&self, account: &str, id: &str, deed: ffi::FriendDeed, words: &str) -> RequestId {
+        let act = match deed {
+            ffi::FriendDeed::Ask => FriendAct::Ask(words.into()),
+            ffi::FriendDeed::TakeBack => FriendAct::TakeBack,
+            ffi::FriendDeed::Accept => FriendAct::Accept,
+            ffi::FriendDeed::Reject => FriendAct::Reject,
+            ffi::FriendDeed::Remove => FriendAct::Remove,
+            ffi::FriendDeed::Block => FriendAct::Block,
+            ffi::FriendDeed::Unblock => FriendAct::Unblock,
+            ffi::FriendDeed::Rename => FriendAct::Rename(words.into()),
+            _ => return guard(|| self.engine.reject(ErrorCode::Rejected)).unwrap_or_default(),
+        };
+        self.account_command(account, |engine, account| engine.befriend(account, id, act))
     }
 
     fn forward(&self, account: &str, local_id: i64, conversations: Vec<String>) -> RequestId {

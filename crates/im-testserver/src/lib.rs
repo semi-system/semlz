@@ -88,6 +88,13 @@ struct User {
     /// By `muteType`.
     muted: Vec<(i64, Value)>,
     labels: String,
+    /// People who are no friends: id, name and phone number.
+    strangers: Vec<(String, String, String)>,
+    /// Requests by others and by us: id and words.
+    received: Vec<(String, String)>,
+    asked_friends: Vec<(String, String)>,
+    blocked: Vec<String>,
+    aliases: Vec<(String, String)>,
     /// By the list they are in, with the time.
     marked: Vec<(String, String, i64)>,
     hides_seen: bool,
@@ -222,6 +229,25 @@ impl TestServer {
             .unwrap()
             .groups
             .push(entry);
+    }
+
+    /// Someone the user can find by a phone number.
+    pub fn add_stranger(&self, uid: &str, id: &str, name: &str, phone: &str) {
+        let mut state = self.shared.lock();
+        let user = state.users.get_mut(uid).unwrap();
+        user.strangers.push((id.into(), name.into(), phone.into()));
+    }
+
+    /// One of the strangers wants to become a friend.
+    pub fn ask_friend(&self, uid: &str, id: &str, words: &str) {
+        let mut state = self.shared.lock();
+        let user = state.users.get_mut(uid).unwrap();
+        user.received.push((id.into(), words.into()));
+        let data = json!({"fromUid": id, "toUid": uid, "message": words}).to_string();
+        user.tell(
+            601,
+            &json!({"controls": [{"content": {"act_type": "fr", "act": "req_v2", "data": data}}]}),
+        );
     }
 
     /// `labels` as in `contract/http/label/convlabel.get.json`.
@@ -922,6 +948,98 @@ fn arrange(user: &mut User, path: &str, body: &Value) -> Option<Value> {
     })
 }
 
+/// Friends and requests. See `contract/http/friend`.
+fn acquaint(user: &mut User, path: &str, body: &Value) -> Option<Value> {
+    let id = body["fid"].as_str().or_else(|| body["toid"].as_str());
+    let id = id.unwrap_or_default().to_owned();
+    let about = |user: &User, id: &str| {
+        let friend = user.friends.iter().find(|(friend, _)| friend == id);
+        let stranger = user.strangers.iter().find(|(stranger, ..)| stranger == id);
+        let name = friend
+            .map(|(_, name)| name)
+            .or(stranger.map(|(_, name, _)| name));
+        json!({"userId": id, "displayName": name, "zaloName": name, "avatar": "", "status": "Xin chào", "sdob": "01/02/1990",
+            "isFr": i32::from(friend.is_some()), "isBlocked": i32::from(user.blocked.iter().any(|one| one == id))})
+    };
+    let done = json!({"error_code": 0, "data": ""});
+    Some(match path {
+        "/api/friend/profile/get" => {
+            let phone =
+                |phone: &str| body["phone"] == format!("84{}", phone.trim_start_matches('0'));
+            match user.strangers.iter().find(|(_, _, number)| phone(number)) {
+                Some((id, ..)) => json!({"error_code": 0, "data": about(user, id)}),
+                None => json!({"error_code": 216}),
+            }
+        }
+        "/api/social/friend/getprofiles/v2" => {
+            let asked = body["friend_pversion_map"][0].as_str().unwrap();
+            let id = asked.split('_').next().unwrap();
+            json!({"error_code": 0, "data": {"changed_profiles": {id: about(user, id)}}})
+        }
+        "/api/friend/recommendsv2/list" => {
+            let items = user.received.iter().map(|(id, words)| {
+                let mut person = about(user, id);
+                person["recommType"] = json!(2);
+                person["recommInfo"] = json!({"message": words});
+                json!({"recommItemType": 1, "dataInfo": person})
+            });
+            json!({"error_code": 0, "data": {"recommItems": Value::from_iter(items)}})
+        }
+        "/api/friend/requested/list" => {
+            let entries = user.asked_friends.iter().map(|(id, words)| {
+                let mut person = about(user, id);
+                person["fReqInfo"] = json!({"message": words, "time": -1});
+                (id.clone(), person)
+            });
+            json!({"error_code": 0, "data": Value::Object(entries.collect())})
+        }
+        "/api/friend/sendreq" => {
+            let words = body["msg"].as_str().unwrap().to_owned();
+            user.asked_friends.push((id, words));
+            done
+        }
+        "/api/friend/undo" => {
+            user.asked_friends.retain(|(asked, _)| *asked != id);
+            done
+        }
+        "/api/friend/accept" | "/api/friend/reject" => {
+            user.received.retain(|(from, _)| *from != id);
+            if path.ends_with("accept") {
+                let name = user.strangers.iter().find(|(stranger, ..)| *stranger == id);
+                let name = name.map(|(_, name, _)| name.clone()).unwrap();
+                user.friends.push((id, name));
+            }
+            done
+        }
+        "/api/friend/remove" => {
+            user.friends.retain(|(friend, _)| *friend != id);
+            done
+        }
+        "/api/friend/block" => {
+            user.blocked.push(id);
+            done
+        }
+        "/api/friend/unblock" => {
+            user.blocked.retain(|one| *one != id);
+            done
+        }
+        "/api/alias/list" => {
+            let items = user.aliases.iter();
+            let items = items.map(|(id, name)| json!({"userId": id, "alias": name}));
+            json!({"error_code": 0, "data": {"items": Value::from_iter(items)}})
+        }
+        "/api/alias/update" | "/api/alias/remove" => {
+            let id = body["friendId"].as_str().unwrap().to_owned();
+            user.aliases.retain(|(one, _)| *one != id);
+            if let Some(name) = body["alias"].as_str() {
+                user.aliases.push((id, name.into()));
+            }
+            done
+        }
+        _ => return None,
+    })
+}
+
 async fn service(
     State(shared): State<Arc<Shared>>,
     OriginalUri(uri): OriginalUri,
@@ -957,7 +1075,9 @@ async fn service(
         });
         let arranged = arrange(state.users.get_mut(&uid).unwrap(), &path, &body);
         let user = state.users.get_mut(&uid).unwrap();
-        let reminded = listen(user, &path, &body).or_else(|| remind(user, &path, &body));
+        let reminded = listen(user, &path, &body)
+            .or_else(|| remind(user, &path, &body))
+            .or_else(|| acquaint(user, &path, &body));
         let user = &state.users[&uid];
         let (delay, mut lose) = (user.delay, false);
         let answer = if user.expired {

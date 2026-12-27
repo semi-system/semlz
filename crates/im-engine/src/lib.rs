@@ -31,9 +31,9 @@ use demo::DemoSource;
 pub use im_auth::{AccountSettings, FileSecrets, LoginState, PhoneLogin};
 pub use im_chat::BankCard;
 pub use im_codec::{Film, FilmPicture, FilmState, Output, PlayerState, RecorderState};
-pub use im_contacts::LabelChange;
+pub use im_contacts::{FriendAct, LabelChange};
 pub use im_media::{Frame, Picture};
-pub use im_model::{Reminder, Repeat};
+pub use im_model::{FriendRequest, FriendRequests, Person, Reminder, Repeat};
 use live::{Fetched, Knock, Live, Method, Reminding};
 pub use logbook::keep_log;
 pub use stickers::StickerChoice;
@@ -410,6 +410,41 @@ impl Engine {
         label: Option<i64>,
     ) -> RequestId {
         self.command(|live, request| live.set_label(request, account, id, label))
+    }
+
+    /// Looks for someone by their whole phone number. The server counts such questions. Collect with
+    /// [`Self::take_person`].
+    pub fn find_person(&self, account: &AccountId, phone: &str) -> RequestId {
+        self.command(|live, request| live.find_person(request, account, phone))
+    }
+
+    pub fn load_person(&self, account: &AccountId, id: &str) -> RequestId {
+        self.command(|live, request| live.load_person(request, account, id))
+    }
+
+    /// The inner one is `None` if nobody can be found by that number.
+    pub fn take_person(&self, request: RequestId) -> Option<Option<Person>> {
+        match self.live()?.take_result(request)? {
+            Fetched::Person(person) => Some(person),
+            _ => None,
+        }
+    }
+
+    /// `Change::Contacts` tells when it is time to ask again.
+    pub fn load_friend_requests(&self, account: &AccountId) -> RequestId {
+        self.command(|live, request| live.load_friend_requests(request, account))
+    }
+
+    pub fn take_friend_requests(&self, request: RequestId) -> Option<FriendRequests> {
+        match self.live()?.take_result(request)? {
+            Fetched::Requests(requests) => Some(requests),
+            _ => None,
+        }
+    }
+
+    /// Asks someone to become a friend, answers their request, and so on.
+    pub fn befriend(&self, account: &AccountId, person: &str, act: FriendAct) -> RequestId {
+        self.command(|live, request| live.befriend(request, account, person, act))
     }
 
     /// Creates, changes or removes a label, on every device. Fails with `Rejected` if its name is

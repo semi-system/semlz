@@ -1,7 +1,7 @@
 use im_engine::{AccountInfo, AccountStatus, Change, LoginState};
 use im_model::{
     Attachment, Contact, ConversationId, ConversationKind, ConversationSummary, Label, MessageKind,
-    MessageRow, MessageState, Quote, Reached,
+    MessageRow, MessageState, Person, Quote, Reached,
 };
 
 use crate::ffi;
@@ -51,6 +51,21 @@ pub(crate) fn label_item(label: &Label) -> ffi::LabelItem {
         id: label.id,
         name: label.name.clone(),
         color: label.color.clone(),
+    }
+}
+
+pub(crate) fn person_item(person: &Person, words: &str, received: bool) -> ffi::PersonItem {
+    ffi::PersonItem {
+        id: person.id.clone(),
+        name: person.name.clone(),
+        own_name: person.own_name.clone(),
+        avatar: person.avatar.clone(),
+        about: person.about.clone(),
+        birthday: person.birthday.clone(),
+        is_friend: person.is_friend,
+        is_blocked: person.is_blocked,
+        words: words.into(),
+        received,
     }
 }
 

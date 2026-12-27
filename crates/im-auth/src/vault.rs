@@ -200,6 +200,8 @@ struct Stored {
     friend_requests: Vec<Url>,
     #[serde(default)]
     ai: Vec<Url>,
+    #[serde(default)]
+    names: Vec<Url>,
 }
 
 impl From<&AuthorizedSession> for Stored {
@@ -236,6 +238,7 @@ impl From<&AuthorizedSession> for Stored {
             board: urls(Service::Board),
             friend_requests: urls(Service::Friend),
             ai: urls(Service::Ai),
+            names: urls(Service::Alias),
         }
     }
 }
@@ -254,6 +257,7 @@ impl Stored {
             (Service::Board, self.board),
             (Service::Friend, self.friend_requests),
             (Service::Ai, self.ai),
+            (Service::Alias, self.names),
         ];
         // An older version did not save them all.
         let services = services.map(|(service, urls)| match urls.is_empty() {

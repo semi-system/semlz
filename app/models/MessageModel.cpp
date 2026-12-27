@@ -692,6 +692,8 @@ QVariant MessageModel::data(const QModelIndex &index, int role) const
         return row->recalled && hasContent(*row) && m_recalledStyle != u"show";
     case SenderNameRole:
         return row->senderName;
+    case SenderIdRole:
+        return row->senderId;
     case SenderAvatarRole:
         return PictureProvider::source(m_account, row->senderAvatar);
     case TimestampRole:
@@ -799,7 +801,7 @@ QHash<int, QByteArray> MessageModel::roleNames() const
 {
     // `messageState`, because `state` is already a property of every QML item.
     return {{LocalIdRole, "localId"},   {BodyRole, "body"},         {SenderNameRole, "senderName"},
-            {SenderAvatarRole, "senderAvatar"},
+            {SenderAvatarRole, "senderAvatar"}, {SenderIdRole, "senderId"},
             {TimestampRole, "timestamp"}, {TimeRole, "time"},       {OutgoingRole, "outgoing"},
             {StateRole, "messageState"}, {SupportedRole, "supported"},
             {FirstInGroupRole, "firstInGroup"}, {LastInGroupRole, "lastInGroup"}, {DayRole, "day"},

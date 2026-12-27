@@ -3,32 +3,32 @@
 **Goal:** everything that has to do with friends and groups can be done without the phone. The design is in [the specification](../specs/2026-12-26-semlz-client-design.md).
 
 **What is there already:** the list of friends and groups with their names and pictures, members of a group, several accounts at the same time, reminders in groups. Sending into groups was
-checked in the group "hehe" on 2026-12-27.
+checked in a group made for testing on 2026-12-27.
 
 ## Rules for this milestone
 
 - Whatever others notice (requests, invitations, removing someone, leaving) happens after one clear press on a button that says so. What cannot be taken back takes a second press.
 - The server decides what someone may do in a group. Semlz hides what it knows to be forbidden and shows a plain sentence if the server refuses anyway.
 - Lists are asked for when they are looked at, and again when a control frame says that they changed. Nothing is asked for at regular intervals.
-- Every new address gets a sample in `contract/`. Requests that others would notice are only tried between the user's own accounts and in "hehe".
+- Every new address gets a sample in `contract/`. Requests that others would notice are only tried between the user's own accounts and in the group for testing.
 
 ## Task 1: people
 
 `im_model::{Person, Standing, FriendRequest}`; `im_contacts::people::{find_by_phone, profile, standing, requests, act, FriendAct}`;
 `Engine::{find_person, load_person, load_friend_requests, befriend}`; `Change::Contacts` also when requests change.
 
-- [ ] `find_by_phone` writes `0…` as `84…`, and tells "nobody, or does not want to be found" (code 216) from a failure.
-- [ ] Received requests are entries of `recommendsv2/list` with `recommType` 2; `requested/list` has those that we sent.
-- [ ] Control frames with `act_type: "fr"` load the friends again.
-- [ ] Own names for friends (`/api/alias/…`) win over theirs, everywhere.
+- [x] `find_by_phone` writes `0…` as `84…`, and tells "nobody, or does not want to be found" (code 216) from a failure.
+- [x] Received requests are entries of `recommendsv2/list` with `recommType` 2; `requested/list` has those that we sent.
+- [x] Control frames with `act_type: "fr"` load the friends again.
+- [x] Own names for friends (`/api/alias/…`) win over theirs, everywhere.
 
 ## Task 2: people in the interface
 
 `PersonCard` (picture, both names, buttons for what is possible), the page "Friends" with the parts friends, requests and groups, and a search by phone number.
 
-- [ ] A number in the search of the page finds a person after Enter, never while it is being typed: the server counts such questions.
-- [ ] The card opens from a name or picture in a conversation, a contact card, and the list.
-- [ ] Received requests are counted on the button of the page.
+- [x] A number in the search of the page finds a person after Enter, never while it is being typed: the server counts such questions.
+- [x] The card opens from a name or picture in a conversation, a contact card, and the list.
+- [x] Received requests are counted on the button of the page.
 
 ## Task 3: groups
 

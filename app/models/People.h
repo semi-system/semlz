@@ -1,0 +1,71 @@
+#pragma once
+
+#include "MessageModel.h"
+
+#include <QVariantList>
+
+// Finds people, shows who they are, and makes friends.
+class People : public QObject
+{
+    Q_OBJECT
+    QML_ELEMENT
+    Q_PROPERTY(MessageModel *messages READ messages WRITE setMessages NOTIFY messagesChanged REQUIRED)
+    // Who was looked for: `id`, `key`, `name`, `ownName`, `avatar`, `about`, `birthday`, `isFriend`, `isBlocked`,
+    // `isSelf`, `asked` by us, `asking` themselves with `words`. Empty if there is nobody.
+    Q_PROPERTY(QVariantMap person READ person NOTIFY personChanged)
+    Q_PROPERTY(bool loading READ loading NOTIFY personChanged)
+    // The same for requests by others and by us.
+    Q_PROPERTY(QVariantList received READ received NOTIFY requestsChanged)
+    Q_PROPERTY(QVariantList sent READ sent NOTIFY requestsChanged)
+    // Something is being asked of the server.
+    Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
+
+public:
+    enum Deed { Ask, TakeBack, Accept, Reject, Remove, Block, Unblock, Rename };
+    Q_ENUM(Deed)
+
+    using QObject::QObject;
+
+    MessageModel *messages() const { return m_messages; }
+    void setMessages(MessageModel *messages);
+    QVariantMap person() const { return m_person; }
+    bool loading() const { return m_looking != 0; }
+    QVariantList received() const { return m_received; }
+    QVariantList sent() const { return m_sent; }
+    bool busy() const { return !m_deeds.isEmpty(); }
+
+    // Whether this could be a whole phone number. Only then it is worth a question.
+    Q_INVOKABLE static bool isPhone(const QString &text);
+    Q_INVOKABLE void find(const QString &phone);
+    Q_INVOKABLE void show(const QString &id);
+    Q_INVOKABLE void close();
+    // `words` go with Ask, and are the name for Rename.
+    Q_INVOKABLE void act(const QString &id, Deed deed, const QString &words = {});
+
+signals:
+    void messagesChanged();
+    void personChanged();
+    void requestsChanged();
+    void busyChanged();
+    void nobodyFound();
+    void lookingFailed();
+    void failed(Deed deed);
+    void done(Deed deed);
+
+private:
+    CoreClient *core() const { return m_messages ? m_messages->core() : nullptr; }
+    void loadRequests();
+    void look(quint64 request);
+    QVariantMap toMap(const Person &person) const;
+    void update();
+
+    QPointer<MessageModel> m_messages;
+    Person m_found;
+    QVariantMap m_person;
+    QVariantList m_received;
+    QVariantList m_sent;
+    quint64 m_looking = 0;
+    quint64 m_requests = 0;
+    bool m_known = false;
+    QHash<quint64, QPair<Deed, QString>> m_deeds;
+};

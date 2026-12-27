@@ -1,0 +1,24 @@
+{
+  "what": "How we stand with someone",
+  "seen": "2026-12-27",
+  "request": {
+    "method": "GET",
+    "params": {
+      "fid": "1000000000000000012",
+      "imei": "<text 69>"
+    },
+    "path": "/api/friend/reqstatus",
+    "service": "friend"
+  },
+  "response": {
+    "addFriendPrivacy": 0,
+    "isSeenFriendReq": false,
+    "is_friend": 0,
+    "is_requested": 0,
+    "is_requesting": 0
+  },
+  "notes": [
+    "`is_requested`: we have asked them; `is_requesting`: they have asked us.",
+    "Not used: the lists of requests tell the same."
+  ]
+}

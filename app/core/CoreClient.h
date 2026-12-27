@@ -65,6 +65,20 @@ struct VoiceState
     quint32 duration = 0;
 };
 
+struct Person
+{
+    QString id; // empty if there is nobody
+    QString name;
+    QString ownName;
+    QString avatar;
+    QString about;
+    QString birthday;
+    bool isFriend = false;
+    bool isBlocked = false;
+    QString words; // said with a request
+    bool received = false; // Of a request: by them, or else by us.
+};
+
 struct FilmState
 {
     bool playing = false;
@@ -338,6 +352,16 @@ public:
     void stopVoice();
     // Turns a voice message into text, which becomes its body.
     quint64 readVoice(const QString &account, qint64 localId);
+    // Looks for someone by their whole phone number. The answers of both are collected with takePerson.
+    quint64 findPerson(const QString &account, const QString &phone);
+    quint64 loadPerson(const QString &account, const QString &id);
+    Person takePerson(quint64 request);
+    // Those that we got, then those that we sent.
+    quint64 loadFriendRequests(const QString &account);
+    QList<Person> takeFriendRequests(quint64 request);
+    // The same as in the engine. `words` go with Ask, and are the name for Rename, where none takes it away.
+    enum class FriendDeed { Ask, TakeBack, Accept, Reject, Remove, Block, Unblock, Rename };
+    quint64 befriend(const QString &account, const QString &id, FriendDeed deed, const QString &words = {});
     // Sends what a message says to all of these conversations.
     quint64 forward(const QString &account, qint64 localId, const QStringList &conversationKeys);
     // The contact card of someone from the list of contacts.

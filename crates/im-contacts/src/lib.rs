@@ -1,6 +1,9 @@
 //! Names of people and groups, and how the user has arranged the conversations with them.
 
 mod arrangement;
+mod people;
+
+use std::collections::HashMap;
 
 use im_model::{Contact, ConversationId, ConversationKind, ErrorCode, OWN_NOTES, clean_name};
 use im_transport::{AuthorizedSession, HttpClient, Method, Service, ServiceError, shape};
@@ -11,37 +14,59 @@ pub use arrangement::{
     set_pinned,
 };
 
+pub use people::{FriendAct, act as befriend, find_by_phone, profile, requests as friend_requests};
+
 const GROUPS_PER_REQUEST: usize = 50;
 
-/// Everyone with a name. If only friends or only groups can be had, returns those.
+/// Everyone with a name. A half that could not be had is missing, which is not the same as empty.
+#[derive(Debug, Default, PartialEq)]
+pub struct Directory {
+    /// With the place for one's own notes.
+    pub friends: Option<Vec<Contact>>,
+    pub groups: Option<Vec<Contact>>,
+}
+
+/// Fails if both halves do, or if the session has ended.
 pub async fn fetch_directory(
     http: &HttpClient,
     session: &AuthorizedSession,
-) -> Result<Vec<Contact>, ErrorCode> {
-    let friends = friends(http, session).await.map_err(ErrorCode::from);
-    let groups = groups(http, session).await.map_err(ErrorCode::from);
+) -> Result<Directory, ErrorCode> {
+    let (friends, names, groups) = tokio::join!(
+        friends(http, session),
+        people::aliases(http, session),
+        groups(http, session)
+    );
+    let groups = groups.map_err(ErrorCode::from);
+    let friends = friends.map_err(ErrorCode::from).map(|mut friends| {
+        let names: HashMap<_, _> = names.into_iter().collect();
+        for friend in &mut friends {
+            if let Some(name) = names.get(&friend.id.remote_id) {
+                friend.name.clone_from(name);
+            }
+        }
+        // The service lists the place for one's own notes under changing names, or not at all.
+        if let Some(notes) = &session.notes_id {
+            friends.retain(|contact| contact.id.remote_id != *notes);
+            friends.push(Contact {
+                id: ConversationId {
+                    kind: ConversationKind::Direct,
+                    remote_id: notes.clone(),
+                },
+                name: OWN_NOTES.into(),
+                avatar: String::new(),
+            });
+        }
+        friends
+    });
     match (friends, groups) {
         (Err(ErrorCode::SessionExpired), _) | (_, Err(ErrorCode::SessionExpired)) => {
             Err(ErrorCode::SessionExpired)
         }
         (Err(error), Err(_)) => Err(error),
-        (friends, groups) => {
-            let mut named: Vec<_> = [friends, groups].into_iter().flatten().flatten().collect();
-            // The service lists the place for one's own notes under changing names, or not at all.
-            if let Some(notes) = &session.notes_id {
-                named.retain(|contact| contact.id.remote_id != *notes);
-                let id = ConversationId {
-                    kind: ConversationKind::Direct,
-                    remote_id: notes.clone(),
-                };
-                named.push(Contact {
-                    id,
-                    name: OWN_NOTES.into(),
-                    avatar: String::new(),
-                });
-            }
-            Ok(named)
-        }
+        (friends, groups) => Ok(Directory {
+            friends: friends.ok(),
+            groups: groups.ok(),
+        }),
     }
 }
 

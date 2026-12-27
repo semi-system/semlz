@@ -1,7 +1,7 @@
 mod common;
 
 use common::{Answer, client, start};
-use im_contacts::fetch_directory;
+use im_contacts::Directory;
 use im_model::{Contact, ConversationId, ConversationKind, ErrorCode, OWN_NOTES};
 use serde_json::{Value, json};
 
@@ -15,6 +15,15 @@ fn fixture(name: &str) -> Value {
         env!("CARGO_MANIFEST_DIR")
     );
     serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+}
+
+/// Both halves in one.
+async fn fetch_directory(
+    http: &im_transport::HttpClient,
+    session: &im_transport::AuthorizedSession,
+) -> Result<Vec<Contact>, ErrorCode> {
+    let Directory { friends, groups } = im_contacts::fetch_directory(http, session).await?;
+    Ok([friends, groups].into_iter().flatten().flatten().collect())
 }
 
 fn entry(kind: ConversationKind, id: &str, name: &str, avatar: &str) -> Contact {
@@ -169,5 +178,38 @@ async fn members_have_names_and_pictures() {
     assert_eq!(
         (asked.len(), &asked[1]["friend_pversion_map"][0]),
         (2, &json!("3050_0"))
+    );
+}
+
+#[tokio::test]
+async fn a_half_that_failed_is_missing_not_empty() {
+    let (fake, session) = start().await;
+    fake.answer(FRIENDS, Answer::Data(json!([])));
+    fake.answer(GROUP_LIST, Answer::Status(503));
+    let directory = im_contacts::fetch_directory(&client(), &session)
+        .await
+        .unwrap();
+    assert_eq!((directory.friends, directory.groups), (Some(vec![]), None));
+}
+
+#[tokio::test]
+async fn our_own_names_for_friends_win() {
+    let (fake, session) = start().await;
+    fake.answer(FRIENDS, Answer::Data(fixture("friends")));
+    fake.answer(GROUP_LIST, Answer::Data(json!({"gridVerMap": {}})));
+    let names = json!({"items": [{"userId": "1000002", "alias": "Cô Ánh"}, {"userId": "1000003", "alias": " "}]});
+    fake.answer("/api/alias/list", Answer::Data(names));
+    let directory = fetch_directory(&client(), &session).await.unwrap();
+    let name = |id: &str| {
+        directory
+            .iter()
+            .find(|c| c.id.remote_id == id)
+            .unwrap()
+            .name
+            .clone()
+    };
+    assert_eq!(
+        (name("1000002"), name("1000003")),
+        ("Cô Ánh".into(), "Lê Phượng".into())
     );
 }

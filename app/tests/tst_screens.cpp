@@ -192,7 +192,11 @@ private slots:
         world.picture(u"no-messages"_s);
         QVERIFY(world.click(u"findSomeone"_s));
         QTRY_VERIFY(world.find(u"contacts"_s));
-        QTRY_COMPARE(world.contacts.rowCount(), 5); // Three friends and one's own notes.
+        QTRY_COMPARE(world.contacts.rowCount(), 4); // Three friends and one's own notes.
+        QVERIFY(world.click(u"people groups"_s));
+        QTRY_COMPARE(world.contacts.rowCount(), 1);
+        QVERIFY(world.click(u"people friends"_s));
+        QTRY_COMPARE(world.contacts.rowCount(), 4);
         world.picture(u"people"_s);
 
         QVERIFY(world.click(u"contactSearch"_s));
@@ -565,6 +569,8 @@ private slots:
         // The newest one is a card of someone we know.
         const QQuickItem *list = world.find(u"messageList"_s);
         QTest::mouseClick(&world.view, Qt::LeftButton, {}, list->mapToScene({140, list->height() - 60}).toPoint());
+        QTRY_COMPARE(world.text(u"personName"_s), u"Lê Phượng"_s);
+        QVERIFY(world.click(u"personWrite"_s));
         QTRY_COMPARE(world.messages.conversationKey(), u"d:1000003"_s);
         QCOMPARE(world.warnings, QStringList());
     }
@@ -966,6 +972,94 @@ private slots:
         // The pictures are not on this machine's server.
         for (const QString &warning : std::as_const(world.warnings))
             QVERIFY2(warning.contains(u"no picture"), qPrintable(warning));
+    }
+
+    void someoneIsFoundByTheirNumberAndAsked()
+    {
+        World world;
+        world.core->tellFakeServer(u"stranger"_s, u"1000009:0900000009:Bùi Gia Hân"_s);
+        QVERIFY(world.open());
+        QVERIFY(world.click(u"section-people"_s));
+        QVERIFY(world.click(u"contactSearch"_s));
+        world.type(u"0900000008"_s);
+        QTRY_VERIFY(world.find(u"findByPhone"_s));
+        QVERIFY2(!world.find(u"personCard"_s) && !world.find(u"personName"_s), "nothing is asked while it is being typed");
+        world.press(Qt::Key_Return);
+        QTRY_VERIFY(world.find(u"toast"_s));
+        QTRY_VERIFY(!world.find(u"personName"_s));
+
+        QVERIFY(world.click(u"contactSearch"_s));
+        world.press(Qt::Key_Backspace);
+        world.type(u"9"_s);
+        world.press(Qt::Key_Return);
+        QTRY_COMPARE(world.text(u"personName"_s), u"Bùi Gia Hân"_s);
+        QVERIFY(!world.find(u"personRemove"_s));
+        world.picture(u"person-stranger"_s);
+        QVERIFY(world.click(u"personAsk"_s));
+        QTRY_VERIFY(world.find(u"personWords"_s));
+        QVERIFY(!world.text(u"personWords"_s).isEmpty());
+        world.type(u"Chao Han"_s);
+        world.picture(u"person-ask"_s);
+        world.press(Qt::Key_Return);
+        QTRY_VERIFY(world.find(u"personTakeBack"_s));
+        QVERIFY(!world.find(u"personAsk"_s));
+
+        world.press(Qt::Key_Escape);
+        QTRY_VERIFY(!world.find(u"personName"_s));
+        QVERIFY(world.click(u"people requests"_s));
+        world.picture(u"requests-sent"_s);
+        QVERIFY(world.click(u"takeBack 1000009"_s));
+        QTRY_VERIFY(!world.find(u"takeBack 1000009"_s));
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void aRequestIsSeenAndAccepted()
+    {
+        World world;
+        world.core->tellFakeServer(u"stranger"_s, u"1000009:0900000009:Bùi Gia Hân"_s);
+        QVERIFY(world.open());
+        QTRY_COMPARE(world.contacts.rowCount(), 5);
+        world.core->tellFakeServer(u"ask to be friends"_s, u"1000009:Mình là Hân, lớp cũ của bạn đây"_s);
+        QVERIFY(world.click(u"section-people"_s));
+        QVERIFY(world.click(u"people requests"_s));
+        QTRY_VERIFY(world.find(u"accept 1000009"_s));
+        world.picture(u"requests"_s);
+        QVERIFY(world.click(u"accept 1000009"_s));
+        QTRY_VERIFY(!world.find(u"accept 1000009"_s));
+        QVERIFY(world.click(u"people friends"_s));
+        QTRY_COMPARE(world.contacts.rowCount(), 5); // Without the group, but with the new friend.
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void aFriendIsRenamedBlockedAndRemoved()
+    {
+        World world;
+        QVERIFY(world.open());
+        QVERIFY(world.click(u"headerFace"_s));
+        QTRY_COMPARE(world.text(u"personName"_s), u"Đỗ Ngọc Ánh"_s);
+        QVERIFY(!world.find(u"personAsk"_s));
+        world.picture(u"person-friend"_s);
+        QVERIFY(world.click(u"personRename"_s));
+        QTRY_VERIFY(world.view.focusObject() == world.find(u"personWords"_s));
+        world.type(u"Co Anh"_s);
+        world.press(Qt::Key_Return);
+        QTRY_COMPARE(world.text(u"personName"_s), u"Co Anh"_s);
+        QTRY_COMPARE(world.conversations.titleOf(u"d:1000002"_s), u"Co Anh"_s);
+
+        const QString block = world.text(u"personBlock"_s);
+        QVERIFY(world.click(u"personBlock"_s));
+        QTRY_VERIFY(world.text(u"personBlock"_s) != block && world.find(u"personBlock"_s)->isEnabled());
+        QVERIFY(world.click(u"personBlock"_s));
+        QTRY_COMPARE(world.text(u"personBlock"_s), block);
+
+        QVERIFY(world.click(u"sure personRemove"_s));
+        QVERIFY2(world.find(u"personRename"_s), "one press removes nobody");
+        QVERIFY(world.click(u"yes personRemove"_s));
+        QTRY_VERIFY(world.find(u"personAsk"_s));
+        QVERIFY(world.click(u"personWrite"_s));
+        QTRY_VERIFY(!world.find(u"personName"_s));
+        QCOMPARE(world.messages.conversationKey(), u"d:1000002"_s);
+        QCOMPARE(world.warnings, QStringList());
     }
 
     void peopleAreShownWithTheirPictures()

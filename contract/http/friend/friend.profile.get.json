@@ -1,0 +1,33 @@
+{
+  "what": "Finds someone by their phone number",
+  "seen": null,
+  "request": {
+    "method": "GET",
+    "params": {
+      "avatar_size": 240,
+      "imei": "<text 69>",
+      "language": "vi",
+      "phone": "10000000096",
+      "reqSrc": 40
+    },
+    "path": "/api/friend/profile/get",
+    "service": "friend"
+  },
+  "response": {
+    "uid": "1000000000000000012",
+    "zalo_name": "<text 8>",
+    "display_name": "<text 8>",
+    "avatar": "https://x.zdn.vn/x.jpg",
+    "status": "<text 7>",
+    "sdob": "01/02/1990"
+  },
+  "errors": {
+    "216": "Nobody has this number, or they do not want to be found by it",
+    "219": "The same, for a number that never had an account"
+  },
+  "notes": [
+    "The request and the code 219 were seen on 2026-12-27; the answer with a person is invented after other clients.",
+    "`phone` has digits only and starts with the country: 84 instead of the leading 0.",
+    "The server counts these questions. Only ask for whole numbers that someone has confirmed."
+  ]
+}

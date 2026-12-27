@@ -759,3 +759,50 @@ async fn a_mark_stays_until_the_conversation_is_opened() {
     f.store.mark_read(&a).await.unwrap();
     assert!(!f.store.conversations().await.unwrap()[0].marked);
 }
+
+#[tokio::test]
+async fn whoever_is_missing_in_the_list_is_no_contact_any_more() {
+    use im_model::{Contact, ConversationKind};
+    let f = fixture();
+    let contact = |id: ConversationId, name: &str| Contact {
+        id,
+        name: name.into(),
+        avatar: String::new(),
+    };
+    let (a, b) = (direct("7"), direct("8"));
+    let group = ConversationId {
+        kind: ConversationKind::Group,
+        remote_id: "9".into(),
+    };
+    let all = vec![
+        contact(a.clone(), "An"),
+        contact(b.clone(), "Bình"),
+        contact(group.clone(), "Nhóm"),
+    ];
+    f.store.upsert_people(all).await.unwrap();
+    f.store
+        .apply(vec![message(&b, "1", 1, "a")], None)
+        .await
+        .unwrap();
+    let left = vec![contact(a.clone(), "An")];
+    f.store
+        .set_listed(ConversationKind::Direct, left)
+        .await
+        .unwrap();
+    let ids = async || {
+        let contacts = f.store.contacts().await.unwrap();
+        contacts.into_iter().map(|c| c.id).collect::<Vec<_>>()
+    };
+    assert_eq!(
+        ids().await,
+        [a.clone(), group.clone()],
+        "groups are another list"
+    );
+    assert_eq!(f.store.conversations().await.unwrap()[0].title, "Bình");
+    let again = vec![contact(a.clone(), "An"), contact(b.clone(), "Bình")];
+    f.store
+        .set_listed(ConversationKind::Direct, again)
+        .await
+        .unwrap();
+    assert_eq!(ids().await.len(), 3);
+}

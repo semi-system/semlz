@@ -5,6 +5,7 @@ mod conversation;
 mod error;
 mod message;
 mod name;
+mod person;
 mod reminder;
 
 pub use account::{AccountId, ParseAccountIdError};
@@ -15,4 +16,5 @@ pub use message::{
     Reached, Reaction, StickerId, StickerPack, Style, Upload,
 };
 pub use name::{OWN_NOTES, clean_name};
+pub use person::{FriendRequest, FriendRequests, Person};
 pub use reminder::{Reminder, Repeat};

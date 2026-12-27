@@ -5,6 +5,8 @@ Rectangle {
     id: rail
 
     required property AccountController accounts
+    // How many people want to become friends.
+    property int requests
     signal signOutChosen()
     signal newAccountChosen()
     // "chats", "people" or "settings".
@@ -109,7 +111,7 @@ Rectangle {
                 }
                 Badge {
                     anchors { left: parent.right; leftMargin: -16; top: parent.top; topMargin: -3 }
-                    count: place.modelData.section === "chats" ? rail.accounts.unread : 0
+                    count: place.modelData.section === "chats" ? rail.accounts.unread : rail.requests
                 }
             }
         }

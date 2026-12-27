@@ -1,0 +1,26 @@
+{
+  "what": "The names that we gave to friends",
+  "seen": null,
+  "request": {
+    "method": "GET",
+    "params": {
+      "page": 1,
+      "count": 500,
+      "imei": "<text 69>"
+    },
+    "path": "/api/alias/list",
+    "service": "alias"
+  },
+  "response": {
+    "items": [
+      {
+        "userId": "1000000000000000012",
+        "alias": "<text 6>"
+      }
+    ]
+  },
+  "notes": [
+    "The request is what Semlz sends to the fake server; there is no real answer yet.",
+    "Pages count from 1. A page with fewer entries than `count` is the last one."
+  ]
+}

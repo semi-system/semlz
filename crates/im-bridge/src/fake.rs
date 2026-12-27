@@ -65,6 +65,18 @@ pub(crate) fn tell(server: &TestServer, action: &str, argument: &str) {
             let (from, text) = argument.split_once(':').unwrap_or((FRIEND, argument));
             server.push(ME, from, text);
         }
+        // `<id>:<phone number>:<name>`: known from the next question on.
+        "stranger" => {
+            let mut parts = argument.splitn(3, ':');
+            let mut part = || parts.next().expect("three parts");
+            let (id, phone, name) = (part(), part(), part());
+            server.add_stranger(ME, id, name, phone);
+        }
+        // `<id of a stranger>:<words>`
+        "ask to be friends" => {
+            let (id, words) = argument.split_once(':').expect("words");
+            server.ask_friend(ME, id, words);
+        }
         // `<type>:<content as JSON>`
         "send other" => {
             let (kind, content) = argument.split_once(':').expect("a type");

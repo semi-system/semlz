@@ -34,6 +34,8 @@ Rectangle {
     signal voiceTroubled(int trouble)
     signal recordingTroubled(int trouble)
     signal screenTroubled()
+    // The key of a text to be shown for a moment.
+    signal toldOf(string key)
     // The person ended the session and does not want to see the messages now.
     signal signedOutHere()
 
@@ -64,6 +66,23 @@ Rectangle {
 
     color: Theme.window
 
+    readonly property People finder: People {
+        messages: view.messages
+        onNobodyFound: view.toldOf("people.nobody")
+        onLookingFailed: view.toldOf("people.lookingFailed")
+        onFailed: view.toldOf("person.failed")
+        onDone: deed => {
+            if (deed === People.Ask)
+                view.toldOf("person.asked");
+        }
+    }
+    PersonCard {
+        people: view.finder
+        onWriteChosen: key => {
+            rail.section = "chats";
+            view.messages.conversationKey = key;
+        }
+    }
     Binding {
         view.messages.tellSeen: Preferences.tellSeen
         view.messages.tellTyping: Preferences.tellTyping
@@ -77,6 +96,7 @@ Rectangle {
     Rail {
         id: rail
         height: parent.height
+        requests: view.finder.received.length
         accounts: view.accounts
         onNewAccountChosen: view.newAccountChosen()
         onSignOutChosen: {
@@ -169,6 +189,8 @@ Rectangle {
             active: view.atPeople
             sourceComponent: ContactList {
                 contacts: view.contacts
+                finder: view.finder
+                onPersonChosen: id => view.finder.show(id)
                 currentKey: view.messages.conversationKey
                 onChosen: key => view.messages.conversationKey = key
             }
@@ -255,6 +277,13 @@ Rectangle {
                     height: 42
                     name: view.title
                     source: view.face
+                    objectName: "headerFace"
+                    readonly property bool someone: view.messages.conversationKey.startsWith("d:")
+                    HoverHandler { enabled: parent.someone; cursorShape: Qt.PointingHandCursor }
+                    TapHandler {
+                        enabled: parent.someone
+                        onTapped: view.finder.show(view.messages.conversationKey.slice(2))
+                    }
                 }
                 Text {
                     id: name
@@ -344,13 +373,12 @@ Rectangle {
                 onLinkChosen: url => Qt.openUrlExternally(url)
                 onPersonChosen: url => {
                     const [page, uid] = url.split("#uid=");
-                    const key = "d:" + uid;
-                    // Of a stranger there is only the page that the service shows.
-                    if (uid && (view.contacts.nameOf(key) || view.conversations.titleOf(key)))
-                        view.messages.conversationKey = key;
+                    if (uid)
+                        view.finder.show(uid);
                     else
                         Qt.openUrlExternally(page);
                 }
+                onSenderChosen: id => view.finder.show(id)
                 onPictureChosen: localId => {
                     viewer.pictures = view.messages.allPictures();
                     viewer.start = viewer.pictures.findIndex(picture => picture.localId === localId);

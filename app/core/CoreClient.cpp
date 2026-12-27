@@ -579,6 +579,46 @@ void CoreClient::stopVoice()
     (*d->core)->stop_voice();
 }
 
+static Person toQt(const ffi::PersonItem &item)
+{
+    return {.id = toQt(item.id), .name = toQt(item.name), .ownName = toQt(item.own_name), .avatar = toQt(item.avatar),
+            .about = toQt(item.about), .birthday = toQt(item.birthday), .isFriend = item.is_friend,
+            .isBlocked = item.is_blocked, .words = toQt(item.words), .received = item.received};
+}
+
+quint64 CoreClient::findPerson(const QString &account, const QString &phone)
+{
+    return (*d->core)->find_person(Utf8(account), Utf8(phone));
+}
+
+quint64 CoreClient::loadPerson(const QString &account, const QString &id)
+{
+    return (*d->core)->load_person(Utf8(account), Utf8(id));
+}
+
+Person CoreClient::takePerson(quint64 request)
+{
+    return ::toQt((*d->core)->take_person(request));
+}
+
+quint64 CoreClient::loadFriendRequests(const QString &account)
+{
+    return (*d->core)->load_friend_requests(Utf8(account));
+}
+
+QList<Person> CoreClient::takeFriendRequests(quint64 request)
+{
+    QList<Person> people;
+    for (const ffi::PersonItem &item : (*d->core)->take_friend_requests(request))
+        people.append(::toQt(item));
+    return people;
+}
+
+quint64 CoreClient::befriend(const QString &account, const QString &id, FriendDeed deed, const QString &words)
+{
+    return (*d->core)->befriend(Utf8(account), Utf8(id), ffi::FriendDeed(quint8(deed)), Utf8(words));
+}
+
 quint64 CoreClient::forward(const QString &account, qint64 localId, const QStringList &conversationKeys)
 {
     rust::Vec<rust::String> keys;

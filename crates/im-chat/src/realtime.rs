@@ -66,6 +66,8 @@ pub enum RealtimeEvent {
     Typing(Vec<(ConversationId, String)>),
     /// Pins, silence or labels are not what they were, here or on another device.
     Rearranged,
+    /// Friends, requests or groups are not what they were.
+    Acquainted,
     /// Somewhere there is a reminder more or less.
     Reminders,
     /// What was said in a voice message that somebody asked about.
@@ -303,6 +305,9 @@ impl Link {
         for file in parse_ready_files(data) {
             let _ = self.events.send(RealtimeEvent::FileReady(file)).await;
         }
+        if tells_of_people(data) {
+            let _ = self.events.send(RealtimeEvent::Acquainted).await;
+        }
         if tells_of_arranging(data) {
             let _ = self.events.send(RealtimeEvent::Rearranged).await;
         }
@@ -445,6 +450,27 @@ fn controls(data: &Value) -> impl Iterator<Item = Value> {
 fn tells_of_arranging(data: &Value) -> bool {
     let kinds = ["pinned_convers", "mute", "label_convers"];
     controls(data).any(|content| kinds.iter().any(|kind| content["act_type"] == *kind))
+}
+
+/// Changes of what is written on a group's board are none of these.
+fn tells_of_people(data: &Value) -> bool {
+    const OF_GROUPS: [&str; 10] = [
+        "join",
+        "leave",
+        "remove_member",
+        "block_member",
+        "update",
+        "update_avatar",
+        "update_setting",
+        "add_admin",
+        "remove_admin",
+        "new_link",
+    ];
+    controls(data).any(|content| match content["act_type"].as_str() {
+        Some("fr") => true,
+        Some("group") => OF_GROUPS.iter().any(|act| content["act"] == *act),
+        _ => false,
+    })
 }
 
 /// See "Uploading" in docs/protocol/media.md.

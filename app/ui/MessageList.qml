@@ -26,6 +26,7 @@ ListView {
     signal wordsCopied(string words)
     // The address ends with `#uid=` and the id.
     signal personChosen(string url)
+    signal senderChosen(string id)
     signal pictureChosen(var localId)
     signal fileChosen(var localId)
     signal filmChosen(var localId, string url)
@@ -116,6 +117,7 @@ ListView {
         required property string body
         required property string senderName
         required property string senderAvatar
+        required property string senderId
         required property string time
         required property string day
         required property bool outgoing
@@ -214,6 +216,8 @@ ListView {
             height: 32
             name: row.senderName || Theme.unnamed
             source: row.senderAvatar
+            HoverHandler { cursorShape: Qt.PointingHandCursor }
+            TapHandler { onTapped: list.senderChosen(row.senderId) }
         }
         Rectangle {
             id: bubble

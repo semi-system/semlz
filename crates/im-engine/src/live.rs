@@ -9,11 +9,12 @@ use im_auth::{
 };
 use im_chat::BankCard;
 use im_codec::{Film, Output, Player, Recorder, Sound};
-use im_contacts::LabelChange;
+use im_contacts::{FriendAct, LabelChange};
 use im_media::{Frame, LocalFile, Picture};
 use im_model::{
     AccountId, Attachment, Contact, Content, ConversationId, ConversationKind, ConversationSummary,
-    ErrorCode, Label, MessageKind, MessageRow, Reminder, Repeat, StickerId, StickerPack,
+    ErrorCode, FriendRequests, Label, MessageKind, MessageRow, Person, Reminder, Repeat, StickerId,
+    StickerPack,
 };
 use im_transport::AuthorizedSession;
 use tokio::runtime::{Builder, Runtime};
@@ -106,6 +107,9 @@ pub(crate) enum Fetched {
     /// With a picture of its code, or nothing.
     BankCard(BankCard, Vec<u8>),
     Film(Film),
+    /// Nobody, if they cannot be found.
+    Person(Option<Person>),
+    Requests(FriendRequests),
 }
 
 /// What somebody wants at the locked door.
@@ -383,6 +387,58 @@ impl Live {
         let id = id.clone();
         self.with_account(request, account, async move |_, account| {
             account.set_label(&id, label).await
+        });
+    }
+
+    pub(crate) fn find_person(&self, request: RequestId, account: &AccountId, phone: &str) {
+        let phone = phone.to_owned();
+        self.start_job(request, account, async move |_, account| {
+            let session = account.session()?;
+            let found = im_contacts::find_by_phone(&account.http, &session, &phone).await?;
+            let Some(found) = found else {
+                return Ok(Fetched::Person(None));
+            };
+            // Only the profile tells how we stand.
+            let whole = im_contacts::profile(&account.http, &session, &found.id).await;
+            Ok(Fetched::Person(Some(whole.unwrap_or(found))))
+        });
+    }
+
+    pub(crate) fn load_person(&self, request: RequestId, account: &AccountId, id: &str) {
+        let id = id.to_owned();
+        self.start_job(request, account, async move |_, account| {
+            let session = account.session()?;
+            let mut person = im_contacts::profile(&account.http, &session, &id).await?;
+            // The list knows the name we gave them.
+            let known = account.contacts();
+            let ours = known.iter().find(|contact| {
+                contact.id.kind == ConversationKind::Direct && contact.id.remote_id == id
+            });
+            if let Some(ours) = ours {
+                person.name.clone_from(&ours.name);
+            }
+            Ok(Fetched::Person(Some(person)))
+        });
+    }
+
+    pub(crate) fn load_friend_requests(&self, request: RequestId, account: &AccountId) {
+        self.start_job(request, account, async |_, account| {
+            let session = account.session()?;
+            let requests = im_contacts::friend_requests(&account.http, &session).await?;
+            Ok(Fetched::Requests(requests))
+        });
+    }
+
+    pub(crate) fn befriend(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        person: &str,
+        act: FriendAct,
+    ) {
+        let person = person.to_owned();
+        self.with_account(request, account, async move |_, account| {
+            account.befriend(&person, act).await
         });
     }
 

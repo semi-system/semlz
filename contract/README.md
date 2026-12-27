@@ -56,6 +56,14 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 |---|---|---|---|
 | [POST /api/aifeatures/voice2text](http/ai_features/aifeatures.voice2text.json) | Turns a voice message into text | 2026-12-27 | [voice.rs](../crates/im-chat/src/voice.rs) |
 
+### HTTP, service `alias`
+
+| Sample | What for | Seen for real | Code |
+|---|---|---|---|
+| [GET /api/alias/list](http/alias/alias.list.json) | The names that we gave to friends | no | [people.rs](../crates/im-contacts/src/people.rs) |
+| [GET /api/alias/remove](http/alias/alias.remove.json) | Takes that name away | no | [people.rs](../crates/im-contacts/src/people.rs) |
+| [GET /api/alias/update](http/alias/alias.update.json) | Gives a friend a name that only we see | no | [people.rs](../crates/im-contacts/src/people.rs) |
+
 ### HTTP, service `auth`
 
 | Sample | What for | Seen for real | Code |
@@ -113,9 +121,18 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 
 | Sample | What for | Seen for real | Code |
 |---|---|---|---|
+| [POST /api/friend/accept](http/friend/friend.accept.json) | Accepts a request | no | [people.rs](../crates/im-contacts/src/people.rs) |
+| [POST /api/friend/block](http/friend/friend.block.json) | Blocks the messages of someone | no | [people.rs](../crates/im-contacts/src/people.rs) |
 | [POST /api/friend/mget-qr](http/friend/friend.mget-qr.json) | Addresses of the codes that lead to people, for contact cards | 2026-12-27 | [lib.rs](../crates/im-contacts/src/lib.rs) |
-| [GET /api/friend/recommendsv2/list](http/friend/friend.recommendsv2.list.json) | Suggested friends | 2026-12-27 | not used yet |
-| [GET /api/friend/requested/list](http/friend/friend.requested.list.json) | Requests to become friends | 2026-12-27 | not used yet |
+| [GET /api/friend/profile/get](http/friend/friend.profile.get.json) | Finds someone by their phone number | no | [people.rs](../crates/im-contacts/src/people.rs) |
+| [GET /api/friend/recommendsv2/list](http/friend/friend.recommendsv2.list.json) | Requests by others, and suggested friends | 2026-12-27 | [people.rs](../crates/im-contacts/src/people.rs) |
+| [POST /api/friend/reject](http/friend/friend.reject.json) | Declines a request | no | [people.rs](../crates/im-contacts/src/people.rs) |
+| [POST /api/friend/remove](http/friend/friend.remove.json) | Ends a friendship | no | [people.rs](../crates/im-contacts/src/people.rs) |
+| [GET /api/friend/reqstatus](http/friend/friend.reqstatus.json) | How we stand with someone | 2026-12-27 | not used yet |
+| [GET /api/friend/requested/list](http/friend/friend.requested.list.json) | Requests to become friends that we sent | 2026-12-27 | [people.rs](../crates/im-contacts/src/people.rs) |
+| [POST /api/friend/sendreq](http/friend/friend.sendreq.json) | Asks someone to become a friend | no | [people.rs](../crates/im-contacts/src/people.rs) |
+| [POST /api/friend/unblock](http/friend/friend.unblock.json) | Takes them again | no | [people.rs](../crates/im-contacts/src/people.rs) |
+| [POST /api/friend/undo](http/friend/friend.undo.json) | Takes back a request that we sent | no | [people.rs](../crates/im-contacts/src/people.rs) |
 
 ### HTTP, service `group`
 
@@ -157,7 +174,7 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 | Sample | What for | Seen for real | Code |
 |---|---|---|---|
 | [GET /api/social/friend/getfriends](http/profile/social.friend.getfriends.json) | The list of friends | 2026-12-27 | [lib.rs](../crates/im-contacts/src/lib.rs) |
-| [POST /api/social/friend/getprofiles/v2](http/profile/social.friend.getprofiles.v2.json) | Profiles of some people | 2026-12-27 | not used yet |
+| [POST /api/social/friend/getprofiles/v2](http/profile/social.friend.getprofiles.v2.json) | Profiles of some people | 2026-12-27 | [people.rs](../crates/im-contacts/src/people.rs) |
 | [POST /api/social/group/members](http/profile/social.group.members.json) | Names and pictures of members of a group | 2026-12-27 | [lib.rs](../crates/im-contacts/src/lib.rs) |
 | [GET /api/social/profile/getmute](http/profile/social.profile.getmute.json) | Silenced conversations | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
 | [POST /api/social/profile/setmute](http/profile/social.profile.setmute.json) | Silences a conversation, or no longer | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
