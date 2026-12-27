@@ -310,7 +310,7 @@ impl Account {
         while let Ok(order) = orders.try_recv() {
             let (Outgoing::New { request, .. } | Outgoing::Retry { request, .. }) = order;
             let result = Err(ErrorCode::SessionExpired);
-            self.changes.mark(Change::CommandDone { request, result });
+            self.view.answer(request, result);
         }
         self.interrupt(store).await;
         self.refresh_shown().await;

@@ -356,8 +356,9 @@ impl Shared {
         )
     }
 
+    /// Goes through the view, so that whatever the command changed there is visible first.
     fn done(&self, request: RequestId, result: Result<(), ErrorCode>) {
-        self.changes.mark(Change::CommandDone { request, result });
+        self.view.answer(request, result);
     }
 
     /// For commands that are answered elsewhere if they succeed.

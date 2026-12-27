@@ -146,18 +146,22 @@ impl World {
 
     /// Waits for a command's answer.
     pub fn answer(&self, request: RequestId) -> Result<(), ErrorCode> {
-        let mut result = None;
-        wait("an answer", || {
+        let start = Instant::now();
+        // Looks without a pause: what a command did has to be visible the moment it is answered.
+        loop {
             let mut done = self.done.lock().unwrap();
             for change in self.engine().take_changes() {
                 if let Change::CommandDone { request, result } = change {
                     done.insert(request, result);
                 }
             }
-            result = done.remove(&request);
-            result.is_some()
-        });
-        result.unwrap()
+            if let Some(result) = done.remove(&request) {
+                return result;
+            }
+            drop(done);
+            assert!(start.elapsed() < Duration::from_secs(20), "no answer");
+            std::thread::yield_now();
+        }
     }
 
     pub fn open(&self, account: AccountId, id: &ConversationId) -> Arc<Vec<MessageRow>> {
