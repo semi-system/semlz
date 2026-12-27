@@ -568,7 +568,13 @@ impl Inner {
                 entry
             }
             "/api/group/seenv2" | "/api/group/typing" => return Some(json!({})),
-            "/api/message/sms" | "/api/group/sendmsg" => entry("webchat", body["message"].clone()),
+            "/api/message/sms" | "/api/group/sendmsg" => {
+                let content = match &body["textProperties"] {
+                    Value::Null => body["message"].clone(),
+                    looks => json!({"action": "rtf", "title": body["message"], "params": looks}),
+                };
+                entry("webchat", content)
+            }
             "/api/message/quote" => {
                 let mut entry = entry("webchat", body["message"].clone());
                 entry["quote"] = json!({"globalMsgId": body["qmsgId"], "cliMsgId": body["qmsgCliId"],

@@ -176,6 +176,7 @@ fn recall(
                 attachment: None,
                 quote: None,
                 mentions: Vec::new(),
+                styles: Vec::new(),
                 ..event.clone()
             };
             let row = insert(db, conversation, &gap)?;
@@ -357,7 +358,8 @@ fn insert(
 fn save_extras(db: &Connection, row: i64, message: &IncomingMessage) -> Result<(), StoreError> {
     save_attachment(db, row, message.attachment.as_ref())?;
     save_quote(db, row, message.quote.as_ref())?;
-    receipts::save_mentions(db, row, &message.mentions)
+    receipts::save_mentions(db, row, &message.mentions)?;
+    content::save_styles(db, row, &message.styles)
 }
 
 pub(crate) fn index_text(db: &Connection, row: i64, body: &str) -> Result<(), StoreError> {
@@ -447,6 +449,7 @@ pub(crate) fn insert_outgoing(
     save_attachment(db, row, content.attachment.as_ref())?;
     save_quote(db, row, content.quote.as_ref())?;
     receipts::save_mentions(db, row, &content.mentions)?;
+    content::save_styles(db, row, &content.styles)?;
     set_latest(db, conversation, row, ts_ms, &content.body)?;
     Ok(row)
 }
@@ -509,6 +512,7 @@ fn add_details(
 ) -> Result<(), StoreError> {
     for row in rows {
         row.mentions = receipts::mentions_of(db, row.local_id)?;
+        row.styles = content::styles_of(db, row.local_id)?;
         if let Some(server_id) = &row.server_id {
             row.reactions = reactions::of(db, conversation, server_id)?;
         }
@@ -530,6 +534,7 @@ pub(crate) fn one(
         return Ok(None);
     };
     message.mentions = receipts::mentions_of(db, row)?;
+    message.styles = content::styles_of(db, row)?;
     Ok(Some((conversation_of(db, row)?, message)))
 }
 
@@ -702,6 +707,7 @@ fn read_row(row: &Row<'_>) -> rusqlite::Result<MessageRow> {
             _ => Reached::Eyes,
         },
         mentions: Vec::new(),
+        styles: Vec::new(),
     })
 }
 
@@ -760,6 +766,7 @@ pub(crate) fn retry(
             attachment: message.attachment,
             quote: message.quote,
             mentions: message.mentions,
+            styles: message.styles,
         };
         (id, content)
     }))

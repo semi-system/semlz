@@ -46,6 +46,7 @@ pub struct Content {
     pub attachment: Option<Attachment>,
     pub quote: Option<Quote>,
     pub mentions: Vec<Mention>,
+    pub styles: Vec<Style>,
 }
 
 /// Whatever is not text. Fields that do not apply are empty or 0.
@@ -124,6 +125,16 @@ pub struct Mention {
     pub length: u32,
 }
 
+/// How a part of the text looks. Positions count UTF-16 units.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Style {
+    pub start: u32,
+    pub length: u32,
+    /// As the service writes it, separated by commas: `b`, `i`, `u`, `s`, `c_` with a colour, `f_` with a
+    /// size, `lst_1` for points and `lst_2` for numbers. Whoever shows it leaves out what is unknown.
+    pub look: String,
+}
+
 /// One row of an open conversation.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MessageRow {
@@ -147,6 +158,7 @@ pub struct MessageRow {
     /// How far one of our own messages to a person has got.
     pub reached: Reached,
     pub mentions: Vec<Mention>,
+    pub styles: Vec<Style>,
 }
 
 /// What the server said about a file that was uploaded. It takes this to send the message.

@@ -96,9 +96,21 @@ class ScreensTest : public QObject
         {
             if (!QTest::qWaitFor([&] { return find(name) && find(name)->isEnabled(); }))
                 return false;
-            QTest::qWait(20); // Positions are final after the next layout.
-            const QQuickItem *item = find(name);
-            QTest::mouseClick(&view, Qt::LeftButton, {}, item->mapToScene({item->width() / 2, item->height() / 2}).toPoint());
+            // Until it stands still. A busy computer lays things out late.
+            const auto middle = [&] {
+                const QQuickItem *item = find(name);
+                return item ? item->mapToScene({item->width() / 2, item->height() / 2}).toPoint() : QPoint(-1, -1);
+            };
+            QPoint place;
+            for (int still = 0, tries = 0; still < 2 && tries < 100; ++tries) {
+                const QPoint before = place;
+                QTest::qWait(12);
+                place = middle();
+                still = place == before && place.x() >= 0 ? still + 1 : 0;
+            }
+            if (place.x() < 0)
+                return false;
+            QTest::mouseClick(&view, Qt::LeftButton, {}, place);
             return true;
         }
         QString text(const QString &name) const
@@ -787,14 +799,15 @@ private slots:
         world.core->tellFakeServer(u"send pictures"_s, u"cao.png@600x900"_s);
         QTRY_COMPARE(world.messages.rowCount(), 2);
         const auto shown = [&] {
-            int ready = 0;
+            QSet<QString> ready; // Rows that the list keeps for later show the same again.
             QList<QQuickItem *> items{world.find(u"messageList"_s)};
             while (!items.isEmpty()) {
                 const QQuickItem *item = items.takeLast();
-                ready += item->inherits("QQuickImage") && item->property("status").toInt() == 1 && item->isVisible();
+                if (item->inherits("QQuickImage") && item->property("status").toInt() == 1 && item->isVisible())
+                    ready.insert(item->property("source").toString());
                 items.append(item->childItems());
             }
-            return ready;
+            return int(ready.size());
         };
         QTRY_COMPARE(shown(), 1);
         world.picture(u"picture"_s);
@@ -803,7 +816,7 @@ private slots:
         world.core->tellFakeServer(u"write"_s, u"Thêm nữa này"_s);
         world.core->tellFakeServer(u"send pictures"_s, u"hai.png@1200x800,ba.png@1200x800,thieu.png"_s);
         QTRY_COMPARE(world.messages.rowCount(), 4);
-        QCOMPARE(world.messages.index(0).data(MessageModel::PicturesRole).toList().size(), 3);
+        QTRY_COMPARE(world.messages.index(0).data(MessageModel::PicturesRole).toList().size(), 3); // One after the other.
         QTRY_COMPARE(shown(), 3);
         QTest::qWait(200);
         world.picture(u"album"_s);
@@ -1224,6 +1237,55 @@ private slots:
         QTRY_COMPARE(world.newestState(), int(MessageRow::Sent));
         // What was being written is still there.
         QCOMPARE(world.find(u"input"_s)->property("text").toString(), u"còn dở"_s);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void textIsStyledWhileItIsWritten()
+    {
+        World world;
+        QVERIFY(world.open());
+        QQuickItem *input = world.find(u"input"_s);
+        const auto styles = [&] {
+            QVariantList list;
+            QMetaObject::invokeMethod(world.find(u"composer"_s)->property("formatter").value<QObject *>(), "styles", Q_RETURN_ARG(QVariantList, list));
+            QStringList words;
+            for (const QVariant &entry : list) {
+                const QVariantMap style = entry.toMap();
+                words.append(u"%1+%2 %3"_s.arg(style[u"start"_s].toInt()).arg(style[u"length"_s].toInt()).arg(style[u"look"_s].toString()));
+            }
+            return words;
+        };
+        world.insert(u"một hai"_s);
+        QCOMPARE(styles(), QStringList());
+        QMetaObject::invokeMethod(input, "select", Q_ARG(int, 4), Q_ARG(int, 7));
+        world.press(Qt::Key_B, Qt::ControlModifier);
+        QCOMPARE(styles(), QStringList({u"4+3 b"_s}));
+        QVERIFY(world.click(u"format"_s));
+        QVERIFY(world.click(u"paint #db342e"_s));
+        QCOMPARE(styles(), QStringList({u"4+3 b,c_db342e"_s}));
+        // Written on at the end it goes on, and in front everything moves along.
+        input->setProperty("cursorPosition", 7);
+        world.insert(u" ba"_s);
+        QCOMPARE(styles(), QStringList({u"4+6 b,c_db342e"_s}));
+        input->setProperty("cursorPosition", 0);
+        world.insert(u"  "_s);
+        QCOMPARE(styles(), QStringList({u"6+6 b,c_db342e"_s}));
+        // Chosen without letters, it is for the next ones.
+        input->setProperty("cursorPosition", 2);
+        world.press(Qt::Key_I, Qt::ControlModifier);
+        world.insert(u"x"_s);
+        QCOMPARE(styles(), QStringList({u"2+1 i"_s, u"7+6 b,c_db342e"_s}));
+        world.press(Qt::Key_Backspace);
+        QCOMPARE(styles(), QStringList({u"6+6 b,c_db342e"_s}));
+        world.picture(u"format"_s);
+        world.press(Qt::Key_Return);
+        QTRY_COMPARE(world.newestBody(), u"một hai ba"_s);
+        QTRY_COMPARE(world.newestState(), int(MessageRow::Sent));
+        QCOMPARE(world.messages.index(0).data(MessageModel::StyledRole), u"một <b><font color=\"#db342e\">hai ba</font></b>"_s);
+        QCOMPARE(styles(), QStringList());
+        world.insert(u"thường"_s);
+        QCOMPARE(styles(), QStringList());
+        world.picture(u"formatted"_s);
         QCOMPARE(world.warnings, QStringList());
     }
 

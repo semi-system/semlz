@@ -102,6 +102,14 @@ Quote toQt(const ffi::QuoteItem &item)
             .text = toQt(item.text)};
 }
 
+QList<Style> toQt(const rust::Vec<ffi::StyleItem> &items)
+{
+    QList<Style> styles;
+    for (const ffi::StyleItem &item : items)
+        styles.append({.start = item.start, .length = item.length, .look = toQt(item.look)});
+    return styles;
+}
+
 QList<Reaction> toQt(const rust::Vec<ffi::ReactionItem> &items)
 {
     QList<Reaction> reactions;
@@ -338,6 +346,7 @@ QList<MessageRow> CoreClient::messageWindow(const QString &account,
                                 : item.reached == ffi::Reached::Device ? MessageRow::Device
                                                                        : MessageRow::Server,
                      .mentions = toQt(item.mentions),
+                     .styles = toQt(item.styles),
                      .attachment = toQt(item.attachment),
                      .quote = toQt(item.quote),
                      .reactions = toQt(item.reactions)});
@@ -400,12 +409,16 @@ quint64 CoreClient::loadNewer(const QString &account, const QString &conversatio
 }
 
 quint64 CoreClient::sendText(const QString &account, const QString &conversationKey,
-                             const QString &text, qint64 replyTo, const QList<Mention> &mentions)
+                             const QString &text, qint64 replyTo, const QList<Mention> &mentions,
+                             const QList<Style> &styles)
 {
     rust::Vec<ffi::MentionItem> list;
     for (const Mention &mention : mentions)
         list.push_back({.user_id = mention.userId.toStdString(), .start = mention.start, .length = mention.length});
-    return (*d->core)->send_text(Utf8(account), Utf8(conversationKey), Utf8(text), replyTo, std::move(list));
+    rust::Vec<ffi::StyleItem> looks;
+    for (const Style &style : styles)
+        looks.push_back({.start = style.start, .length = style.length, .look = style.look.toStdString()});
+    return (*d->core)->send_text(Utf8(account), Utf8(conversationKey), Utf8(text), replyTo, std::move(list), std::move(looks));
 }
 
 quint64 CoreClient::sendFiles(const QString &account, const QString &conversationKey,

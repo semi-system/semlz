@@ -174,6 +174,7 @@ async fn old_unsupported_messages_get_their_content() {
             attachment: Some(photo()),
             quote: None,
             mentions: vec![],
+            styles: vec![],
         })
     };
     assert!(f.store.reparse(1, parse).await.unwrap());
@@ -366,6 +367,7 @@ async fn what_we_send_is_stored_whole_and_can_be_retried_whole() {
             start: 0,
             length: 3,
         }],
+        styles: vec![],
     };
     let id = f.store.insert_outgoing(&a, 10, &content, 1).await.unwrap();
     f.store

@@ -32,6 +32,14 @@ A `webchat` whose `content` is an object (with a quote or a mention) has its tex
 Kinds other than `webchat` that we do not know are kept as they came and shown as a line that says so. The same goes for messages whose
 `isE2EE` is not 0, with a line of their own for end-to-end encryption.
 
+## Styled text
+
+Text goes out with `textProperties`, JSON as text: `{"styles": [{"start", "len", "st"}], "ver": 0}`. Places count UTF-16 units. It arrives with `msgType: "webchat"` and `content: {"action": "rtf",
+"title": text, "params": the same JSON}`. **[live, 2026-12-27]**
+
+`st` names one look or several, separated by commas: `b`, `i`, `u`, `s`; `c_db342e`, `c_f27806`, `c_f7b503`, `c_15a85f` for the four colours of the official client; `f_13` small, `f_18` and `f_20`
+large; `lst_1` points and `lst_2` numbers in front of lines; `ind_10`… indents. **[agreed]** Semlz leaves out other colours, because they could make a text unreadable.
+
 ## Recognizing duplicates
 
 The same message arrives several times: pushed, pulled from a queue, as a latest message, in the group history, and as the copy of what we

@@ -144,6 +144,7 @@ async fn telling_names_the_latest_message() {
         recalled: false,
         reached: Default::default(),
         mentions: vec![],
+        styles: vec![],
     };
     for (kind, path, field, target) in [
         (ConversationKind::Direct, paths[0], "senderId", "0"),

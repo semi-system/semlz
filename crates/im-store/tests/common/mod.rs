@@ -49,6 +49,7 @@ pub fn message(
         attachment: None,
         quote: None,
         mentions: vec![],
+        styles: vec![],
         ts_ms,
         outgoing: false,
         raw: None,

@@ -1,0 +1,134 @@
+#include "Looks.h"
+
+#include <QHash>
+
+using namespace Qt::StringLiterals;
+
+const QStringList &Look::colors()
+{
+    static const QStringList colors{u"db342e"_s, u"f27806"_s, u"f7b503"_s, u"15a85f"_s};
+    return colors;
+}
+
+QList<Look> looksOf(const QList<Style> &styles, qsizetype length)
+{
+    QList<Look> looks(length);
+    for (const Style &style : styles) {
+        if (style.start >= length)
+            continue;
+        const qsizetype end = std::min<qsizetype>(length, qsizetype(style.start) + style.length);
+        for (const QString &one : style.look.split(u',', Qt::SkipEmptyParts)) {
+            const auto change = [&](auto apply) {
+                for (qsizetype at = style.start; at < end; ++at)
+                    apply(looks[at]);
+            };
+            if (one == u"b" || one == u"i" || one == u"u" || one == u"s") {
+                const quint8 flag = one == u"b"   ? Look::Bold
+                                    : one == u"i" ? Look::Italic
+                                    : one == u"u" ? Look::Underline
+                                                  : Look::Strike;
+                change([&](Look &look) { look.flags |= flag; });
+            } else if (one.startsWith(u"c_")) {
+                const quint8 color = quint8(Look::colors().indexOf(one.sliced(2).toLower()) + 1);
+                change([&](Look &look) { look.color = color; });
+            } else if (one.startsWith(u"f_")) {
+                const int points = one.sliced(2).toInt();
+                const qint8 size = points >= 20 ? 2 : points >= 16 ? 1 : points > 0 && points <= 13 ? -1 : 0;
+                change([&](Look &look) { look.size = size; });
+            }
+        }
+    }
+    return looks;
+}
+
+QList<Style> stylesOf(const QList<Look> &looks)
+{
+    QList<Style> styles;
+    for (qsizetype start = 0, end = 0; start < looks.size(); start = end) {
+        const Look &look = looks[start];
+        for (end = start + 1; end < looks.size() && looks[end] == look; ++end) { }
+        if (look.isPlain())
+            continue;
+        QStringList parts;
+        if (look.flags & Look::Bold)
+            parts.append(u"b"_s);
+        if (look.flags & Look::Italic)
+            parts.append(u"i"_s);
+        if (look.flags & Look::Underline)
+            parts.append(u"u"_s);
+        if (look.flags & Look::Strike)
+            parts.append(u"s"_s);
+        if (look.color)
+            parts.append(u"c_"_s + Look::colors().value(look.color - 1));
+        if (look.size)
+            parts.append(look.size < 0 ? u"f_13"_s : look.size == 1 ? u"f_18"_s : u"f_20"_s);
+        styles.append({.start = quint32(start), .length = quint32(end - start), .look = parts.join(u',')});
+    }
+    return styles;
+}
+
+// For lines that begin inside a list: what stands before them.
+static QHash<qsizetype, QString> marksOf(const QString &text, const QList<Style> &styles)
+{
+    QHash<qsizetype, QString> marks;
+    int number = 0;
+    for (qsizetype line = 0; line <= text.size();) {
+        const Style *list = nullptr;
+        for (const Style &style : styles) {
+            if (style.look.contains(u"lst_") && style.start <= line && line < qsizetype(style.start) + style.length)
+                list = &style;
+        }
+        const bool numbered = list && list->look.contains(u"lst_2");
+        number = numbered ? number + 1 : 0;
+        if (list)
+            marks.insert(line, numbered ? QString::number(number) + u". "_s : u"• "_s);
+        const qsizetype next = text.indexOf(u'\n', line);
+        if (next < 0)
+            break;
+        line = next + 1;
+    }
+    return marks;
+}
+
+QString styledText(const QString &text, const QList<Mention> &mentions, const QList<Style> &styles)
+{
+    QList<Look> looks = looksOf(styles, text.size());
+    qsizetype named = 0;
+    for (const Mention &mention : mentions) {
+        const qsizetype end = qsizetype(mention.start) + mention.length;
+        // They come sorted. Whatever overlaps or lies outside is not what was meant.
+        if (qsizetype(mention.start) < named || end > text.size())
+            continue;
+        for (qsizetype at = mention.start; at < end; ++at)
+            looks[at].flags |= Look::Bold;
+        named = end;
+    }
+    const QHash<qsizetype, QString> marks = marksOf(text, styles);
+    if (marks.isEmpty() && std::ranges::all_of(looks, &Look::isPlain))
+        return {};
+    QString result;
+    for (qsizetype start = 0, end = 0; start < text.size(); start = end) {
+        const Look look = looks[start];
+        for (end = start + 1; end < text.size() && looks[end] == look && !marks.contains(end); ++end) { }
+        result += marks.value(start);
+        QString open, close;
+        const auto tag = [&](const QString &name, const QString &more = {}) {
+            open += u'<' + name + more + u'>';
+            close.prepend(u"</"_s + name + u'>');
+        };
+        if (look.flags & Look::Bold)
+            tag(u"b"_s);
+        if (look.flags & Look::Italic)
+            tag(u"i"_s);
+        if (look.flags & Look::Underline)
+            tag(u"u"_s);
+        if (look.flags & Look::Strike)
+            tag(u"s"_s);
+        if (look.color || look.size) {
+            tag(u"font"_s, (look.color ? u" color=\"#"_s + Look::colors().value(look.color - 1) + u'"' : QString())
+                               + (look.size ? u" size=\""_s + QString::number(look.size < 0 ? 2 : look.size + 3) + u'"' : QString()));
+        }
+        result += open + text.sliced(start, end - start).toHtmlEscaped().replace(u'\n', u"<br>"_s) + close;
+    }
+    return result;
+}

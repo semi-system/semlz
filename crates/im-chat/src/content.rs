@@ -1,5 +1,5 @@
 use im_model::{
-    Attachment, Content, END_TO_END, Mention, MessageKind, Quote, StickerId, clean_name,
+    Attachment, Content, END_TO_END, Mention, MessageKind, Quote, StickerId, Style, clean_name,
 };
 use im_transport::shape;
 use serde_json::Value;
@@ -7,6 +7,8 @@ use url::Url;
 
 use crate::parse::{id, number};
 
+/// Nobody writes more by hand.
+const MOST_STYLES: usize = 200;
 pub(crate) const EVERYONE: &str = "-1";
 /// Used when a sticker does not name its type.
 pub(crate) const STICKER_STYLE: u32 = 7;
@@ -35,6 +37,11 @@ pub(crate) fn read(entry: &Value) -> Content {
         let text = body.as_str().or_else(|| body["title"].as_str());
         text.map(|text| Content {
             body: text.into(),
+            styles: if body["action"] == "rtf" {
+                styles(&body["params"])
+            } else {
+                Vec::new()
+            },
             ..Content::default()
         })
     } else {
@@ -287,6 +294,23 @@ fn mentions(value: &Value) -> Vec<Mention> {
         })
     })
     .collect()
+}
+
+/// See "Styled text" in docs/protocol/messages.md.
+fn styles(params: &Value) -> Vec<Style> {
+    let params = unfold(params);
+    let list = params["styles"].as_array().into_iter().flatten();
+    let read = list.filter_map(|entry| {
+        let look = entry["st"].as_str()?.trim();
+        let plain = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'_' | b',');
+        let is_good = !look.is_empty() && look.len() <= 60 && look.bytes().all(plain);
+        Some(Style {
+            start: small(&entry["start"]),
+            length: Some(small(&entry["len"])).filter(|length| *length > 0)?,
+            look: is_good.then(|| look.to_owned())?,
+        })
+    });
+    read.take(MOST_STYLES).collect()
 }
 
 /// Only what could be opened safely counts as an address.

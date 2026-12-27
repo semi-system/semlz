@@ -13,7 +13,8 @@ Item {
     // What is being answered, as from MessageModel.quoted, or null.
     property var answering: null
     // `people` are those whose names were chosen after an @.
-    signal submitted(string text, var people)
+    // `styles` say how parts of the text look.
+    signal submitted(string text, var people, var styles)
     signal picturesWanted()
     signal filesWanted()
     signal reminderWanted()
@@ -27,7 +28,8 @@ Item {
 
     readonly property bool recording: recorder.active
     readonly property real fieldHeight: recording ? 44 : Math.max(44, Math.min(160, input.implicitHeight))
-    implicitHeight: fieldHeight + 24 + (answering ? 60 : 0) + (tools.visible ? 40 : 0)
+    implicitHeight: fieldHeight + 24 + (answering ? 60 : 0) + (tools.visible ? 40 : 0) + (formatting ? 38 : 0)
+    property bool formatting
 
     onConversationChanged: {
         answering = null;
@@ -75,10 +77,12 @@ Item {
         const text = input.text.slice(0, at) + input.preeditText + input.text.slice(at);
         if (text.trim() === "")
             return;
+        const styles = input.preeditText === "" ? formatter.styles() : [];
         Qt.inputMethod.reset();
         input.clear();
-        submitted(text, input.people);
+        submitted(text, input.people, styles);
         input.people = [];
+        formatter.reset();
         answering = null;
     }
 
@@ -86,6 +90,12 @@ Item {
         messages: composer.drafts
         onFailed: trouble => composer.recordingTroubled(trouble)
         onActiveChanged: if (!active) composer.focusInput()
+    }
+    readonly property Formatter formatter: Formatter {
+        of: input.textDocument
+        selectionStart: input.selectionStart
+        selectionEnd: input.selectionEnd
+        pixelSize: input.font.pixelSize
     }
     Loader {
         id: names
@@ -148,6 +158,14 @@ Item {
             onClicked: composer.filesWanted()
         }
         IconButton {
+            objectName: "format"
+            focusPolicy: Qt.TabFocus
+            drawing: "format"
+            text: Words.of("format.title")
+            ink: composer.formatting ? Theme.accent : Theme.dim
+            onClicked: composer.formatting = !composer.formatting
+        }
+        IconButton {
             objectName: "record"
             drawing: "microphone"
             text: Words.of("voice.record")
@@ -167,6 +185,13 @@ Item {
             text: Words.of("composer.remind")
             onClicked: composer.reminderWanted()
         }
+    }
+    Loader {
+        active: composer.formatting
+        visible: !composer.recording
+        x: 14
+        y: field.y - 38
+        sourceComponent: FormatBar { formatter: composer.formatter }
     }
     Loader {
         active: composer.answering !== null
@@ -260,6 +285,7 @@ Item {
                 placeholderTextColor: Theme.dim
                 textFormat: TextEdit.PlainText
                 wrapMode: TextArea.Wrap
+                persistentSelection: true // For the buttons that change how it looks.
                 color: Theme.text
                 selectionColor: Theme.accent
                 selectedTextColor: Theme.accentText
@@ -291,6 +317,12 @@ Item {
                             event.accepted = true;
                             return;
                         }
+                    }
+                    const looks = { [Qt.Key_B]: Formatter.Bold, [Qt.Key_I]: Formatter.Italic, [Qt.Key_U]: Formatter.Underline };
+                    if (event.modifiers === Qt.ControlModifier && looks[event.key] !== undefined) {
+                        formatter.toggle(looks[event.key]);
+                        event.accepted = true;
+                        return;
                     }
                     if (event.matches(StandardKey.Paste)) {
                         const files = composer.drafts.copiedFiles();

@@ -150,6 +150,15 @@ pub(crate) fn message_item(row: &MessageRow) -> ffi::MessageItem {
                 length: mention.length,
             })
             .collect(),
+        styles: row
+            .styles
+            .iter()
+            .map(|style| ffi::StyleItem {
+                start: style.start,
+                length: style.length,
+                look: style.look.clone(),
+            })
+            .collect(),
         attachment: row
             .attachment
             .as_ref()
