@@ -3,6 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from package_windows import copy_module
 from windows_folders import LOADED, describe, folder_of, imports, missing, named_in_manifest
 
 
@@ -42,6 +43,15 @@ class WindowsFoldersTest(unittest.TestCase):
             self.assertEqual(missing(package), [])
             (package / "opus/opus.dll").write_bytes(program("VCRUNTIME140.dll"))
             self.assertEqual(missing(package), [f"VCRUNTIME140.dll, for {Path('opus/opus.dll')}"])
+
+    def test_libraries_for_debugging_stay_behind(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source, target = Path(folder) / "from", Path(folder) / "to"
+            source.mkdir()
+            for name in ("plugin.dll", "plugind.dll", "round.dll", "qmldir", "plugin.pdb"):
+                (source / name).touch()
+            copy_module(source, target)
+            self.assertEqual(sorted(path.name for path in target.iterdir()), ["plugin.dll", "qmldir", "round.dll"])
 
     def test_every_library_has_its_folder(self):
         self.assertEqual([folder_of(name) for name in ("Qt6Core.dll", "avcodec-62.dll", "swscale-9.dll", "MSVCP140.dll", "libstdc++-6.dll")],
