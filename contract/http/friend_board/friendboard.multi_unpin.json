@@ -1,0 +1,25 @@
+{
+  "what": "Releases pinned messages of two people",
+  "seen": "2026-12-27",
+  "request": {
+    "method": "GET",
+    "params": {
+      "conversationId": "1000000000000000012",
+      "imei": "<text 69>",
+      "lang": "vi",
+      "topics": [
+        {
+          "topicId": "1000000070",
+          "topicType": 2
+        }
+      ],
+      "version": 1700000000073
+    },
+    "path": "/api/friendboard/multi_unpin",
+    "service": "friend_board"
+  },
+  "response": {
+    "data": null,
+    "version": 1700000000074
+  }
+}

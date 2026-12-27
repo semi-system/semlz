@@ -36,6 +36,7 @@ Rectangle {
     signal loginChosen()
     signal newAccountChosen()
     signal reminderRefused()
+    signal pinRefused()
     signal voiceTroubled(int trouble)
     signal recordingTroubled(int trouble)
     signal screenTroubled()
@@ -436,9 +437,20 @@ Rectangle {
                 messages: view.messages
                 onFailed: view.reminderRefused()
             }
+            PinModel {
+                id: pinned
+                messages: view.messages
+                onFailed: view.pinRefused()
+            }
+            PinStrip {
+                id: pinStrip
+                anchors { left: parent.left; right: parent.right; top: header.bottom }
+                z: 2
+                pins: pinned
+            }
             ReminderStrip {
                 id: strip
-                anchors { left: parent.left; right: parent.right; top: header.bottom }
+                anchors { left: parent.left; right: parent.right; top: pinStrip.bottom }
                 z: 1
                 reminders: board
             }
@@ -463,6 +475,8 @@ Rectangle {
                 onReplyChosen: localId => composer.answering = view.messages.quoted(localId)
                 onReactionChosen: (localId, icon) => view.messages.react(localId, icon)
                 onCopyChosen: localId => view.messages.copy(localId)
+                onPinChosen: localId => pinned.pin(localId)
+                onQuoteChosen: localId => view.messages.openQuoted(localId)
                 onRecallChosen: localId => view.messages.recall(localId)
                 onHideChosen: localId => {
                     hideQuestion.localId = localId;

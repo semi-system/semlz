@@ -1,0 +1,47 @@
+{
+  "what": "Pins a message for two people, or in one's own notes",
+  "seen": "2026-12-27",
+  "request": {
+    "method": "GET",
+    "params": {
+      "conversationId": "1000000000000000012",
+      "imei": "<text 69>",
+      "lang": "vi",
+      "topic": {
+        "color": -10000068,
+        "duration": -1,
+        "emoji": "",
+        "params": "{\"client_msg_id\":\"1700000000069\",\"global_msg_id\":\"1000000000070\",\"msg_type\":1,\"senderName\":\"\",\"senderUid\":\"100000000000000067\",\"title\":\"<text 5>\"}",
+        "pinAct": 1,
+        "repeat": 0,
+        "src": -1,
+        "startTime": -1,
+        "type": 2
+      },
+      "version": 0
+    },
+    "path": "/api/friendboard/create",
+    "service": "friend_board"
+  },
+  "response": {
+    "data": {
+      "color": -10000068,
+      "createTime": 1700000000071,
+      "creatorId": "100000000000000067",
+      "duration": -1,
+      "editTime": 1700000000071,
+      "editorId": "100000000000000067",
+      "emoji": "",
+      "id": "1000000072",
+      "params": "{\"client_msg_id\":\"1700000000069\",\"global_msg_id\":\"1000000000070\",\"msg_type\":1,\"senderName\":\"\",\"senderUid\":\"100000000000000067\",\"title\":\"<text 5>\"}",
+      "repeat": 0,
+      "startTime": -1,
+      "type": 2
+    },
+    "version": 1700000000073
+  },
+  "notes": [
+    "`type` 2 is a message. `params` is JSON as text; `msg_type` is one of the numbers for kinds in quotes. `title` is shown instead of the message.",
+    "`version` is the one of the list. One source tells of the error 183 if it is an old one; 0 was accepted for a list that had never been used."
+  ]
+}

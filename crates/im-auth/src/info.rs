@@ -23,6 +23,7 @@ pub(crate) fn fallback(service: Service) -> Url {
         Service::Reaction => "reaction",
         Service::Label => "tt-label-wpa",
         Service::Board => "groupboard-wpa",
+        Service::FriendBoard => "friendboard-wpa",
         Service::Friend => "tt-friend-wpa",
         Service::Call => "voicecall-wpa",
         // There is no usual address of the others. This one says that it does not know them.

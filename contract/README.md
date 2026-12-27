@@ -140,6 +140,14 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 | [POST /api/friend/unblock](http/friend/friend.unblock.json) | Takes them again | no | [people.rs](../crates/im-contacts/src/people.rs) |
 | [POST /api/friend/undo](http/friend/friend.undo.json) | Takes back a request that we sent | no | [people.rs](../crates/im-contacts/src/people.rs) |
 
+### HTTP, service `friend_board`
+
+| Sample | What for | Seen for real | Code |
+|---|---|---|---|
+| [GET /api/friendboard/create](http/friend_board/friendboard.create.json) | Pins a message for two people, or in one's own notes | 2026-12-27 | [pins.rs](../crates/im-chat/src/pins.rs) |
+| [GET /api/friendboard/list](http/friend_board/friendboard.list.json) | Pinned messages of two people, or of one's own notes | 2026-12-27 | [pins.rs](../crates/im-chat/src/pins.rs) |
+| [GET /api/friendboard/multi_unpin](http/friend_board/friendboard.multi_unpin.json) | Releases pinned messages of two people | 2026-12-27 | [pins.rs](../crates/im-chat/src/pins.rs) |
+
 ### HTTP, service `group`
 
 | Sample | What for | Seen for real | Code |
@@ -184,10 +192,12 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 |---|---|---|---|
 | [GET /api/board/list](http/group_board/board.list.json) | Polls and notes of a group | 2026-12-27 | [board.rs](../crates/im-chat/src/board.rs) |
 | [GET /api/board/listReminder](http/group_board/board.listReminder.json) | Reminders of a group | no | [reminders.rs](../crates/im-chat/src/reminders.rs) |
+| [GET /api/board/multi_unpin](http/group_board/board.multi_unpin.json) | Releases pinned messages of a group | 2026-12-27 | [pins.rs](../crates/im-chat/src/pins.rs) |
 | [POST /api/board/oneone/create](http/group_board/board.oneone.create.json) | Makes a reminder for two people | 2026-12-27 | [reminders.rs](../crates/im-chat/src/reminders.rs) |
 | [GET /api/board/oneone/list](http/group_board/board.oneone.list.json) | Reminders of a conversation of two | 2026-12-27 | [reminders.rs](../crates/im-chat/src/reminders.rs) |
 | [POST /api/board/oneone/remove](http/group_board/board.oneone.remove.json) | Removes a reminder of two people | 2026-12-27 | [reminders.rs](../crates/im-chat/src/reminders.rs) |
-| [POST /api/board/topic/createv2](http/group_board/board.topic.createv2.json) | Writes a note for a group, or a reminder | 2026-12-27 | [board.rs](../crates/im-chat/src/board.rs), [reminders.rs](../crates/im-chat/src/reminders.rs) |
+| [GET /api/board/pin/list](http/group_board/board.pin.list.json) | Pinned messages of a group | 2026-12-27 | [pins.rs](../crates/im-chat/src/pins.rs) |
+| [POST /api/board/topic/createv2](http/group_board/board.topic.createv2.json) | Writes a note for a group, or a reminder, or pins a message | 2026-12-27 | [board.rs](../crates/im-chat/src/board.rs), [pins.rs](../crates/im-chat/src/pins.rs), [reminders.rs](../crates/im-chat/src/reminders.rs) |
 | [POST /api/board/topic/remove](http/group_board/board.topic.remove.json) | Removes a note or a reminder of a group | 2026-12-27 | [reminders.rs](../crates/im-chat/src/reminders.rs) |
 | [POST /api/board/topic/updatev2](http/group_board/board.topic.updatev2.json) | Changes a note of a group | 2026-12-27 | [board.rs](../crates/im-chat/src/board.rs) |
 
@@ -270,6 +280,7 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 | [0516-0](socket/0516-0.json) | Another queue that the server lists | 2026-12-27 | [realtime.rs](../crates/im-chat/src/realtime.rs) |
 | [0518-0](socket/0518-0.json) | Another queue that the server lists | 2026-12-27 | [realtime.rs](../crates/im-chat/src/realtime.rs) |
 | [0521-0](socket/0521-0.json) | New messages of groups | no | [realtime.rs](../crates/im-chat/src/realtime.rs) |
+| [0522-0](socket/0522-0.json) | Who has received and seen messages in groups | 2026-12-27 | not used yet |
 | [0590-0](socket/0590-0.json) | Asks the phone for older messages; the answer only says that it was passed on | 2026-12-27 | not used yet |
 | [0591-0](socket/0591-0.json) | Tells the phone that a transfer is over | no | not used yet |
 | [0592-0](socket/0592-0.json) | Wakes a phone that says it is idle | no | not used yet |

@@ -8,6 +8,7 @@ mod group;
 mod message;
 mod name;
 mod person;
+mod pin;
 mod quick;
 mod reminder;
 
@@ -24,5 +25,6 @@ pub use message::{
 };
 pub use name::{OWN_NOTES, clean_name};
 pub use person::{FriendRequest, FriendRequests, Gender, Person};
+pub use pin::Pin;
 pub use quick::QuickMessage;
 pub use reminder::{Reminder, Repeat};

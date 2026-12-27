@@ -62,6 +62,128 @@
             "fileId": 10000000348
           },
           "controlId": "1000000000350"
+        },
+        {
+          "actionId": "1700000000714",
+          "content": {
+            "act": "pin_create",
+            "act_type": "fr",
+            "data": {
+              "actorId": "100000000000000067",
+              "conversationId": "1000000000000000012",
+              "oldVersion": 0,
+              "topic": {
+                "action": 0,
+                "color": -10000370,
+                "createTime": 1700000000706,
+                "creatorId": "100000000000000067",
+                "duration": -1,
+                "editTime": 1700000000706,
+                "editorId": "100000000000000067",
+                "emoji": "",
+                "id": "1000000707",
+                "params": "{\"client_msg_id\":\"1700000000700\",\"global_msg_id\":\"1000000000701\",\"msg_type\":1,\"senderName\":\"\",\"senderUid\":\"100000000000000067\",\"title\":\"<text 25>\"}",
+                "repeat": 0,
+                "startTime": -1,
+                "type": 2
+              },
+              "version": 1700000000708
+            },
+            "ts": 1700000000715
+          },
+          "controlId": "1000000000716"
+        },
+        {
+          "actionId": "1700000000723",
+          "content": {
+            "act": "pin_unpin",
+            "act_type": "fr",
+            "data": {
+              "actorId": "100000000000000067",
+              "conversationId": "1000000000000000012",
+              "oldVersion": 1700000000708,
+              "topic": {
+                "topicId": 1000000707,
+                "topicType": 2
+              },
+              "version": 1700000000718
+            },
+            "ts": 1700000000724
+          },
+          "controlId": "1000000000725"
+        },
+        {
+          "actionId": "1700000000738",
+          "content": {
+            "act": "new_pin_topic",
+            "act_type": "group",
+            "data": {
+              "actorId": "100000000000000067",
+              "boardVersion": 1700000000739,
+              "groupId": "1000000000000000068",
+              "oldBoardVersion": 1700000000689,
+              "topic": {
+                "action": 0,
+                "color": -10000370,
+                "createTime": 1700000000736,
+                "creatorId": "100000000000000067",
+                "duration": -1,
+                "editTime": 1700000000736,
+                "editorId": "100000000000000067",
+                "emoji": "",
+                "id": "1000000737",
+                "params": "{\"client_msg_id\":\"1700000000732\",\"global_msg_id\":\"1000000000733\",\"msg_type\":1,\"senderName\":\"\",\"senderUid\":\"100000000000000067\",\"title\":\"<text 25>\"}",
+                "repeat": 0,
+                "startTime": -1,
+                "type": 2
+              }
+            },
+            "flag": 0,
+            "ts": 1700000000740
+          },
+          "controlId": "1000000000741"
+        },
+        {
+          "actionId": "1700000000754",
+          "content": {
+            "act": "unpin_topic",
+            "act_type": "group",
+            "data": {
+              "actorId": "100000000000000067",
+              "boardVersion": 1700000000753,
+              "groupId": "1000000000000000068",
+              "oldBoardVersion": 1700000000739,
+              "topic": {
+                "action": 0,
+                "color": -10000370,
+                "createTime": 1700000000736,
+                "creatorId": "100000000000000067",
+                "duration": -1,
+                "editTime": 1700000000736,
+                "editorId": "100000000000000067",
+                "emoji": "",
+                "id": "1000000737",
+                "params": "{\"client_msg_id\":\"1700000000732\",\"global_msg_id\":\"1000000000733\",\"msg_type\":1,\"senderName\":\"\",\"senderUid\":\"100000000000000067\",\"title\":\"<text 25>\"}",
+                "repeat": 0,
+                "startTime": -1,
+                "type": 2
+              }
+            },
+            "flag": 0,
+            "ts": 1700000000755
+          },
+          "controlId": "1000000000756"
+        },
+        {
+          "actionId": "1700000000757",
+          "content": {
+            "act": "remove_topic",
+            "act_type": "group",
+            "data": "{\"avt\":null,\"creatorId\":\"100000000000000082\",\"extraData\":{},\"fullAvt\":null,\"groupId\":\"1000000000000000068\",\"groupName\":\"<text 4>\",\"groupSetting\":{\"addMemberOnly\":0,\"banDuration\":0,\"bannFeature\":0,\"blockName\":0,\"dirtyMedia\":0,\"enableMsgHistory\":1,\"joinAppr\":0,\"lockCreatePoll\":0,\"lockCreatePost\":0,\"lockSendMsg\":0,\"lockViewMember\":0,\"setTopicOnly\":0,\"signAdminMsg\":1},\"groupTopic\":{\"action\":5,\"color\":-10000370,\"createTime\":1700000000736,\"creatorId\":\"100000000000000067\",\"duration\":-1,\"editTime\":1700000000736,\"editorId\":\"100000000000000067\",\"emoji\":\"\",\"id\":\"1000000737\",\"params\":\"{\\\"client_msg_id\\\":\\\"1700000000732\\\",\\\"global_msg_id\\\":\\\"1000000000733\\\",\\\"msg_type\\\":1,\\\"senderName\\\":\\\"\\\",\\\"senderUid\\\":\\\"100000000000000067\\\",\\\"title\\\":\\\"<text 25>\\\"}\",\"repeat\":0,\"startTime\":-1,\"type\":2},\"groupType\":0,\"hideGroupInfo\":0,\"info\":{},\"isAdd\":0,\"sourceId\":\"100000000000000067\",\"subType\":0,\"time\":\"1700000000758\",\"totalMembers\":2,\"updateMembers\":[],\"version\":\"0\"}",
+            "flag": 0,
+            "ts": 1700000000758
+          },
+          "controlId": "1000000000759"
         }
       ],
       "lastActionId": "1700000000345",
@@ -94,6 +216,7 @@
   },
   "notes": [
     "Most `act_type` are described in 0603-1.",
-    "`voice_aac_success` only names the AAC form (`6`) in what was seen; reference projects also know `5`, AMR."
+    "`voice_aac_success` only names the AAC form (`6`) in what was seen; reference projects also know `5`, AMR.",
+    "What two people pin comes as `fr` with `pin_create` and `pin_unpin`, although it is not about friends. In groups it is `group` with `new_pin_topic` and `unpin_topic`, each together with `update_board`. Notes and polls of groups: `update_board`, `remove_board`, `update_topic`, `remove_topic`."
   ]
 }

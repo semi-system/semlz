@@ -53,6 +53,7 @@ Rectangle {
                     implicitWidth: 38
                     implicitHeight: 38
                     name: person.text
+                    source: person.modelData.avatar
                 }
                 background: Rectangle {
                     radius: width / 2

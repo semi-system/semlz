@@ -1,0 +1,24 @@
+{
+  "what": "Releases pinned messages of a group",
+  "seen": "2026-12-27",
+  "request": {
+    "method": "GET",
+    "params": {
+      "boardVersion": 1700000000077,
+      "grid": "1000000000000000076",
+      "imei": "<text 69>",
+      "topics": [
+        {
+          "topicId": "1000000079",
+          "topicType": 2
+        }
+      ]
+    },
+    "path": "/api/board/multi_unpin",
+    "service": "group_board"
+  },
+  "response": "",
+  "notes": [
+    "What was pinned stays on the board as an entry of `type` 2, until `/api/board/topic/remove` removes it."
+  ]
+}

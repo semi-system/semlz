@@ -798,6 +798,101 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void messagesStayPinnedAboveTheConversation()
+    {
+        World world;
+        QVERIFY(world.open());
+        const auto openMenu = [&] {
+            const QQuickItem *list = world.find(u"messageList"_s);
+            QTest::mouseClick(&world.view, Qt::RightButton, {}, list->mapToScene({200, list->height() - 40}).toPoint());
+            return QTest::qWaitFor([&] { return world.find(u"menu pin"_s) != nullptr; });
+        };
+        world.core->tellFakeServer(u"write"_s, u"Mã cửa là 1234, ai về sau thì khóa nhé"_s);
+        QTRY_COMPARE(world.messages.rowCount(), 2);
+        const qint64 first = world.messages.index(0).data(MessageModel::LocalIdRole).toLongLong();
+        QVERIFY(!world.find(u"firstPin"_s));
+        QTRY_VERIFY(openMenu());
+        QVERIFY(world.click(u"menu pin"_s));
+        QTRY_COMPARE(world.text(u"firstPin"_s), u"Mã cửa là 1234, ai về sau thì khóa nhé"_s);
+        for (int n = 0; n < 40; ++n)
+            world.messages.send(u"Tin số %1"_s.arg(n));
+        QTRY_COMPARE(world.messages.rowCount(), 42);
+        QTRY_COMPARE(world.newestState(), int(MessageRow::Sent));
+        QTRY_VERIFY(openMenu());
+        QVERIFY(world.click(u"menu pin"_s));
+        QTRY_COMPARE(world.text(u"firstPin"_s), u"Tin số 39"_s);
+
+        // The one below leads to its message.
+        QVERIFY(world.click(u"allPins"_s));
+        QTRY_VERIFY(world.find(u"pin 1"_s));
+        world.picture(u"pins"_s);
+        QSignalSpy arrived(&world.messages, &MessageModel::arrived);
+        QVERIFY(world.click(u"pin 1"_s));
+        QTRY_COMPARE(arrived.size(), 1);
+        QCOMPARE(arrived[0][0].toLongLong(), first);
+        QTRY_VERIFY(!world.find(u"pin 1"_s));
+        world.picture(u"pin-found"_s);
+
+        // So does what an answer quotes.
+        world.messages.send(u"Nhớ rồi"_s, first);
+        QMetaObject::invokeMethod(world.find(u"messageList"_s), "jumpToNewest"); // as after writing
+        QTRY_COMPARE(world.messages.index(0).data(MessageModel::BodyRole).toString(), u"Nhớ rồi"_s);
+        QVERIFY(world.click(u"quote"_s));
+        QTRY_COMPARE(arrived.size(), 2);
+        QCOMPARE(arrived[1][0].toLongLong(), first);
+
+        QVERIFY(world.click(u"allPins"_s));
+        QVERIFY(world.click(u"sure releasePin"_s));
+        QVERIFY(world.click(u"yes releasePin"_s));
+        QTRY_VERIFY(!world.find(u"pin 1"_s));
+        world.press(Qt::Key_Escape);
+
+        world.messages.openOriginal({.serverId = u"77"_s, .clientId = {}, .kind = MessageKind::Text, .senderName = {}, .text = {}});
+        QTRY_COMPARE(world.text(u"toast"_s), u"Tin nhắn này không có trên máy này."_s);
+        world.messages.setConversationKey(u"d:1000003"_s);
+        QTRY_VERIFY(!world.find(u"firstPin"_s));
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void blockedFriendsAreListed()
+    {
+        World world;
+        QVERIFY(world.open());
+        QVERIFY(world.click(u"section-people"_s));
+        QVERIFY(world.click(u"people blocked"_s));
+        QTRY_COMPARE(world.text(u"nobodyBlocked"_s), u"Bạn chưa chặn người bạn nào."_s);
+        QVERIFY(world.click(u"people friends"_s));
+        world.contacts.setFilter(u"Ngọc Ánh"_s);
+        QTRY_COMPARE(world.contacts.rowCount(), 1);
+        QTRY_COMPARE(world.find(u"contacts"_s)->property("contentHeight").toInt(), 56); // It is drawn as well.
+        QTest::mouseClick(&world.view, Qt::RightButton, {}, world.find(u"contacts"_s)->mapToScene({120, 28}).toPoint());
+        QVERIFY(world.click(u"personBlock"_s));
+        QTRY_VERIFY(world.find(u"personBlock"_s) && world.text(u"personBlock"_s) == u"Bỏ chặn"_s);
+        world.press(Qt::Key_Escape);
+        QTRY_VERIFY(!world.find(u"personName"_s));
+        QVERIFY(world.click(u"people blocked"_s));
+        QTRY_VERIFY(world.find(u"unblock 1000002"_s));
+        world.picture(u"blocked"_s);
+        QVERIFY(world.click(u"unblock 1000002"_s));
+        QTRY_VERIFY(world.find(u"nobodyBlocked"_s));
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void aNameInATextLeadsToThePerson()
+    {
+        World world;
+        QVERIFY(world.open());
+        world.messages.setConversationKey(u"g:9000001"_s);
+        world.messages.send(u"@Đỗ Ngọc Ánh xem giúp mình"_s, 0, {QVariantMap{{u"id"_s, u"1000002"_s}, {u"name"_s, u"Đỗ Ngọc Ánh"_s}}});
+        QTRY_VERIFY(world.find(u"words"_s));
+        world.picture(u"named"_s);
+        const QPoint name = world.find(u"words"_s)->mapToScene({30, 10}).toPoint();
+        QTest::mouseMove(&world.view, name);
+        QTest::mouseClick(&world.view, Qt::LeftButton, {}, name);
+        QTRY_COMPARE(world.text(u"personName"_s), u"Đỗ Ngọc Ánh"_s);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
     void messagesDisappearAfterSomeDays()
     {
         World world;
@@ -1568,7 +1663,7 @@ private slots:
         QTRY_COMPARE(world.messages.rowCount(), 2);
         QTRY_COMPARE(world.newestState(), int(MessageRow::Sent));
         QCOMPARE(world.messages.index(0).data(MessageModel::StyledRole),
-                 u"<b>@Trần Quang</b> va <b>@Tất cả</b> 3 gio &amp; 5 phut"_s);
+                 u"<a href=\"person:1000005\"><b>@Trần Quang</b></a> va <b>@Tất cả</b> 3 gio &amp; 5 phut"_s);
         QTest::qWait(100);
         world.picture(u"mentioned"_s);
         QCOMPARE(world.warnings, QStringList());

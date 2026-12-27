@@ -83,28 +83,49 @@ async fn friends(
     http: &HttpClient,
     session: &AuthorizedSession,
 ) -> Result<Vec<Contact>, ServiceError> {
+    let data = friend_list(http, session).await?;
+    let named = entries(&data).filter_map(read_friend);
+    let named: Vec<_> = named.collect();
+    log::info!("friends: {}, {} with names", shape(&data), named.len());
+    Ok(named)
+}
+
+async fn friend_list(
+    http: &HttpClient,
+    session: &AuthorizedSession,
+) -> Result<Value, ServiceError> {
     let body = json!({
         "incInvalid": 1, "page": 1, "count": 20000, "avatar_size": 160, "actiontime": 0,
         "imei": session.identity.device_id,
     });
     let path = "/api/social/friend/getfriends";
-    let data = http
-        .call(session, Service::Profile, Method::Get, path, Some(&body))
-        .await?;
+    http.call(session, Service::Profile, Method::Get, path, Some(&body))
+        .await
+}
+/// Friends whose messages we have refused. The service does not tell of others.
+pub async fn blocked(
+    http: &HttpClient,
+    session: &AuthorizedSession,
+) -> Result<Vec<Contact>, ErrorCode> {
+    let data = friend_list(http, session).await?;
+    let blocked = entries(&data).filter(|friend| friend["isBlocked"] == 1);
+    Ok(blocked.filter_map(read_friend).collect())
+}
+
+fn entries(data: &Value) -> impl Iterator<Item = &Value> {
     let list = data.as_array().or_else(|| data["friends"].as_array());
-    let named = list.into_iter().flatten().filter_map(|friend| {
-        let name = ["displayName", "zaloName"]
-            .iter()
-            .find_map(|key| name(&friend[key]))?;
-        Some(Contact {
-            id: id(ConversationKind::Direct, &friend["userId"])?,
-            name,
-            avatar: text(&friend["avatar"]).unwrap_or_default(),
-        })
-    });
-    let named: Vec<_> = named.collect();
-    log::info!("friends: {}, {} with names", shape(&data), named.len());
-    Ok(named)
+    list.into_iter().flatten()
+}
+
+fn read_friend(friend: &Value) -> Option<Contact> {
+    let name = ["displayName", "zaloName"]
+        .iter()
+        .find_map(|key| name(&friend[key]))?;
+    Some(Contact {
+        id: id(ConversationKind::Direct, &friend["userId"])?,
+        name,
+        avatar: text(&friend["avatar"]).unwrap_or_default(),
+    })
 }
 
 async fn groups(

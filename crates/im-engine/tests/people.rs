@@ -104,8 +104,16 @@ fn a_friend_is_renamed_blocked_and_removed() {
 
     act(FriendAct::Block);
     assert!(person(&world, account, ANH).is_blocked);
+    let blocked = || {
+        let request = world.engine().load_blocked(&account);
+        world.answer(request).unwrap();
+        let people = world.engine().take_members(request).unwrap();
+        people.into_iter().map(|one| one.name).collect::<Vec<_>>()
+    };
+    assert_eq!(blocked(), ["Đỗ Ngọc Ánh"]);
     act(FriendAct::Unblock);
     assert!(!person(&world, account, ANH).is_blocked);
+    assert!(blocked().is_empty());
 
     act(FriendAct::Remove);
     assert!(!names(&world, account).contains(&"Đỗ Ngọc Ánh".into()));
@@ -141,11 +149,16 @@ fn our_own_profile_is_read_and_changed() {
     let picture = OwnChange::Picture(vec![1, 2, 3], 640);
     let me = answer(&world, world.engine().change_me(&account, picture)).unwrap();
     assert!(me.avatar.ends_with("own-picture"), "{}", me.avatar);
+    assert_eq!(world.info(account).avatar, me.avatar);
 
     world.server.refuse_messages(ME, Some(1));
     let words = OwnChange::About("Không".into());
     let refused = answer(&world, world.engine().change_me(&account, words));
     assert_eq!(refused, Err(ErrorCode::Rejected));
+    // It is there before the service can be asked.
+    world.server.expire(ME);
     world.restart();
     assert_eq!(world.info(account).display_name, "An Nguyễn");
+    wait("the picture", || world.info(account).avatar == me.avatar);
+    assert!(!names(&world, account).contains(&String::new()));
 }

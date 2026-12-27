@@ -169,6 +169,7 @@ pub(crate) fn account_item(info: AccountInfo) -> ffi::AccountItem {
     ffi::AccountItem {
         id: info.id.to_string(),
         name: info.display_name,
+        avatar: info.avatar,
         status: match info.status {
             AccountStatus::Connecting => ffi::AccountStatus::Connecting,
             AccountStatus::Online => ffi::AccountStatus::Online,
@@ -334,14 +335,11 @@ fn attachment_item(attachment: &Attachment) -> ffi::AttachmentItem {
     }
 }
 
-fn quote_item(quote: Option<&Quote>) -> ffi::QuoteItem {
+pub(crate) fn quote_item(quote: Option<&Quote>) -> ffi::QuoteItem {
     let quote = quote.cloned().unwrap_or_default();
     ffi::QuoteItem {
-        id: if quote.server_id.is_empty() {
-            quote.client_id
-        } else {
-            quote.server_id
-        },
+        server_id: quote.server_id,
+        client_id: quote.client_id,
         kind: kind_item(quote.kind),
         sender_name: quote.sender_name,
         text: quote.text,

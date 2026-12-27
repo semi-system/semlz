@@ -99,6 +99,8 @@ MessageModel::MessageModel(CoreClient *core, QObject *parent) : RowModel(parent)
                 emit forwarded();
             else if (what == Saving)
                 emit fileSaved(m_core->takePath(request));
+            else if (what == Finding && m_soughtIn == m_conversationKey)
+                openAt(m_conversationKey, m_core->takePlace(request));
         }
         if (const Sending sent = m_sending.take(request); errorCode && !sent.text.isEmpty()) {
             keepDraft(sent.conversation, joined(sent.text, draft(sent.conversation)));
@@ -177,6 +179,20 @@ void MessageModel::openAt(const QString &key, qint64 localId)
     m_atNewest = false;
     m_sought = localId;
     setLoading(m_core->openAt(m_account, m_conversationKey, localId));
+}
+
+void MessageModel::openQuoted(qint64 localId)
+{
+    if (const MessageRow *row = find(localId))
+        openOriginal(row->quote);
+}
+
+void MessageModel::openOriginal(const Quote &quote)
+{
+    if (!m_core || !quote.isAny())
+        return;
+    m_soughtIn = m_conversationKey;
+    m_actions.insert(m_core->findOriginal(m_account, m_conversationKey, quote), Finding);
 }
 
 void MessageModel::setRecalledStyle(const QString &style)
@@ -535,8 +551,15 @@ void MessageModel::setRows(const QList<MessageRow> &oldestFirst)
     // Showing it before would move everything above it then.
     if (!m_atNewest && newestFirst.size() > 1)
         newestFirst.removeFirst();
+    // Known before the first row changes: a view reads each row at once, whatever the others are then.
+    const QHash<qint64, Place> before = std::exchange(m_places, placesIn(newestFirst));
     replaceRows(m_rows, newestFirst, [](const Shown &row) { return row.localId; });
-    announcePlaces();
+    // A new neighbour changes how a row looks although the row itself is the same.
+    for (qsizetype row = 0; row < m_rows.size(); ++row) {
+        const auto old = before.constFind(m_rows[row].localId);
+        if (old != before.constEnd() && *old != placeOf(m_rows[row]))
+            emit dataChanged(index(int(row)), index(int(row)), {FirstInGroupRole, LastInGroupRole, DayRole});
+    }
     emit updated();
 }
 
@@ -635,38 +658,26 @@ void MessageModel::saveFileOf(const MessageRow &message)
     m_actions.insert(m_core->saveFile(m_account, row->attachment.url, folder, name), Saving);
 }
 
-MessageModel::Place MessageModel::placeOf(qsizetype row) const
+QHash<qint64, MessageModel::Place> MessageModel::placesIn(const QList<Shown> &newestFirst)
 {
     const auto dayOf = [](const MessageRow &message) {
         return QDateTime::fromMSecsSinceEpoch(message.timestamp).date();
     };
-    // Rows are newest first.
     const auto together = [&](qsizetype older, qsizetype newer) {
-        if (older >= m_rows.size() || newer < 0)
+        if (older >= newestFirst.size() || newer < 0)
             return false;
-        const MessageRow &a = m_rows[older];
-        const MessageRow &b = m_rows[newer];
+        const MessageRow &a = newestFirst[older];
+        const MessageRow &b = newestFirst[newer];
         return a.outgoing == b.outgoing && a.senderId == b.senderId
             && b.timestamp - a.timestamp < GroupGapMs && dayOf(a) == dayOf(b);
     };
-    return {.first = !together(row + 1, row),
-            .last = !together(row, row - 1),
-            .newDay = row + 1 >= m_rows.size() || dayOf(m_rows[row + 1]) != dayOf(m_rows[row])};
-}
-
-// A new neighbour changes how a row looks although the row itself is the same.
-void MessageModel::announcePlaces()
-{
     QHash<qint64, Place> places;
-    places.reserve(m_rows.size());
-    for (qsizetype row = 0; row < m_rows.size(); ++row) {
-        const Place place = placeOf(row);
-        const auto before = m_places.constFind(m_rows[row].localId);
-        if (before != m_places.constEnd() && *before != place)
-            emit dataChanged(index(int(row)), index(int(row)), {FirstInGroupRole, LastInGroupRole, DayRole});
-        places.insert(m_rows[row].localId, place);
+    places.reserve(newestFirst.size());
+    for (qsizetype row = 0; row < newestFirst.size(); ++row) {
+        const bool newDay = row + 1 >= newestFirst.size() || dayOf(newestFirst[row + 1]) != dayOf(newestFirst[row]);
+        places.insert(newestFirst[row].localId, {.first = !together(row + 1, row), .last = !together(row, row - 1), .newDay = newDay});
     }
-    m_places = std::move(places);
+    return places;
 }
 
 int MessageModel::rowOf(qint64 localId) const
@@ -761,7 +772,7 @@ QVariant MessageModel::data(const QModelIndex &index, int role) const
     case QuoteNameRole:
         return row->quote.senderName;
     case QuoteTextRole:
-        return row->quote.id.isEmpty() ? QString() : contentText(row->quote.kind, row->quote.text).simplified();
+        return row->quote.isAny() ? contentText(row->quote.kind, row->quote.text).simplified() : QString();
     case ReactionsRole: {
         QVariantList list;
         for (const Reaction &reaction : row->reactions)
@@ -797,11 +808,11 @@ QVariant MessageModel::data(const QModelIndex &index, int role) const
                    ? QString()
                    : styledText(row->body, row->mentions, row->styles);
     case FirstInGroupRole:
-        return placeOf(index.row()).first;
+        return placeOf(*row).first;
     case LastInGroupRole:
-        return placeOf(index.row()).last;
+        return placeOf(*row).last;
     case DayRole:
-        return placeOf(index.row()).newDay ? dayText(row->timestamp, QDateTime::currentDateTime()) : QString();
+        return placeOf(*row).newDay ? dayText(row->timestamp, QDateTime::currentDateTime()) : QString();
     }
     return {};
 }
