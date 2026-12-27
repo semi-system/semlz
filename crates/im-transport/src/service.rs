@@ -57,13 +57,15 @@ impl HttpClient {
         let sealed = plain.map(|plain| session.key.seal(plain.as_bytes()));
         let open = |data: &str| -> Result<Vec<u8>, CryptoError> { session.key.open(data) };
         let mut last = ServiceError::Protocol;
-        for host in session
-            .endpoints
-            .services
-            .get(&service)
-            .into_iter()
-            .flatten()
-        {
+        let hosts = match service {
+            Service::Account => std::slice::from_ref(&session.endpoints.auth),
+            listed => session
+                .endpoints
+                .services
+                .get(&listed)
+                .map_or(&[][..], Vec::as_slice),
+        };
+        for host in hosts {
             let mut url = host.join(path).map_err(|_| ServiceError::Protocol)?;
             url.query_pairs_mut()
                 .append_pair("zpw_ver", &session.profile.api_version.to_string())

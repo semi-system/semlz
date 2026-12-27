@@ -1,6 +1,6 @@
 {
   "what": "Ai đang nhập",
-  "seen": null,
+  "seen": "2026-12-27",
   "code": [
     "crates/im-chat/src/receipts.rs"
   ],
@@ -12,15 +12,16 @@
     "data": {
       "actions": [
         {
-          "act_type": "typing",
           "act": "typing",
-          "data": "{\"uid\":\"1000000000000000012\",\"ts\":\"1700000000001\"}"
+          "act_type": "typing",
+          "data": "\"uid\":\"100000000000000156\", \"ts\": \"1700000000001\", \"isPC\":0"
         }
       ]
     },
-    "error_code": 0
+    "error_code": 0,
+    "error_message": ""
   },
   "notes": [
-    "Chưa ghi được khung thật."
+    "`data` là JSON thiếu dấu ngoặc nhọn."
   ]
 }

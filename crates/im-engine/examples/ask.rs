@@ -56,6 +56,7 @@ fn main() {
             let text = |name: &str| question[name].as_str().unwrap_or_default().to_owned();
             let service = Service::ALL
                 .into_iter()
+                .chain([Service::Account])
                 .find(|s| s.name() == text("service"));
             let service = service.expect("a known service");
             let method = if text("method") == "GET" {

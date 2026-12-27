@@ -121,9 +121,10 @@ Semlz lưu mỗi người một lần cho mỗi biểu tượng, nên xử lý l
   lần. **[đối chiếu]**
 - Người khác đã nhận, đã xem: cmd 502, mảng `delivereds`, `seens`. Mỗi mục là đối tượng hoặc chuỗi JSON. Mục trong `delivereds` là
   `{msgId, realMsgId, deliveredUids[], seenUids[], seen, mSTs}`, người nhận là phần tử của `deliveredUids`; đã xem khi `seen` khác 0
-  hoặc có trong `seenUids`. Mục trong `seens` là `{idTo, msgId, realMsgId}`, `idTo` là người đã xem. **[một nguồn: zca-js]**
+  hoặc có trong `seenUids`. Mục trong `seens` là `{idTo, msgId, realMsgId}`, `idTo` là người đã xem. **[thật với `delivereds`, 2026-12-27; `seens` một nguồn: zca-js]**. `realMsgId` có thể là "0".
   Có nguồn khác ghi người ở `uidFrom` và mốc ở `ts`, và sub 2 nghĩa là đã xem dù nằm trong `delivereds`; Semlz đọc cả hai cách.
   Mốc là `realMsgId`, không có thì `msgId`.
 - Với nhóm: cmd 522, mảng `delivereds` và `groupSeens`, mỗi mục có thêm `groupId`. Semlz chưa hiện, nên bỏ qua.
-- Người khác đang nhập: `data.actions[]` với `act_type: "typing"`, `data` là chuỗi JSON có `uid`, và `gid` khi là nhóm.
-  **[chưa rõ với nhóm]**
+- Người khác đang nhập: `data.actions[]` với `act_type: "typing"`, `data` là chuỗi
+  `"uid":"…", "ts": "…", "isPC":0`, tức JSON thiếu dấu ngoặc nhọn **[thật, 2026-12-27]**, và có thêm `gid` khi là nhóm
+  **[chưa rõ với nhóm]**.

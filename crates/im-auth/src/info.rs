@@ -24,6 +24,7 @@ pub(crate) fn fallback(service: Service) -> Url {
         Service::Label => "tt-label-wpa",
         Service::Board => "groupboard-wpa",
         Service::Friend => "tt-friend-wpa",
+        Service::Account => "wpa",
     };
     Url::parse(&format!("https://{host}.chat.zalo.me")).expect("a constant address")
 }

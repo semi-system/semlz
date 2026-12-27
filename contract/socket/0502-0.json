@@ -1,6 +1,6 @@
 {
   "what": "Người kia đã nhận, đã xem",
-  "seen": null,
+  "seen": "2026-12-27",
   "code": [
     "crates/im-chat/src/receipts.rs"
   ],
@@ -10,18 +10,25 @@
   },
   "received": {
     "data": {
+      "clearUnreads": [],
       "delivereds": [
         {
-          "msgId": "0",
-          "realMsgId": "1000000000321",
           "deliveredUids": [
-            "1000000000000000012"
+            "100000000000000156"
           ],
-          "seenUids": [],
+          "mSTs": -1,
+          "msgId": "1000000000627",
+          "realMsgId": "0",
           "seen": 0,
-          "mSTs": 1700000000323
+          "seenUids": []
         }
       ],
+      "eesession": [],
+      "groupMsgs": [],
+      "groupSeens": [],
+      "more": 0,
+      "msgs": [],
+      "pageMsgs": [],
       "seens": [
         {
           "idTo": "1000000000000000012",
@@ -30,9 +37,12 @@
         }
       ]
     },
-    "error_code": 0
+    "error_code": 0,
+    "error_message": ""
   },
   "notes": [
-    "Hình dạng theo hai nguồn tham chiếu, chưa ghi được khung thật. Người nằm ở `deliveredUids`, `seenUids`, `idTo`."
+    "`delivereds` ghi từ khung thật; mục trong `seens` theo một nguồn tham chiếu, chưa thấy thật.",
+    "Người nằm ở `deliveredUids`, `seenUids`, `idTo`. Mốc là `realMsgId`, là \"0\" thì dùng `msgId`.",
+    "Không có \"đã xem\" khi một trong hai bên tắt `display_seen_status` (xem http/auth/setting.me.json)."
   ]
 }

@@ -52,9 +52,12 @@ pub enum Service {
     Board,
     /// Requests to become friends.
     Friend,
+    /// The settings of the account, which are kept where one signs in.
+    Account,
 }
 
 impl Service {
+    /// Those in the service's list of addresses, which is all but `Account`.
     pub const ALL: [Self; 10] = [
         Self::Profile,
         Self::Conversation,
@@ -81,6 +84,7 @@ impl Service {
             Self::Label => "label",
             Self::Board => "group_board",
             Self::Friend => "friend",
+            Self::Account => "auth",
         }
     }
 }

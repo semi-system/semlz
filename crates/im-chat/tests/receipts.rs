@@ -96,6 +96,7 @@ fn reads_who_is_writing() {
     let data = json!({"actions": [
         {"act_type": "typing", "data": "{\"uid\":\"1000002\",\"ts\":\"1\"}"},
         {"act_type": "typing", "data": {"uid": 1000003, "gid": "2000001"}},
+        {"act_type": "typing", "data": "\"uid\":\"1000004\", \"ts\": \"1700000000001\", \"isPC\":0"}, {"act_type": "typing", "data": "\"uid"},
         {"act_type": "typing", "data": {"uid": ME}}, {"act_type": "online_status", "data": "{\"uid\":\"5\"}"}]});
     let read = parse_typing(&data, ME);
     let short: Vec<_> = read
@@ -107,7 +108,8 @@ fn reads_who_is_writing() {
         short,
         [
             (Direct, "1000002", "1000002"),
-            (Group, "2000001", "1000003")
+            (Group, "2000001", "1000003"),
+            (Direct, "1000004", "1000004"), // As the service really sends it: without braces.
         ]
     );
 }
