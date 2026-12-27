@@ -332,13 +332,14 @@ impl Store {
         .await
     }
 
-    /// The latest message that someone else wrote.
+    /// The latest message that someone else wrote, no later than the one with that local id.
     pub async fn latest_incoming(
         &self,
         conversation: &ConversationId,
+        until: Option<i64>,
     ) -> Result<Option<MessageRow>, StoreError> {
         let conversation = conversation.clone();
-        self.read(move |db| messages::latest_incoming(db, &conversation))
+        self.read(move |db| messages::latest_incoming(db, &conversation, until))
             .await
     }
 
@@ -458,9 +459,14 @@ impl Store {
         self.read(conversations::labels).await
     }
 
-    pub async fn mark_read(&self, conversation: &ConversationId) -> Result<(), StoreError> {
+    /// All of it, or up to the message with that local id.
+    pub async fn mark_read(
+        &self,
+        conversation: &ConversationId,
+        until: Option<i64>,
+    ) -> Result<(), StoreError> {
         let conversation = conversation.clone();
-        self.write(move |db| conversations::mark_read(db, &conversation))
+        self.write(move |db| conversations::mark_read(db, &conversation, until))
             .await
     }
 

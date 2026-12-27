@@ -1237,25 +1237,31 @@ impl Account {
     }
 
     /// `tell` lets the others know that we have seen their messages.
-    pub(crate) async fn mark_read(&self, id: &ConversationId, tell: bool) -> Result<(), ErrorCode> {
+    /// `until` is the last message that the person has seen, or none for all.
+    pub(crate) async fn mark_read(
+        &self,
+        id: &ConversationId,
+        until: Option<i64>,
+        tell: bool,
+    ) -> Result<(), ErrorCode> {
         let store = self.store().ok_or(ErrorCode::Internal)?;
         let is_marked = self.conversations().iter().any(|c| c.id == *id && c.marked);
-        store.mark_read(id).await.map_err(internal)?;
+        store.mark_read(id, until).await.map_err(internal)?;
         self.reload().await;
         if is_marked {
             // If it fails, the mark comes back with the next connection.
             let _ = self.set_marked(id, false).await;
         }
         if tell {
-            self.tell_seen(&store, id).await;
+            self.tell_seen(&store, id, until).await;
         }
         Ok(())
     }
 
     /// Failing does no harm: the next message brings another chance.
-    async fn tell_seen(&self, store: &Store, id: &ConversationId) {
+    async fn tell_seen(&self, store: &Store, id: &ConversationId, until: Option<i64>) {
         let Ok(session) = self.session() else { return };
-        let Ok(Some(latest)) = store.latest_incoming(id).await else {
+        let Ok(Some(latest)) = store.latest_incoming(id, until).await else {
             return;
         };
         let Some(server_id) = latest.server_id.clone() else {

@@ -208,6 +208,24 @@ fn announce(
     Ok(quiet > 0)
 }
 
+/// What came later than that message has not been seen yet.
+pub(crate) fn mark_seen_until(
+    db: &Connection,
+    conversation: i64,
+    row: i64,
+) -> Result<(), StoreError> {
+    db.prepare_cached(
+        "UPDATE conversations SET marked = 0, unread = min(unread, (SELECT count(*) FROM messages
+         WHERE conversation = ?1 AND id > ?2 AND outgoing = 0 AND quiet = 0)) WHERE id = ?1",
+    )?
+    .execute([conversation, row])?;
+    db.prepare_cached(
+        "UPDATE messages SET quiet = 0 WHERE conversation = ?1 AND quiet = 1 AND id <= ?2",
+    )?
+    .execute([conversation, row])?;
+    Ok(())
+}
+
 /// Everything in the conversation has been seen, so nothing of it can become news later.
 pub(crate) fn mark_seen(db: &Connection, conversation: i64) -> Result<(), StoreError> {
     db.prepare_cached("UPDATE conversations SET unread = 0, marked = 0 WHERE id = ?1")?
@@ -555,14 +573,16 @@ pub(crate) fn by_server_id(
 pub(crate) fn latest_incoming(
     db: &Connection,
     id: &ConversationId,
+    until: Option<i64>,
 ) -> Result<Option<MessageRow>, StoreError> {
     let Some(conversation) = find(db, id)? else {
         return Ok(None);
     };
     let query = select("messages m")
-        + "WHERE m.conversation = ?1 AND m.outgoing = 0 ORDER BY m.ts_ms DESC, m.id DESC LIMIT 1";
+        + "WHERE m.conversation = ?1 AND m.outgoing = 0 AND (?2 IS NULL OR m.id <= ?2) ORDER BY m.ts_ms DESC, m.id DESC LIMIT 1";
     let mut query = db.prepare_cached(&query)?;
-    Ok(query.query_row([conversation], read_row).optional()?)
+    let found = query.query_row(params![conversation, until], read_row);
+    Ok(found.optional()?)
 }
 
 fn conversation_of(db: &Connection, row: i64) -> Result<ConversationId, StoreError> {

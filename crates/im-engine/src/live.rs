@@ -387,9 +387,12 @@ impl Live {
         id: &ConversationId,
         tell: bool,
     ) {
+        // What arrives before this is done has not been seen.
+        let shown = self.message_window(account, id);
+        let until = shown.iter().map(|row| row.local_id).max();
         let id = id.clone();
         self.with_account(request, account, async move |_, account| {
-            account.mark_read(&id, tell).await
+            account.mark_read(&id, until, tell).await
         });
     }
 
