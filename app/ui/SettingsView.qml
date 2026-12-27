@@ -130,34 +130,43 @@ Item {
         detail: known ? (explained ? Words.of("setting." + name + ".detail") : "")
                       : Words.of(online ? "settings.seen.asking" : "settings.seen.offline")
 
-        ToggleSwitch {
-            objectName: "setting " + kept.name
-            visible: kept.values.length === 0
-            text: kept.title
-            checked: kept.value === 1
-            onToggled: {
-                settings.accounts.changeSetting(kept.name, checked ? 1 : 0);
-                // What it shows is what the service says.
-                checked = Qt.binding(() => kept.value === 1);
+        Loader {
+            sourceComponent: kept.values.length > 0 ? several : single
+        }
+        Component {
+            id: single
+
+            ToggleSwitch {
+                objectName: "setting " + kept.name
+                text: kept.title
+                checked: kept.value === 1
+                onToggled: {
+                    settings.accounts.changeSetting(kept.name, checked ? 1 : 0);
+                    // What it shows is what the service says.
+                    checked = Qt.binding(() => kept.value === 1);
+                }
             }
         }
-        ActionButton {
-            id: choose
-            objectName: "setting " + kept.name
-            visible: kept.values.length > 0
-            implicitHeight: 34
-            text: kept.known ? Words.of("setting." + kept.name + "." + kept.value) : ""
-            onClicked: menu.open()
+        Component {
+            id: several
 
-            PopupMenu {
-                id: menu
-                x: choose.width - width
-                y: choose.height + 6
-                actions: kept.values.map(value => ({
-                    name: kept.name + " " + value, icon: "people", ticked: kept.value === value,
-                    text: Words.of("setting." + kept.name + "." + value),
-                    run: () => settings.accounts.changeSetting(kept.name, value)
-                }))
+            ActionButton {
+                id: choose
+                objectName: "setting " + kept.name
+                implicitHeight: 34
+                text: kept.known ? Words.of("setting." + kept.name + "." + kept.value) : ""
+                onClicked: menu.open()
+
+                PopupMenu {
+                    id: menu
+                    x: choose.width - width
+                    y: choose.height + 6
+                    actions: kept.values.map(value => ({
+                        name: kept.name + " " + value, icon: "people", ticked: kept.value === value,
+                        text: Words.of("setting." + kept.name + "." + value),
+                        run: () => settings.accounts.changeSetting(kept.name, value)
+                    }))
+                }
             }
         }
     }
