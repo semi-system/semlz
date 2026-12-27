@@ -1,0 +1,35 @@
+{
+  "what": "Uploads a recording",
+  "seen": "2026-12-27",
+  "request": {
+    "method": "POST",
+    "params": {
+      "chunkId": 1,
+      "clientId": "1700000000068",
+      "duration": 2,
+      "fileName": "<text 9>",
+      "fileSize": 1069,
+      "fileType": "<text 3>",
+      "imei": "<text 69>",
+      "isE2EE": 0,
+      "toid": "1000000000000000012",
+      "totalChunk": 1,
+      "totalSize": 1069
+    },
+    "path": "/api/message/voice/upload",
+    "query": {
+      "type": 2
+    },
+    "service": "file"
+  },
+  "response": {
+    "chunkId": 1,
+    "clientFileId": 1700000000068,
+    "fileId": "10000000070",
+    "finished": 1
+  },
+  "notes": [
+    "`type=2` is in the address, and the bytes are the part `chunkContent` of the multipart body: AAC, 16 kHz, one channel, bare (ADTS).",
+    "The addresses come later, in frame 601 or queue 603: `act_type` is `voice_aac_success` with `fileId`, and `data` is `{\"5\": address as AMR, \"6\": address as AAC}` (from a reference project, not recorded yet)."
+  ]
+}

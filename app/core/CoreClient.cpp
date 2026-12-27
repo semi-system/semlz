@@ -545,6 +545,27 @@ void CoreClient::stopVoice()
     (*d->core)->stop_voice();
 }
 
+quint64 CoreClient::startRecording()
+{
+    return (*d->core)->start_recording();
+}
+
+RecorderState CoreClient::recordingState() const
+{
+    const ffi::RecorderItem item = (*d->core)->recording_state();
+    return {.recording = item.recording, .duration = item.duration_ms, .level = item.level, .full = item.full};
+}
+
+void CoreClient::cancelRecording()
+{
+    (*d->core)->cancel_recording();
+}
+
+quint64 CoreClient::sendRecording(const QString &account, const QString &conversationKey)
+{
+    return (*d->core)->send_recording(Utf8(account), Utf8(conversationKey));
+}
+
 quint64 CoreClient::readVoice(const QString &account, qint64 localId)
 {
     return (*d->core)->read_voice(Utf8(account), localId);

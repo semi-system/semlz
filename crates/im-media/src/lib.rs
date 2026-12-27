@@ -8,4 +8,4 @@ mod upload;
 pub use cache::MediaCache;
 pub use names::{free_path, safe_name};
 pub use picture::{Frame, Picture, PictureError, decode, dimensions};
-pub use upload::{LARGEST, LocalFile, upload};
+pub use upload::{LARGEST, LocalFile, upload, upload_voice};

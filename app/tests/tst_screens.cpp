@@ -1032,6 +1032,36 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void aVoiceMessageIsRecordedAndSent()
+    {
+        World world;
+        QVERIFY(world.open());
+        world.insert(u"còn dở"_s);
+        QVERIFY(world.click(u"record"_s));
+        QTRY_VERIFY(world.find(u"recording"_s));
+        QTRY_COMPARE(world.view.focusObject(), world.find(u"recording"_s));
+        world.press(Qt::Key_Escape);
+        QTRY_VERIFY(!world.find(u"recording"_s));
+        QTRY_COMPARE(world.view.focusObject(), world.find(u"input"_s));
+
+        QVERIFY(world.click(u"record"_s));
+        QTRY_VERIFY(world.find(u"recording"_s));
+        QVERIFY(world.click(u"send"_s));
+        QTRY_COMPARE(world.text(u"toast"_s), u"Bản ghi quá ngắn."_s);
+        QCOMPARE(world.messages.rowCount(), 1);
+
+        QVERIFY(world.click(u"record"_s));
+        QTRY_COMPARE(world.text(u"recordingTime"_s), u"0:01"_s);
+        world.picture(u"recording"_s);
+        QVERIFY(world.click(u"send"_s));
+        QTRY_COMPARE(world.messages.rowCount(), 2);
+        QCOMPARE(world.messages.index(0).data(MessageModel::KindRole).toInt(), int(MessageModel::Voice));
+        QTRY_COMPARE(world.newestState(), int(MessageRow::Sent));
+        // What was being written is still there.
+        QCOMPARE(world.find(u"input"_s)->property("text").toString(), u"còn dở"_s);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
     void theLanguageCanBeChangedAtAnyTime()
     {
         World world;

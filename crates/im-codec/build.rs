@@ -6,11 +6,15 @@ use std::path::{Path, PathBuf};
 
 const LIBRARIES: [&str; 4] = ["avformat", "avcodec", "swresample", "avutil"];
 
+const SOURCES: [&str; 2] = ["src/sound.c", "src/voice.c"];
+
 fn main() {
     let target = env::var("TARGET").expect("set by cargo");
     let variable = format!("FFMPEG_DIR_{}", target.to_uppercase().replace('-', "_"));
     println!("cargo:rerun-if-env-changed={variable}");
-    println!("cargo:rerun-if-changed=src/sound.c");
+    for source in SOURCES {
+        println!("cargo:rerun-if-changed={source}");
+    }
     let Some(ffmpeg) = env::var_os(&variable).map(PathBuf::from) else {
         panic!("{variable} is not set. First run: eval \"$(bash tools/build_ffmpeg.sh)\"");
     };
@@ -25,7 +29,7 @@ fn main() {
         layer.include(headers);
     }
     layer
-        .file("src/sound.c")
+        .files(SOURCES)
         .warnings_into_errors(cfg!(debug_assertions))
         .compile("im_codec_sound");
 

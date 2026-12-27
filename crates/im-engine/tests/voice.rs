@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use common::{ANH, World, wait, with};
 use im_engine::PlayerState;
-use im_model::{AccountId, ErrorCode, MessageRow};
+use im_model::{AccountId, ErrorCode, MessageKind, MessageRow, MessageState};
 use serde_json::json;
 
 const ME: &str = "1000001";
@@ -97,4 +97,92 @@ fn silence_and_refusal_are_told_apart() {
     let refused = world.answer(world.engine().read_voice(&account, local_id));
     assert_eq!(refused, Err(ErrorCode::Rejected));
     assert_eq!(rows(&world, account)[0].body, "");
+}
+
+fn record(world: &World, ms: u64) {
+    world.answer(world.engine().start_recording()).unwrap();
+    std::thread::sleep(Duration::from_millis(ms));
+}
+
+#[test]
+fn what_is_said_is_sent_and_can_be_heard() {
+    let world = World::new();
+    let account = world.sign_in(ME);
+    world.open(account, &with(ANH));
+    record(&world, 300);
+    let state = world.engine().recording_state();
+    assert!(
+        state.recording && state.duration_ms >= 290 && state.level > 100,
+        "{state:?}"
+    );
+    world.server.hold_files(ME, true);
+    world
+        .answer(world.engine().send_recording(&account, &with(ANH)))
+        .unwrap();
+    assert!(!world.engine().recording_state().recording);
+    let row = rows(&world, account)[0].clone();
+    assert_eq!(
+        (row.kind, row.state),
+        (MessageKind::Voice, MessageState::Sending)
+    );
+    let voice = row.attachment.unwrap();
+    assert!(voice.duration_ms >= 290, "{voice:?}");
+    // It can be heard while it waits.
+    world
+        .answer(world.engine().play_voice(&account, &voice.url))
+        .unwrap();
+    world.engine().stop_voice();
+
+    world.server.hold_files(ME, false);
+    wait("the message", || {
+        rows(&world, account)[0].state == MessageState::Sent
+    });
+    let rows = rows(&world, account);
+    assert_eq!(rows.len(), 1, "the echo is not a second message");
+    let sent = rows[0].attachment.clone().unwrap();
+    assert!(
+        sent.url.starts_with("http") && sent.thumb.is_empty(),
+        "{sent:?}"
+    );
+    assert_eq!(sent.duration_ms, voice.duration_ms);
+    world
+        .answer(world.engine().play_voice(&account, &sent.url))
+        .unwrap();
+}
+
+#[test]
+fn a_recording_can_be_dropped_or_sent_again() {
+    let world = World::new();
+    let account = world.sign_in(ME);
+    world.open(account, &with(ANH));
+    record(&world, 50);
+    world.engine().cancel_recording();
+    let nothing = world.answer(world.engine().send_recording(&account, &with(ANH)));
+    assert_eq!(nothing, Err(ErrorCode::Rejected));
+    assert!(rows(&world, account).is_empty());
+
+    record(&world, 50);
+    world.server.hold_files(ME, true);
+    world
+        .answer(world.engine().send_recording(&account, &with(ANH)))
+        .unwrap();
+    let local_id = rows(&world, account)[0].local_id;
+    wait("the upload", || {
+        world
+            .server
+            .requests()
+            .iter()
+            .any(|r| r.path.contains("voice/upload"))
+    });
+    world.engine().cancel_sending(&account, local_id);
+    wait("the end", || {
+        rows(&world, account)[0].state == MessageState::Failed
+    });
+    world.server.hold_files(ME, false);
+    world
+        .answer(world.engine().retry_send(&account, local_id))
+        .unwrap();
+    wait("the message", || {
+        rows(&world, account)[0].state == MessageState::Sent
+    });
 }

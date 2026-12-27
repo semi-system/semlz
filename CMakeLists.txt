@@ -110,6 +110,7 @@ qt_add_library(app_models STATIC
   app/models/PictureProvider.cpp app/models/PictureProvider.h
   app/models/StickerPicker.cpp app/models/StickerPicker.h
   app/models/VoicePlayer.cpp app/models/VoicePlayer.h
+  app/models/VoiceRecorder.cpp app/models/VoiceRecorder.h
   app/models/TimeText.cpp app/models/TimeText.h
   app/models/RowModel.h app/models/RowSync.h)
 target_include_directories(app_models PUBLIC app/models)
@@ -119,7 +120,7 @@ set_source_files_properties(app/ui/Theme.qml app/ui/Words.qml PROPERTIES QT_QML_
 set(qml_files)
 foreach(file ActionButton Avatar Badge BankCard ChatView Composer ContactList ConversationList ConversationMenu FileCard Icon LanguageButton ListTabs IconButton Login Main MentionList MenuList
              MessageList MessageMenu Notice PictureGrid PictureViewer PopupMenu Question Rail ReactionPill ReminderCard ReminderDialog ReminderStrip Root SearchResults Segmented SendDialog SendingRing SettingRow SettingsView Skeleton StatusBanner StickerPanel TextInputField
-             Theme TickBox Toast ToggleSwitch VoiceCard Words)
+             RecordingBar Theme TickBox Toast ToggleSwitch VoiceCard Words)
   set_source_files_properties(app/ui/${file}.qml PROPERTIES QT_RESOURCE_ALIAS ${file}.qml)
   list(APPEND qml_files app/ui/${file}.qml)
 endforeach()
@@ -138,7 +139,10 @@ qt_add_executable(${APP_ID} WIN32 MACOSX_BUNDLE app/main.cpp app/Bench.cpp app/B
 target_include_directories(${APP_ID} PRIVATE app/platform)
 target_link_libraries(${APP_ID} PRIVATE app_models Qt6::GuiPrivate Qt6::Network)
 # Qt is linked dynamically, so there are no static QML plugins to look for.
-set_target_properties(${APP_ID} PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
+set_target_properties(${APP_ID} PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE
+  MACOSX_BUNDLE_INFO_PLIST "${CMAKE_SOURCE_DIR}/cmake/Info.plist.in" MACOSX_BUNDLE_BUNDLE_NAME "${APP_NAME}"
+  MACOSX_BUNDLE_GUI_IDENTIFIER "io.github.semi-system.${APP_ID}"
+  MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}" MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}")
 target_compile_definitions(${APP_ID} PRIVATE
   APP_ID="${APP_ID}" APP_NAME="${APP_NAME}" APP_VERSION="${PROJECT_VERSION}")
 

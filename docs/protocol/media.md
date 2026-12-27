@@ -77,6 +77,16 @@ The service is `file`, otherwise `https://tt-files-wpa.chat.zalo.me`. **[live fo
 A file's `fileUrl` comes later, over the socket: `data.controls[].content` has `act_type: "file_done"`, `fileId`, and `data.url` (`data` is an
 object or JSON as text). It may arrive before the answer to the upload. Wait for at most 30 seconds. **[agreed]**
 
+## Recordings
+
+A voice message is uploaded and then passed on like one that somebody else had made. **[live, 2026-12-27, for one person]**
+
+1. `POST {file}/api/message/voice/upload` or `/api/group/voice/upload`, in one piece, as AAC at 16 kHz with one channel, bare (ADTS). `duration` is in seconds here.
+   The answer has a `fileId`.
+2. The addresses come over the socket: `act_type: "voice_aac_success"`, `fileId`, and `data` with `"5"` (AMR) and `"6"` (AAC). **[one source]**
+3. `POST {file}/api/message/forward` with `toId` (not `toid`), or `/api/group/forward` with `grid` and `visibility: 0`; `msgType: 3` and `msgInfo`, JSON as text:
+   `{"voiceUrl", "m4aUrl", "fileSize", "duration"}`, the duration in ms.
+
 ## Stickers
 
 The service is `sticker`, otherwise `https://tt-sticker-wpa.chat.zalo.me`. Every request is a GET. **[live, 2026-12-27]**

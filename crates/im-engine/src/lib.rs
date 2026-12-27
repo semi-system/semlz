@@ -28,7 +28,7 @@ pub use changes::{Change, ChangeSet, LoginId, RequestId, Waker};
 use demo::DemoSource;
 pub use im_auth::{AccountSettings, FileSecrets, LoginState, PhoneLogin};
 pub use im_chat::BankCard;
-pub use im_codec::{Output, PlayerState};
+pub use im_codec::{Output, PlayerState, RecorderState};
 pub use im_media::{Frame, Picture};
 pub use im_model::{Reminder, Repeat};
 use live::{Fetched, Live, Method, Reminding};
@@ -48,7 +48,7 @@ pub struct EngineConfig {
     pub profile: SessionProfile,
     pub secrets: Arc<dyn SecretStore>,
     pub http: HttpClient,
-    /// Where voice messages are heard.
+    /// Where voice messages are heard and recorded.
     pub sound: Output,
 }
 
@@ -478,6 +478,31 @@ impl Engine {
         if let Some(live) = self.live() {
             live.player().stop();
         }
+    }
+
+    /// Opens the microphone. Fails with `Unavailable` if there is none or it may not be used.
+    pub fn start_recording(&self) -> RequestId {
+        self.command(|live, request| live.start_recording(request))
+    }
+
+    /// To be asked for several times a second while something is recorded.
+    pub fn recording_state(&self) -> RecorderState {
+        self.live()
+            .map(|live| live.recorder().state())
+            .unwrap_or_default()
+    }
+
+    /// Closes the microphone and forgets what was said.
+    pub fn cancel_recording(&self) {
+        if let Some(live) = self.live() {
+            live.recorder().cancel();
+        }
+    }
+
+    /// Closes the microphone and sends what was said. Success means that the message is in the
+    /// conversation.
+    pub fn send_recording(&self, account: &AccountId, to: &ConversationId) -> RequestId {
+        self.command(|live, request| live.send_recording(request, account, to))
     }
 
     /// Has the service turn a voice message into text, which becomes the message's body. Fails

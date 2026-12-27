@@ -47,16 +47,21 @@ pub enum LinkState {
     Expired,
 }
 
+/// An uploaded file has got its address.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReadyFile {
+    pub file_id: String,
+    pub url: String,
+    /// Of a recording, the form that is best to listen to. Otherwise empty.
+    pub best: String,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RealtimeEvent {
     Link(LinkState),
     /// These conversations changed in the store.
     Stored(Vec<ConversationId>),
-    /// An uploaded file has got its address.
-    FileReady {
-        file_id: String,
-        url: String,
-    },
+    FileReady(ReadyFile),
     /// Someone is writing: where, and who.
     Typing(Vec<(ConversationId, String)>),
     /// Pins, silence or labels are not what they were, here or on another device.
@@ -295,11 +300,8 @@ impl Link {
         if frame.cmd == GREETING {
             return self.greet(connection, data).await;
         }
-        for (file_id, url) in parse_ready_files(data) {
-            let _ = self
-                .events
-                .send(RealtimeEvent::FileReady { file_id, url })
-                .await;
+        for file in parse_ready_files(data) {
+            let _ = self.events.send(RealtimeEvent::FileReady(file)).await;
         }
         if tells_of_arranging(data) {
             let _ = self.events.send(RealtimeEvent::Rearranged).await;
@@ -446,16 +448,26 @@ fn tells_of_arranging(data: &Value) -> bool {
 }
 
 /// See "Uploading" in docs/protocol/media.md.
-fn parse_ready_files(data: &Value) -> Vec<(String, String)> {
-    let ready = controls(data).filter(|content| content["act_type"] == "file_done");
-    ready
-        .filter_map(|content| {
-            let data = unfold(&content["data"]);
-            let file_id = id(&content["fileId"]).or_else(|| id(&data["fileId"]))?;
-            let url = data["url"].as_str().or_else(|| data["fileUrl"].as_str())?;
-            Some((file_id, url.to_owned()))
+fn parse_ready_files(data: &Value) -> Vec<ReadyFile> {
+    let ready = controls(data).filter_map(|content| {
+        let data = unfold(&content["data"]);
+        let text = |name: &str| data[name].as_str().filter(|text| !text.is_empty());
+        let (url, best) = match content["act_type"].as_str()? {
+            "file_done" => (text("url").or_else(|| text("fileUrl"))?, ""),
+            // The names are numbers for the forms: AMR and AAC.
+            "voice_aac_success" => {
+                let best = text("6").or_else(|| text("5"))?;
+                (text("5").unwrap_or(best), best)
+            }
+            _ => return None,
+        };
+        Some(ReadyFile {
+            file_id: id(&content["fileId"]).or_else(|| id(&data["fileId"]))?,
+            url: url.to_owned(),
+            best: best.to_owned(),
         })
-        .collect()
+    });
+    ready.collect()
 }
 
 /// `more` comes as a boolean, a number or text.

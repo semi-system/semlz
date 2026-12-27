@@ -48,6 +48,15 @@ mod ffi {
         duration_ms: u32,
     }
 
+    struct RecorderItem {
+        recording: bool,
+        duration_ms: u32,
+        /// The loudest since the last time somebody asked, from 0 to 255.
+        level: u8,
+        /// Nothing more is taken in.
+        full: bool,
+    }
+
     struct ReminderItem {
         id: String,
         title: String,
@@ -390,6 +399,10 @@ mod ffi {
         fn seek_voice(self: &Core, position_ms: u32);
         fn stop_voice(self: &Core);
         fn read_voice(self: &Core, account: &str, local_id: i64) -> u64;
+        fn start_recording(self: &Core) -> u64;
+        fn recording_state(self: &Core) -> RecorderItem;
+        fn cancel_recording(self: &Core);
+        fn send_recording(self: &Core, account: &str, conversation: &str) -> u64;
         fn load_reminders(self: &Core, account: &str, conversation: &str) -> u64;
         fn create_reminder(
             self: &Core,
@@ -769,6 +782,28 @@ impl Core {
 
     fn stop_voice(&self) {
         guard(|| self.engine.stop_voice());
+    }
+
+    fn start_recording(&self) -> RequestId {
+        guard(|| self.engine.start_recording()).unwrap_or_default()
+    }
+
+    fn recording_state(&self) -> ffi::RecorderItem {
+        let state = guard(|| self.engine.recording_state()).unwrap_or_default();
+        ffi::RecorderItem {
+            recording: state.recording,
+            duration_ms: state.duration_ms,
+            level: state.level,
+            full: state.full,
+        }
+    }
+
+    fn cancel_recording(&self) {
+        guard(|| self.engine.cancel_recording());
+    }
+
+    fn send_recording(&self, account: &str, conversation: &str) -> RequestId {
+        self.command(account, conversation, Engine::send_recording)
     }
 
     fn read_voice(&self, account: &str, local_id: i64) -> RequestId {

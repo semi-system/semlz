@@ -95,11 +95,15 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 |---|---|---|---|
 | [POST /api/group/asyncfile/msg](http/file/group.asyncfile.msg.json) | Sends an uploaded file to a group | no | [send.rs](../crates/im-chat/src/send.rs) |
 | [POST /api/group/asyncfile/upload](http/file/group.asyncfile.upload.json) | Uploads a file for a group | no | [upload.rs](../crates/im-media/src/upload.rs) |
+| [POST /api/group/forward](http/file/group.forward.json) | Sends a recording to a group, or passes one on | no | [send.rs](../crates/im-chat/src/send.rs) |
 | [POST /api/group/photo_original/send](http/file/group.photo_original.send.json) | Sends an uploaded picture to a group | no | [send.rs](../crates/im-chat/src/send.rs) |
+| [POST /api/group/voice/upload](http/file/group.voice.upload.json) | Uploads a recording for a group | no | not used yet |
 | [POST /api/message/asyncfile/msg](http/file/message.asyncfile.msg.json) | Sends an uploaded file | 2026-12-27 | [send.rs](../crates/im-chat/src/send.rs) |
 | [POST /api/message/asyncfile/upload](http/file/message.asyncfile.upload.json) | Uploads a file, piece by piece | 2026-12-27 | [upload.rs](../crates/im-media/src/upload.rs) |
+| [POST /api/message/forward](http/file/message.forward.json) | Sends a recording, or passes one on | 2026-12-27 | [send.rs](../crates/im-chat/src/send.rs) |
 | [POST /api/message/photo_original/send](http/file/message.photo_original.send.json) | Sends an uploaded picture | 2026-12-27 | [send.rs](../crates/im-chat/src/send.rs) |
 | [POST /api/message/photo_original/upload](http/file/message.photo_original.upload.json) | Uploads a picture, piece by piece | 2026-12-27 | [upload.rs](../crates/im-media/src/upload.rs) |
+| [POST /api/message/voice/upload](http/file/message.voice.upload.json) | Uploads a recording | 2026-12-27 | not used yet |
 
 ### HTTP, service `friend`
 

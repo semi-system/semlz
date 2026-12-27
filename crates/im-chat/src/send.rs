@@ -156,9 +156,27 @@ fn request(
             );
             ["/api/message/asyncfile/msg", "/api/group/asyncfile/msg"]
         }
+        (MessageKind::Voice, _) => {
+            let upload = message.upload?;
+            add_voice(
+                &mut body,
+                message.client_id,
+                content.attachment.as_ref()?,
+                upload,
+            );
+            if direct {
+                // Only this address spells it like that.
+                body["toId"] = json!(to.remote_id);
+            } else {
+                body["visibility"] = json!(0);
+            }
+            ["/api/message/forward", "/api/group/forward"]
+        }
         _ => return None,
     };
-    body[if direct { "toid" } else { "grid" }] = json!(to.remote_id);
+    if body.get("toId").is_none() {
+        body[if direct { "toid" } else { "grid" }] = json!(to.remote_id);
+    }
     let service = match (message.upload, direct) {
         (Some(_), _) => Service::File,
         (None, true) => Service::Chat,
@@ -204,6 +222,17 @@ fn add_file(body: &mut Value, client_id: u64, file: &Attachment, upload: &Upload
         "checksumSha": "", "extention": ending, "fileExt": ending, "totalSize": file.size,
         "fileSize": file.size.to_string(), "fileName": file.name, "fType": 1, "fileCount": 0, "fdata": "{}",
         "fileUrl": upload.url, "zsource": -1, "ttl": 0,
+    });
+    add(body, fields);
+}
+
+/// A recording is passed on like one that somebody else had made.
+fn add_voice(body: &mut Value, client_id: u64, voice: &Attachment, upload: &Upload) {
+    let info = json!({
+        "voiceUrl": upload.url, "m4aUrl": upload.best, "fileSize": voice.size, "duration": voice.duration_ms,
+    });
+    let fields = json!({
+        "clientId": client_id.to_string(), "msgType": 3, "msgInfo": info.to_string(), "zsource": -1, "ttl": 0,
     });
     add(body, fields);
 }

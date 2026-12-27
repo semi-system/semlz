@@ -72,6 +72,8 @@ Item {
                                                    : trouble === VoicePlayer.NoWords ? Words.of("voice.noWords")
                                                    : trouble === VoicePlayer.CannotRead ? Words.of("voice.cannotRead")
                                                    : Words.of("voice.cannotPlay"))
+            onRecordingTroubled: trouble => toast.show(Words.of(trouble === VoiceRecorder.NoMicrophone ? "voice.noMicrophone"
+                                                                : trouble === VoiceRecorder.TooShort ? "voice.tooShort" : "voice.notSent"))
             onReminderRefused: toast.show(Words.of("reminder.failed"))
             onSignedOutHere: root.askToLogIn("")
         }

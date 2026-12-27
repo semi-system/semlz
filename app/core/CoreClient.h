@@ -64,6 +64,14 @@ struct VoiceState
     quint32 duration = 0;
 };
 
+struct RecorderState
+{
+    bool recording = false;
+    quint32 duration = 0; // in ms
+    quint8 level = 0; // the loudest since the last time somebody asked
+    bool full = false; // Nothing more is taken in.
+};
+
 struct ReminderRow
 {
     QString id;
@@ -301,6 +309,13 @@ public:
     void stopVoice();
     // Turns a voice message into text, which becomes its body.
     quint64 readVoice(const QString &account, qint64 localId);
+    // Opens the microphone, of which there is one for all accounts.
+    quint64 startRecording();
+    // To be asked for several times a second meanwhile.
+    RecorderState recordingState() const;
+    void cancelRecording();
+    // Closes the microphone and sends what was said.
+    quint64 sendRecording(const QString &account, const QString &conversationKey);
     // What everyone in the conversation is reminded of. All three end with the list as it is then; works once.
     quint64 loadReminders(const QString &account, const QString &conversationKey);
     quint64 createReminder(const QString &account, const QString &conversationKey, const QString &title, qint64 start, int repeat);

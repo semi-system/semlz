@@ -15,6 +15,10 @@ const CACHE_LIMIT: u64 = 500 << 20;
 /// Pictures are held in memory as a whole, so there has to be an end.
 const PICTURE_LIMIT: usize = 40 << 20;
 
+/// Begins the address of a recording of our own that is still being sent. It is only on this
+/// machine, encrypted among the pictures.
+pub(crate) const RECORDING: &str = "recording";
+
 /// Shared by all accounts, so that many pictures at once do not take the whole computer.
 pub(crate) struct Gates {
     fetching: Semaphore,
@@ -62,6 +66,16 @@ impl Media {
             .map_err(|_| ErrorCode::Rejected)
     }
 
+    /// Keeps something of our own as if it had been fetched.
+    pub(crate) async fn keep(
+        self: Arc<Self>,
+        address: String,
+        bytes: Vec<u8>,
+    ) -> Result<(), ErrorCode> {
+        let kept = spawn_blocking(move || self.cache.put(&address, &bytes)).await;
+        kept.ok().and_then(Result::ok).ok_or(ErrorCode::Internal)
+    }
+
     /// What is at the address, from this machine if it was fetched before.
     pub(crate) async fn bytes(self: Arc<Self>, address: String) -> Result<Vec<u8>, ErrorCode> {
         let url = Url::parse(&address).map_err(|_| ErrorCode::NotFound)?;
@@ -86,6 +100,9 @@ impl Media {
         let stored = spawn_blocking(move || media.cache.get(&name)).await;
         if let Ok(Some(bytes)) = stored {
             return Ok(bytes);
+        }
+        if url.scheme() == RECORDING {
+            return Err(ErrorCode::NotFound);
         }
         let _turn = self.gates.fetching.acquire().await;
         let mut bytes = Vec::new();

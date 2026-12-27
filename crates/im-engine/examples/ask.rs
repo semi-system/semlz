@@ -4,9 +4,10 @@
 //!
 //! Usage: ask DATA_FOLDER SERVICE_NAME QUESTIONS.json
 //! with `[{"service": "conversation", "method": "GET", "path": "/api/…", "params": {…}}]`, where
-//! `$imei`, `$uid`, `$notes`, `$friend`, `$group` and `$voice` in the parameters stand for real ones. `"$now"`
+//! `$imei`, `$uid`, `$notes`, `$friend`, `$group` and `$voice` in the parameters stand for real ones. `$nowms` is the time in ms, `"$now"`
 //! becomes the time in seconds, `"$soon"` one hour from now in ms, `"$answer/a/0"` a part of the answer
-//! before, and `{"$text": …}` a text that contains the JSON.
+//! before, and `{"$text": …}` a text that contains the JSON. With `"file": "PATH", "type": 2` the file is
+//! uploaded in one piece, and `$size` is its size.
 
 use std::path::Path;
 
@@ -89,21 +90,34 @@ fn main() {
             } else {
                 Method::Post
             };
+            let size = question["file"]
+                .as_str()
+                .and_then(|file| std::fs::metadata(file).ok());
+            let size = size.map_or(0, |data| data.len());
             let params = question["params"]
                 .to_string()
                 .replace("$imei", &session.identity.device_id)
                 .replace("$uid", &session.remote_uid)
                 .replace("$notes", session.notes_id.as_deref().unwrap_or_default())
+                .replace("$nowms", &(now * 1000).to_string())
                 .replace("\"$now\"", &now.to_string())
                 .replace("\"$soon\"", &((now + 3600) * 1000).to_string())
+                .replace("\"$size\"", &size.to_string())
                 .replace("$friend", &friend)
                 .replace("$voice", &voice)
                 .replace("$group", &group);
             let mut params: Value = serde_json::from_str(&params).expect("parameters");
             fill(&mut params, &last);
-            let answer = http
-                .call(&session, service, method, &text("path"), Some(&params))
-                .await;
+            let path = text("path");
+            let answer = if let Some(file) = question["file"].as_str() {
+                let bytes = std::fs::read(file).expect("the file");
+                let kind = question["type"].as_u64().unwrap_or(2) as u32;
+                let sent = http.upload(&session, &path, kind, &params, "voice.aac", bytes.into());
+                sent.await
+            } else {
+                let sent = http.call(&session, service, method, &path, Some(&params));
+                sent.await
+            };
             match answer {
                 Ok(answer) => {
                     println!("{}: {}", text("path"), im_transport::shape(&answer));

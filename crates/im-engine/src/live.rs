@@ -8,7 +8,7 @@ use im_auth::{
     new_identity,
 };
 use im_chat::BankCard;
-use im_codec::{Player, Sound};
+use im_codec::{Player, Recorder, Sound};
 use im_media::{Frame, LocalFile, Picture};
 use im_model::{
     AccountId, Attachment, Contact, Content, ConversationId, ConversationSummary, ErrorCode, Label,
@@ -22,7 +22,7 @@ use tokio_util::sync::CancellationToken;
 use url::Url;
 
 use crate::account::{Account, AccountInfo, AccountStatus, Outgoing, Tools};
-use crate::media::Gates;
+use crate::media::{Gates, RECORDING};
 use crate::registry::Registry;
 use crate::stickers::StickerChoice;
 use crate::view::View;
@@ -54,6 +54,7 @@ struct Shared {
     wanted: Mutex<Option<Wanted>>,
     /// For all accounts, since there is one pair of ears.
     player: Player,
+    recorder: Recorder,
 }
 
 struct Wanted {
@@ -120,6 +121,7 @@ impl Live {
 
         let entries = registry.entries().to_vec();
         let player = Player::new(config.sound);
+        let recorder = Recorder::new(config.sound);
         let shared = Arc::new(Shared {
             config,
             changes,
@@ -132,6 +134,7 @@ impl Live {
             view,
             wanted: Mutex::default(),
             player,
+            recorder,
         });
         for entry in entries {
             if let Some(id) = entry.id() {
@@ -552,6 +555,67 @@ impl Live {
             played.map_err(|_| ErrorCode::Unavailable)?;
             Ok(Fetched::Peaks(peaks))
         });
+    }
+
+    pub(crate) fn recorder(&self) -> &Recorder {
+        &self.shared.recorder
+    }
+
+    pub(crate) fn start_recording(&self, request: RequestId) {
+        let shared = self.shared.clone();
+        self.spawn(async move {
+            // What is heard would be recorded.
+            shared.player.pause();
+            let opened = {
+                let shared = shared.clone();
+                spawn_blocking(move || shared.recorder.start()).await
+            };
+            let opened = opened.ok().and_then(Result::ok);
+            shared.done(request, opened.ok_or(ErrorCode::Unavailable));
+        });
+    }
+
+    pub(crate) fn send_recording(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        to: &ConversationId,
+    ) {
+        // At once, so that nothing more is heard.
+        let recording = self.shared.recorder.finish();
+        let Some(account) = self.shared.find(account) else {
+            return self.shared.done(request, Err(ErrorCode::NotFound));
+        };
+        let (shared, to) = (self.shared.clone(), to.clone());
+        let send = async move || {
+            let recording = recording.ok_or(ErrorCode::Rejected)?;
+            let duration_ms = recording.duration_ms();
+            let encoded = spawn_blocking(move || recording.encode()).await;
+            let bytes = encoded
+                .ok()
+                .and_then(Result::ok)
+                .ok_or(ErrorCode::Internal)?;
+            let attachment = Attachment {
+                url: format!("{RECORDING}:{}", account.next_number()),
+                size: bytes.len() as u64,
+                duration_ms,
+                ..Attachment::default()
+            };
+            let media = account.media().ok_or(ErrorCode::Unavailable)?;
+            media.keep(attachment.url.clone(), bytes).await?;
+            account.send(Outgoing::New {
+                request: Some(request),
+                to,
+                content: Box::new(Content {
+                    kind: MessageKind::Voice,
+                    attachment: Some(attachment),
+                    ..Content::default()
+                }),
+                reply_to: None,
+                with_files: true,
+            })
+        };
+        self.spawn(async move { shared.failed(request, send().await) });
     }
 
     pub(crate) fn read_voice(&self, request: RequestId, account: &AccountId, local_id: i64) {
