@@ -3,8 +3,8 @@
 mod common;
 
 use common::{ANH, World, wait, with};
-use im_engine::AccountStatus;
-use im_model::{AccountId, ErrorCode};
+use im_engine::{AccountStatus, LabelChange};
+use im_model::{AccountId, ErrorCode, Label};
 use serde_json::json;
 
 const ME: &str = "1000001";
@@ -137,4 +137,101 @@ fn what_is_changed_on_the_phone_shows_here() {
         .server
         .arrange_elsewhere(ME, "/api/social/profile/setmute", &body, "mute");
     wait("the silence", || world.info(account).unread == 1);
+}
+
+#[test]
+fn labels_are_made_renamed_and_removed() {
+    let world = World::new();
+    let account = written_to(&world);
+    wait("the labels", || !world.engine().labels(&account).is_empty());
+    let change = |change| world.answer(world.engine().change_label(&account, change));
+    let label = |name: &str, color: &str| LabelChange::Create {
+        name: name.into(),
+        color: color.into(),
+    };
+    change(label("Gia đình", "#00ff00")).unwrap();
+    let labels = world.engine().labels(&account);
+    let made = labels
+        .iter()
+        .find(|l| l.name == "Gia đình")
+        .unwrap()
+        .clone();
+    assert_eq!((made.id, labels.len()), (5, 2));
+    let give = world
+        .engine()
+        .set_label(&account, &with(ANH), Some(made.id));
+    world.answer(give).unwrap();
+    let renamed = Label {
+        name: "Nhà".into(),
+        ..made.clone()
+    };
+    change(LabelChange::Edit(renamed.clone())).unwrap();
+    assert!(world.engine().labels(&account).contains(&renamed));
+    let of_anh = || {
+        let list = world.engine().conversations(&account);
+        list.iter().find(|c| c.id == with(ANH)).unwrap().label
+    };
+    assert_eq!(of_anh(), Some(made.id));
+    change(LabelChange::Remove(made.id)).unwrap();
+    assert_eq!((of_anh(), world.engine().labels(&account).len()), (None, 1));
+
+    assert_eq!(change(LabelChange::Edit(made)), Err(ErrorCode::NotFound));
+    for (name, color) in [
+        ("  ", "#00ff00"),
+        ("a", "red"),
+        (&*"a".repeat(41), "#00ff00"),
+    ] {
+        assert_eq!(
+            change(label(name, color)),
+            Err(ErrorCode::Rejected),
+            "{name} {color}"
+        );
+    }
+}
+
+#[test]
+fn a_mark_is_known_to_the_server_until_the_conversation_is_opened() {
+    let mut world = World::new();
+    let account = written_to(&world);
+    let read = world.engine().mark_read(&account, &with(ANH), false);
+    world.answer(read).unwrap();
+    let marked = |world: &World| {
+        let list = world.engine().conversations(&account);
+        list.iter().any(|c| c.id == with(ANH) && c.marked)
+    };
+    let mark = world.engine().set_marked(&account, &with(ANH), true);
+    world.answer(mark).unwrap();
+    assert!(marked(&world));
+    world.restart();
+    world.wait_status(account, AccountStatus::Online);
+    wait("the overview", || world.info(account).complete);
+    assert!(marked(&world));
+    let read = world.engine().mark_read(&account, &with(ANH), false);
+    world.answer(read).unwrap();
+    assert!(!marked(&world));
+    world.restart();
+    world.wait_status(account, AccountStatus::Online);
+    wait("the overview", || world.info(account).complete);
+    assert!(!marked(&world), "the server has forgotten it as well");
+}
+
+#[test]
+fn a_cleared_conversation_is_gone_from_here_only() {
+    let world = World::new();
+    let account = written_to(&world);
+    world.open(account, &with(ANH));
+    let clear = world.engine().clear_conversation(&account, &with(ANH));
+    world.answer(clear).unwrap();
+    assert!(
+        world
+            .engine()
+            .message_window(&account, &with(ANH))
+            .is_empty()
+    );
+    assert_eq!(order(&world, account), [OTHER]);
+    let asked = world.server.requests();
+    assert!(!asked.iter().any(|r| r.path.contains("delete")));
+    world.server.push(ME, ANH, "ba");
+    wait("the new one", || order(&world, account).len() == 2);
+    assert_eq!(world.engine().message_window(&account, &with(ANH)).len(), 1);
 }

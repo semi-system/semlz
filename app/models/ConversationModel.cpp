@@ -3,6 +3,7 @@
 #include "ContentText.h"
 #include "Language.h"
 #include "PictureProvider.h"
+#include "Preferences.h"
 #include "TimeText.h"
 
 #include <algorithm>
@@ -68,7 +69,7 @@ void ConversationModel::show()
 {
     QList<ConversationRow> rows = m_all;
     if (m_filter == u"unread")
-        rows.removeIf([](const ConversationRow &row) { return row.unread == 0; });
+        rows.removeIf([](const ConversationRow &row) { return row.unread == 0 && !row.marked; });
     else if (!m_filter.isEmpty())
         rows.removeIf([label = m_filter.toLongLong()](const ConversationRow &row) { return row.label != label; });
     replaceRows(m_rows, rows, [](const ConversationRow &row) { return row.key; });
@@ -122,6 +123,34 @@ void ConversationModel::setPinned(const QString &key, bool pinned)
 {
     if (m_core)
         ask(m_core->setPinned(m_account, key, pinned));
+}
+
+void ConversationModel::setUnread(const QString &key, bool unread)
+{
+    if (!m_core)
+        return;
+    if (unread)
+        ask(m_core->setMarked(m_account, key, true));
+    else
+        m_core->markRead(m_account, key, Preferences::instance().property("tellSeen").toBool());
+}
+
+void ConversationModel::clear(const QString &key)
+{
+    if (m_core)
+        ask(m_core->clearConversation(m_account, key));
+}
+
+void ConversationModel::saveLabel(qint64 id, const QString &name, const QString &color)
+{
+    if (m_core)
+        ask(m_core->saveLabel(m_account, id, name, color));
+}
+
+void ConversationModel::removeLabel(qint64 id)
+{
+    if (m_core)
+        ask(m_core->removeLabel(m_account, id));
 }
 
 void ConversationModel::mute(const QString &key, Silence silence)
@@ -193,6 +222,8 @@ QVariant ConversationModel::data(const QModelIndex &index, int role) const
         return row->pinned;
     case MutedRole:
         return row->mutedUntil > QDateTime::currentMSecsSinceEpoch();
+    case MarkedRole:
+        return row->marked;
     case LabelRole:
         return row->label;
     case LabelColorRole: {
@@ -215,7 +246,8 @@ QHash<int, QByteArray> ConversationModel::roleNames() const
             {PinnedRole, "pinned"},
             {MutedRole, "muted"},
             {LabelRole, "label"},
-            {LabelColorRole, "labelColor"}};
+            {LabelColorRole, "labelColor"},
+            {MarkedRole, "marked"}};
 }
 
 void ConversationModel::refresh()

@@ -4,11 +4,12 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use im_auth::{
-    AccountSettings, LoginState, PhoneLogin, Vault, login_with_password, login_with_qr,
+    AccountSettings, LoginState, Passcode, PhoneLogin, Vault, login_with_password, login_with_qr,
     new_identity,
 };
 use im_chat::BankCard;
 use im_codec::{Film, Output, Player, Recorder, Sound};
+use im_contacts::LabelChange;
 use im_media::{Frame, LocalFile, Picture};
 use im_model::{
     AccountId, Attachment, Contact, Content, ConversationId, ConversationKind, ConversationSummary,
@@ -20,8 +21,10 @@ use tokio::sync::watch;
 use tokio::task::spawn_blocking;
 use tokio_util::sync::CancellationToken;
 use url::Url;
+use zeroize::Zeroizing;
 
 use crate::account::{Account, AccountInfo, AccountStatus, Outgoing, Tools};
+use crate::door::Door;
 use crate::media::{Gates, RECORDING};
 use crate::registry::Registry;
 use crate::stickers::StickerChoice;
@@ -53,6 +56,7 @@ struct Shared {
     /// The conversation to show as soon as the data of its account is open.
     wanted: Mutex<Option<Wanted>>,
     /// For all accounts, since there is one pair of ears.
+    door: Door,
     player: Player,
     recorder: Recorder,
     /// Those that are being watched, by the request that opened them.
@@ -104,6 +108,13 @@ pub(crate) enum Fetched {
     Film(Film),
 }
 
+/// What somebody wants at the locked door.
+pub(crate) enum Knock {
+    Look,
+    Open(Zeroizing<String>),
+    Change(Zeroizing<String>, Zeroizing<String>),
+}
+
 pub(crate) enum Reminding {
     Look,
     Create(String, i64, Repeat),
@@ -136,6 +147,7 @@ impl Live {
             changing: tokio::sync::Mutex::default(),
             view,
             wanted: Mutex::default(),
+            door: Door::default(),
             player,
             recorder,
             films: Mutex::default(),
@@ -370,6 +382,42 @@ impl Live {
         });
     }
 
+    pub(crate) fn change_label(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        change: LabelChange,
+    ) {
+        self.with_account(request, account, async move |_, account| {
+            account.change_label(change).await
+        });
+    }
+
+    pub(crate) fn set_marked(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        id: &ConversationId,
+        marked: bool,
+    ) {
+        let id = id.clone();
+        self.with_account(request, account, async move |_, account| {
+            account.set_marked(&id, marked).await
+        });
+    }
+
+    pub(crate) fn clear_conversation(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        id: &ConversationId,
+    ) {
+        let id = id.clone();
+        self.with_account(request, account, async move |_, account| {
+            account.clear(&id).await
+        });
+    }
+
     pub(crate) fn tell_typing(&self, request: RequestId, account: &AccountId, id: &ConversationId) {
         let id = id.clone();
         self.with_account(request, account, async move |_, account| {
@@ -435,34 +483,40 @@ impl Live {
         });
     }
 
-    pub(crate) fn delete_data(&self, request: RequestId, account: &AccountId) {
-        self.with_account(request, account, async |shared, account| {
-            let _guard = shared.changing.lock().await;
-            account.stop().await;
-            account.set_status(AccountStatus::Expired);
-            let (all, removed) = (shared.clone(), account.clone());
-            let deleted = spawn_blocking(move || {
-                // In this order a failure at any point leaves an account that is signed out and
-                // can be deleted again, never one that comes back by itself.
-                let failed = ErrorCode::Unavailable;
-                removed.vault.forget_session().map_err(|_| failed)?;
-                removed.vault.delete_keys().map_err(|_| failed)?;
-                lock(&all.registry).remove(removed.id).map_err(|_| failed)
-            });
-            let result = deleted.await.unwrap_or(Err(ErrorCode::Internal));
-            if result.is_err() {
-                account.refresh_shown().await;
-                return result;
-            }
-            shared.view.forget(account.id);
-            account.close_store().await;
-            // Without its key the data is unreadable, even if a file cannot be removed.
-            let folder = account.folder.clone();
-            let _ = spawn_blocking(move || std::fs::remove_dir_all(folder)).await;
-            lock(&shared.accounts).retain(|other| other.id != account.id);
-            shared.changes.mark(Change::Accounts);
-            result
+    pub(crate) fn passcode(&self, request: RequestId, knock: Knock) {
+        let shared = self.shared.clone();
+        self.spawn(async move {
+            let work = shared.clone();
+            let done = spawn_blocking(move || work.knock(&knock)).await;
+            shared.done(request, done.unwrap_or(Err(ErrorCode::Internal)));
         });
+    }
+
+    pub(crate) fn passcode_wait(&self) -> Duration {
+        self.shared.door.wait()
+    }
+
+    pub(crate) fn forget_passcode(&self, request: RequestId) {
+        let shared = self.shared.clone();
+        self.spawn(async move {
+            let accounts = lock(&shared.accounts).clone();
+            let mut result = Ok(());
+            for account in accounts {
+                result = result.and(shared.clone().delete_account(account).await);
+            }
+            // The code goes last: nobody gets to see what could not be deleted.
+            if result.is_ok() {
+                let secrets = shared.config.secrets.clone();
+                let removed = spawn_blocking(move || Passcode::new(secrets).remove()).await;
+                let removed = removed.ok().and_then(Result::ok);
+                result = removed.ok_or(ErrorCode::Unavailable);
+            }
+            shared.done(request, result);
+        });
+    }
+
+    pub(crate) fn delete_data(&self, request: RequestId, account: &AccountId) {
+        self.with_account(request, account, Shared::delete_account);
     }
 
     pub(crate) fn start_login(&self, id: LoginId, method: Method, renew: Option<AccountId>) {
@@ -1000,6 +1054,60 @@ impl Shared {
             ),
             None if account.is_some() => self.done(wanted.request, Err(ErrorCode::Internal)),
             None => self.done(wanted.request, Err(ErrorCode::NotFound)),
+        }
+    }
+
+    async fn delete_account(self: Arc<Self>, account: Arc<Account>) -> Result<(), ErrorCode> {
+        let _guard = self.changing.lock().await;
+        account.stop().await;
+        account.set_status(AccountStatus::Expired);
+        let (all, removed) = (self.clone(), account.clone());
+        let deleted = spawn_blocking(move || {
+            // In this order a failure at any point leaves an account that is signed out and
+            // can be deleted again, never one that comes back by itself.
+            let failed = ErrorCode::Unavailable;
+            removed.vault.forget_session().map_err(|_| failed)?;
+            removed.vault.delete_keys().map_err(|_| failed)?;
+            lock(&all.registry).remove(removed.id).map_err(|_| failed)
+        });
+        let result = deleted.await.unwrap_or(Err(ErrorCode::Internal));
+        if result.is_err() {
+            account.refresh_shown().await;
+            return result;
+        }
+        self.view.forget(account.id);
+        account.close_store().await;
+        // Without its key the data is unreadable, even if a file cannot be removed.
+        let folder = account.folder.clone();
+        let _ = spawn_blocking(move || std::fs::remove_dir_all(folder)).await;
+        lock(&self.accounts).retain(|other| other.id != account.id);
+        self.changes.mark(Change::Accounts);
+        result
+    }
+
+    /// Blocks.
+    fn knock(&self, knock: &Knock) -> Result<(), ErrorCode> {
+        let passcode = Passcode::new(self.config.secrets.clone());
+        let unavailable = |_| ErrorCode::Unavailable;
+        let code = match knock {
+            Knock::Look => {
+                let is_set = passcode.is_set().map_err(unavailable)?;
+                return is_set.then_some(()).ok_or(ErrorCode::NotFound);
+            }
+            Knock::Open(code) | Knock::Change(code, _) => code,
+        };
+        if !self.door.wait().is_zero() {
+            return Err(ErrorCode::RateLimited);
+        }
+        let right = passcode.check(code).map_err(unavailable)?;
+        self.door.tried(right);
+        if !right {
+            return Err(ErrorCode::Rejected);
+        }
+        match knock {
+            Knock::Change(_, fresh) if fresh.is_empty() => passcode.remove().map_err(unavailable),
+            Knock::Change(_, fresh) => passcode.set(fresh).map_err(unavailable),
+            _ => Ok(()),
         }
     }
 

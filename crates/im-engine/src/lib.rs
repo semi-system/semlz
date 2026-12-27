@@ -3,6 +3,7 @@
 mod account;
 mod changes;
 mod demo;
+mod door;
 mod live;
 mod logbook;
 mod media;
@@ -13,6 +14,7 @@ mod view;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 use im_auth::{SecretStore, best_secret_store};
 pub use im_chat::sticker_url;
@@ -29,14 +31,17 @@ use demo::DemoSource;
 pub use im_auth::{AccountSettings, FileSecrets, LoginState, PhoneLogin};
 pub use im_chat::BankCard;
 pub use im_codec::{Film, FilmPicture, FilmState, Output, PlayerState, RecorderState};
+pub use im_contacts::LabelChange;
 pub use im_media::{Frame, Picture};
 pub use im_model::{Reminder, Repeat};
-use live::{Fetched, Live, Method, Reminding};
+use live::{Fetched, Knock, Live, Method, Reminding};
 pub use logbook::keep_log;
 pub use stickers::StickerChoice;
 
 /// Messages added by one load.
 pub const PAGE_SIZE: usize = 50;
+/// Of the name of a label.
+const LABEL_LENGTH: usize = 40;
 /// Messages of one conversation held in memory at a time.
 pub const WINDOW_MAX: usize = 200;
 
@@ -391,6 +396,69 @@ impl Engine {
         label: Option<i64>,
     ) -> RequestId {
         self.command(|live, request| live.set_label(request, account, id, label))
+    }
+
+    /// Creates, changes or removes a label, on every device. Fails with `Rejected` if its name is
+    /// empty or too long, or its colour is none.
+    pub fn change_label(&self, account: &AccountId, change: LabelChange) -> RequestId {
+        let good = |name: &str, color: &str| {
+            let hex = color.strip_prefix('#').unwrap_or_default();
+            (1..=LABEL_LENGTH).contains(&name.trim().chars().count())
+                && hex.len() == 6
+                && hex.bytes().all(|b| b.is_ascii_hexdigit())
+        };
+        let is_good = match &change {
+            LabelChange::Create { name, color } => good(name, color),
+            LabelChange::Edit(label) => good(&label.name, &label.color),
+            LabelChange::Remove(_) => true,
+        };
+        if !is_good {
+            return self.reject(ErrorCode::Rejected);
+        }
+        self.command(|live, request| live.change_label(request, account, change))
+    }
+
+    /// Shows a conversation as unread on every device until it is opened.
+    pub fn set_marked(&self, account: &AccountId, id: &ConversationId, marked: bool) -> RequestId {
+        self.command(|live, request| live.set_marked(request, account, id, marked))
+    }
+
+    /// Removes the messages of a conversation from this machine. The others and other devices
+    /// keep theirs.
+    pub fn clear_conversation(&self, account: &AccountId, id: &ConversationId) -> RequestId {
+        self.command(|live, request| live.clear_conversation(request, account, id))
+    }
+
+    /// Succeeds if a code is needed to open the interface, and fails with `NotFound` if not.
+    pub fn has_passcode(&self) -> RequestId {
+        self.command(|live, request| live.passcode(request, Knock::Look))
+    }
+
+    /// Fails with `Rejected` if it is the wrong one, and with `RateLimited` for as long as
+    /// [`Self::passcode_wait`] says.
+    pub fn check_passcode(&self, code: &str) -> RequestId {
+        self.command(|live, request| live.passcode(request, Knock::Open(code.to_owned().into())))
+    }
+
+    /// Replaces the code, or takes it away if `fresh` is empty. Fails like
+    /// [`Self::check_passcode`] if `old` is wrong.
+    pub fn change_passcode(&self, old: &str, fresh: &str) -> RequestId {
+        self.command(|live, request| {
+            live.passcode(
+                request,
+                Knock::Change(old.to_owned().into(), fresh.to_owned().into()),
+            );
+        })
+    }
+
+    /// For someone who has forgotten the code: deletes the data of every account and then the
+    /// code.
+    pub fn forget_passcode(&self) -> RequestId {
+        self.command(Live::forget_passcode)
+    }
+
+    pub fn passcode_wait(&self) -> Duration {
+        self.live().map(Live::passcode_wait).unwrap_or_default()
     }
 
     /// Lets the others know that we are writing. Not to be called at every letter.

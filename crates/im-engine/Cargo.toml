@@ -11,6 +11,7 @@ license.workspace = true
 record = ["im-transport/record"]
 
 [dependencies]
+zeroize.workspace = true
 getrandom.workspace = true
 im-auth.workspace = true
 im-chat.workspace = true

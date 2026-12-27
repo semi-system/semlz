@@ -291,6 +291,7 @@ QList<ConversationRow> CoreClient::conversations(const QString &account) const
                      .previewKind = toQt(item.preview_kind),
                      .timestamp = item.last_ts_ms,
                      .unread = item.unread,
+                     .marked = item.marked,
                      .pinned = item.pinned,
                      .mutedUntil = item.muted_until_ms,
                      .label = item.label});
@@ -493,6 +494,26 @@ quint64 CoreClient::markRead(const QString &account, const QString &conversation
     return (*d->core)->mark_read(Utf8(account), Utf8(conversationKey), tell);
 }
 
+quint64 CoreClient::setMarked(const QString &account, const QString &conversationKey, bool marked)
+{
+    return (*d->core)->set_marked(Utf8(account), Utf8(conversationKey), marked);
+}
+
+quint64 CoreClient::clearConversation(const QString &account, const QString &conversationKey)
+{
+    return (*d->core)->clear_conversation(Utf8(account), Utf8(conversationKey));
+}
+
+quint64 CoreClient::saveLabel(const QString &account, qint64 id, const QString &name, const QString &color)
+{
+    return (*d->core)->save_label(Utf8(account), id, Utf8(name), Utf8(color));
+}
+
+quint64 CoreClient::removeLabel(const QString &account, qint64 id)
+{
+    return (*d->core)->remove_label(Utf8(account), id);
+}
+
 quint64 CoreClient::setPinned(const QString &account, const QString &conversationKey, bool pinned)
 {
     return (*d->core)->set_pinned(Utf8(account), Utf8(conversationKey), pinned);
@@ -593,6 +614,31 @@ void CoreClient::seekFilm(quint64 film, quint32 position)
 void CoreClient::closeFilm(quint64 film)
 {
     (*d->core)->close_film(film);
+}
+
+quint64 CoreClient::hasPasscode()
+{
+    return (*d->core)->has_passcode();
+}
+
+quint64 CoreClient::checkPasscode(const QString &code)
+{
+    return (*d->core)->check_passcode(Utf8(code));
+}
+
+int CoreClient::passcodeWait() const
+{
+    return int((*d->core)->passcode_wait());
+}
+
+quint64 CoreClient::changePasscode(const QString &old, const QString &fresh)
+{
+    return (*d->core)->change_passcode(Utf8(old), Utf8(fresh));
+}
+
+quint64 CoreClient::forgetPasscode()
+{
+    return (*d->core)->forget_passcode();
 }
 
 quint64 CoreClient::startRecording()

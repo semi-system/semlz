@@ -402,6 +402,7 @@ impl Store {
         pinned: Option<Vec<ConversationId>>,
         muted: Option<Vec<(ConversationId, i64)>>,
         labels: Option<Vec<(Label, Vec<ConversationId>)>>,
+        marked: Option<Vec<ConversationId>>,
     ) -> Result<(), StoreError> {
         self.write(move |db| {
             let transaction = db.transaction()?;
@@ -414,6 +415,21 @@ impl Store {
             if let Some(labels) = labels {
                 conversations::set_labels(&transaction, &labels)?;
             }
+            if let Some(marked) = marked {
+                conversations::set_marked(&transaction, &marked)?;
+            }
+            transaction.commit()?;
+            Ok(())
+        })
+        .await
+    }
+
+    /// Removes all messages of a conversation from this machine, for good.
+    pub async fn clear(&self, conversation: &ConversationId) -> Result<(), StoreError> {
+        let conversation = conversation.clone();
+        self.write(move |db| {
+            let transaction = db.transaction()?;
+            messages::clear(&transaction, &conversation)?;
             transaction.commit()?;
             Ok(())
         })

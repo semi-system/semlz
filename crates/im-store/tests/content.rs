@@ -668,7 +668,10 @@ async fn conversations_are_arranged_as_the_user_wants() {
     ];
     let pinned = Some(vec![unheard, a.clone()]);
     let muted = Some(vec![(b.clone(), i64::MAX)]);
-    f.store.arrange(pinned, muted, Some(labels)).await.unwrap();
+    f.store
+        .arrange(pinned, muted, Some(labels), Some(vec![a.clone()]))
+        .await
+        .unwrap();
 
     let path = f.folder.path().join("store.db");
     let list = f.store.conversations().await.unwrap();
@@ -688,7 +691,10 @@ async fn conversations_are_arranged_as_the_user_wants() {
     assert_eq!(names, ["Nhà", "Việc"]);
 
     // Nothing said about the rest leaves it alone.
-    f.store.arrange(Some(vec![]), None, None).await.unwrap();
+    f.store
+        .arrange(Some(vec![]), None, None, None)
+        .await
+        .unwrap();
     let list = f.store.conversations().await.unwrap();
     let short: Vec<_> = list
         .iter()
@@ -704,4 +710,50 @@ async fn conversations_are_arranged_as_the_user_wants() {
     let store = Store::open(&path, &f.key).unwrap();
     assert_eq!(store.conversations().await.unwrap().len(), 2);
     assert!(store.labels().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_cleared_conversation_only_holds_what_is_new() {
+    let f = fixture();
+    let (a, b) = (direct("7"), direct("8"));
+    let batch = vec![
+        message(&a, "1", 1, "cũ một"),
+        message(&a, "2", 5, "cũ hai"),
+        message(&b, "3", 3, "cũ khác"),
+    ];
+    f.store.apply(batch.clone(), None).await.unwrap();
+    f.store.clear(&a).await.unwrap();
+    assert!(rows(&f.store, &a).await.is_empty());
+    let list = f.store.conversations().await.unwrap();
+    assert_eq!(list.iter().map(|c| &c.id).collect::<Vec<_>>(), [&b]);
+    let found = f.store.search("cu", None, 10).await.unwrap();
+    assert_eq!(found.len(), 1, "nothing of it is left to be found");
+
+    // The service brings the latest one again at every connection.
+    f.store.apply(batch, None).await.unwrap();
+    assert!(rows(&f.store, &a).await.is_empty());
+    f.store
+        .apply(vec![message(&a, "4", 6, "mới")], None)
+        .await
+        .unwrap();
+    assert_eq!(rows(&f.store, &a).await.len(), 1);
+    assert_eq!(f.store.conversations().await.unwrap().len(), 2);
+    f.store.clear(&direct("99")).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_mark_stays_until_the_conversation_is_opened() {
+    let f = fixture();
+    let a = direct("7");
+    f.store
+        .apply(vec![message(&a, "1", 1, "a")], None)
+        .await
+        .unwrap();
+    f.store.mark_read(&a).await.unwrap();
+    let marks = Some(vec![a.clone()]);
+    f.store.arrange(None, None, None, marks).await.unwrap();
+    let summary = f.store.conversations().await.unwrap().remove(0);
+    assert_eq!((summary.marked, summary.unread), (true, 0));
+    f.store.mark_read(&a).await.unwrap();
+    assert!(!f.store.conversations().await.unwrap()[0].marked);
 }

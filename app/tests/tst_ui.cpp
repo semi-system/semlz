@@ -1,4 +1,5 @@
 #include "AccountController.h"
+#include "AppLock.h"
 #include "ContactModel.h"
 #include "ConversationModel.h"
 #include "MessageModel.h"
@@ -277,6 +278,7 @@ private slots:
     void theHeaderNamesTheOpenConversation()
     {
         const auto core = CoreClient::demo(30, 20);
+        AppLock appLock;
         AccountController accounts(core.get());
         ContactModel contacts(core.get());
         ConversationModel conversations(core.get());
@@ -284,7 +286,7 @@ private slots:
         conversations.setAccount(core->accounts().first().id);
         messages.setAccount(core->accounts().first().id);
         messages.setConversationKey(u"g:3"_s);
-        const auto view = show(u"ChatView"_s, {{u"accounts"_s, QVariant::fromValue(&accounts)},
+        const auto view = show(u"ChatView"_s, {{u"appLock"_s, QVariant::fromValue(&appLock)}, {u"accounts"_s, QVariant::fromValue(&accounts)},
                                                {u"contacts"_s, QVariant::fromValue(&contacts)},
                                                {u"conversations"_s, QVariant::fromValue(&conversations)},
                                                {u"messages"_s, QVariant::fromValue(&messages)}});
@@ -308,11 +310,12 @@ private slots:
 
     void darkAndLightCanBeForced()
     {
+        AppLock appLock;
         AccountController accounts;
         ContactModel contacts;
         ConversationModel conversations;
         MessageModel messages;
-        const auto view = show(u"ChatView"_s, {{u"accounts"_s, QVariant::fromValue(&accounts)},
+        const auto view = show(u"ChatView"_s, {{u"appLock"_s, QVariant::fromValue(&appLock)}, {u"accounts"_s, QVariant::fromValue(&accounts)},
                                                {u"contacts"_s, QVariant::fromValue(&contacts)},
                                                {u"conversations"_s, QVariant::fromValue(&conversations)},
                                                {u"messages"_s, QVariant::fromValue(&messages)}});
@@ -330,13 +333,14 @@ private slots:
     void choosingAConversationOpensIt()
     {
         const auto core = CoreClient::demo(30, 200);
+        AppLock appLock;
         AccountController accounts(core.get());
         ContactModel contacts(core.get());
         ConversationModel conversations(core.get());
         MessageModel messages(core.get());
         conversations.setAccount(core->accounts().first().id);
         messages.setAccount(core->accounts().first().id);
-        const auto view = show(u"ChatView"_s, {{u"accounts"_s, QVariant::fromValue(&accounts)},
+        const auto view = show(u"ChatView"_s, {{u"appLock"_s, QVariant::fromValue(&appLock)}, {u"accounts"_s, QVariant::fromValue(&accounts)},
                                                {u"contacts"_s, QVariant::fromValue(&contacts)},
                                                {u"conversations"_s, QVariant::fromValue(&conversations)},
                                                {u"messages"_s, QVariant::fromValue(&messages)}});

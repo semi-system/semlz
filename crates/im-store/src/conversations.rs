@@ -62,7 +62,7 @@ pub(crate) fn mark_read(db: &Connection, id: &ConversationId) -> Result<(), Stor
 pub(crate) fn list(db: &Connection) -> Result<Vec<ConversationSummary>, StoreError> {
     let mut query = db.prepare_cached(
         "SELECT c.kind, c.remote_id, iif(c.title <> '', c.title, c.peer_name), c.preview, c.last_ts_ms,
-                c.unread, m.outgoing, m.sender_name, m.recalled, m.kind, c.avatar, c.pinned, c.muted_until_ms, c.label
+                c.unread, m.outgoing, m.sender_name, m.recalled, m.kind, c.avatar, c.pinned, c.muted_until_ms, c.label, c.marked
          FROM conversations c JOIN messages m ON m.id = c.last_message
          ORDER BY c.pinned = 0, c.pinned, c.last_ts_ms DESC, c.id DESC",
     )?;
@@ -85,6 +85,7 @@ pub(crate) fn list(db: &Connection) -> Result<Vec<ConversationSummary>, StoreErr
             pinned: row.get::<_, i64>(11)? > 0,
             muted_until_ms: row.get(12)?,
             label: row.get(13)?,
+            marked: row.get(14)?,
         })
     })?;
     Ok(rows.collect::<Result<_, _>>()?)
@@ -97,6 +98,17 @@ pub(crate) fn set_pinned(db: &Connection, pinned: &[ConversationId]) -> Result<(
         let row = find_or_create(db, id)?;
         db.prepare_cached("UPDATE conversations SET pinned = ?1 WHERE id = ?2")?
             .execute([place, row])?;
+    }
+    Ok(())
+}
+
+/// These and no others.
+pub(crate) fn set_marked(db: &Connection, marked: &[ConversationId]) -> Result<(), StoreError> {
+    db.execute("UPDATE conversations SET marked = 0 WHERE marked = 1", [])?;
+    for id in marked {
+        let row = find_or_create(db, id)?;
+        db.prepare_cached("UPDATE conversations SET marked = 1 WHERE id = ?1")?
+            .execute([row])?;
     }
     Ok(())
 }

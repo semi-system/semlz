@@ -38,6 +38,8 @@ pub struct ConversationSummary {
     pub preview_recalled: bool,
     pub last_ts_ms: i64,
     pub unread: u32,
+    /// The user wants to come back to it, whatever was read.
+    pub marked: bool,
     pub pinned: bool,
     /// Until then nothing here is worth a notification. In the past if the user wants them.
     pub muted_until_ms: i64,

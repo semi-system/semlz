@@ -9,6 +9,8 @@ ListView {
     property bool reading
     required property ConversationModel conversations
     signal chosen(string key)
+    signal clearChosen(string key)
+    signal labelsChosen()
 
     clip: true
     reuseItems: true
@@ -26,6 +28,7 @@ ListView {
         required property int unread
         required property string avatar
         required property bool pinned
+        required property bool marked
         required property bool muted
         required property int label
         required property string labelColor
@@ -46,7 +49,7 @@ ListView {
         TapHandler {
             acceptedButtons: Qt.RightButton
             onTapped: point => {
-                menu.conversation = { key: row.key, pinned: row.pinned, muted: row.muted, label: row.label };
+                menu.conversation = { key: row.key, pinned: row.pinned, muted: row.muted, label: row.label, unread: row.news > 0 || row.marked };
                 menu.place = row.mapToItem(list, point.position);
                 menu.active = false;
                 menu.active = true;
@@ -67,7 +70,7 @@ ListView {
             textFormat: Text.PlainText
             elide: Text.ElideRight
             color: Theme.text
-            font { pixelSize: 15; weight: row.news > 0 ? Font.DemiBold : Font.Normal }
+            font { pixelSize: 15; weight: row.news > 0 || row.marked ? Font.DemiBold : Font.Normal }
             anchors { left: face.right; leftMargin: 12; right: silent.visible ? silent.left : timeText.left; rightMargin: silent.visible ? 4 : 8; bottom: parent.verticalCenter; bottomMargin: 2 }
         }
         Icon {
@@ -105,6 +108,7 @@ ListView {
         }
         Row {
             id: marks
+            height: 18
             spacing: 6
             anchors { right: parent.right; rightMargin: 20; top: parent.verticalCenter; topMargin: 4 }
 
@@ -113,6 +117,14 @@ ListView {
                 name: "pin"
                 size: 15
                 anchors.verticalCenter: parent.verticalCenter
+            }
+            Rectangle {
+                visible: row.marked && row.news === 0
+                anchors.verticalCenter: parent.verticalCenter
+                width: 10
+                height: 10
+                radius: 5
+                color: Theme.alert
             }
             Badge {
                 count: row.news
@@ -134,6 +146,8 @@ ListView {
             y: Math.max(8, Math.min(menu.place.y, list.height - height - 8))
             visible: true
             onClosed: menu.active = false
+            onClearChosen: list.clearChosen(conversation.key)
+            onLabelsChosen: list.labelsChosen()
         }
     }
 }

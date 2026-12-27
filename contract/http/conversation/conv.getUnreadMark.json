@@ -12,6 +12,6 @@
     "status": 0
   },
   "notes": [
-    "`data` is JSON as text."
+    "`data` is JSON as text. The ids in it are numbers."
   ]
 }

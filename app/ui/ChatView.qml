@@ -5,6 +5,7 @@ import QtQuick.Dialogs
 Rectangle {
     id: view
 
+    required property AppLock appLock
     required property AccountController accounts
     required property ContactModel contacts
     required property ConversationModel conversations
@@ -144,6 +145,7 @@ Rectangle {
             height: visible ? 34 : 0
             anchors { left: parent.left; right: parent.right; top: heading.bottom }
             conversations: view.conversations
+            onLabelsChosen: labelsDialog.active = true
         }
         ConversationList {
             id: conversationList
@@ -155,6 +157,11 @@ Rectangle {
             currentKey: view.messages.conversationKey
             reading: view.messages.reading
             onChosen: key => view.messages.conversationKey = key
+            onLabelsChosen: labelsDialog.active = true
+            onClearChosen: key => {
+                clearQuestion.key = key;
+                clearQuestion.active = true;
+            }
         }
         Loader {
             anchors.fill: conversationList
@@ -206,6 +213,7 @@ Rectangle {
         anchors { left: rail.right; right: parent.right; top: parent.top; bottom: parent.bottom }
         active: view.atSettings
         sourceComponent: SettingsView {
+            appLock: view.appLock
             accounts: view.accounts
             messages: view.messages
         }
@@ -538,6 +546,42 @@ Rectangle {
                 list.jumpToNewest();
             }
             onClosed: contactDialog.active = false
+        }
+    }
+    Loader {
+        id: labelsDialog
+        active: false
+        sourceComponent: LabelsDialog {
+            conversations: view.conversations
+            visible: true
+            onClosed: labelsDialog.active = false
+        }
+    }
+    Loader {
+        id: clearQuestion
+        property string key
+        active: false
+        sourceComponent: Question {
+            id: clearing
+            title: Words.of("clear.title", { name: view.conversations.titleOf(clearQuestion.key) || Theme.unnamed })
+            message: Words.of("clear.message")
+            visible: true
+            onClosed: clearQuestion.active = false
+            buttons: [
+                ActionButton {
+                    text: Words.of("app.cancel")
+                    onClicked: clearing.close()
+                },
+                ActionButton {
+                    objectName: "confirmClear"
+                    kind: "danger"
+                    text: Words.of("app.delete")
+                    onClicked: {
+                        view.conversations.clear(clearQuestion.key);
+                        clearing.close();
+                    }
+                }
+            ]
         }
     }
     Loader {

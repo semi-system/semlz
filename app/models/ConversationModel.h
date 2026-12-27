@@ -24,7 +24,7 @@ class ConversationModel : public RowModel
     Q_PROPERTY(int revision READ revision NOTIFY updated)
 
 public:
-    enum Role { KeyRole = Qt::UserRole, TitleRole, PreviewRole, TimestampRole, TimeRole, UnreadRole, AvatarRole, PinnedRole, MutedRole, LabelRole, LabelColorRole };
+    enum Role { KeyRole = Qt::UserRole, TitleRole, PreviewRole, TimestampRole, TimeRole, UnreadRole, AvatarRole, PinnedRole, MutedRole, LabelRole, LabelColorRole, MarkedRole };
     enum Silence { NotAtAll, Hour, FourHours, UntilMorning, Always };
     Q_ENUM(Silence)
 
@@ -40,6 +40,13 @@ public:
     void setFilter(const QString &filter);
 
     Q_INVOKABLE void setPinned(const QString &key, bool pinned);
+    // Shows it as unread until it is opened, or as read.
+    Q_INVOKABLE void setUnread(const QString &key, bool unread);
+    // Removes its messages from this machine only.
+    Q_INVOKABLE void clear(const QString &key);
+    // A new label if `id` is 0.
+    Q_INVOKABLE void saveLabel(qint64 id, const QString &name, const QString &color);
+    Q_INVOKABLE void removeLabel(qint64 id);
     Q_INVOKABLE void mute(const QString &key, Silence silence);
     // Seconds for the core.
     static qint64 lengthOf(Silence silence, const QDateTime &now);

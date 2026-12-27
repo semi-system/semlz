@@ -82,8 +82,10 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 
 | Sample | What for | Seen for real | Code |
 |---|---|---|---|
+| [POST /api/conv/addUnreadMark](http/conversation/conv.addUnreadMark.json) | Marks conversations as unread by hand | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
 | [GET /api/conv/autodelete/getConvers](http/conversation/conv.autodelete.getConvers.json) | Conversations whose messages delete themselves | 2026-12-27 | not used yet |
-| [GET /api/conv/getUnreadMark](http/conversation/conv.getUnreadMark.json) | Conversations marked as unread by hand | 2026-12-27 | not used yet |
+| [GET /api/conv/getUnreadMark](http/conversation/conv.getUnreadMark.json) | Conversations marked as unread by hand | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
+| [POST /api/conv/removeUnreadMark](http/conversation/conv.removeUnreadMark.json) | Takes marks away | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
 | [GET /api/hiddenconvers/get-all](http/conversation/hiddenconvers.get-all.json) | Hidden conversations and their PIN | 2026-12-27 | not used yet |
 | [GET /api/pinconvers/list](http/conversation/pinconvers.list.json) | Pinned conversations | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
 | [POST /api/pinconvers/updatev2](http/conversation/pinconvers.updatev2.json) | Pins or unpins a conversation | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |

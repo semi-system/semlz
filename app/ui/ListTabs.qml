@@ -8,6 +8,8 @@ Item {
     required property ConversationModel conversations
     readonly property var label: conversations.labels.find(label => String(label.id) === conversations.filter)
 
+    signal labelsChosen()
+
     height: 34
 
     component Tab: AbstractButton {
@@ -77,7 +79,7 @@ Item {
             actions: tabs.conversations.labels.map(label => ({
                 name: "show label " + label.id, icon: "tag", ink: label.color, text: label.name, ticked: label === tabs.label,
                 run: () => tabs.conversations.filter = label === tabs.label ? "" : String(label.id)
-            }))
+            })).concat([{ name: "edit labels", icon: "sliders", text: Words.of("labels.edit"), run: () => tabs.labelsChosen() }])
         }
     }
 }
