@@ -1743,6 +1743,7 @@ dependencies = [
 name = "im-engine"
 version = "0.1.0"
 dependencies = [
+ "bzip2",
  "getrandom 0.4.4",
  "im-auth",
  "im-call",

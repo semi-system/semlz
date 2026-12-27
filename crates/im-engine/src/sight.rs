@@ -23,29 +23,46 @@ pub(crate) struct Window(Arc<Mutex<Shown>>);
 
 #[derive(Default)]
 struct Shown {
-    size: Option<(u32, u32)>,
-    fresh: Option<FilmPicture>,
+    latest: Option<Arc<Seen>>,
+    /// Whoever shows it has it already.
+    is_taken: bool,
+}
+
+pub(crate) struct Seen {
+    pub(crate) picture: FilmPicture,
 }
 
 impl Window {
     /// Its width and height, or `None` if there is nothing to see.
     pub(crate) fn size(&self) -> Option<(u32, u32)> {
-        self.lock().size
+        let shown = self.lock();
+        let picture = &shown.latest.as_ref()?.picture;
+        Some((picture.width, picture.height))
     }
 
     /// The latest one, unless it has been taken already.
     pub(crate) fn take(&self) -> Option<FilmPicture> {
-        self.lock().fresh.take()
+        let mut shown = self.lock();
+        if std::mem::replace(&mut shown.is_taken, true) {
+            return None;
+        }
+        shown.latest.as_ref().map(|seen| seen.picture.clone())
     }
 
-    fn close(&self) {
+    /// The latest one, whoever has taken it.
+    pub(crate) fn look(&self) -> Option<Arc<Seen>> {
+        self.lock().latest.clone()
+    }
+
+    pub(crate) fn close(&self) {
         *self.lock() = Shown::default();
     }
 
-    fn show(&self, picture: FilmPicture) {
-        let mut shown = self.lock();
-        shown.size = Some((picture.width, picture.height));
-        shown.fresh = Some(picture);
+    pub(crate) fn show(&self, picture: FilmPicture) {
+        *self.lock() = Shown {
+            latest: Some(Arc::new(Seen { picture })),
+            is_taken: false,
+        };
     }
 
     fn lock(&self) -> MutexGuard<'_, Shown> {

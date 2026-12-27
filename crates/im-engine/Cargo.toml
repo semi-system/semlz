@@ -33,6 +33,7 @@ tokio-util = { workspace = true, features = ["rt"] }
 url.workspace = true
 
 [dev-dependencies]
+bzip2.workspace = true
 image.workspace = true
 im-testserver.workspace = true
 im-transport = { workspace = true, features = ["test-support"] }

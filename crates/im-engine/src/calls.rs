@@ -2,20 +2,23 @@
 
 use std::collections::VecDeque;
 use std::net::{Ipv4Addr, SocketAddr};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use im_call::feedback::Arrivals;
 use im_call::order::{Next, Order as Queue};
 use im_call::relay::{self, FromRelay, Parties};
-use im_call::{rtcp, rtp};
+use im_call::{picture, rtcp, rtp};
 use im_chat::{CallNews, Invitation, Meeting, Reach, Relay};
 use im_codec::{
-    FilmPicture, Found, Output, SPEECH_FRAME, Speech, SpeechDecoder, SpeechEncoder, Talk,
-    has_microphone,
+    CodedPicture, FilmPicture, Found, OpenH264, Output, SPEECH_FRAME, Speech, SpeechDecoder,
+    SpeechEncoder, Talk, has_microphone,
 };
 use im_model::{AccountId, ErrorCode};
 use im_transport::{AuthorizedSession, HttpClient};
+use im_update::OpenH264File;
 use tokio::net::UdpSocket;
 use tokio::runtime::Handle;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
@@ -25,6 +28,8 @@ use tokio::time::{Interval, MissedTickBehavior, interval, sleep_until, timeout};
 use crate::account::Account;
 use crate::bell::{Bell, Ring};
 use crate::sight::{Sight, Window};
+use crate::studio::{NotShown, Studio};
+use crate::tape::{Ours, Recorder, Taping};
 use crate::{Change, ChangeSet};
 
 /// Longer than the service lets it ring anywhere.
@@ -45,6 +50,8 @@ const ECHOES: u32 = 7;
 const ACKNOWLEDGE_EVERY: Duration = Duration::from_millis(200);
 /// How many packets can be asked for again: two seconds of them.
 const KEPT: usize = 100;
+/// About a second of pictures.
+const PICTURES_KEPT: usize = 256;
 /// How often a device that is missing is looked for.
 const LOOK_EVERY: Duration = Duration::from_secs(2);
 
@@ -79,6 +86,17 @@ pub enum CallEnd {
     NoDevice,
 }
 
+/// Whether the other side can see us.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Showing {
+    #[default]
+    Off,
+    /// The camera opens, or OpenH264 is being fetched.
+    Preparing,
+    On,
+    Failed(NotShown),
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CallState {
     pub account: AccountId,
@@ -95,6 +113,11 @@ pub struct CallState {
     /// The other side cannot hear us because there is no microphone. One that comes is used at once.
     pub deaf: bool,
     pub weak: bool,
+    pub showing: Showing,
+    /// The size of our own picture, if there is one.
+    pub own_sight: Option<(u32, u32)>,
+    /// What is kept of it.
+    pub taping: Taping,
     /// How loud it is here, from 0 to 255.
     pub level: u8,
 }
@@ -104,6 +127,9 @@ enum Order {
     Accept,
     HangUp,
     Mute(bool),
+    Show(bool),
+    /// Keeps the call in this file, whose name still needs an ending, or ends that.
+    Tape(Option<PathBuf>),
 }
 
 struct Active {
@@ -122,6 +148,10 @@ pub(crate) struct Calls {
     active: Mutex<Option<Active>>,
     /// Where the pictures of this call are shown.
     window: Mutex<Window>,
+    /// Our own picture, while there is one.
+    own_window: Arc<Mutex<Option<Window>>>,
+    taping: Arc<Mutex<Taping>>,
+    openh264: CoderSource,
     bell: Bell,
     runtime: Handle,
 }
@@ -131,6 +161,7 @@ impl Calls {
         changes: Arc<ChangeSet>,
         sound: Output,
         through: Option<SocketAddr>,
+        openh264: CoderSource,
         runtime: Handle,
     ) -> Self {
         Self {
@@ -139,6 +170,9 @@ impl Calls {
             through,
             active: Mutex::default(),
             window: Mutex::default(),
+            own_window: Arc::default(),
+            taping: Arc::default(),
+            openh264,
             bell: Bell::new(sound),
             runtime,
         }
@@ -152,6 +186,7 @@ impl Calls {
         if let (Some(since), CallStep::Talking) = (active.since, state.step) {
             state.talked = since.elapsed();
         }
+        state.taping = lock(&self.taping).clone();
         Some(state)
     }
 
@@ -159,15 +194,18 @@ impl Calls {
         self.window().take()
     }
 
+    pub(crate) fn take_own_picture(&self) -> Option<FilmPicture> {
+        lock(&self.own_window).as_ref()?.take()
+    }
+
     fn window(&self) -> Window {
-        let window = self.window.lock();
-        window.unwrap_or_else(PoisonError::into_inner).clone()
+        lock(&self.window).clone()
     }
 
     /// A new one for each call, so that nothing of the last can still come.
     fn open_window(&self) -> Window {
         let window = Window::default();
-        *self.window.lock().unwrap_or_else(PoisonError::into_inner) = window.clone();
+        *lock(&self.window) = window.clone();
         window
     }
 
@@ -189,6 +227,18 @@ impl Calls {
     /// Also gives up or declines.
     pub(crate) fn hang_up(&self) -> Result<(), ErrorCode> {
         self.order(Order::HangUp)
+    }
+
+    pub(crate) fn show(&self, shows: bool) -> Result<(), ErrorCode> {
+        self.order(Order::Show(shows))
+    }
+
+    pub(crate) fn tape(&self, base: Option<PathBuf>) -> Result<(), ErrorCode> {
+        self.order(Order::Tape(base))
+    }
+
+    pub(crate) fn openh264(&self) -> &CoderSource {
+        &self.openh264
     }
 
     pub(crate) fn mute(&self, muted: bool) -> Result<(), ErrorCode> {
@@ -223,12 +273,14 @@ impl Calls {
         self: &Arc<Self>,
         account: &Arc<Account>,
         person: &str,
+        shows: bool,
     ) -> Result<(), ErrorCode> {
         let session = account.session()?;
         let orders = self
-            .begin(account.id, person, false, false, None)
+            .begin(account.id, person, false, shows, None)
             .ok_or(ErrorCode::Rejected)?;
-        let course = Course::new(self, account, session, person, orders);
+        let mut course = Course::new(self, account, session, person, orders);
+        course.shows = shows;
         tokio::spawn(course.run(None));
         Ok(())
     }
@@ -298,6 +350,9 @@ impl Calls {
                 muted: false,
                 deaf: false,
                 weak: false,
+                showing: Showing::Off,
+                own_sight: None,
+                taping: Taping::default(),
                 level: 0,
             },
             since: None,
@@ -305,6 +360,7 @@ impl Calls {
             call,
         });
         drop(active);
+        *lock(&self.taping) = Taping::default();
         self.ring();
         self.changes.mark(Change::Call);
         // Better to learn of it while it rings than when somebody asks whether we are there.
@@ -377,7 +433,10 @@ impl Active {
 fn call_of(news: &CallNews) -> u32 {
     match news {
         CallNews::Invited(invitation) => invitation.meeting.call,
-        CallNews::Rings(call) | CallNews::Refused(call) | CallNews::Over(call) => *call,
+        CallNews::Rings(call)
+        | CallNews::Refused(call)
+        | CallNews::Over(call)
+        | CallNews::WantsPictures(call) => *call,
         CallNews::Accepted { call, .. } => *call,
     }
 }
@@ -391,6 +450,8 @@ struct Course {
     session: Arc<AuthorizedSession>,
     person: String,
     orders: UnboundedReceiver<Order>,
+    /// What was wished for before anybody has picked up.
+    shows: bool,
 }
 
 impl Course {
@@ -409,6 +470,7 @@ impl Course {
             session,
             person: person.into(),
             orders,
+            shows: false,
         }
     }
 
@@ -441,8 +503,14 @@ impl Course {
         let Ok(speech) = load_speech().await else {
             return CallEnd::NoDevice;
         };
-        let asked =
-            im_chat::ask_for_call(&self.http, &self.session, &self.person, new_number()).await;
+        let asked = im_chat::ask_for_call(
+            &self.http,
+            &self.session,
+            &self.person,
+            new_number(),
+            self.shows,
+        )
+        .await;
         let meeting = match asked {
             Ok(meeting) => meeting,
             Err(ErrorCode::Rejected) => return CallEnd::Refused,
@@ -464,6 +532,7 @@ impl Course {
             &meeting,
             way.relay,
             &way.reached,
+            self.shows,
         );
         match rings.await {
             Ok(()) => {}
@@ -477,6 +546,7 @@ impl Course {
                 order = self.orders.recv() => match order {
                     None | Some(Order::HangUp) => break CallEnd::GivenUp,
                     Some(Order::Mute(muted)) => self.change(|active| active.state.muted = muted),
+                    Some(Order::Show(shows)) => self.wish(shows),
                     Some(Order::News(CallNews::Rings(_))) => {
                         log::info!("call: it rings");
                         self.step(CallStep::Ringing);
@@ -485,7 +555,8 @@ impl Course {
                         way.choose(relay);
                         // Nothing is lost if this is: they notice when they hear us.
                         let _ = im_chat::confirm_call(&self.http, &self.session, &self.person, call).await;
-                        return self.talk(speech, way, call).await;
+                        let is_video = self.shows;
+                        return self.talk(speech, way, call, is_video).await;
                     }
                     Some(Order::News(CallNews::Refused(_) | CallNews::Over(_))) => return CallEnd::Declined,
                     Some(_) => {}
@@ -512,6 +583,8 @@ impl Course {
                         return CallEnd::Declined;
                     }
                     Some(Order::Mute(muted)) => self.change(|active| active.state.muted = muted),
+                    Some(Order::Show(shows)) => self.wish(shows),
+                    Some(Order::Tape(_)) => {}
                     Some(Order::News(CallNews::Over(_))) => return CallEnd::GivenUp,
                     Some(Order::News(CallNews::Accepted { .. } | CallNews::Refused(_))) => return CallEnd::Elsewhere,
                     Some(Order::News(_)) => {}
@@ -538,7 +611,18 @@ impl Course {
         if answered.is_err() {
             return CallEnd::Lost;
         }
-        self.talk(speech, way, call).await
+        self.talk(speech, way, call, invitation.is_video).await
+    }
+
+    /// Before anybody has picked up, the camera stays off.
+    fn wish(&mut self, shows: bool) {
+        self.shows = shows;
+        let showing = if shows {
+            Showing::Preparing
+        } else {
+            Showing::Off
+        };
+        self.change(|active| active.state.showing = showing);
     }
 
     fn has_hung_up(&mut self) -> bool {
@@ -546,16 +630,20 @@ impl Course {
             match order {
                 Order::HangUp | Order::News(CallNews::Over(_)) => return true,
                 Order::Mute(muted) => self.change(|active| active.state.muted = muted),
+                Order::Show(shows) => self.wish(shows),
                 _ => {}
             }
         }
         self.orders.is_closed() && self.orders.is_empty()
     }
 
-    async fn talk(&mut self, speech: Speech, mut way: Way, call: u32) -> CallEnd {
+    async fn talk(&mut self, speech: Speech, mut way: Way, call: u32, is_video: bool) -> CallEnd {
         self.step(CallStep::Connecting);
         log::info!("call: picked up");
-        let end = self.converse(speech, &mut way).await;
+        let end = self.converse(speech, &mut way, call, is_video).await;
+        if let Some(calls) = self.calls.upgrade() {
+            *lock(&calls.own_window) = None;
+        }
         // Whoever has hung up needs not be told.
         if end != Ending::Theirs {
             let _ = im_chat::hang_up_call(&self.http, &self.session, &self.person, call).await;
@@ -568,7 +656,14 @@ impl Course {
         }
     }
 
-    async fn converse(&mut self, speech: Speech, way: &mut Way) -> Ending {
+    #[allow(clippy::too_many_lines)] // One place where everything that happens during a call comes together.
+    async fn converse(
+        &mut self,
+        speech: Speech,
+        way: &mut Way,
+        call: u32,
+        mut is_video: bool,
+    ) -> Ending {
         let sound = self.sound;
         let opened = spawn_blocking(move || {
             let talk = Talk::start(sound, &speech).ok()?;
@@ -583,6 +678,15 @@ impl Course {
             None => return Ending::Ours,
         };
         let mut sight = Sight::new(window.clone());
+        let mut own = OwnPictures::new(lines.sender.source());
+        let mut opening: Option<JoinHandle<Result<Studio, NotShown>>> = None;
+        if self.shows {
+            self.wish(true);
+            opening = self.open_studio();
+        }
+        way.tell_camera(false).await;
+        let mut recorder = None;
+        let mut ours = Ours::default();
         let muted = self
             .calls
             .upgrade()
@@ -612,11 +716,78 @@ impl Course {
                         talk.mute(muted);
                         self.change(|active| active.state.muted = muted);
                     }
+                    Some(Order::Show(true)) if opening.is_none() && own.studio.is_none() => {
+                        self.wish(true);
+                        opening = self.open_studio();
+                    }
+                    Some(Order::Show(false)) => {
+                        opening = None;
+                        own.studio = None;
+                        self.wish(false);
+                        self.tell_of_studio(None);
+                        way.tell_camera(false).await;
+                        self.tell_devices(call, false);
+                    }
+                    Some(Order::Tape(Some(base))) if recorder.is_none() => {
+                        recorder = self.start_recorder(base, &window);
+                    }
+                    Some(Order::Tape(None)) => {
+                        // It writes the end of the file.
+                        let ended = recorder.take();
+                        let _ = spawn_blocking(move || drop(ended)).await;
+                        self.mark();
+                    }
+                    Some(Order::News(CallNews::WantsPictures(_))) => {
+                        // Without an answer their side gives up and says that we are too old for it.
+                        is_video = true;
+                        self.agree_to_pictures(call);
+                    }
                     Some(_) => {}
                 },
+                opened = async { opening.as_mut().expect("it is there").await }, if opening.is_some() => {
+                    opening = None;
+                    match opened.unwrap_or(Err(NotShown::NoCamera)) {
+                        Ok(studio) => {
+                            self.tell_of_studio(Some(studio.window()));
+                            own.studio = Some(studio);
+                            self.change(|active| active.state.showing = Showing::On);
+                            if !std::mem::replace(&mut is_video, true) {
+                                self.agree_to_pictures(call);
+                            }
+                            way.tell_camera(true).await;
+                            self.tell_devices(call, true);
+                        }
+                        Err(why) => {
+                            log::info!("call: no picture of us: {why:?}");
+                            self.shows = false;
+                            self.change(|active| active.state.showing = Showing::Failed(why));
+                        }
+                    }
+                }
+                made = async { own.studio.as_mut().expect("it is there").next().await }, if own.studio.is_some() => {
+                    let Some((picture, time)) = made else {
+                        own.studio = None;
+                        self.shows = false;
+                        self.tell_of_studio(None);
+                        self.change(|active| active.state.showing = Showing::Failed(NotShown::NoCamera));
+                        way.tell_camera(false).await;
+                        self.tell_devices(call, false);
+                        continue;
+                    };
+                    for packet in own.pack(&mut lines.sender, &picture, time) {
+                        way.send(relay::picture, &packet).await;
+                    }
+                }
                 _ = frames.tick() => {
-                    talk.play(&lines.next());
+                    let theirs = lines.next();
+                    talk.play(&theirs);
+                    if let Some(recorder) = &recorder {
+                        Recorder::add(recorder, theirs, ours.next());
+                    }
                     while let Some(frame) = talk.take() {
+                        if recorder.is_some() {
+                            ours.put(frame);
+                        }
                         way.send(relay::sound, &lines.pack(&frame)).await;
                     }
                     sight.advance();
@@ -624,6 +795,7 @@ impl Course {
                         way.send(relay::picture_report, &report).await;
                     }
                     let seen = window.size();
+                    let own_seen = own.studio.as_ref().and_then(|studio| studio.window().size());
                     let silent = heard.elapsed();
                     if silent > SILENT_FOR {
                         return Ending::Lost;
@@ -636,6 +808,7 @@ impl Course {
                         active.state.weak = weak && active.since.is_some();
                         active.state.deaf = deaf;
                         active.state.sight = seen;
+                        active.state.own_sight = own_seen;
                     });
                 }
                 _ = looks.tick(), if search.is_none() => {
@@ -647,10 +820,13 @@ impl Course {
                 }
                 _ = reports.tick() => {
                     way.send(relay::report, &lines.report()).await;
+                    if own.studio.is_some() {
+                        way.send(relay::picture_report, &own.report()).await;
+                    }
                     let (_, sent, _) = lines.sender.sent();
                     log::info!(
-                        "call: {sent} packets sent, {} got, {} reports got, {} asked for again, {} of 256 lost, {} ms late, {} pictures, {} whole ones asked for, {} unknown",
-                        lines.sounds, lines.reports, lines.again, lines.lost, lines.queue.delay_ms(), sight.pictures, sight.wholes_asked, way.unknown
+                        "call: {sent} packets sent, {} got, {} reports got, {} asked for again, {} of 256 lost, {} ms late, {} pictures, {} whole ones asked for, {} of ours, {} unknown",
+                        lines.sounds, lines.reports, lines.again, lines.lost, lines.queue.delay_ms(), sight.pictures, sight.wholes_asked, own.pictures, way.unknown
                     );
                 }
                 _ = acknowledges.tick() => {
@@ -670,7 +846,12 @@ impl Course {
                         Received::Media(packet) if sight.take(&packet) => false,
                         Received::Media(packet) => lines.take(&packet),
                         Received::Report(packet) => {
-                            for again in lines.read_report(&packet) {
+                            let told = rtcp::read(&packet, lines.sender.source());
+                            own.hear(&told);
+                            for again in own.again(&told.wanted) {
+                                way.send(relay::picture, &again).await;
+                            }
+                            for again in lines.hear(told) {
                                 way.send(relay::sound, &again).await;
                             }
                             false
@@ -689,6 +870,162 @@ impl Course {
             }
         }
     }
+}
+
+impl Course {
+    /// Fetches OpenH264 first if it is not here yet.
+    fn open_studio(&self) -> Option<JoinHandle<Result<Studio, NotShown>>> {
+        let calls = self.calls.upgrade()?;
+        let sound = self.sound;
+        Some(tokio::spawn(async move {
+            let library = calls.openh264.get().await.ok_or(NotShown::NoCoder)?;
+            let opened = spawn_blocking(move || Studio::open(sound, &library));
+            opened.await.unwrap_or(Err(NotShown::NoCamera))
+        }))
+    }
+
+    fn tell_of_studio(&self, window: Option<Window>) {
+        if let Some(calls) = self.calls.upgrade() {
+            *lock(&calls.own_window) = window;
+        }
+    }
+
+    /// Nobody waits for the service with this. The picture goes its own way.
+    fn agree_to_pictures(&self, call: u32) {
+        let (http, session, person) =
+            (self.http.clone(), self.session.clone(), self.person.clone());
+        tokio::spawn(async move {
+            let _ = im_chat::show_pictures(&http, &session, &person, call).await;
+        });
+    }
+
+    fn tell_devices(&self, call: u32, shows: bool) {
+        let (http, session, person) =
+            (self.http.clone(), self.session.clone(), self.person.clone());
+        let state = self.calls.upgrade().and_then(|calls| calls.state());
+        let muted = state.is_some_and(|state| state.muted || state.deaf);
+        tokio::spawn(async move {
+            let _ = im_chat::tell_devices(&http, &session, &person, call, shows, muted).await;
+        });
+    }
+
+    fn start_recorder(&self, base: PathBuf, theirs: &Window) -> Option<Recorder> {
+        let calls = self.calls.upgrade()?;
+        *lock(&calls.taping) = Taping {
+            seconds: Some(0),
+            ..Taping::default()
+        };
+        let coder = Arc::new(OnceLock::new());
+        let (source, waiting) = (calls.openh264.clone(), coder.clone());
+        tokio::spawn(async move {
+            let library = source.get().await?;
+            let loaded = spawn_blocking(move || OpenH264::load(&library)).await;
+            waiting.set(loaded.ok()?.ok()?).ok()
+        });
+        let (own, told) = (calls.own_window.clone(), calls.taping.clone());
+        let recorder = Recorder::start(base, coder, theirs.clone(), own, told);
+        self.mark();
+        recorder
+    }
+
+    fn mark(&self) {
+        if let Some(calls) = self.calls.upgrade() {
+            calls.changes.mark(Change::Call);
+        }
+    }
+}
+
+/// Our pictures on their way out.
+struct OwnPictures {
+    studio: Option<Studio>,
+    sender: picture::Sender,
+    /// By their numbers, in case they are wanted again.
+    kept: VecDeque<(u16, Vec<u8>)>,
+    received: rtcp::Received,
+    /// For the log.
+    pictures: u32,
+}
+
+impl OwnPictures {
+    fn new(source: u32) -> Self {
+        Self {
+            studio: None,
+            sender: picture::Sender::new(source, u16::from_le_bytes(random())),
+            kept: VecDeque::new(),
+            received: rtcp::Received::with_clock(picture::CLOCK),
+            pictures: 0,
+        }
+    }
+
+    fn pack(&mut self, sound: &mut rtp::Sender, picture: &CodedPicture, time: u32) -> Vec<Vec<u8>> {
+        self.pictures += 1;
+        let packets = self
+            .sender
+            .next(sound, &picture.bytes, picture.is_whole, time);
+        for packet in &packets {
+            let number = rtp::read(packet).map_or(0, |packet| packet.sequence);
+            self.kept.push_back((number, packet.clone()));
+        }
+        let over = self.kept.len().saturating_sub(PICTURES_KEPT);
+        self.kept.drain(..over);
+        packets
+    }
+
+    fn again(&self, wanted: &[u16]) -> Vec<Vec<u8>> {
+        let kept = |number: &u16| self.kept.iter().find(|(kept, _)| kept == number);
+        let wanted = wanted.iter().take(64).filter_map(kept);
+        wanted.map(|(_, packet)| packet.clone()).collect()
+    }
+
+    fn hear(&self, told: &rtcp::Told) {
+        let Some(studio) = &self.studio else { return };
+        if told.wants_whole {
+            studio.begin_anew();
+        }
+        if let Some(lost) = told.lost {
+            studio.follow(lost);
+        }
+    }
+
+    fn report(&mut self) -> Vec<u8> {
+        rtcp::picture_report(&self.sender, &mut self.received, now())
+    }
+}
+
+/// Where OpenH264 comes from, and whether it may be used at all.
+#[derive(Clone)]
+pub(crate) struct CoderSource {
+    file: Option<OpenH264File>,
+    folder: PathBuf,
+    is_allowed: Arc<AtomicBool>,
+}
+
+impl CoderSource {
+    pub(crate) fn new(file: Option<OpenH264File>, folder: PathBuf) -> Self {
+        Self {
+            file,
+            folder,
+            is_allowed: Arc::new(AtomicBool::new(true)),
+        }
+    }
+
+    /// Cisco wants that the person can switch it off.
+    pub(crate) fn allow(&self, is_allowed: bool) {
+        self.is_allowed.store(is_allowed, Ordering::Relaxed);
+    }
+
+    fn file(&self) -> Option<&OpenH264File> {
+        let file = self.file.as_ref();
+        file.filter(|_| self.is_allowed.load(Ordering::Relaxed))
+    }
+
+    async fn get(&self) -> Option<PathBuf> {
+        self.file()?.get(&self.folder).await.ok()
+    }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 #[derive(PartialEq, Eq)]
@@ -813,8 +1150,7 @@ impl Lines {
     }
 
     /// Returns the packets that they want again.
-    fn read_report(&mut self, packet: &[u8]) -> Vec<Vec<u8>> {
-        let told = rtcp::read(packet, self.sender.source());
+    fn hear(&mut self, told: rtcp::Told) -> Vec<Vec<u8>> {
         self.reports += 1;
         self.again += u32::try_from(told.wanted.len()).unwrap_or(0);
         if let Some(sent_at) = told.sent_at {
@@ -859,6 +1195,8 @@ struct Way {
     buffer: Box<[u8; 2048]>,
     /// How many packets came that make no sense to us.
     unknown: u32,
+    /// How often we have told of our camera.
+    told: u32,
 }
 
 impl Way {
@@ -881,6 +1219,7 @@ impl Way {
             reached: vec![Reach::default(); count],
             buffer: Box::new([0; 2048]),
             unknown: 0,
+            told: 0,
         };
         let begun = Instant::now();
         let mut asked = 0;
@@ -1000,6 +1339,15 @@ impl Way {
         }
     }
 
+    /// Twice, because one may get lost and nobody answers.
+    async fn tell_camera(&mut self, is_on: bool) {
+        self.told += 1;
+        let packet = relay::camera(&self.parties(), self.token, self.told, is_on);
+        for _ in 0..2 {
+            self.send_to(&packet, self.relay.sound).await;
+        }
+    }
+
     async fn send(&self, wrap: fn(u32, &[u8]) -> Vec<u8>, packet: &[u8]) {
         self.send_to(&wrap(self.token, packet), self.relay.sound)
             .await;
@@ -1058,7 +1406,13 @@ mod tests {
     fn whatever_overtakes_what_it_stops_ringing_in_the_end() {
         let runtime = tokio::runtime::Runtime::new().unwrap();
         let changes = Arc::new(ChangeSet::new(Arc::new(NoWaker)));
-        let calls = Calls::new(changes, Output::Nowhere, None, runtime.handle().clone());
+        let calls = Calls::new(
+            changes,
+            Output::Nowhere,
+            None,
+            CoderSource::new(None, PathBuf::new()),
+            runtime.handle().clone(),
+        );
         let calls = Arc::new(calls);
         for _ in 0..200 {
             let _orders = calls

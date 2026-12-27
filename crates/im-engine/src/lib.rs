@@ -15,6 +15,8 @@ mod media;
 mod registry;
 mod sight;
 mod stickers;
+mod studio;
+mod tape;
 mod view;
 
 use std::path::{Path, PathBuf};
@@ -32,7 +34,7 @@ use im_transport::{HttpClient, SessionProfile};
 use url::Url;
 
 pub use account::{AccountInfo, AccountStatus};
-pub use calls::{CallEnd, CallState, CallStep};
+pub use calls::{CallEnd, CallState, CallStep, Showing};
 pub use changes::{Change, ChangeSet, LoginId, RequestId, Waker};
 use demo::DemoSource;
 pub use im_auth::{AccountSettings, FileSecrets, LoginState, PhoneLogin};
@@ -46,11 +48,13 @@ pub use im_model::{
 };
 pub use im_ocr::Word;
 pub use im_store::Shared;
-pub use im_update::{Release, Updates};
+pub use im_update::{OpenH264File, Release, Updates};
 pub use live::BoardAct;
 use live::{Fetched, Knock, Live, Method, Pinning, Quick, Reminding};
 pub use logbook::keep_log;
 pub use stickers::StickerChoice;
+pub use studio::NotShown;
+pub use tape::Taping;
 
 /// Messages added by one load.
 pub const PAGE_SIZE: usize = 50;
@@ -71,6 +75,8 @@ pub struct EngineConfig {
     pub sound: Output,
     /// Where newer versions are.
     pub updates: Updates,
+    /// What makes our own picture in a call into H.264, if there is one for this computer.
+    pub openh264: Option<OpenH264File>,
     /// For tests: where every packet of a call goes, whatever relay it is meant for.
     pub relay: Option<std::net::SocketAddr>,
 }
@@ -94,6 +100,7 @@ impl EngineConfig {
             secrets,
             sound: Output::Loudspeaker,
             updates: Updates::new(service),
+            openh264: OpenH264File::of_cisco(),
             relay: None,
         };
         (config, in_file)
@@ -870,8 +877,9 @@ impl Engine {
 
     /// Calls a friend. Done as soon as it has begun; [`Self::call_state`] tells how it goes on, and
     /// [`Change::Call`] when. Fails with `Rejected` if there is a call already.
-    pub fn call(&self, account: &AccountId, person: &str) -> RequestId {
-        self.command(|live, request| live.call(request, account, person))
+    /// `shows` whether they are to see us.
+    pub fn call(&self, account: &AccountId, person: &str, shows: bool) -> RequestId {
+        self.command(|live, request| live.call(request, account, person, shows))
     }
 
     /// The call that is going on or rings, or how the last one has ended.
@@ -883,6 +891,34 @@ impl Engine {
     /// whether there is any tells [`CallState::sight`].
     pub fn take_call_picture(&self) -> Option<FilmPicture> {
         self.live()?.calls().take_picture()
+    }
+
+    /// The same of our own picture, see [`CallState::own_sight`].
+    pub fn take_own_picture(&self) -> Option<FilmPicture> {
+        self.live()?.calls().take_own_picture()
+    }
+
+    /// Switches our camera on or off, as [`CallState::showing`] tells. Before somebody has picked up it is only a
+    /// wish. The first time, this fetches OpenH264 from Cisco.
+    pub fn show_in_call(&self, shows: bool) {
+        if let Some(live) = self.live() {
+            let _ = live.calls().show(shows);
+        }
+    }
+
+    /// Cisco wants that the person can switch OpenH264 off. Without it there is no picture of us.
+    pub fn allow_openh264(&self, is_allowed: bool) {
+        if let Some(live) = self.live() {
+            live.calls().openh264().allow(is_allowed);
+        }
+    }
+
+    /// Keeps the call that is going on in a file, or ends that. `base` is without an ending, which is `m4a` or, if
+    /// anything is seen, `mp4`. [`CallState::taping`] tells how it goes and where it is. It ends with the call.
+    pub fn tape_call(&self, base: Option<PathBuf>) {
+        if let Some(live) = self.live() {
+            let _ = live.calls().tape(base);
+        }
     }
 
     /// Picks up. Nothing happens if nobody is calling.

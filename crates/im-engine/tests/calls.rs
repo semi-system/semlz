@@ -5,7 +5,7 @@ mod common;
 use std::sync::atomic::Ordering::SeqCst;
 
 use common::{ANH, World, wait};
-use im_engine::{CallEnd, CallState, CallStep, Output};
+use im_engine::{CallEnd, CallState, CallStep, NotShown, Output, Showing};
 use im_model::{AccountId, ErrorCode};
 use serde_json::json;
 
@@ -31,7 +31,9 @@ fn until(world: &World, step: CallStep) {
 }
 
 fn call(world: &World, account: AccountId) {
-    world.answer(world.engine().call(&account, ANH)).unwrap();
+    world
+        .answer(world.engine().call(&account, ANH, false))
+        .unwrap();
 }
 
 fn asked(world: &World, path: &str) -> usize {
@@ -110,7 +112,7 @@ fn it_may_come_to_nothing() {
     until(&world, CallStep::Ringing);
     // Only one at a time.
     assert_eq!(
-        world.answer(world.engine().call(&account, OTHER)),
+        world.answer(world.engine().call(&account, OTHER, false)),
         Err(ErrorCode::Rejected)
     );
     world
@@ -291,4 +293,157 @@ fn whoever_shows_themselves_is_seen() {
     world.engine().hang_up_call();
     until(&world, CallStep::Over(CallEnd::HungUp));
     assert!(state(&world).sight.is_none());
+}
+
+/// Cisco's own file, as `tools/fetch_openh264.py` has fetched it, at the server for tests.
+fn with_openh264() -> World {
+    let system = format!("{}_{}", std::env::consts::ARCH, std::env::consts::OS);
+    let name = format!("OPENH264_{}", system.to_uppercase());
+    let file = std::env::var_os(&name).unwrap_or_else(|| {
+        panic!("{name} is not set: eval \"$(python3 tools/fetch_openh264.py)\"")
+    });
+    let content = std::fs::read(file).unwrap();
+    let mut world = World::new();
+    let mut packed = Vec::new();
+    let mut packer = bzip2::read::BzEncoder::new(&content[..], bzip2::Compression::fast());
+    std::io::Read::read_to_end(&mut packer, &mut packed).unwrap();
+    let url = world.server.put_file("openh264.bz2", packed);
+    let file = im_engine::OpenH264File::for_tests(url.parse().unwrap(), "openh264", &content);
+    world.openh264 = Some(file);
+    world.restart();
+    world
+}
+
+#[test]
+fn we_are_seen_when_we_want_to_be() {
+    let world = with_openh264();
+    let account = world.sign_in(ME);
+    call(&world, account);
+    until(&world, CallStep::Ringing);
+    picked_up(&world);
+    until(&world, CallStep::Talking);
+    let relay = world.server.relay();
+    assert_eq!(state(&world).showing, Showing::Off);
+    assert_eq!(
+        world.server.file_reads("openh264.bz2"),
+        0,
+        "not before it is needed"
+    );
+    world.engine().show_in_call(true);
+    wait("us to be seen", || relay.seen.lock().unwrap().len() > 10);
+    assert_eq!(state(&world).showing, Showing::On);
+    assert_eq!(state(&world).own_sight, Some((320, 240)));
+    assert!(world.engine().take_own_picture().is_some());
+    assert!(relay.camera_is_on.load(SeqCst));
+    wait("the service to be told", || {
+        asked(&world, "requestaudio2video") == 1 && asked(&world, "conf") == 1
+    });
+    let wholes = |world: &World| {
+        let seen = world.server.relay().seen.lock().unwrap();
+        seen.iter().filter(|picture| picture.is_whole).count()
+    };
+    assert_eq!(wholes(&world), 1, "each costs as much as many others");
+    relay.wants_whole.store(true, SeqCst);
+    wait("another whole one", || wholes(&world) == 2);
+
+    world.engine().show_in_call(false);
+    wait("the camera to be off", || {
+        state(&world).showing == Showing::Off
+    });
+    wait("them to know", || !relay.camera_is_on.load(SeqCst));
+    wait("our own to be gone", || state(&world).own_sight.is_none());
+    assert_eq!(state(&world).step, CallStep::Talking);
+    // It is here now.
+    world.engine().show_in_call(true);
+    wait("us to be seen again", || {
+        state(&world).showing == Showing::On
+    });
+    assert_eq!(world.server.file_reads("openh264.bz2"), 1);
+    world.engine().hang_up_call();
+    until(&world, CallStep::Over(CallEnd::HungUp));
+}
+
+#[test]
+fn without_openh264_or_a_camera_the_call_goes_on() {
+    let mut world = with_openh264();
+    let account = world.sign_in(ME);
+    world.engine().allow_openh264(false);
+    let not_shown = |world: &World, why: NotShown| {
+        world.engine().show_in_call(true);
+        wait("a reason", || state(world).showing == Showing::Failed(why));
+        assert_eq!(state(world).step, CallStep::Talking);
+        world.engine().hang_up_call();
+        until(world, CallStep::Over(CallEnd::HungUp));
+    };
+    call(&world, account);
+    until(&world, CallStep::Ringing);
+    picked_up(&world);
+    until(&world, CallStep::Talking);
+    not_shown(&world, NotShown::NoCoder);
+    assert_eq!(world.server.file_reads("openh264.bz2"), 0);
+    world.sound = Output::Deaf;
+    world.restart();
+    world.wait_status(account, im_engine::AccountStatus::Online);
+    call(&world, account);
+    until(&world, CallStep::Ringing);
+    picked_up(&world);
+    until(&world, CallStep::Talking);
+    not_shown(&world, NotShown::NoCamera);
+}
+
+#[test]
+fn a_call_can_be_kept_in_files() {
+    let world = with_openh264();
+    world.sign_in(ME);
+    let folder = tempfile::tempdir().unwrap();
+    let relay = world.server.relay();
+    world.server.call_with_picture(ME, ANH, 9);
+    until(&world, CallStep::Ringing);
+    world.engine().accept_call();
+    until(&world, CallStep::Talking);
+    let base = folder.path().join("Cuộc gọi 1.2");
+    world.engine().tape_call(Some(base));
+    wait("it to go on", || state(&world).taping.seconds == Some(1));
+    // Now there is something to see, which needs another kind of file.
+    world.engine().show_in_call(true);
+    wait("the first file", || state(&world).taping.file.is_some());
+    let first = state(&world).taping.file.unwrap();
+    assert_eq!(first.file_name().unwrap(), "Cuộc gọi 1.2.m4a");
+    *relay.camera.lock().unwrap() = camera();
+    wait("more of it", || state(&world).taping.seconds >= Some(3));
+    world.engine().tape_call(None);
+    wait("the second file", || {
+        state(&world).taping.file.as_ref() != Some(&first)
+    });
+    let second = state(&world).taping.file.unwrap();
+    assert_eq!(second.file_name().unwrap(), "Cuộc gọi 1.2 (2).mp4");
+    assert_eq!(state(&world).taping.seconds, None);
+    let bytes = std::fs::read(second).unwrap();
+    assert!(bytes.len() > 20_000, "{}", bytes.len());
+
+    // One that is still going on ends with the call.
+    world.engine().tape_call(Some(folder.path().join("b")));
+    wait("it to go on", || state(&world).taping.seconds == Some(1));
+    world.engine().hang_up_call();
+    until(&world, CallStep::Over(CallEnd::HungUp));
+    let last = state(&world).taping;
+    assert_eq!(
+        (last.file, last.failed),
+        (Some(folder.path().join("b.mp4")), false)
+    );
+    assert_eq!(std::fs::read_dir(folder.path()).unwrap().count(), 3);
+}
+
+#[test]
+fn a_place_that_cannot_be_written_to_is_told() {
+    let world = World::new();
+    world.sign_in(ME);
+    world.server.call(ME, ANH, 9);
+    until(&world, CallStep::Ringing);
+    world.engine().accept_call();
+    until(&world, CallStep::Talking);
+    let nowhere = world.folder.path().join("no folder").join("a");
+    world.engine().tape_call(Some(nowhere));
+    wait("the reason", || state(&world).taping.failed);
+    assert_eq!(state(&world).step, CallStep::Talking);
 }

@@ -103,7 +103,7 @@ impl Arrivals {
             *body.last_mut()? = count;
         }
         let words = u16::try_from(body.len() / 4).ok()?;
-        let mut report = vec![0x80 | 0x20 * u8::from(padding > 0) | 15, 205];
+        let mut report = vec![0x80 | (u8::from(padding > 0) << 5) | 15, 205];
         report.extend(words.to_be_bytes());
         report.extend(body);
         Some(report)

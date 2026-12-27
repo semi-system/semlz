@@ -4,7 +4,7 @@ use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
-use im_call::{picture, rtp};
+use im_call::{picture, rtcp, rtp};
 use serde_json::{Value, json};
 use tokio::net::UdpSocket;
 
@@ -36,6 +36,12 @@ pub struct FakeRelay {
     /// How often a whole picture was asked for, and reports about pictures.
     pub wholes: AtomicU32,
     pub picture_reports: AtomicU32,
+    /// The pictures of the user, put together, and what was said about their camera last.
+    pub seen: Mutex<Vec<picture::Picture>>,
+    pub camera_is_on: AtomicBool,
+    /// Asks for a whole picture with the next packet of sound.
+    pub wants_whole: AtomicBool,
+    eyes: Mutex<picture::Assembler>,
     film: Mutex<Option<Roll>>,
 }
 
@@ -54,7 +60,12 @@ impl FakeRelay {
         while let Ok((length, from)) = socket.recv_from(&mut buffer).await {
             let answer = self.answer(&buffer[..length]);
             let is_sound = answer.as_ref().is_some_and(|answer| answer[0] == 4);
-            let pictures = if is_sound { self.film() } else { Vec::new() };
+            let mut pictures = if is_sound { self.film() } else { Vec::new() };
+            if is_sound && self.wants_whole.swap(false, Ordering::SeqCst) {
+                // About the source of the sound that has just come.
+                let us = u32::from_be_bytes(buffer[13..17].try_into().unwrap());
+                pictures.push([&[0x0F][..], &rtcp::ask_for_whole(6, us)].concat());
+            }
             for packet in answer.into_iter().chain(pictures) {
                 let _ = socket.send_to(&packet, from).await;
             }
@@ -104,9 +115,19 @@ impl FakeRelay {
             }
             [1, 1, ..] if packet[18] == 5 => Some(packet.to_vec()),
             [1, 1, ..] => {
-                if packet[18] == 32 {
-                    count(&self.left);
+                match (packet[18], packet[20]) {
+                    (32, 9) => {
+                        count(&self.left);
+                    }
+                    (32, part @ (7 | 8)) => self.camera_is_on.store(part == 7, Ordering::SeqCst),
+                    _ => {}
                 }
+                None
+            }
+            [0x0D, _, _, _, _, inner @ ..] => {
+                let mut eyes = self.eyes.lock().unwrap();
+                eyes.put(&rtp::read(inner).expect("a picture"), 0);
+                self.seen.lock().unwrap().extend(eyes.next(0));
                 None
             }
             [0x0F, _, _, _, _, _, kind, ..] => {
