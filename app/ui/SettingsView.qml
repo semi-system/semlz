@@ -9,6 +9,7 @@ Item {
     required property AccountController accounts
     required property MessageModel messages
     required property ConversationModel conversations
+    required property HistoryFile historyFile
     property string page: "looks"
     readonly property var pages: [
         { name: "looks", icon: "palette", title: Words.of("settings.looks"), body: looks },
@@ -391,6 +392,11 @@ Item {
 
             HistoryCard {
                 messages: settings.messages
+                ready: settings.accounts.status === AccountController.Online
+            }
+            HistoryFileCard {
+                objectName: "historyFileCard"
+                keeper: settings.historyFile
                 ready: settings.accounts.status === AccountController.Online
             }
             SettingRow {

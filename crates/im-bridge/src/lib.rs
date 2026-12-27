@@ -737,6 +737,10 @@ mod ffi {
         fn bring_history(self: &Core, account: &str, from_ms: i64) -> u64;
         fn history_step(self: &Core, account: &str) -> HistoryItem;
         fn cancel_history(self: &Core, account: &str);
+        /// The history in one file that opens with the password. `progress` and `cancel` work for both, and
+        /// `take_size` tells how many messages the file has.
+        fn back_up(self: &Core, account: &str, to: &str, password: &str) -> u64;
+        fn take_in(self: &Core, account: &str, from: &str, password: &str) -> u64;
         fn load_board(self: &Core, account: &str, group: &str) -> u64;
         fn take_board(self: &Core, request: u64) -> Vec<BoardEntry>;
         fn load_poll(self: &Core, account: &str, poll: i64) -> u64;
@@ -1644,6 +1648,18 @@ impl Core {
                 self.engine.cancel_history(&account);
             }
         });
+    }
+
+    fn back_up(&self, account: &str, to: &str, password: &str) -> RequestId {
+        self.account_command(account, |engine, account| {
+            engine.back_up(account, Path::new(to), password)
+        })
+    }
+
+    fn take_in(&self, account: &str, from: &str, password: &str) -> RequestId {
+        self.account_command(account, |engine, account| {
+            engine.take_in(account, Path::new(from), password)
+        })
     }
 
     fn load_board(&self, account: &str, group: &str) -> RequestId {

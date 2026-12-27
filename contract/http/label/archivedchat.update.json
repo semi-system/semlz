@@ -1,6 +1,6 @@
 {
   "what": "Puts conversations into the box \"Other\" or takes them out",
-  "seen": null,
+  "seen": "2026-12-28",
   "request": {
     "method": "POST",
     "params": {

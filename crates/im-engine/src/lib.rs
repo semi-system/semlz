@@ -1,6 +1,7 @@
 //! Connects the feature modules and presents them to the interface.
 
 mod account;
+mod backup;
 mod changes;
 mod demo;
 mod door;
@@ -886,6 +887,19 @@ impl Engine {
     /// tells how many messages there were.
     pub fn bring_history(&self, account: &AccountId, from_ms: i64) -> RequestId {
         self.command(|live, request| live.bring_history(request, account, from_ms))
+    }
+
+    /// Writes the history into one file that opens with the password. [`Self::progress`] tells how far it
+    /// is, [`Self::cancel`] ends it, and [`Self::take_size`] tells how many messages it has.
+    pub fn back_up(&self, account: &AccountId, to: &Path, password: &str) -> RequestId {
+        self.command(|live, request| live.back_up(request, account, to, password))
+    }
+
+    /// Adds what is in such a file and not here. `Rejected` is a wrong password or no such file at all,
+    /// `WrongAccount` the history of someone else, and `Unavailable` a file of a newer version or a
+    /// damaged one. After [`Self::cancel`], what has been added stays.
+    pub fn take_in(&self, account: &AccountId, from: &Path, password: &str) -> RequestId {
+        self.command(|live, request| live.take_in(request, account, from, password))
     }
 
     /// `None` if nothing is being brought in.

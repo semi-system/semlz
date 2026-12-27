@@ -1037,6 +1037,36 @@ impl Live {
         });
     }
 
+    pub(crate) fn back_up(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        to: &Path,
+        password: &str,
+    ) {
+        let (to, password) = (to.to_owned(), Zeroizing::new(password.to_owned()));
+        self.start_job(request, account, async move |shared, account| {
+            let progressed = move |done, all| shared.progressed(request, done, all);
+            let count = account.back_up(&to, &password, progressed).await?;
+            Ok(Fetched::Size(count))
+        });
+    }
+
+    pub(crate) fn take_in(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        from: &Path,
+        password: &str,
+    ) {
+        let (from, password) = (from.to_owned(), Zeroizing::new(password.to_owned()));
+        self.start_job(request, account, async move |shared, account| {
+            let progressed = move |done, all| shared.progressed(request, done, all);
+            let count = account.take_in(from, password, progressed).await?;
+            Ok(Fetched::Size(count))
+        });
+    }
+
     pub(crate) fn load_board(&self, request: RequestId, account: &AccountId, group: &str) {
         let group = group.to_owned();
         self.start_job(request, account, async move |_, account| {

@@ -57,8 +57,28 @@ pub(crate) fn upsert_people(db: &Connection, people: &[Contact]) -> Result<(), S
     Ok(())
 }
 
+/// Names those who have none here yet. Whether they are friends, only the server can say.
+pub(crate) fn name_unknown(db: &Connection, people: &[Contact]) -> Result<(), StoreError> {
+    let mut update = db.prepare_cached(
+        "INSERT INTO conversations (kind, remote_id, title, avatar, listed) VALUES (?1, ?2, ?3, ?4, 0)
+         ON CONFLICT DO UPDATE SET title = excluded.title, listed = 0,
+             avatar = iif(avatar = '', excluded.avatar, avatar)
+         WHERE title = ''",
+    )?;
+    for person in people {
+        let kind = kind_number(person.id.kind);
+        update.execute(params![
+            kind,
+            person.id.remote_id,
+            person.name,
+            person.avatar
+        ])?;
+    }
+    Ok(())
+}
+
 /// Under which our own picture is kept. Nobody has this id, and without a title it is no contact.
-const OURSELVES: &str = "me";
+pub(crate) const OURSELVES: &str = "me";
 
 pub(crate) fn set_own_avatar(db: &Connection, avatar: &str) -> Result<(), StoreError> {
     db.execute(

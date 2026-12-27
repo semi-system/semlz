@@ -1756,6 +1756,53 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void theHistoryGoesIntoAFileAndBack()
+    {
+        World world;
+        QVERIFY(world.open());
+        const QTemporaryDir folder;
+        const QUrl file = QUrl::fromLocalFile(folder.filePath(u"lịch sử.semlz"_s));
+        QVERIFY(world.click(u"section-settings"_s));
+        QVERIFY(world.click(u"page data"_s));
+        QVERIFY(world.click(u"writeHistoryFile"_s));
+        QTRY_VERIFY(world.view.focusObject() == world.find(u"filePassword"_s));
+        world.type(u"mot cau"_s);
+        QVERIFY(!world.find(u"useFilePassword"_s)->isEnabled());
+        world.type(u" dai"_s);
+        QTest::keyClick(&world.view, Qt::Key_Tab);
+        world.type(u"mot cau"_s);
+        QVERIFY(!world.find(u"useFilePassword"_s)->isEnabled());
+        world.type(u" dai"_s);
+        QVERIFY(world.find(u"useFilePassword"_s)->isEnabled());
+        world.picture(u"history-file-password"_s);
+        QVERIFY(world.click(u"useFilePassword"_s));
+        QTRY_VERIFY(!world.find(u"filePassword"_s));
+        // The dialog of the system cannot be clicked here.
+        const auto choose = [&] {
+            QMetaObject::invokeMethod(world.find(u"historyFileCard"_s), "chosen", Q_ARG(QVariant, file));
+            // Nobody has closed its window, and a desktop would give the focus back.
+            if (QWindow *window = QGuiApplication::modalWindow())
+                window->close();
+            QTRY_VERIFY(!QGuiApplication::modalWindow());
+            world.view.requestActivate();
+        };
+        choose();
+        QTRY_COMPARE(world.text(u"historyFileState"_s), u"Xong: tệp có 2 tin nhắn."_s);
+        world.picture(u"history-file"_s);
+        QVERIFY(world.click(u"section-chats"_s));
+        QVERIFY(world.click(u"section-settings"_s));
+        QVERIFY(world.text(u"historyFileState"_s).startsWith(u"Xong"));
+        for (const auto &[password, state] : {std::pair(u"sai"_s, u"Sai mật khẩu"_s), std::pair(u"mot cau dai"_s, u"Xong: đã có đủ 2"_s)}) {
+            QVERIFY(world.click(u"takeInHistoryFile"_s));
+            choose();
+            QTRY_VERIFY(world.view.focusObject() == world.find(u"filePassword"_s));
+            world.type(password);
+            QVERIFY(world.click(u"useFilePassword"_s));
+            QTRY_VERIFY(world.text(u"historyFileState"_s).startsWith(state));
+        }
+        QCOMPARE(world.warnings, QStringList());
+    }
+
     void aGroupIsMade()
     {
         World world;

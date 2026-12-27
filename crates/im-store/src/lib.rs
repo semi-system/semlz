@@ -1,5 +1,6 @@
 //! One encrypted database per account. Everything here is local; nothing knows the network.
 
+mod backup;
 mod content;
 mod conversations;
 mod cursors;
@@ -16,9 +17,9 @@ mod workers;
 #[cfg(feature = "test-support")]
 pub mod testing;
 
-use std::fmt;
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
+use std::{fmt, io};
 
 use im_model::{
     Arrangement, Attachment, Contact, Content, ConversationId, ConversationKind,
@@ -27,10 +28,12 @@ use im_model::{
 };
 use rusqlite::{Connection, ErrorCode, OptionalExtension};
 
+pub use backup::Backup;
 pub use key::DbKey;
 pub use messages::Shared;
 pub use phone::{PhoneRow, read_phone_database};
 use workers::Workers;
+use zeroize::Zeroizing;
 
 /// Cheap to clone; all clones share the same connections. Reads do not wait for writes.
 #[derive(Clone)]
@@ -127,6 +130,10 @@ pub enum StoreError {
     /// A message without a usable id.
     InvalidMessage,
     Closed,
+    /// By whoever asked for it.
+    Stopped,
+    /// The history of someone else.
+    OtherAccount,
     /// Only the numeric code: SQLite's texts can quote content.
     Sqlite(i32),
     Io,
@@ -155,6 +162,15 @@ impl From<rusqlite::Error> for StoreError {
     }
 }
 
+impl From<io::Error> for StoreError {
+    fn from(error: io::Error) -> Self {
+        match error.kind() {
+            io::ErrorKind::StorageFull => Self::Full,
+            _ => Self::Io,
+        }
+    }
+}
+
 impl Store {
     /// Creates the database if there is none. An existing one is left untouched on failure.
     pub fn open(path: &Path, key: &DbKey) -> Result<Self, StoreError> {
@@ -177,6 +193,41 @@ impl Store {
             }
             transaction.commit()?;
             Ok(changed)
+        })
+        .await
+    }
+
+    /// Writes everything the server knows of into one file that opens with the password. What deletes itself
+    /// is left out. `goes_on` hears how many messages are done and of how many, and may end it; a file
+    /// that was there stays then. Returns how many there are.
+    pub async fn back_up(
+        &self,
+        to: &Path,
+        password: &str,
+        account: &str,
+        goes_on: impl FnMut(u64, u64) -> bool + Send + 'static,
+    ) -> Result<u64, StoreError> {
+        if password.is_empty() {
+            return Err(StoreError::WrongKey);
+        }
+        let workers = self.workers()?;
+        let (to, account) = (to.to_owned(), account.to_owned());
+        let password = Zeroizing::new(password.to_owned());
+        // Neither what is read nor what is written has to wait for it.
+        let written = tokio::task::spawn_blocking(move || {
+            let here = (&*workers.path, &workers.key);
+            backup::write(here, &to, &password, &account, goes_on)
+        });
+        written.await.unwrap_or(Err(StoreError::Closed))
+    }
+
+    /// For people who have no name here yet.
+    pub async fn name_unknown(&self, people: Vec<Contact>) -> Result<(), StoreError> {
+        self.write(move |db| {
+            let transaction = db.transaction()?;
+            conversations::name_unknown(&transaction, &people)?;
+            transaction.commit()?;
+            Ok(())
         })
         .await
     }

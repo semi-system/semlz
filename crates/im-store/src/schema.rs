@@ -2,6 +2,7 @@ use std::path::Path;
 
 use rusqlite::config::DbConfig;
 use rusqlite::{Connection, OpenFlags};
+use zeroize::Zeroizing;
 
 use crate::{DbKey, StoreError, messages};
 
@@ -201,17 +202,25 @@ pub(crate) fn open_writer(path: &Path, key: &DbKey) -> Result<Connection, StoreE
          PRAGMA temp_store = MEMORY; PRAGMA cache_size = -4096; PRAGMA busy_timeout = 5000;",
     )?;
     let transaction = db.transaction()?;
-    if version == 0 {
-        transaction.execute_batch(CREATE)?;
-    }
-    for upgrade in UPGRADES.iter().skip(version.saturating_sub(1) as usize) {
-        transaction.execute_batch(upgrade)?;
-    }
-    transaction.pragma_update(None, "user_version", VERSION)?;
+    bring_up_to_date(&transaction, version)?;
     // Whatever was being sent when the application ended may or may not have arrived.
     messages::doubt_sends(&transaction)?;
     transaction.commit()?;
     Ok(db)
+}
+
+/// From the version it has, or from 0 if there is nothing in it yet.
+pub(crate) fn bring_up_to_date(db: &Connection, version: u32) -> Result<(), StoreError> {
+    if version > VERSION {
+        return Err(StoreError::NewerSchema(version));
+    }
+    if version == 0 {
+        db.execute_batch(CREATE)?;
+    }
+    for upgrade in UPGRADES.iter().skip(version.saturating_sub(1) as usize) {
+        db.execute_batch(upgrade)?;
+    }
+    Ok(db.pragma_update(None, "user_version", VERSION)?)
 }
 
 pub(crate) fn open_reader(path: &Path, key: &DbKey) -> Result<Connection, StoreError> {
@@ -226,7 +235,11 @@ pub(crate) fn open_reader(path: &Path, key: &DbKey) -> Result<Connection, StoreE
 pub(crate) fn unlock(db: &Connection, key: &DbKey) -> Result<(), StoreError> {
     // A wrong key is an answer we handle, not something for the library to print.
     db.execute_batch("PRAGMA cipher_log_level = NONE")?;
-    db.execute_batch(&key.pragma())?;
+    let mut sql = Zeroizing::new(String::with_capacity(96));
+    for part in ["PRAGMA key = \"", &key.text(), "\""] {
+        sql.push_str(part);
+    }
+    db.execute_batch(&sql)?;
     // The key is only tried when something is read.
     db.query_row("SELECT count(*) FROM sqlite_master", [], |_| Ok(()))?;
     Ok(())

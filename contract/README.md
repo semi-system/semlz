@@ -215,7 +215,7 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 | Sample | What for | Seen for real | Code |
 |---|---|---|---|
 | [GET /api/archivedchat/list](http/label/archivedchat.list.json) | Archived conversations | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
-| [POST /api/archivedchat/update](http/label/archivedchat.update.json) | Puts conversations into the box "Other" or takes them out | no | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
+| [POST /api/archivedchat/update](http/label/archivedchat.update.json) | Puts conversations into the box "Other" or takes them out | 2026-12-28 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
 | [GET /api/convlabel/get](http/label/convlabel.get.json) | Labels and their conversations | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
 | [POST /api/convlabel/update](http/label/convlabel.update.json) | Saves all labels | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
 

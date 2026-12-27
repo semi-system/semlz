@@ -486,6 +486,7 @@ public:
     static constexpr int RateLimitedError = 5;
     static constexpr int RejectedError = 6;
     static constexpr int NotFoundError = 7;
+    static constexpr int WrongAccountError = 8;
     static constexpr int UnavailableError = 9;
 
     // Plays the recording at the address, from where it stands if it was the last one.
@@ -575,6 +576,10 @@ public:
     quint64 bringHistory(const QString &account, qint64 from);
     HistoryState historyState(const QString &account) const;
     void cancelHistory(const QString &account);
+    // The history in one file that opens with the password. `progress` and `cancel` work for both, and
+    // `takeSize` tells how many messages the file has.
+    quint64 backUp(const QString &account, const QString &path, const QString &password);
+    quint64 takeIn(const QString &account, const QString &path, const QString &password);
     // Polls and notes of a group.
     quint64 loadBoard(const QString &account, const QString &group);
     QList<BoardEntry> takeBoard(quint64 request);

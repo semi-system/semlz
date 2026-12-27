@@ -93,8 +93,8 @@ MD5, which anyone with the list could undo at once: they keep out eyes, not atta
 ## Two boxes
 
 An account can have a second box for conversations that matter less. The official clients call the two "Ưu tiên" and "Khác". Whether there are two is `archived_chat_status` in `/api/setting/me`, and
-`/api/archivedchat/list` in the service `label` says which conversations are in the second one. **[live, 2026-12-27]** The server keeps that list even while there is only one box. Changing either:
-`/api/archivedchat/update` and `/api/setting/update` with `archivedChatStatus`. **[one source]** Other devices learn of it by the control messages `archived_chat` and `my_settings`.
+`/api/archivedchat/list` in the service `label` says which conversations are in the second one. **[live, 2026-12-27]** `/api/archivedchat/update` moves a conversation there or back. **[live, 2026-12-28]**
+The list is said to stay while there is only one box, which `/api/setting/update` with `archivedChatStatus` decides. Other devices learn of changes by the control messages `archived_chat` and `my_settings`. **[one source]**
 
 ## Replying
 

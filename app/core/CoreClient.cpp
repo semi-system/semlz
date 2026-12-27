@@ -942,6 +942,16 @@ void CoreClient::cancelHistory(const QString &account)
     (*d->core)->cancel_history(Utf8(account));
 }
 
+quint64 CoreClient::backUp(const QString &account, const QString &path, const QString &password)
+{
+    return (*d->core)->back_up(Utf8(account), Utf8(path), Utf8(password));
+}
+
+quint64 CoreClient::takeIn(const QString &account, const QString &path, const QString &password)
+{
+    return (*d->core)->take_in(Utf8(account), Utf8(path), Utf8(password));
+}
+
 static PollState pollFrom(const ffi::PollItem &item)
 {
     PollState poll{.id = item.id, .question = toQt(item.question), .options = {}, .voters = int(item.voters),
