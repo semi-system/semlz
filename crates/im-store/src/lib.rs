@@ -86,6 +86,8 @@ pub struct ReactionEvent {
 pub struct Receipt {
     pub conversation: ConversationId,
     pub progress: Progress,
+    /// Who, in a group.
+    pub people: Vec<String>,
     /// The latest message it is about, or else its time.
     pub server_id: Option<String>,
     pub ts_ms: Option<i64>,
@@ -265,6 +267,19 @@ impl Store {
             .await
     }
 
+    /// The local id of the message that an answer or a pin names. Either number may be empty.
+    pub async fn original(
+        &self,
+        conversation: &ConversationId,
+        server_id: &str,
+        client_id: &str,
+    ) -> Result<Option<i64>, StoreError> {
+        let conversation = conversation.clone();
+        let (server_id, client_id) = (server_id.to_owned(), client_id.to_owned());
+        self.read(move |db| messages::original(db, &conversation, &server_id, &client_id))
+            .await
+    }
+
     pub async fn set_attachment(
         &self,
         local_id: i64,
@@ -400,6 +415,18 @@ impl Store {
             Ok(())
         })
         .await
+    }
+
+    /// The address of the picture of this account itself.
+    pub async fn set_own_avatar(&self, avatar: &str) -> Result<(), StoreError> {
+        let avatar = avatar.to_owned();
+        self.write(move |db| conversations::set_own_avatar(db, &avatar))
+            .await
+    }
+
+    /// Empty if it is not known.
+    pub async fn own_avatar(&self) -> Result<String, StoreError> {
+        self.read(conversations::own_avatar).await
     }
 
     /// The whole list of friends or of groups. Whoever is missing is no contact any more, but keeps

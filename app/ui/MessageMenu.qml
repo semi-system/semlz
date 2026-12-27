@@ -12,6 +12,7 @@ Popup {
     signal replyChosen()
     signal reactionChosen(string icon)
     signal copyChosen()
+    signal pinChosen()
     signal forwardChosen()
     signal recallChosen()
     signal hideChosen()
@@ -21,6 +22,7 @@ Popup {
         { name: "reply", icon: "reply", text: Words.of("message.answer"), shown: settled && message.answerable, run: menu.replyChosen },
         { name: "forward", icon: "forward", text: Words.of("message.forward"), shown: ready && message.forwardable, run: menu.forwardChosen },
         { name: "copy", icon: "copy", text: Words.of("message.copy"), shown: message.words, run: menu.copyChosen },
+        { name: "pin", icon: "pin", text: Words.of("message.pin"), shown: settled && message.answerable, run: menu.pinChosen },
         { name: "recall", icon: "undo", text: Words.of("message.recall"), danger: true, shown: settled && message.outgoing && message.answerable, run: menu.recallChosen },
         { name: "hide", icon: "trash", text: Words.of("message.hide"), danger: true, shown: (ready || !message.onServer) && !message.sending, run: menu.hideChosen }
     ].filter(action => action.shown)

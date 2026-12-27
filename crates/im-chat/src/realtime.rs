@@ -67,11 +67,11 @@ pub enum RealtimeEvent {
     FileReady(ReadyFile),
     /// Someone is writing: where, and who.
     Typing(Vec<(ConversationId, String)>),
-    /// Pins, silence or labels are not what they were, here or on another device.
+    /// Conversations at the top, silence, labels or marks are not what they were, here or on another device.
     Rearranged,
     /// Friends, requests or groups are not what they were.
     Acquainted,
-    /// Somewhere there is a reminder more or less.
+    /// Somewhere a reminder, a note, a poll or a pinned message is not what it was.
     Reminders,
     /// What was said in a voice message that somebody asked about.
     Heard(Heard),
@@ -374,11 +374,7 @@ impl Link {
         if tells_of_arranging(data) {
             let _ = self.events.send(RealtimeEvent::Rearranged).await;
         }
-        if controls(data).any(|content| {
-            let what = content["act"].as_str().unwrap_or_default();
-            what.contains("reminder") || content["act_type"] == "group_board"
-        }) || tells_of_polls(data)
-        {
+        if tells_of_board(data) {
             let _ = self.events.send(RealtimeEvent::Reminders).await;
         }
         for news in parse_calls(data, &self.session.remote_uid, self.now_ms()) {
@@ -521,17 +517,24 @@ pub fn parse_calls(data: &Value, own_id: &str, now_ms: i64) -> Vec<CallNews> {
 
 /// See `contract/socket/0601-0.json`.
 fn tells_of_arranging(data: &Value) -> bool {
-    let kinds = ["pinned_convers", "mute", "label_convers"];
+    let kinds = ["pinned_convers", "mute", "label_convers", "mark_unread"];
     controls(data).any(|content| kinds.iter().any(|kind| content["act_type"] == *kind))
 }
 
-/// Whatever happens to a poll comes as a message.
-fn tells_of_polls(data: &Value) -> bool {
-    let messages = data["groupMsgs"].as_array().into_iter().flatten();
-    messages
-        .into_iter()
-        .any(|message| message["msgType"] == "group.poll")
+/// Reminders, notes, polls and pinned messages. See `contract/socket/0601-0.json`.
+fn tells_of_board(data: &Value) -> bool {
+    // Whatever happens to a poll comes as a message.
+    let mut messages = data["groupMsgs"].as_array().into_iter().flatten();
+    messages.any(|message| message["msgType"] == "group.poll")
+        || controls(data).any(|content| {
+            let act = content["act"].as_str().unwrap_or_default();
+            let parts = ["reminder", "_topic", "_board"];
+            act.starts_with(PIN) || parts.iter().any(|part| act.contains(part))
+        })
 }
+
+/// What two people have pinned is said to be about friends, but it is not.
+const PIN: &str = "pin_";
 
 /// Changes of what is written on a group's board are none of these.
 fn tells_of_people(data: &Value) -> bool {
@@ -548,7 +551,9 @@ fn tells_of_people(data: &Value) -> bool {
         "new_link",
     ];
     controls(data).any(|content| match content["act_type"].as_str() {
-        Some("fr") => true,
+        Some("fr") => !content["act"]
+            .as_str()
+            .is_some_and(|act| act.starts_with(PIN)),
         Some("group") => OF_GROUPS.iter().any(|act| content["act"] == *act),
         _ => false,
     })

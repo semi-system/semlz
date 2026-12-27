@@ -14,11 +14,11 @@ The project is under development, and nothing has been released yet.
 - Voice messages: recording, listening, and turning them into text; videos and GIFs inside the application
 - Passing messages on; contact cards, places and bank accounts; making reminders
 - An interface in English or Vietnamese, or in a language of your own
-- Received, seen and typing; what others learn can be switched off
+- Received, seen and typing, in groups with who has seen; what others learn can be switched off
 - Seeing what a recalled message said, if it had reached this computer
 - Friends and groups: finding, asking, approving, roles, settings and links; polls and notes
 - Older messages from the phone, after someone agrees there
-- Search that ignores accents, pins, labels, silenced conversations
+- Search that ignores accents; labels, pinned and silenced conversations; messages pinned for everyone
 - Staying in the system tray; light and dark
 
 Not yet: calls, end-to-end encrypted conversations.

@@ -25,7 +25,7 @@ struct WebLink
 {
     qsizetype start = 0;
     qsizetype length = 0;
-    QString url; // always with http: or https:
+    QString url; // with http: or https:, or person: and the id of someone who is named
 };
 // Addresses of pages in a text, in their order.
 QList<WebLink> linksIn(const QString &text);

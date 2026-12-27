@@ -561,6 +561,7 @@ async fn the_last_stickers_are_remembered() {
 
 fn receipt(progress: Progress, server_id: Option<&str>, ts_ms: Option<i64>) -> Receipt {
     Receipt {
+        people: vec![],
         conversation: direct("7"),
         progress,
         server_id: server_id.map(Into::into),

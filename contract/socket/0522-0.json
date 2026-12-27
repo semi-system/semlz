@@ -1,0 +1,46 @@
+{
+  "what": "Who has received and seen messages in groups",
+  "seen": "2026-12-27",
+  "request": {
+    "cmd": 522,
+    "sub": 0
+  },
+  "received": {
+    "data": {
+      "clearUnreads": [],
+      "delivereds": [
+        {
+          "deliveredUids": [
+            "100000000000000082"
+          ],
+          "groupId": "1000000000000000068",
+          "mSTs": -1,
+          "msgId": "1000000000733",
+          "realMsgId": "0",
+          "seen": 0,
+          "seenUids": []
+        }
+      ],
+      "eesession": [],
+      "groupMsgs": [],
+      "groupSeens": [
+        {
+          "groupId": "1000000000000000068",
+          "msgId": "1000000000747",
+          "seenUids": [
+            "100000000000000082"
+          ]
+        }
+      ],
+      "more": 0,
+      "msgs": [],
+      "pageMsgs": [],
+      "seens": []
+    },
+    "error_code": 0,
+    "error_message": ""
+  },
+  "notes": [
+    "`groupSeens` name the latest message that someone has seen. Our own sending comes back as `delivereds`."
+  ]
+}

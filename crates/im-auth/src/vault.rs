@@ -195,6 +195,8 @@ struct Stored {
     label: Vec<Url>,
     #[serde(default)]
     board: Vec<Url>,
+    #[serde(default)]
+    friend_board: Vec<Url>,
     /// Not `friend`, which used to mean something else.
     #[serde(default)]
     friend_requests: Vec<Url>,
@@ -240,6 +242,7 @@ impl From<&AuthorizedSession> for Stored {
             reaction: urls(Service::Reaction),
             label: urls(Service::Label),
             board: urls(Service::Board),
+            friend_board: urls(Service::FriendBoard),
             friend_requests: urls(Service::Friend),
             ai: urls(Service::Ai),
             names: urls(Service::Alias),
@@ -261,6 +264,7 @@ impl Stored {
             (Service::Reaction, self.reaction),
             (Service::Label, self.label),
             (Service::Board, self.board),
+            (Service::FriendBoard, self.friend_board),
             (Service::Friend, self.friend_requests),
             (Service::Ai, self.ai),
             (Service::Alias, self.names),

@@ -98,7 +98,8 @@ Attachment toQt(const ffi::AttachmentItem &item)
 
 Quote toQt(const ffi::QuoteItem &item)
 {
-    return {.id = toQt(item.id),
+    return {.serverId = toQt(item.server_id),
+            .clientId = toQt(item.client_id),
             .kind = toQt(item.kind),
             .senderName = toQt(item.sender_name),
             .text = toQt(item.text)};
@@ -229,6 +230,7 @@ QList<AccountRow> CoreClient::accounts() const
     for (const ffi::AccountItem &item : (*d->core)->accounts()) {
         rows.append({.id = toQt(item.id),
                      .name = toQt(item.name),
+                     .avatar = toQt(item.avatar),
                      .status = toQt(item.status),
                      .unread = item.unread,
                      .complete = item.complete});
@@ -327,6 +329,15 @@ QList<ContactRow> CoreClient::contacts(const QString &account) const
     return rows;
 }
 
+static QStringList toQt(const rust::Vec<rust::String> &texts)
+{
+    QStringList list;
+    list.reserve(qsizetype(texts.size()));
+    for (const rust::String &text : texts)
+        list.append(toQt(text));
+    return list;
+}
+
 static QList<MessageRow> toRows(const rust::Vec<ffi::MessageItem> &items)
 {
     QList<MessageRow> rows;
@@ -347,6 +358,7 @@ static QList<MessageRow> toRows(const rust::Vec<ffi::MessageItem> &items)
                      .reached = item.reached == ffi::Reached::Eyes     ? MessageRow::Eyes
                                 : item.reached == ffi::Reached::Device ? MessageRow::Device
                                                                        : MessageRow::Server,
+                     .seenBy = toQt(item.seen_by),
                      .mentions = toQt(item.mentions),
                      .styles = toQt(item.styles),
                      .attachment = toQt(item.attachment),
@@ -732,6 +744,11 @@ Person CoreClient::takePerson(quint64 request)
     return personFrom((*d->core)->take_person(request));
 }
 
+quint64 CoreClient::loadBlocked(const QString &account)
+{
+    return (*d->core)->load_blocked(Utf8(account));
+}
+
 quint64 CoreClient::loadFriendRequests(const QString &account)
 {
     return (*d->core)->load_friend_requests(Utf8(account));
@@ -1049,6 +1066,39 @@ QList<ReminderRow> CoreClient::takeReminders(quint64 request)
     for (const ffi::ReminderItem &item : (*d->core)->take_reminders(request))
         rows.append({.id = toQt(item.id), .title = toQt(item.title), .start = item.start_ms, .repeat = item.repeat, .ours = item.ours});
     return rows;
+}
+
+quint64 CoreClient::loadPins(const QString &account, const QString &conversationKey)
+{
+    return (*d->core)->load_pins(Utf8(account), Utf8(conversationKey));
+}
+
+quint64 CoreClient::pinMessage(const QString &account, const QString &conversationKey, qint64 localId, const QString &words)
+{
+    return (*d->core)->pin_message(Utf8(account), Utf8(conversationKey), localId, Utf8(words));
+}
+
+quint64 CoreClient::releasePin(const QString &account, const QString &conversationKey, const QString &id)
+{
+    return (*d->core)->release_pin(Utf8(account), Utf8(conversationKey), Utf8(id));
+}
+
+QList<PinRow> CoreClient::takePins(quint64 request)
+{
+    QList<PinRow> rows;
+    for (const ffi::PinItem &item : (*d->core)->take_pins(request))
+        rows.append({.id = toQt(item.id), .message = toQt(item.message)});
+    return rows;
+}
+
+quint64 CoreClient::findOriginal(const QString &account, const QString &conversationKey, const Quote &quote)
+{
+    return (*d->core)->find_original(Utf8(account), Utf8(conversationKey), Utf8(quote.serverId), Utf8(quote.clientId));
+}
+
+qint64 CoreClient::takePlace(quint64 request)
+{
+    return (*d->core)->take_place(request);
 }
 
 quint64 CoreClient::loadBankCard(const QString &account, const QString &url)

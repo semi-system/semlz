@@ -55,7 +55,7 @@ deflate; the first bytes tell which. **[live]** At most 16 MB after decompressio
 | 501, 521 | New messages: one person, groups |
 | 510, 511 | Answers to pulling messages: one person, groups |
 | 502, 522 | Received and seen |
-| 601, 603 | Something was done: an upload is ready, pins, silence or labels changed, reminders, words of a voice message |
+| 601, 603 | Something was done: an upload is ready, pinned conversations, silence, labels or marks changed, reminders, notes and pinned messages, words of a voice message |
 | 602 | Someone is typing |
 | 610, 611, 612 | Reactions |
 | 3000 | The same session was opened somewhere else |

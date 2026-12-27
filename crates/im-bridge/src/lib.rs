@@ -276,6 +276,12 @@ mod ffi {
         ours: bool,
     }
 
+    /// A message that everyone in a conversation keeps in sight.
+    struct PinItem {
+        id: String,
+        message: QuoteItem,
+    }
+
     /// All empty if there is none.
     struct BankCardItem {
         bank: String,
@@ -320,6 +326,8 @@ mod ffi {
         /// Whether an answer can name it.
         answerable: bool,
         reached: Reached,
+        /// Who has seen it, if it is ours and in a group.
+        seen_by: Vec<String>,
         mentions: Vec<MentionItem>,
         styles: Vec<StyleItem>,
         attachment: AttachmentItem,
@@ -383,7 +391,9 @@ mod ffi {
     }
 
     struct QuoteItem {
-        id: String,
+        /// Either may be empty. Both are if nothing is quoted.
+        server_id: String,
+        client_id: String,
         kind: MessageKind,
         sender_name: String,
         text: String,
@@ -405,6 +415,8 @@ mod ffi {
     struct AccountItem {
         id: String,
         name: String,
+        /// The address of a picture, or empty.
+        avatar: String,
         status: AccountStatus,
         unread: u32,
         complete: bool,
@@ -606,6 +618,8 @@ mod ffi {
         fn change_my_picture(self: &Core, account: &str, jpeg: &[u8], side: u32) -> u64;
         fn take_person(self: &Core, request: u64) -> PersonItem;
         fn load_friend_requests(self: &Core, account: &str) -> u64;
+        /// Friends whose messages we have refused. Collected with `take_members`.
+        fn load_blocked(self: &Core, account: &str) -> u64;
         fn take_friend_requests(self: &Core, request: u64) -> Vec<PersonItem>;
         /// `words` go with `Ask`, and are the name for `Rename`, where none takes it away.
         fn befriend(self: &Core, account: &str, id: &str, deed: FriendDeed, words: &str) -> u64;
@@ -764,6 +778,28 @@ mod ffi {
         fn mute_call(self: &Core, muted: bool);
         /// Forgets one that is over.
         fn dismiss_call(self: &Core);
+        /// All three are collected with `take_pins`.
+        fn load_pins(self: &Core, account: &str, conversation: &str) -> u64;
+        /// `words` are read above the conversation.
+        fn pin_message(
+            self: &Core,
+            account: &str,
+            conversation: &str,
+            local_id: i64,
+            words: &str,
+        ) -> u64;
+        fn release_pin(self: &Core, account: &str, conversation: &str, pin: &str) -> u64;
+        fn take_pins(self: &Core, request: u64) -> Vec<PinItem>;
+        /// Where the message is that is quoted or pinned. Collected with `take_place`.
+        fn find_original(
+            self: &Core,
+            account: &str,
+            conversation: &str,
+            server_id: &str,
+            client_id: &str,
+        ) -> u64;
+        /// 0 if it was not found.
+        fn take_place(self: &Core, request: u64) -> i64;
         /// All three are collected with `take_quick_messages`.
         fn load_quick_messages(self: &Core, account: &str) -> u64;
         /// A new one if `id` is 0.
@@ -1070,6 +1106,10 @@ impl Core {
             .flatten()
             .flatten();
         person_item(&person.unwrap_or_default(), "", false)
+    }
+
+    fn load_blocked(&self, account: &str) -> RequestId {
+        self.account_command(account, Engine::load_blocked)
     }
 
     fn load_friend_requests(&self, account: &str) -> RequestId {
@@ -1733,6 +1773,55 @@ impl Core {
             ours: reminder.ours,
         });
         items.collect()
+    }
+
+    fn load_pins(&self, account: &str, conversation: &str) -> RequestId {
+        self.command(account, conversation, Engine::load_pins)
+    }
+
+    fn pin_message(
+        &self,
+        account: &str,
+        conversation: &str,
+        local_id: i64,
+        words: &str,
+    ) -> RequestId {
+        self.command(account, conversation, |engine, account, of| {
+            engine.pin_message(account, of, local_id, words)
+        })
+    }
+
+    fn release_pin(&self, account: &str, conversation: &str, pin: &str) -> RequestId {
+        self.command(account, conversation, |engine, account, of| {
+            engine.release_pin(account, of, pin)
+        })
+    }
+
+    fn take_pins(&self, request: RequestId) -> Vec<ffi::PinItem> {
+        let pins = guard(|| self.engine.take_pins(request)).flatten();
+        let items = pins.unwrap_or_default().into_iter();
+        let items = items.map(|pin| ffi::PinItem {
+            id: pin.id,
+            message: convert::quote_item(Some(&pin.message)),
+        });
+        items.collect()
+    }
+
+    fn find_original(
+        &self,
+        account: &str,
+        conversation: &str,
+        server_id: &str,
+        client_id: &str,
+    ) -> RequestId {
+        self.command(account, conversation, |engine, account, of| {
+            engine.find_original(account, of, server_id, client_id)
+        })
+    }
+
+    fn take_place(&self, request: RequestId) -> i64 {
+        let place = guard(|| self.engine.take_place(request)).flatten();
+        place.unwrap_or_default()
     }
 
     fn load_bank_card(&self, account: &str, url: &str) -> RequestId {

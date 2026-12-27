@@ -20,6 +20,8 @@ ListView {
     signal replyChosen(var localId)
     signal reactionChosen(var localId, string icon)
     signal copyChosen(var localId)
+    signal pinChosen(var localId)
+    signal quoteChosen(var localId)
     signal forwardChosen(var localId)
     signal recallChosen(var localId)
     signal hideChosen(var localId)
@@ -149,6 +151,7 @@ ListView {
         required property bool answerable
         required property bool forwardable
         required property int reached
+        required property var seenBy
         required property string styled
         readonly property bool hidden: recalled && !revealed
         readonly property bool settled: messageState === MessageList.Sent
@@ -245,7 +248,11 @@ ListView {
                 y: 9
                 height: active ? 44 : 0
                 sourceComponent: Item {
+                    objectName: "quote"
                     implicitWidth: Math.min(bubble.room, 12 + Math.max(quoteName.implicitWidth, quoteText.implicitWidth))
+
+                    HoverHandler { cursorShape: Qt.PointingHandCursor }
+                    TapHandler { onTapped: list.quoteChosen(row.localId) }
 
                     Rectangle {
                         width: 3
@@ -377,6 +384,7 @@ ListView {
             }
             Text {
                 id: bodyText
+                objectName: "words"
                 visible: text !== ""
                 x: 14
                 y: 9 + quote.height + (picture.active ? picture.height + 8 : 0)
@@ -384,7 +392,7 @@ ListView {
                 text: row.styled || row.body
                 textFormat: row.styled ? Text.StyledText : Text.PlainText
                 linkColor: Theme.accent
-                onLinkActivated: url => list.linkChosen(url)
+                onLinkActivated: url => url.startsWith("person:") ? list.senderChosen(url.slice(7)) : list.linkChosen(url)
                 wrapMode: Text.Wrap
                 color: row.supported && !row.hidden ? Theme.text : Theme.dim
                 font { pixelSize: Preferences.textSize; italic: !row.supported || row.hidden }
@@ -439,13 +447,26 @@ ListView {
 
             Text {
                 id: footText
+                objectName: "foot"
                 visible: !row.troubled
                 x: row.outgoing ? foot.width - width - 24 : 66
                 text: row.revealed ? row.time + "  " + Words.of("message.recalled") : row.recalled ? row.time
-                      : row.messageState === MessageList.Sending ? row.progress >= 0 ? Words.of("message.sendingPart", { percent: Math.round(row.progress * 100) }) : Words.of("message.sending") : row.outgoing ? row.time + ["  ✓ ", "  ✓✓ ", "  ✓✓ "][row.reached] + Words.of(["message.sent", "message.received", "message.seen"][row.reached]) : row.time
+                      : row.messageState === MessageList.Sending ? row.progress >= 0 ? Words.of("message.sendingPart", { percent: Math.round(row.progress * 100) }) : Words.of("message.sending") : row.outgoing ? row.time + ["  ✓ ", "  ✓✓ ", "  ✓✓ "][row.reached] + (row.seenBy.length > 0 ? Words.of("message.seenBy", { count: row.seenBy.length }) : Words.of(["message.sent", "message.received", "message.seen"][row.reached])) : row.time
                 textFormat: Text.PlainText
                 color: Theme.dim
                 font.pixelSize: 12
+
+                HoverHandler { enabled: row.seenBy.length > 0; cursorShape: Qt.PointingHandCursor }
+                TapHandler {
+                    enabled: row.seenBy.length > 0
+                    margin: 6
+                    onTapped: {
+                        const place = footText.mapToItem(list, footText.width, 0);
+                        seen.people = row.seenBy;
+                        seen.place = Qt.point(place.x, place.y);
+                        seen.active = true;
+                    }
+                }
             }
             Loader {
                 active: row.revealable
@@ -526,12 +547,35 @@ ListView {
             onReplyChosen: list.replyChosen(menu.message.localId)
             onReactionChosen: icon => list.reactionChosen(menu.message.localId, icon)
             onCopyChosen: list.copyChosen(menu.message.localId)
+            onPinChosen: list.pinChosen(menu.message.localId)
             onForwardChosen: list.forwardChosen(menu.message.localId)
             onRecallChosen: list.recallChosen(menu.message.localId)
             onHideChosen: list.hideChosen(menu.message.localId)
         }
     }
-    onMovementStarted: menu.active = false
+    Loader {
+        id: seen
+        property var people: []
+        property point place
+        parent: list
+        active: false
+        sourceComponent: SeenList {
+            messages: list.model
+            people: seen.people
+            x: Math.max(8, seen.place.x - width)
+            y: seen.place.y - height - 6 < 8 ? seen.place.y + 22 : seen.place.y - height - 6
+            visible: true
+            onPersonChosen: id => {
+                seen.active = false;
+                list.senderChosen(id);
+            }
+            onClosed: seen.active = false
+        }
+    }
+    onMovementStarted: {
+        menu.active = false;
+        seen.active = false;
+    }
 
     AbstractButton {
         objectName: "toNewest"

@@ -169,6 +169,7 @@ pub(crate) fn account_item(info: AccountInfo) -> ffi::AccountItem {
     ffi::AccountItem {
         id: info.id.to_string(),
         name: info.display_name,
+        avatar: info.avatar,
         status: match info.status {
             AccountStatus::Connecting => ffi::AccountStatus::Connecting,
             AccountStatus::Online => ffi::AccountStatus::Online,
@@ -239,6 +240,7 @@ pub(crate) fn message_item(row: &MessageRow) -> ffi::MessageItem {
         kind: kind_item(row.kind),
         on_server: row.is_at_server(),
         answerable: row.is_at_server() && row.client_id.is_some(),
+        seen_by: row.seen_by.clone(),
         reached: match row.reached {
             Reached::Server => ffi::Reached::Server,
             Reached::Device => ffi::Reached::Device,
@@ -334,14 +336,11 @@ fn attachment_item(attachment: &Attachment) -> ffi::AttachmentItem {
     }
 }
 
-fn quote_item(quote: Option<&Quote>) -> ffi::QuoteItem {
+pub(crate) fn quote_item(quote: Option<&Quote>) -> ffi::QuoteItem {
     let quote = quote.cloned().unwrap_or_default();
     ffi::QuoteItem {
-        id: if quote.server_id.is_empty() {
-            quote.client_id
-        } else {
-            quote.server_id
-        },
+        server_id: quote.server_id,
+        client_id: quote.client_id,
         kind: kind_item(quote.kind),
         sender_name: quote.sender_name,
         text: quote.text,

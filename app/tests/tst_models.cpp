@@ -118,7 +118,12 @@ private slots:
                  u"<i><font color=\"#db342e\">a&lt;</font></i><i><s><font color=\"#db342e\">b</font></s></i>"
                  "<i><font color=\"#db342e\"><br>c</font></i>"_s);
         QCOMPARE(shown(u"x\ny\nz"_s, {{0, 3, u"lst_2"_s}, {4, 1, u"lst_1"_s}}), u"1. x<br>2. y<br>• z"_s);
-        QCOMPARE(shown(u"@Ánh ơi"_s, {{5, 2, u"u"_s}}, {{.userId = u"7"_s, .start = 0, .length = 4}}), u"<b>@Ánh</b> <u>ơi</u>"_s);
+        QCOMPARE(shown(u"@Ánh ơi"_s, {{5, 2, u"u"_s}}, {{.userId = u"7"_s, .start = 0, .length = 4}}), u"<a href=\"person:7\"><b>@Ánh</b></a> <u>ơi</u>"_s);
+        // Everyone is nobody whose card could be shown.
+        QCOMPARE(shown(u"@All ơi"_s, {}, {{.userId = {}, .start = 0, .length = 4}}), u"<b>@All</b> ơi"_s);
+        // A name that looks like an address is still that person.
+        QCOMPARE(shown(u"@www.b.vn www.c.vn"_s, {}, {{.userId = u"7"_s, .start = 0, .length = 9}}),
+                 u"<a href=\"person:7\"><b>@www.b.vn</b></a> <a href=\"https://www.c.vn\">www.c.vn</a>"_s);
         // What is unknown, outside, or a colour of someone's own is left out.
         QCOMPARE(shown(u"abc"_s, {{9, 2, u"b"_s}, {0, 3, u"c_ffffff"_s}, {0, 3, u"zz,f_"_s}}), QString());
         QCOMPARE(shown(u"abc"_s, {{1, 4000000000, u"b"_s}}), u"a<b>bc</b>"_s);
@@ -318,7 +323,7 @@ private slots:
         MessageModel model;
         MessageRow file{.localId = 1, .senderName = u"An"_s, .body = u"a.pdf"_s, .timestamp = 1, .kind = MessageKind::File};
         file.attachment = {.url = u"https://f.zdn.vn/1"_s, .name = u"a.pdf"_s, .size = 2048};
-        file.quote = {.id = u"5"_s, .kind = MessageKind::Photo, .senderName = u"Bình"_s, .text = {}};
+        file.quote = {.serverId = u"5"_s, .clientId = {}, .kind = MessageKind::Photo, .senderName = u"Bình"_s, .text = {}};
         file.reactions = {{.icon = u"/-heart"_s, .count = 2, .mine = true}};
         MessageRow gone{.localId = 2, .body = {}, .timestamp = 2, .kind = MessageKind::Photo, .recalled = true};
         model.setRows({file, gone});
@@ -494,6 +499,35 @@ private slots:
         QCOMPARE(spies.inserted.size(), 1);
         QCOMPARE(spies.reset.size() + spies.moved.size(), 0);
         QVERIFY(spies.changed.size() <= 2); // The rows next to the ends.
+    }
+
+    // A view reads a row as soon as it is told of a change, when others may not have changed yet.
+    void whatAViewReadsDuringAnUpdateIsRight()
+    {
+        const auto day = [](int number) { return QDateTime(QDate(2026, 12, number), QTime(9, 0)).toMSecsSinceEpoch(); };
+        const auto rowsAt = [](qint64 time, int count) {
+            QList<MessageRow> rows;
+            for (int n = 1; n <= count; ++n)
+                rows.append({.localId = n, .body = u"x"_s, .timestamp = time + n, .outgoing = true});
+            return rows;
+        };
+        MessageModel model;
+        QHash<qint64, QString> seen;
+        const auto read = [&](int first, int last) {
+            for (int row = first; row <= last; ++row) {
+                const QModelIndex index = model.index(row);
+                seen.insert(index.data(MessageModel::LocalIdRole).toLongLong(), index.data(MessageModel::DayRole).toString()
+                                + index.data(MessageModel::FirstInGroupRole).toString());
+            }
+        };
+        connect(&model, &MessageModel::dataChanged, this, [&](const QModelIndex &first, const QModelIndex &last) { read(first.row(), last.row()); });
+        connect(&model, &MessageModel::rowsInserted, this, [&](const QModelIndex &, int first, int last) { read(first, last); });
+        model.setRows(rowsAt(day(20), 4));
+        model.setRows(rowsAt(day(12), 6)); // The server knows the time better.
+        const QHash<qint64, QString> shown = seen;
+        read(0, 5);
+        QCOMPARE(shown, seen);
+        QCOMPARE(seen.values().filter(u"12"_s).size(), 1);
     }
 
     void messagesByOnePersonInARowAreAGroup()

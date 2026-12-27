@@ -55,6 +55,8 @@ pub enum AccountStatus {
 pub struct AccountInfo {
     pub id: AccountId,
     pub display_name: String,
+    /// The address of a picture, or empty.
+    pub avatar: String,
     pub status: AccountStatus,
     pub unread: u32,
     /// Whether the list of conversations can be believed. False while a new account is filled.
@@ -111,6 +113,7 @@ pub(crate) struct Account {
 
 struct State {
     name: String,
+    avatar: String,
     status: AccountStatus,
     filled: bool,
     store: Option<Store>,
@@ -183,6 +186,7 @@ impl Account {
             name,
             status: AccountStatus::Connecting,
             filled: false,
+            avatar: String::new(),
             store: None,
             conversations: Arc::default(),
             contacts: Arc::default(),
@@ -226,6 +230,7 @@ impl Account {
         AccountInfo {
             id: self.id,
             display_name: state.name.clone(),
+            avatar: state.avatar.clone(),
             status: state.status,
             unread: unread(&state.conversations),
             complete: state.filled || !state.conversations.is_empty(),
@@ -525,6 +530,19 @@ impl Account {
         self.lock().name = name.into();
     }
 
+    /// How we look, kept for the next start.
+    pub(crate) async fn set_avatar(&self, avatar: &str) {
+        let before = std::mem::replace(&mut self.lock().avatar, avatar.into());
+        if before == avatar {
+            return;
+        }
+        self.changes.mark(Change::Accounts);
+        if let Some(store) = self.store() {
+            // If this fails, it is learned again the next time.
+            let _ = store.set_own_avatar(avatar).await;
+        }
+    }
+
     pub(crate) fn set_status(&self, status: AccountStatus) {
         let changed = std::mem::replace(&mut self.lock().status, status) != status;
         if changed {
@@ -552,7 +570,12 @@ impl Account {
         self.lock().media = Some(Arc::new(media));
         let _ = store.reparse(READER, parse_stored).await;
         let _ = store.expire(now_ms()).await;
-        self.lock().store = Some(store);
+        let avatar = store.own_avatar().await.unwrap_or_default();
+        {
+            let mut state = self.lock();
+            state.avatar = avatar;
+            state.store = Some(store);
+        }
         self.reload().await;
         self.reload_contacts().await;
         Ok(())
@@ -659,6 +682,7 @@ impl Account {
             self.follow(news),
             self.keep_arranged(&session, &running.cancel),
             self.keep_acquainted(&session, store, &running.cancel),
+            self.look_at_ourselves(&session, &running.cancel),
             self.fill(&session, store),
             self.deliver(texts, &session, store),
             self.deliver_files(files, &session, store),
@@ -797,6 +821,14 @@ impl Account {
         self.refresh_views(changed).await;
         self.lock().filled = true;
         self.changes.mark(Change::Accounts);
+    }
+
+    /// The picture may have been changed on the phone.
+    async fn look_at_ourselves(&self, session: &AuthorizedSession, cancel: &CancellationToken) {
+        let me = im_contacts::me(&self.http, session);
+        if let Some(Ok(me)) = cancel.run_until_cancelled(me).await {
+            self.set_avatar(&me.avatar).await;
+        }
     }
 
     async fn keep_directory(&self, store: &Store, directory: Directory) {
@@ -1282,6 +1314,16 @@ impl Account {
     }
 
     /// Reacts with an icon, or takes back all reactions if it is empty.
+    /// How a pin names one of the messages in this conversation.
+    pub(crate) async fn quote(&self, of: &ConversationId, local_id: i64) -> Option<Quote> {
+        let (store, session) = (self.store()?, self.session().ok()?);
+        let me = Me {
+            uid: session.remote_uid.clone(),
+            name: session.display_name.clone(),
+        };
+        quote(&store, of, local_id, &me).await
+    }
+
     pub(crate) async fn react(&self, local_id: i64, icon: String) -> Result<(), ErrorCode> {
         let session = self.session()?;
         let (store, conversation, row) = self.message(local_id).await?;

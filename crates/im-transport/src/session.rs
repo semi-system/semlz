@@ -50,6 +50,8 @@ pub enum Service {
     Label,
     /// Reminders and notes of a conversation.
     Board,
+    /// What two people have pinned in their conversation.
+    FriendBoard,
     /// Requests to become friends.
     Friend,
     /// The names we give to friends.
@@ -66,7 +68,7 @@ pub enum Service {
 
 impl Service {
     /// Those in the service's list of addresses, which is all but `Account`.
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::Profile,
         Self::Conversation,
         Self::Chat,
@@ -76,6 +78,7 @@ impl Service {
         Self::Reaction,
         Self::Label,
         Self::Board,
+        Self::FriendBoard,
         Self::Friend,
         Self::Alias,
         Self::Ai,
@@ -95,6 +98,7 @@ impl Service {
             Self::Reaction => "reaction",
             Self::Label => "label",
             Self::Board => "group_board",
+            Self::FriendBoard => "friend_board",
             Self::Friend => "friend",
             Self::Alias => "alias",
             Self::Ai => "ai_features",

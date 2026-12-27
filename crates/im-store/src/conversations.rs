@@ -55,6 +55,29 @@ pub(crate) fn upsert_people(db: &Connection, people: &[Contact]) -> Result<(), S
     Ok(())
 }
 
+/// Under which our own picture is kept. Nobody has this id, and without a title it is no contact.
+const OURSELVES: &str = "me";
+
+pub(crate) fn set_own_avatar(db: &Connection, avatar: &str) -> Result<(), StoreError> {
+    db.execute(
+        "INSERT INTO conversations (kind, remote_id, avatar) VALUES (?1, ?2, ?3)
+         ON CONFLICT DO UPDATE SET avatar = excluded.avatar",
+        params![kind_number(ConversationKind::Direct), OURSELVES, avatar],
+    )?;
+    Ok(())
+}
+
+/// Empty if it is not known.
+pub(crate) fn own_avatar(db: &Connection) -> Result<String, StoreError> {
+    let mut query =
+        db.prepare("SELECT avatar FROM conversations WHERE kind = ?1 AND remote_id = ?2")?;
+    let found = query.query_row(
+        params![kind_number(ConversationKind::Direct), OURSELVES],
+        |row| row.get(0),
+    );
+    Ok(found.optional()?.unwrap_or_default())
+}
+
 /// These and no others are friends, or groups we are in.
 pub(crate) fn set_listed(
     db: &Connection,

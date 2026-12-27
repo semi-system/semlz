@@ -19,6 +19,10 @@ void People::setMessages(MessageModel *messages)
         m_sent.clear();
         m_known = false;
         emit requestsChanged();
+        m_blocked.clear();
+        m_blockedRequest = 0;
+        m_blockedKnown = false;
+        emit blockedChanged();
         loadRequests();
     });
     connect(core(), &CoreClient::contactsChanged, this, [this](const QString &account) {
@@ -42,6 +46,17 @@ void People::setMessages(MessageModel *messages)
                 (person.received ? m_received : m_sent).append(toMap(person));
             emit requestsChanged();
             update();
+        } else if (request == m_blockedRequest) {
+            m_blockedRequest = 0;
+            if (errorCode)
+                return;
+            m_blocked.clear();
+            for (const ContactRow &person : core()->takeMembers(request))
+                m_blocked.append(QVariantMap{{u"id"_s, person.key.sliced(2)},
+                                             {u"name"_s, person.name},
+                                             {u"avatar"_s, PictureProvider::source(m_messages->account(), person.avatar)}});
+            m_blockedKnown = true;
+            emit blockedChanged();
         } else if (request == m_looking) {
             m_looking = 0;
             m_found = errorCode ? Person() : core()->takePerson(request);
@@ -61,6 +76,8 @@ void People::setMessages(MessageModel *messages)
             m_deeds.erase(deed);
             emit busyChanged();
             errorCode ? emit failed(what) : emit done(what);
+            if (!errorCode && m_blockedKnown && (what == Block || what == Unblock))
+                loadBlocked();
             // What is on the card has changed.
             if (!errorCode && id == m_found.id)
                 look(core()->loadPerson(m_messages->account(), id));
@@ -73,6 +90,12 @@ void People::loadRequests()
 {
     if (core() && !m_messages->account().isEmpty())
         m_requests = core()->loadFriendRequests(m_messages->account());
+}
+
+void People::loadBlocked()
+{
+    if (core() && !m_messages->account().isEmpty())
+        m_blockedRequest = core()->loadBlocked(m_messages->account());
 }
 
 void People::look(quint64 request)

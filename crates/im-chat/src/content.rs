@@ -339,7 +339,7 @@ fn address(value: &Value) -> Option<String> {
     matches!(url.scheme(), "http" | "https").then(|| url.into())
 }
 
-fn small(value: &Value) -> u32 {
+pub(crate) fn small(value: &Value) -> u32 {
     number(value)
         .and_then(|n| u32::try_from(n).ok())
         .unwrap_or(0)
@@ -375,7 +375,7 @@ pub(crate) fn kind_number(kind: MessageKind) -> u32 {
     entry.map_or(1, |(number, _)| *number)
 }
 
-fn kind_from(number: u32) -> MessageKind {
+pub(crate) fn kind_from(number: u32) -> MessageKind {
     let entry = KINDS.iter().find(|(other, _)| *other == number);
     entry.map_or(MessageKind::Text, |(_, kind)| *kind)
 }

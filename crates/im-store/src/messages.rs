@@ -14,7 +14,7 @@ use crate::{IncomingMessage, Recalled, StoreError};
 const COLUMNS: &str =
     "m.id, m.server_id, m.client_id, m.sender_id, m.sender_name, m.body, m.kind, m.ts_ms,
     m.outgoing, m.state, m.recalled, coalesce(p.avatar, ''),
-    iif(m.outgoing = 0 OR m.server_id IS NULL OR k.kind <> 0, 0,
+    iif(m.outgoing = 0 OR m.server_id IS NULL, 0,
         (m.ts_ms <= k.seen_ms) + (m.ts_ms <= k.delivered_ms)), m.expires_ms";
 
 /// A query for whole messages, up to where conditions follow. `source` calls them `m`.
@@ -618,7 +618,12 @@ fn add_details(
     conversation: i64,
     rows: &mut [MessageRow],
 ) -> Result<(), StoreError> {
+    let seen = receipts::seen_in(db, conversation)?;
     for row in rows {
+        if row.outgoing {
+            let by = seen.iter().filter(|(_, until_ms)| *until_ms >= row.ts_ms);
+            row.seen_by = by.map(|(person, _)| person.clone()).collect();
+        }
         row.mentions = receipts::mentions_of(db, row.local_id)?;
         row.styles = content::styles_of(db, row.local_id)?;
         if let Some(server_id) = &row.server_id {
@@ -657,6 +662,27 @@ pub(crate) fn by_server_id(
     let query = select("messages m") + "WHERE m.conversation = ?1 AND m.server_id = ?2";
     let mut query = db.prepare_cached(&query)?;
     let found = query.query_row(params![conversation, server_id], read_row);
+    Ok(found.optional()?)
+}
+
+/// Where an answer or a pin points to. Either number may be empty.
+pub(crate) fn original(
+    db: &Connection,
+    id: &ConversationId,
+    server_id: &str,
+    client_id: &str,
+) -> Result<Option<i64>, StoreError> {
+    let Some(conversation) = find(db, id)? else {
+        return Ok(None);
+    };
+    let mut query = db.prepare_cached(
+        "SELECT id FROM messages WHERE conversation = ?1 AND server_id = ?2
+         UNION ALL SELECT id FROM messages WHERE conversation = ?1 AND client_id = ?3 LIMIT 1",
+    )?;
+    let client_id = client_id.parse::<i64>().ok().filter(|id| *id != 0);
+    let found = query.query_row(params![conversation, server_id, client_id], |row| {
+        row.get(0)
+    });
     Ok(found.optional()?)
 }
 
@@ -861,6 +887,7 @@ fn read_row(row: &Row<'_>) -> rusqlite::Result<MessageRow> {
             _ => Reached::Eyes,
         },
         expires_ms: row.get(13)?,
+        seen_by: Vec::new(),
         mentions: Vec::new(),
         styles: Vec::new(),
     })

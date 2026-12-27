@@ -48,6 +48,7 @@ Item {
                        : action === MessageModel.Saving ? Words.of("message.failed.save")
                        : action === MessageModel.Forwarding ? Words.of("message.failed.forward")
                        : action === MessageModel.SendingContact ? Words.of("message.failed.contact")
+                       : action === MessageModel.Finding ? Words.of("message.failed.find")
                        : Words.of("message.failed.react"));
         }
         function onForwarded() {
@@ -96,6 +97,7 @@ Item {
             onToldOf: key => toast.show(Words.of(key))
             onScreenTroubled: toast.show(Words.of("screen.refused"))
             onReminderRefused: toast.show(Words.of("reminder.failed"))
+            onPinRefused: toast.show(Words.of("pin.failed"))
             onSignedOutHere: root.askToLogIn("")
         }
     }
