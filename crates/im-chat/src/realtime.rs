@@ -56,6 +56,8 @@ pub enum RealtimeEvent {
     },
     /// Someone is writing: where, and who.
     Typing(Vec<(ConversationId, String)>),
+    /// Pins, silence or labels are not what they were, here or on another device.
+    Rearranged,
 }
 
 pub trait Clock: Send + Sync {
@@ -284,6 +286,9 @@ impl Link {
                 .send(RealtimeEvent::FileReady { file_id, url })
                 .await;
         }
+        if tells_of_arranging(data) {
+            let _ = self.events.send(RealtimeEvent::Rearranged).await;
+        }
         let typing = parse_typing(data, &self.session.remote_uid);
         if !typing.is_empty() {
             let _ = self.events.send(RealtimeEvent::Typing(typing)).await;
@@ -405,11 +410,20 @@ impl Link {
     }
 }
 
+fn controls(data: &Value) -> impl Iterator<Item = Value> {
+    let controls = data["controls"].as_array().into_iter().flatten();
+    controls.map(|control| unfold(&control["content"]))
+}
+
+/// See `contract/socket/0601-0.json`.
+fn tells_of_arranging(data: &Value) -> bool {
+    let kinds = ["pinned_convers", "mute", "label_convers"];
+    controls(data).any(|content| kinds.iter().any(|kind| content["act_type"] == *kind))
+}
+
 /// See "Tải lên" in docs/protocol/media.md.
 fn parse_ready_files(data: &Value) -> Vec<(String, String)> {
-    let controls = data["controls"].as_array().into_iter().flatten();
-    let contents = controls.map(|control| unfold(&control["content"]));
-    let ready = contents.filter(|content| content["act_type"] == "file_done");
+    let ready = controls(data).filter(|content| content["act_type"] == "file_done");
     ready
         .filter_map(|content| {
             let data = unfold(&content["data"]);

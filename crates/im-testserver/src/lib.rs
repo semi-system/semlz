@@ -284,6 +284,16 @@ impl TestServer {
             .tell(502, &seen);
     }
 
+    /// The user changes how the conversations are arranged on another device: `path` and `body` as sent
+    /// there, and `kind` as in `contract/socket/0601-0.json`.
+    pub fn arrange_elsewhere(&self, uid: &str, path: &str, body: &Value, kind: &str) {
+        let mut state = self.shared.lock();
+        let user = state.users.get_mut(uid).unwrap();
+        arrange(user, path, body).unwrap();
+        let content = json!({"act_type": kind, "act": "update", "data": null});
+        user.tell(601, &json!({"controls": [{"content": content}]}));
+    }
+
     /// Someone is writing to the user.
     pub fn write_slowly(&self, uid: &str, from: &str) {
         let who = json!({"uid": from}).to_string();

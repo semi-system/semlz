@@ -191,3 +191,14 @@ fn a_stored_original_is_read_again() {
     assert!(parse_stored(&entry("chat.unknown", json!({})).to_string()).is_none());
     assert!(parse_stored("hỏng").is_none());
 }
+
+#[test]
+fn a_notice_says_what_happened() {
+    let content = json!({"action": "show.profile", "title": "Lời nhắc mới", "description": "Họp nhóm lúc 14:00",
+        "href": "https://a.zadn.vn/x.png", "params": "{}"});
+    let message = read("chat.ecard", content);
+    assert_eq!(message.kind, MessageKind::Notice);
+    assert_eq!(message.body, "Lời nhắc mới\nHọp nhóm lúc 14:00");
+    assert!(message.attachment.is_none() && message.raw.is_none());
+    assert_eq!(read("chat.ecard", json!({})).kind, MessageKind::Unsupported);
+}

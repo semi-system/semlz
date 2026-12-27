@@ -106,6 +106,7 @@ mod ffi {
         Video,
         Gif,
         Link,
+        Notice,
     }
 
     /// Fields that do not apply are empty or 0.

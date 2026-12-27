@@ -197,6 +197,7 @@ fn kind_item(kind: MessageKind) -> ffi::MessageKind {
         MessageKind::Video => ffi::MessageKind::Video,
         MessageKind::Gif => ffi::MessageKind::Gif,
         MessageKind::Link => ffi::MessageKind::Link,
+        MessageKind::Notice => ffi::MessageKind::Notice,
     }
 }
 

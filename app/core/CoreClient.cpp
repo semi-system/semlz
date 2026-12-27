@@ -65,6 +65,8 @@ MessageKind toQt(ffi::MessageKind kind)
         return MessageKind::Gif;
     case ffi::MessageKind::Link:
         return MessageKind::Link;
+    case ffi::MessageKind::Notice:
+        return MessageKind::Notice;
     }
     Q_UNREACHABLE_RETURN(MessageKind::Unsupported);
 }

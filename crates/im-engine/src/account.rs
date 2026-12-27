@@ -31,7 +31,7 @@ use crate::{Change, ChangeSet, RequestId};
 const STOP_WITHIN: Duration = Duration::from_secs(5);
 const READY_WITHIN: Duration = Duration::from_secs(30);
 /// To be raised whenever messages can be shown that an earlier version could not.
-const READER: u32 = 1;
+const READER: u32 = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AccountStatus {
@@ -75,6 +75,7 @@ pub(crate) struct Account {
     client_ids: ClientIds,
     pub(crate) stickers: Stickers,
     /// The last message in each conversation of which others know that we have seen it.
+    rearranged: tokio::sync::Notify,
     /// Held while the labels are read, changed and written.
     labelling: tokio::sync::Mutex<()>,
     told: Mutex<HashMap<ConversationId, String>>,
@@ -179,6 +180,7 @@ impl Account {
             gates: tools.gates,
             client_ids,
             stickers: Stickers::default(),
+            rearranged: tokio::sync::Notify::new(),
             labelling: tokio::sync::Mutex::default(),
             told: Mutex::default(),
             in_flight: Default::default(),
@@ -425,6 +427,7 @@ impl Account {
         tokio::join!(
             link,
             self.follow(news),
+            self.keep_arranged(&session, &running.cancel),
             self.fill(&session, store),
             self.deliver(texts, &session, store),
             self.deliver_files(files, &session, store),
@@ -485,6 +488,7 @@ impl Account {
                     }
                     RealtimeEvent::Link(LinkState::Expired) => self.expire(),
                     RealtimeEvent::Stored(conversations) => changed.extend(conversations),
+                    RealtimeEvent::Rearranged => self.rearranged.notify_one(),
                     RealtimeEvent::Typing(places) => {
                         for (place, _) in places {
                             self.changes.mark(Change::Typing(self.id, place));
@@ -503,6 +507,18 @@ impl Account {
             if !changed.is_empty() {
                 self.refresh_views(changed).await;
             }
+        }
+    }
+
+    /// Asks how things are arranged whenever that has changed, many changes at once.
+    async fn keep_arranged(&self, session: &AuthorizedSession, cancel: &CancellationToken) {
+        let next = async || {
+            self.rearranged.notified().await;
+            tokio::time::sleep(Duration::from_millis(150)).await;
+        };
+        while cancel.run_until_cancelled(next()).await.is_some() {
+            let arrangement = fetch_arrangement(&self.http, session).await;
+            let _ = self.arrange(arrangement).await;
         }
     }
 

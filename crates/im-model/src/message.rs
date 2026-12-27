@@ -19,6 +19,8 @@ pub enum MessageKind {
     Video,
     Gif,
     Link,
+    /// Something happened that the service tells in words, as with a reminder.
+    Notice,
 }
 
 /// What a message says, without who said it and when.

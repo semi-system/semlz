@@ -43,7 +43,7 @@ public:
                 QuoteNameRole, QuoteTextRole, PicturesRole, ReactionsRole, ProgressRole, OnServerRole, AnswerableRole,
                 ReachedRole, StyledRole };
     // The same order as MessageKind.
-    enum Kind { Text, Unsupported, Photo, Sticker, File, Voice, Video, Gif, Link };
+    enum Kind { Text, Unsupported, Photo, Sticker, File, Voice, Video, Gif, Link, Notice };
     Q_ENUM(Kind)
     enum Action { Reacting, Recalling, Hiding, Saving, SendingFiles };
     Q_ENUM(Action)

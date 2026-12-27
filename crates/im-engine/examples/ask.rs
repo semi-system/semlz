@@ -5,7 +5,8 @@
 //! Usage: ask DATA_FOLDER SERVICE_NAME QUESTIONS.json
 //! with `[{"service": "conversation", "method": "GET", "path": "/api/…", "params": {…}}]`, where
 //! `$imei`, `$uid`, `$notes`, `$friend` and `$group` in the parameters stand for real ones. `"$now"`
-//! becomes the time in seconds.
+//! becomes the time in seconds, `"$soon"` one hour from now in ms, `"$answer/a/0"` a part of the answer
+//! before, and `{"$text": …}` a text that contains the JSON.
 
 use std::path::Path;
 
@@ -14,6 +15,21 @@ use im_model::ConversationKind;
 use im_store::Store;
 use im_transport::{HttpClient, Method, Service, record};
 use serde_json::Value;
+
+fn fill(value: &mut Value, last: &Value) {
+    if let Some(path) = value.as_str().and_then(|text| text.strip_prefix("$answer")) {
+        *value = last.pointer(path).cloned().unwrap_or_default();
+        return;
+    }
+    match value {
+        Value::Array(list) => list.iter_mut().for_each(|value| fill(value, last)),
+        Value::Object(map) => map.values_mut().for_each(|value| fill(value, last)),
+        _ => {}
+    }
+    if let Some(inner) = value.get("$text") {
+        *value = inner.to_string().into();
+    }
+}
 
 fn main() {
     let arguments: Vec<_> = std::env::args().skip(1).collect();
@@ -52,6 +68,7 @@ fn main() {
         };
         let (friend, group) = (one(ConversationKind::Direct), one(ConversationKind::Group));
         let now = std::time::UNIX_EPOCH.elapsed().expect("a clock").as_secs();
+        let mut last = Value::Null;
         for question in questions {
             let text = |name: &str| question[name].as_str().unwrap_or_default().to_owned();
             let service = Service::ALL
@@ -70,14 +87,19 @@ fn main() {
                 .replace("$uid", &session.remote_uid)
                 .replace("$notes", session.notes_id.as_deref().unwrap_or_default())
                 .replace("\"$now\"", &now.to_string())
+                .replace("\"$soon\"", &((now + 3600) * 1000).to_string())
                 .replace("$friend", &friend)
                 .replace("$group", &group);
-            let params: Value = serde_json::from_str(&params).expect("parameters");
+            let mut params: Value = serde_json::from_str(&params).expect("parameters");
+            fill(&mut params, &last);
             let answer = http
                 .call(&session, service, method, &text("path"), Some(&params))
                 .await;
             match answer {
-                Ok(answer) => println!("{}: {}", text("path"), im_transport::shape(&answer)),
+                Ok(answer) => {
+                    println!("{}: {}", text("path"), im_transport::shape(&answer));
+                    last = answer;
+                }
                 Err(error) => println!("{}: {error}", text("path")),
             }
         }

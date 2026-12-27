@@ -290,6 +290,43 @@
           "uidFrom": "100000000000000155",
           "uin": "0",
           "userId": "0"
+        },
+        {
+          "actionId": "1000000000640",
+          "at": 0,
+          "cliMsgId": "1700000000641",
+          "cmd": 510,
+          "content": {
+            "action": "show.profile",
+            "childnumber": 0,
+            "description": "<chuỗi 31>",
+            "href": "https://x.zadn.vn/x.png",
+            "params": "{\"actions\":[{\"actionId\":\"<chuỗi 20>\",\"data\":\"{\\\"act\\\":\\\"create_reminder11\\\",\\\"act_type\\\":\\\"oneone\\\",\\\"data\\\":\\\"{\\\\\\\"color\\\\\\\":-10000575,\\\\\\\"createTime\\\\\\\":1700000000576,\\\\\\\"creatorUid\\\\\\\":\\\\\\\"0\\\\\\\",\\\\\\\"editTime\\\\\\\":1700000000576,\\\\\\\"editorUid\\\\\\\":\\\\\\\"0\\\\\\\",\\\\\\\"emoji\\\\\\\":\\\\\\\"<chuỗi 1>\\\\\\\",\\\\\\\"mode\\\\\\\":1,\\\\\\\"onlyMe\\\\\\\":0,\\\\\\\"params\\\\\\\":{\\\\\\\"title\\\\\\\":\\\\\\\"<chuỗi 18>\\\\\\\"},\\\\\\\"reminderId\\\\\\\":\\\\\\\"100000000000000577\\\\\\\",\\\\\\\"repeat\\\\\\\":0,\\\\\\\"repeatRule\\\\\\\":[],\\\\\\\"startTime\\\\\\\":1700000000578,\\\\\\\"toUid\\\\\\\":\\\\\\\"0\\\\\\\",\\\\\\\"type\\\\\\\":0}\\\"}\",\"data_popup\":null,\"id_tracking\":1700000000641,\"isMain\":0,\"is_tracking\":true,\"name\":\"\"}],\"header\":\"\",\"isMain\":0,\"layoutType\":2,\"notifyTxt\":\"<chuỗi 20>\",\"previewTxt\":\"<chuỗi 20>\"}",
+            "thumb": "https://x.zadn.vn/x.png",
+            "title": "<chuỗi 20>",
+            "type": "8"
+          },
+          "dName": "<chuỗi 13>",
+          "idTo": "1000000000000000012",
+          "msgId": "1000000000640",
+          "msgType": "chat.ecard",
+          "notify": "1",
+          "paramsExt": {
+            "containType": 0,
+            "countUnread": 0,
+            "platformType": 3
+          },
+          "realMsgId": "0",
+          "st": 3,
+          "status": 1,
+          "topOut": "0",
+          "topOutImprTimeOut": "0",
+          "topOutTimeOut": "0",
+          "ts": "1700000000641",
+          "ttl": 0,
+          "uidFrom": "0",
+          "uin": "0",
+          "userId": "0"
         }
       ],
       "pageMsgs": [],

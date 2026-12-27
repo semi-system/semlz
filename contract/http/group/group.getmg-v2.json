@@ -161,6 +161,56 @@
         "updateMems": [],
         "version": "1700000000556",
         "visibility": 0
+      },
+      "1000000000000000205": {
+        "adminIds": [],
+        "admins": [],
+        "avt": "",
+        "createdTime": 1700000000643,
+        "creatorId": "100000000000000163",
+        "currentMems": [],
+        "desc": "",
+        "e2ee": 0,
+        "extraInfo": {
+          "enable_media_store": 1
+        },
+        "fullAvt": "",
+        "globalId": "<chuỗi 32>",
+        "groupId": "1000000000000000205",
+        "hasMoreMember": 0,
+        "maxMember": 1023,
+        "memVerList": [
+          "<chuỗi 20>",
+          "<chuỗi 20>"
+        ],
+        "memberIds": [],
+        "name": "<chuỗi 4>",
+        "pendingApprove": {
+          "time": 1700000000644,
+          "uids": null
+        },
+        "setting": {
+          "addMemberOnly": 0,
+          "banDuration": 0,
+          "bannFeature": 0,
+          "blockName": 0,
+          "dirtyMedia": 0,
+          "enableMsgHistory": 1,
+          "joinAppr": 0,
+          "lockCreatePoll": 0,
+          "lockCreatePost": 0,
+          "lockSendMsg": 0,
+          "lockViewMember": 0,
+          "setTopicOnly": 0,
+          "signAdminMsg": 1
+        },
+        "status": 0,
+        "subType": 1,
+        "totalMember": 2,
+        "type": 1,
+        "updateMems": [],
+        "version": "1700000000523",
+        "visibility": 0
       }
     },
     "removedsGroup": [],

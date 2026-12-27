@@ -121,3 +121,20 @@ fn settings_of_the_account_are_the_servers() {
         Err(ErrorCode::Rejected)
     );
 }
+
+#[test]
+fn what_is_changed_on_the_phone_shows_here() {
+    let world = World::new();
+    let account = written_to(&world);
+    let body = json!({"actionType": 1, "conversations": [format!("u{ANH}")]});
+    let path = "/api/pinconvers/updatev2";
+    world
+        .server
+        .arrange_elsewhere(ME, path, &body, "pinned_convers");
+    wait("the pin", || order(&world, account) == [ANH, OTHER]);
+    let body = json!({"toid": OTHER, "duration": -1, "action": 1, "startTime": 1, "muteType": 1});
+    world
+        .server
+        .arrange_elsewhere(ME, "/api/social/profile/setmute", &body, "mute");
+    wait("the silence", || world.info(account).unread == 1);
+}

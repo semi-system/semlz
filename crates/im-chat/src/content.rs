@@ -149,6 +149,19 @@ fn rich(kind: &str, content: &Value) -> Option<Content> {
                 words.unwrap_or_else(|| attachment.url.clone()),
             )
         }
+        "chat.ecard" => {
+            let words = [text("title"), text("description")];
+            let words: Vec<_> = words.into_iter().filter(|part| !part.is_empty()).collect();
+            if words.is_empty() {
+                return None;
+            }
+            // The picture is only decoration, and there is nothing to open.
+            return Some(Content {
+                kind: MessageKind::Notice,
+                body: words.join("\n"),
+                ..Content::default()
+            });
+        }
         _ => return None,
     };
     Some(Content {

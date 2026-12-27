@@ -23,6 +23,7 @@ QString contentText(MessageKind kind, const QString &body)
         return u"Ảnh động"_s;
     case MessageKind::Text:
     case MessageKind::Link:
+    case MessageKind::Notice:
     case MessageKind::Unsupported:
         break;
     }

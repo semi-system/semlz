@@ -22,77 +22,152 @@
     "data": {
       "controls": [
         {
-          "actionId": "1000000000341",
+          "actionId": "1000000000503",
           "content": {
             "act": "photo",
             "act_type": "photo_success",
             "data": {
-              "expiredTime": 1700000342,
-              "fileSize": "10343",
+              "expiredTime": 1700000504,
+              "fileSize": "10505",
               "hd": "https://x.zdn.vn/x.jpg",
-              "hdSize": "10343",
+              "hdSize": "10505",
               "org": "https://x.zdn.vn/x.jpg",
               "thumb": "https://x.zdn.vn/x.jpg",
-              "thumbSize": "1344"
+              "thumbSize": "1506"
             },
-            "fileId": 100000000345
+            "fileId": 100000000507
           },
-          "controlId": "1000000000341"
+          "controlId": "1000000000503"
         },
         {
-          "actionId": "1000000000350",
+          "actionId": "1000000000512",
           "content": {
             "act": "file",
             "act_type": "file_done",
             "data": {
               "url": "https://x.zdn.vn/x"
             },
-            "fileId": 100000000351
+            "fileId": 100000000513
           },
-          "controlId": "1000000000350"
+          "controlId": "1000000000512"
         },
         {
-          "actionId": "1000000000352",
+          "actionId": "1000000000514",
           "content": {
             "act": "add_media",
             "act_type": "media_send2me",
-            "data": "{\"client_msg_id\":1700000000353,\"created_time\":1700000000354,\"global_msg_id\":1000000000355,\"id\":100000000356,\"type\":\"file\"}"
+            "data": "{\"client_msg_id\":1700000000337,\"created_time\":1700000000515,\"global_msg_id\":1000000000336,\"id\":100000000516,\"type\":\"file\"}"
           },
-          "controlId": "1000000000352"
+          "controlId": "1000000000514"
         },
         {
-          "actionId": "1000000000357",
+          "actionId": "1000000000517",
           "content": {
             "act": "join",
             "act_type": "group",
-            "data": "{\"avt\":null,\"clientId\":0,\"creatorId\":\"100000000000000155\",\"e2ee\":0,\"errorMap\":{},\"extraData\":{},\"fullAvt\":null,\"groupId\":\"1000000000000000197\",\"groupName\":\"<chuỗi 4>\",\"groupSetting\":{\"addMemberOnly\":0,\"banDuration\":0,\"bannFeature\":0,\"blockName\":0,\"dirtyMedia\":0,\"enableMsgHistory\":1,\"joinAppr\":0,\"lockCreatePoll\":0,\"lockCreatePost\":0,\"lockSendMsg\":0,\"lockViewMember\":0,\"setTopicOnly\":0,\"signAdminMsg\":1},\"groupTopic\":null,\"groupType\":1,\"hideGroupInfo\":0,\"info\":{},\"isAdd\":0,\"sourceId\":\"100000000000000155\",\"subType\":1,\"time\":\"1700000000358\",\"totalMembers\":3,\"updateMembers\":[{\"avatar\":\"https://x.zadn.vn/x.jpg\",\"avatar_25\":\"https://x.zadn.vn/x.jpg\",\"dName\":\"<chuỗi 13>\",\"id\":\"100000000000000067\",\"type\":0}],\"version\":\"1700000000360\"}",
+            "data": "{\"avt\":null,\"clientId\":0,\"creatorId\":\"100000000000000163\",\"e2ee\":0,\"errorMap\":{},\"extraData\":{},\"fullAvt\":null,\"groupId\":\"1000000000000000205\",\"groupName\":\"<chuỗi 4>\",\"groupSetting\":{\"addMemberOnly\":0,\"banDuration\":0,\"bannFeature\":0,\"blockName\":0,\"dirtyMedia\":0,\"enableMsgHistory\":1,\"joinAppr\":0,\"lockCreatePoll\":0,\"lockCreatePost\":0,\"lockSendMsg\":0,\"lockViewMember\":0,\"setTopicOnly\":0,\"signAdminMsg\":1},\"groupTopic\":null,\"groupType\":1,\"hideGroupInfo\":0,\"info\":{},\"isAdd\":0,\"sourceId\":\"100000000000000163\",\"subType\":1,\"time\":\"1700000000518\",\"totalMembers\":3,\"updateMembers\":[{\"avatar\":\"https://x.zadn.vn/x.jpg\",\"avatar_25\":\"https://x.zadn.vn/x.jpg\",\"dName\":\"<chuỗi 13>\",\"id\":\"100000000000000067\",\"type\":0}],\"version\":\"1700000000520\"}",
             "flag": 0,
-            "ts": 1700000000358
+            "ts": 1700000000518
           },
-          "controlId": "1000000000357"
+          "controlId": "1000000000517"
         },
         {
-          "actionId": "1000000000361",
+          "actionId": "1000000000521",
           "content": {
             "act": "remove_member",
             "act_type": "group",
-            "data": "{\"avt\":null,\"creatorId\":\"100000000000000155\",\"e2ee\":0,\"extraData\":{},\"fullAvt\":null,\"groupId\":\"1000000000000000197\",\"groupName\":\"<chuỗi 4>\",\"groupSetting\":{\"addMemberOnly\":0,\"banDuration\":0,\"bannFeature\":0,\"blockName\":0,\"dirtyMedia\":0,\"enableMsgHistory\":1,\"joinAppr\":0,\"lockCreatePoll\":0,\"lockCreatePost\":0,\"lockSendMsg\":0,\"lockViewMember\":0,\"setTopicOnly\":0,\"signAdminMsg\":1},\"groupTopic\":null,\"groupType\":1,\"hideGroupInfo\":0,\"info\":{},\"isAdd\":0,\"sourceId\":\"100000000000000155\",\"subType\":1,\"time\":\"1700000000362\",\"totalMembers\":2,\"updateMembers\":[{\"avatar\":\"https://x.zadn.vn/x.jpg\",\"avatar_25\":\"https://x.zadn.vn/x.jpg\",\"dName\":\"<chuỗi 12>\",\"id\":\"1000000000000000359\",\"type\":0}],\"version\":\"1700000000363\"}",
+            "data": "{\"avt\":null,\"creatorId\":\"100000000000000163\",\"e2ee\":0,\"extraData\":{},\"fullAvt\":null,\"groupId\":\"1000000000000000205\",\"groupName\":\"<chuỗi 4>\",\"groupSetting\":{\"addMemberOnly\":0,\"banDuration\":0,\"bannFeature\":0,\"blockName\":0,\"dirtyMedia\":0,\"enableMsgHistory\":1,\"joinAppr\":0,\"lockCreatePoll\":0,\"lockCreatePost\":0,\"lockSendMsg\":0,\"lockViewMember\":0,\"setTopicOnly\":0,\"signAdminMsg\":1},\"groupTopic\":null,\"groupType\":1,\"hideGroupInfo\":0,\"info\":{},\"isAdd\":0,\"sourceId\":\"100000000000000163\",\"subType\":1,\"time\":\"1700000000522\",\"totalMembers\":2,\"updateMembers\":[{\"avatar\":\"https://x.zadn.vn/x.jpg\",\"avatar_25\":\"https://x.zadn.vn/x.jpg\",\"dName\":\"<chuỗi 12>\",\"id\":\"1000000000000000519\",\"type\":0}],\"version\":\"1700000000523\"}",
             "flag": 0,
-            "ts": 1700000000362
+            "ts": 1700000000522
           },
-          "controlId": "1000000000361"
+          "controlId": "1000000000521"
+        },
+        {
+          "actionId": "1000000000553",
+          "content": {
+            "act": "set",
+            "act_type": "mute",
+            "data": "{\"advanced\":null,\"duration\":1010,\"muteType\":1,\"startTime\":1700000554,\"systemTime\":1700000555,\"toId\":\"1000000000000000012\"}"
+          },
+          "controlId": "1000000000553"
+        },
+        {
+          "actionId": "1000000000556",
+          "content": {
+            "act": "unset",
+            "act_type": "mute",
+            "data": "{\"advanced\":null,\"duration\":0,\"muteType\":1,\"startTime\":0,\"systemTime\":0,\"toId\":\"1000000000000000012\"}"
+          },
+          "controlId": "1000000000556"
+        },
+        {
+          "actionId": "1000000000558",
+          "content": {
+            "act": "update",
+            "act_type": "pinned_convers",
+            "data": {
+              "action": 1,
+              "pinIds": [
+                "u1000000000000000012"
+              ],
+              "tab": 0,
+              "ts": 1700000000559
+            }
+          },
+          "controlId": "1000000000558"
+        },
+        {
+          "actionId": "1000000000563",
+          "content": {
+            "act": "update",
+            "act_type": "label_convers",
+            "data": null,
+            "flag": 0
+          },
+          "controlId": "1000000000563"
+        },
+        {
+          "actionId": "1000000000572",
+          "content": {
+            "act": "update",
+            "act_type": "my_settings",
+            "data": {
+              "display_seen_status": 1
+            },
+            "flag": 0,
+            "ts": 1700000000573
+          },
+          "controlId": "1000000000572"
+        },
+        {
+          "actionId": "1000000000574",
+          "content": {
+            "act": "create_reminder11",
+            "act_type": "oneone",
+            "data": "{\"color\":-10000575,\"createTime\":1700000000576,\"creatorUid\":\"100000000000000067\",\"editTime\":1700000000576,\"editorUid\":\"100000000000000067\",\"emoji\":\"<chuỗi 1>\",\"onlyMe\":0,\"params\":{\"title\":\"<chuỗi 18>\"},\"reminderId\":\"100000000000000577\",\"repeat\":0,\"repeatRule\":[],\"startTime\":1700000000578,\"toUid\":\"1000000000000000012\",\"type\":0}"
+          },
+          "controlId": "1000000000574"
+        },
+        {
+          "actionId": "1000000000579",
+          "content": {
+            "act": "remove_reminder11",
+            "act_type": "oneone",
+            "data": "{\"color\":-10000575,\"createTime\":1700000000576,\"creatorUid\":\"100000000000000067\",\"editTime\":1700000000576,\"editorUid\":\"100000000000000067\",\"emoji\":\"<chuỗi 1>\",\"onlyMe\":0,\"params\":{\"title\":\"<chuỗi 18>\"},\"reminderId\":\"100000000000000577\",\"repeat\":0,\"repeatRule\":[],\"startTime\":1700000000578,\"toUid\":\"1000000000000000012\",\"type\":0}"
+          },
+          "controlId": "1000000000579"
         }
       ],
-      "lastActionId": "1000000000384",
+      "lastActionId": "1000000000579",
       "more": 0,
       "queueStatus": {
         "603_1": {
           "evict": 0,
           "ids": [
-            "1000000000341",
-            "1000000000346"
+            "1000000000503",
+            "1000000000508"
           ],
-          "lastId": "1000000000384"
+          "lastId": "1000000000579"
         }
       },
       "reactGroups": [],
@@ -101,5 +176,9 @@
     },
     "error_code": 0,
     "error_message": ""
-  }
+  },
+  "notes": [
+    "`act_type` cho biết chuyện gì: `file_done`, `photo_success` tệp và ảnh đã sẵn sàng; `mute`, `pinned_convers`, `label_convers` đổi cách sắp xếp ở một thiết bị nào đó; `my_settings` đổi cài đặt của tài khoản; `oneone` lời nhắc của hai người; `group` người vào, ra nhóm (`act`: `join`, `remove_member`…).",
+    "`data` khi là đối tượng, khi là chuỗi JSON, khi là null."
+  ]
 }
