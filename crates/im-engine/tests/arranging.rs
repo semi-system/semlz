@@ -2,7 +2,7 @@
 
 mod common;
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use common::{ANH, World, wait, with};
 use im_engine::{AccountStatus, LabelChange};
@@ -283,11 +283,14 @@ fn there_can_be_a_box_for_those_that_matter_less() {
     world.answer(put).unwrap();
     assert_eq!(aside(&world), [with(ANH)]);
 
-    world.server.delay_replies(ME, Duration::from_millis(600));
+    // Before the server can have said anything about it.
+    let silence = Duration::from_secs(5);
+    world.server.delay_replies(ME, silence);
+    let start = Instant::now();
     world.restart();
     wait("what is kept here", || aside(&world) == [with(ANH)]);
     assert!(world.engine().has_two_boxes(&account));
-    assert_ne!(world.info(account).status, AccountStatus::Online);
+    assert!(start.elapsed() < silence);
     world.server.delay_replies(ME, Duration::ZERO);
     world.wait_status(account, AccountStatus::Online);
     wait("the overview", || world.info(account).complete);
