@@ -395,13 +395,32 @@ impl Store {
         self.read(cursors::list).await
     }
 
-    /// Messages with words that begin like those in `query`, without regard to accents.
-    /// Newest first.
-    pub async fn search(&self, query: &str, limit: usize) -> Result<Vec<MessageRow>, StoreError> {
+    /// Messages with words that begin like those in `query`, without regard to accents, and where
+    /// they are. Newest first. `within` looks into one conversation only.
+    pub async fn search(
+        &self,
+        query: &str,
+        within: Option<&ConversationId>,
+        limit: usize,
+    ) -> Result<Vec<(ConversationId, MessageRow)>, StoreError> {
         let Some(query) = fold::match_expression(query) else {
             return Ok(Vec::new());
         };
-        self.read(move |db| messages::search(db, &query, limit))
+        let within = within.cloned();
+        self.read(move |db| messages::search(db, &query, within.as_ref(), limit))
+            .await
+    }
+
+    /// A message with about as many before it as after it, `limit` in all. Oldest first. Empty if it
+    /// is not there.
+    pub async fn window_around(
+        &self,
+        conversation: &ConversationId,
+        local_id: i64,
+        limit: usize,
+    ) -> Result<Vec<MessageRow>, StoreError> {
+        let conversation = conversation.clone();
+        self.read(move |db| messages::window_around(db, &conversation, local_id, limit))
             .await
     }
 

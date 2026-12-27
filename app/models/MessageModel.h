@@ -27,6 +27,10 @@ class MessageModel : public RowModel
     // depend on it.
     Q_PROPERTY(bool tellSeen MEMBER m_tellSeen NOTIFY sharingChanged)
     Q_PROPERTY(bool tellTyping MEMBER m_tellTyping NOTIFY sharingChanged)
+    // "ask", "show" or "hide": see Preferences.
+    Q_PROPERTY(QString recalledStyle READ recalledStyle WRITE setRecalledStyle NOTIFY recalledStyleChanged)
+    // How much space pictures take on this machine, in words. Empty until measured.
+    Q_PROPERTY(QString pictureSpace READ pictureSpace NOTIFY pictureSpaceChanged)
     // Everyone in the open group: `id`, `name` and `avatar`. Loaded when first asked for.
     Q_PROPERTY(QVariantList members READ members NOTIFY membersChanged)
     // Whether an answer is still on its way. When it turns false, the view may need more rows.
@@ -101,6 +105,13 @@ public:
     // Both are ignored while loading, and once the respective end has been reached.
     Q_INVOKABLE void loadOlder();
     Q_INVOKABLE void loadNewer();
+    // Opens a conversation at one of its messages.
+    Q_INVOKABLE void openAt(const QString &key, qint64 localId);
+    QString recalledStyle() const { return m_recalledStyle; }
+    void setRecalledStyle(const QString &style);
+    QString pictureSpace() const { return m_pictureSpace; }
+    Q_INVOKABLE void measurePictures();
+    Q_INVOKABLE void clearPictures();
     // Goes back to the newest rows, however far away they are. False if they are already here.
     Q_INVOKABLE bool showNewest();
 
@@ -122,6 +133,10 @@ signals:
     void typingChanged();
     void sharingChanged();
     void membersChanged();
+    void recalledStyleChanged();
+    void pictureSpaceChanged();
+    // The message that openAt was asked for is here.
+    void arrived(qint64 localId);
     // The text did not even get into the conversation. It has been put before the draft of the
     // conversation it belongs to; whoever shows that draft has to add it.
     void sendFailed(const QString &conversation, const QString &text);
@@ -138,7 +153,7 @@ private:
         QList<MessageRow> album; // all of them, oldest first, or empty
         bool operator==(const Shown &) const = default;
     };
-    static QList<Shown> joined(const QList<MessageRow> &oldestFirst);
+    QList<Shown> joined(const QList<MessageRow> &oldestFirst) const;
     QVariantMap picture(const MessageRow &row) const;
     void open();
     // Also finds a picture that is part of an album.
@@ -174,6 +189,11 @@ private:
     QSet<qint64> m_revealed;
     bool m_reading = false;
     bool m_tellSeen = true;
+    QString m_recalledStyle = QStringLiteral("ask");
+    QString m_pictureSpace;
+    quint64 m_measuring = 0;
+    quint64 m_clearing = 0;
+    qint64 m_sought = 0;
     bool m_tellTyping = true;
     QTimer m_typing;
     QElapsedTimer m_toldTyping;

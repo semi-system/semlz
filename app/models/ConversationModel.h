@@ -21,6 +21,7 @@ public:
 
     explicit ConversationModel(CoreClient *core = nullptr, QObject *parent = nullptr);
 
+    CoreClient *core() const { return m_core; }
     QString account() const { return m_account; }
     void setAccount(const QString &account);
 

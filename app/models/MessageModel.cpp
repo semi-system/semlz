@@ -56,6 +56,14 @@ MessageModel::MessageModel(CoreClient *core, QObject *parent) : RowModel(parent)
         }
     });
     connect(core, &CoreClient::commandDone, this, [this](quint64 request, int errorCode) {
+        if (request == m_measuring) {
+            m_measuring = 0;
+            m_pictureSpace = sizeText(m_core->takeSize(request));
+            emit pictureSpaceChanged();
+        } else if (request == m_clearing) {
+            m_clearing = 0;
+            measurePictures();
+        }
         if (request == m_membersRequest) {
             m_membersRequest = 0;
             for (const ContactRow &member : m_core->takeMembers(request))
@@ -78,6 +86,14 @@ MessageModel::MessageModel(CoreClient *core, QObject *parent) : RowModel(parent)
         }
         if (request != m_loading)
             return;
+        if (const qint64 sought = std::exchange(m_sought, 0)) {
+            setLoading(0);
+            if (errorCode)
+                open(); // It is gone. The conversation is still worth showing.
+            else
+                emit arrived(sought);
+            return;
+        }
         // A load that brought nothing means there is nothing more in that direction.
         if (!m_changedWhileLoading && m_direction == Direction::Older)
             m_atOldest = true;
@@ -111,6 +127,7 @@ void MessageModel::setConversationKey(const QString &key)
 
 void MessageModel::open()
 {
+    m_sought = 0;
     m_typing.stop();
     emit typingChanged();
     m_toldTyping.invalidate();
@@ -126,6 +143,44 @@ void MessageModel::open()
     m_atNewest = true;
     const bool chosen = m_core && !m_account.isEmpty() && !m_conversationKey.isEmpty();
     setLoading(chosen ? m_core->openConversation(m_account, m_conversationKey) : 0);
+}
+
+void MessageModel::openAt(const QString &key, qint64 localId)
+{
+    if (!m_core)
+        return;
+    if (key != m_conversationKey)
+        setConversationKey(key);
+    m_direction = Direction::None;
+    m_reopened = false;
+    m_atOldest = false;
+    m_atNewest = false;
+    m_sought = localId;
+    setLoading(m_core->openAt(m_account, m_conversationKey, localId));
+}
+
+void MessageModel::setRecalledStyle(const QString &style)
+{
+    if (style == m_recalledStyle)
+        return;
+    m_recalledStyle = style;
+    emit recalledStyleChanged();
+    if (m_core && !m_conversationKey.isEmpty())
+        setRows(m_core->messageWindow(m_account, m_conversationKey));
+    if (!m_rows.isEmpty())
+        emit dataChanged(index(0), index(int(m_rows.size()) - 1));
+}
+
+void MessageModel::measurePictures()
+{
+    if (m_core)
+        m_measuring = m_core->measurePictures(m_account);
+}
+
+void MessageModel::clearPictures()
+{
+    if (m_core)
+        m_clearing = m_core->clearPictures(m_account);
 }
 
 void MessageModel::setReading(bool reading)
@@ -330,7 +385,7 @@ static bool hasContent(const MessageRow &row)
 
 bool MessageModel::isRevealed(const MessageRow &row) const
 {
-    return hasContent(row) && m_revealed.contains(row.localId);
+    return hasContent(row) && (m_recalledStyle == u"show" || m_revealed.contains(row.localId));
 }
 
 // The text with the names in bold, for an element that shows Qt's small set of tags.
@@ -446,7 +501,7 @@ void MessageModel::setRows(const QList<MessageRow> &oldestFirst)
 }
 
 // Pictures of one album that follow each other. One in trouble stays alone, so that it can be repaired.
-QList<MessageModel::Shown> MessageModel::joined(const QList<MessageRow> &oldestFirst)
+QList<MessageModel::Shown> MessageModel::joined(const QList<MessageRow> &oldestFirst) const
 {
     const auto fits = [](const MessageRow &row) {
         return row.kind == MessageKind::Photo && !row.attachment.album.isEmpty() && !row.recalled
@@ -455,6 +510,8 @@ QList<MessageModel::Shown> MessageModel::joined(const QList<MessageRow> &oldestF
     QList<Shown> rows;
     rows.reserve(oldestFirst.size());
     for (const MessageRow &row : oldestFirst) {
+        if (row.recalled && m_recalledStyle == u"hide")
+            continue;
         const bool more = !rows.isEmpty() && fits(row) && fits(rows.last())
             && rows.last().attachment.album == row.attachment.album && rows.last().senderId == row.senderId
             && rows.last().outgoing == row.outgoing;
@@ -585,7 +642,7 @@ QVariant MessageModel::data(const QModelIndex &index, int role) const
     case RevealedRole:
         return isRevealed(*row);
     case RevealableRole:
-        return row->recalled && hasContent(*row);
+        return row->recalled && hasContent(*row) && m_recalledStyle != u"show";
     case SenderNameRole:
         return row->senderName;
     case SenderAvatarRole:

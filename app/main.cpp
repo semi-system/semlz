@@ -1,16 +1,23 @@
 #include "AccountController.h"
+#include "AppIcon.h"
+#include "AutoStart.h"
 #include "Bench.h"
 #include "ContactModel.h"
 #include "ConversationModel.h"
 #include "FramePacing.h"
 #include "LoginController.h"
 #include "MessageModel.h"
+#include "Notifier.h"
 #include "PictureProvider.h"
+#include "Preferences.h"
 #include "RegisterTypes.h"
+#include "Tray.h"
 
 #include <QCommandLineParser>
 #include <QDir>
 #include <QGuiApplication>
+#include <QLocalServer>
+#include <QLocalSocket>
 #include <QLockFile>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
@@ -18,6 +25,7 @@
 #include <QStandardPaths>
 #include <QTimer>
 
+#include <atomic>
 #include <memory>
 
 using namespace Qt::StringLiterals;
@@ -40,6 +48,7 @@ int main(int argc, char *argv[])
     app.setApplicationName(QStringLiteral(APP_ID));
     app.setApplicationDisplayName(QStringLiteral(APP_NAME));
     app.setApplicationVersion(QStringLiteral(APP_VERSION));
+    app.setWindowIcon(appIcon());
 
     QCommandLineParser parser;
     parser.addHelpOption();
@@ -52,12 +61,14 @@ int main(int argc, char *argv[])
     const QCommandLineOption theme(u"theme"_s, u"Giao diện: light, dark, hoặc theo hệ thống."_s, u"tên"_s);
     const QCommandLineOption bench(u"bench"_s, u"Đo hiệu năng, ghi kết quả rồi thoát."_s, u"tệp"_s);
     const QCommandLineOption screen(u"screen"_s, u"Mở trên màn hình thứ mấy, tính từ 1."_s, u"số"_s);
-    parser.addOptions({demo, data, open, screenshot, theme, bench, screen});
+    const QCommandLineOption hidden(u"hidden"_s, u"Mở sẵn ở khay hệ thống."_s);
+    parser.addOptions({demo, data, open, screenshot, theme, bench, screen, hidden});
     parser.process(app);
 
     std::unique_ptr<CoreClient> core;
     std::unique_ptr<QLockFile> lock;
     QString settings;
+    QLocalServer callers; // Whoever starts the application again finds the running one here.
     if (parser.isSet(demo) || parser.isSet(bench)) {
         const QStringList sizes = parser.value(demo).split(u',');
         core = CoreClient::demo(sizes.value(0).toInt(), sizes.value(1).toInt());
@@ -68,10 +79,20 @@ int main(int argc, char *argv[])
             return showNotice(app, u"Không tạo được thư mục dữ liệu: "_s + QDir::toNativeSeparators(folder), parser.value(theme));
         lock = std::make_unique<QLockFile>(QDir(folder).filePath(u"running.lock"_s));
         lock->setStaleLockTime(0); // Only a crash leaves one behind, and then its process is gone.
-        if (!lock->tryLock())
+        const QString address = QStringLiteral(APP_ID) + QString::number(qHash(QDir(folder).canonicalPath()), 16);
+        if (!lock->tryLock()) {
+            QLocalSocket running;
+            running.connectToServer(address);
+            if (running.waitForConnected(2000))
+                return 0; // It comes to the front.
             return showNotice(app, QStringLiteral(APP_NAME) + u" đang chạy rồi."_s, parser.value(theme));
+        }
+        QLocalServer::removeServer(address);
+        callers.setSocketOptions(QLocalServer::UserAccessOption);
+        callers.listen(address);
         core = CoreClient::open(folder);
         settings = QDir(folder).filePath(u"interface.ini"_s);
+        Preferences::instance().keepIn(settings);
     }
     if (!core)
         return showNotice(app, u"Không mở được dữ liệu của %1. Các tệp vẫn còn nguyên."_s.arg(app.applicationDisplayName()), parser.value(theme));
@@ -90,34 +111,111 @@ int main(int argc, char *argv[])
     showCurrent();
     messages.setConversationKey(parser.value(open));
 
-    auto engine = std::make_unique<QQmlApplicationEngine>();
-    engine->addImageProvider(u"media"_s, new PictureProvider(core.get()));
-    engine->setInitialProperties({{u"accounts"_s, QVariant::fromValue(&accounts)},
-                                 {u"login"_s, QVariant::fromValue(&login)},
-                                 {u"contacts"_s, QVariant::fromValue(&contacts)},
-                                 {u"conversations"_s, QVariant::fromValue(&conversations)},
-                                 {u"messages"_s, QVariant::fromValue(&messages)},
-                                 {u"theme"_s, parser.value(theme)},
-                                 {u"passive"_s, parser.isSet(bench) || parser.isSet(screenshot)}});
-    engine->loadFromModule("App", "Main");
-    if (engine->rootObjects().isEmpty())
-        return 1;
+    // Measurements and pictures leave the rest of the desktop alone.
+    const bool passive = parser.isSet(bench) || parser.isSet(screenshot);
+    Preferences &choices = Preferences::instance();
+    std::unique_ptr<QQmlApplicationEngine> engine;
+    std::unique_ptr<Tray> tray = passive ? nullptr : std::make_unique<Tray>();
+    std::atomic<int> frameRate = choices.frameRate();
+    const auto window = [&] {
+        return engine ? qobject_cast<QQuickWindow *>(engine->rootObjects().value(0)) : nullptr;
+    };
+    // The interface exists only while it is seen. Out of sight, only the engine goes on.
+    const auto show = [&] {
+        if (QQuickWindow *shown = window()) {
+            shown->show();
+            shown->raise();
+            shown->requestActivate();
+            return true;
+        }
+        engine = std::make_unique<QQmlApplicationEngine>();
+        engine->addImageProvider(u"media"_s, new PictureProvider(core.get()));
+        engine->setInitialProperties({{u"accounts"_s, QVariant::fromValue(&accounts)},
+                                     {u"login"_s, QVariant::fromValue(&login)},
+                                     {u"contacts"_s, QVariant::fromValue(&contacts)},
+                                     {u"conversations"_s, QVariant::fromValue(&conversations)},
+                                     {u"messages"_s, QVariant::fromValue(&messages)},
+                                     {u"theme"_s, parser.value(theme)},
+                                     {u"passive"_s, passive}});
+        engine->loadFromModule("App", "Main");
+        QQuickWindow *created = window();
+        if (!created)
+            return false;
+        limitFrameRate(created, [&frameRate] { return frameRate.load(); });
+        if (QScreen *target = app.screens().value(parser.value(screen).toInt() - 1)) {
+            created->setScreen(target);
+            QRect frame = created->geometry();
+            frame.moveCenter(target->availableGeometry().center());
+            created->setGeometry(frame);
+        }
+        QObject::connect(created, &QQuickWindow::visibleChanged, &app, [&](bool visible) {
+            if (visible || !tray)
+                return;
+            if (!choices.stayInTray() || !tray->available())
+                return app.quit();
+            // Not from inside the window's own signal.
+            QTimer::singleShot(0, &app, [&] { engine.reset(); });
+        });
+        return true;
+    };
 
-    auto *window = qobject_cast<QQuickWindow *>(engine->rootObjects().first());
-    if (QScreen *target = app.screens().value(parser.value(screen).toInt() - 1)) {
-        window->setScreen(target);
-        QRect frame = window->geometry();
-        frame.moveCenter(target->availableGeometry().center());
-        window->setGeometry(frame);
+    if (tray) {
+        app.setQuitOnLastWindowClosed(false);
+        QObject::connect(tray.get(), &Tray::openChosen, &app, show);
+        QObject::connect(tray.get(), &Tray::quitChosen, &app, &QCoreApplication::quit);
+        QObject::connect(&callers, &QLocalServer::newConnection, &app, [&] {
+            delete callers.nextPendingConnection();
+            show();
+        });
+        setAutoStart(choices.startWithSystem());
     }
+    QObject::connect(&choices, &Preferences::changed, &app, [&, starts = choices.startWithSystem()]() mutable {
+        frameRate = choices.frameRate();
+        if (tray && starts != choices.startWithSystem())
+            setAutoStart(starts = choices.startWithSystem());
+    });
+
+    Notifier notifier(core.get());
+    QString newsAccount, newsKey;
+    const auto updateSight = [&] {
+        notifier.setInSight(accounts.current(), messages.reading() ? messages.conversationKey() : QString());
+    };
+    QObject::connect(&messages, &MessageModel::readingChanged, &notifier, updateSight);
+    QObject::connect(&messages, &MessageModel::conversationKeyChanged, &notifier, updateSight);
+    if (tray) {
+        QObject::connect(&notifier, &Notifier::unreadChanged, tray.get(), [&] { tray->setUnread(notifier.unread()); });
+        QObject::connect(&notifier, &Notifier::arrived, tray.get(),
+                         [&](const QString &account, const QString &key, const QString &title, const QString &text, int others) {
+                             newsAccount = account;
+                             newsKey = key;
+                             if (!choices.notify())
+                                 return;
+                             const QString more = others > 0 ? u"\nvà %1 cuộc trò chuyện khác"_s.arg(others) : QString();
+                             if (choices.notifyContent())
+                                 tray->notify(title.isEmpty() ? app.applicationDisplayName() : title, text + more);
+                             else
+                                 tray->notify(app.applicationDisplayName(), u"Bạn có tin nhắn mới"_s);
+                         });
+        QObject::connect(tray.get(), &Tray::notificationChosen, &app, [&] {
+            accounts.setCurrent(newsAccount);
+            messages.setConversationKey(newsKey);
+            show();
+        });
+    }
+
+    const bool startHidden = parser.isSet(hidden) && tray && tray->available() && !accounts.current().isEmpty();
+    if (!startHidden && !show())
+        return 1;
     if (parser.isSet(screenshot)) {
-        QTimer::singleShot(1500, window, [&, window] {
-            app.exit(window->grabWindow().save(parser.value(screenshot)) ? 0 : 1);
+        QTimer::singleShot(1500, &app, [&] {
+            app.exit(window()->grabWindow().save(parser.value(screenshot)) ? 0 : 1);
         });
     }
     if (parser.isSet(bench)) {
         app.setQuitOnLastWindowClosed(false);
-        startBench(window, conversations, messages, parser.value(bench), [&engine] { engine.reset(); });
+        startBench(window(), conversations, messages, parser.value(bench), [&engine] { engine.reset(); });
     }
-    return app.exec();
+    const int result = app.exec();
+    engine.reset();
+    return result;
 }

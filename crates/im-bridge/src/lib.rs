@@ -16,7 +16,8 @@ use im_engine::{
 use im_model::{AccountId, ConversationId, ErrorCode, Mention, StickerId};
 
 use convert::{
-    account_item, change_item, contact_item, conversation_item, login_item, message_item, parse_key,
+    account_item, change_item, contact_item, conversation_item, hit_item, login_item, message_item,
+    parse_key,
 };
 
 #[cxx::bridge(namespace = "im::ffi")]
@@ -214,6 +215,16 @@ mod ffi {
         url: String,
     }
 
+    struct HitItem {
+        conversation: String,
+        local_id: i64,
+        sender_name: String,
+        outgoing: bool,
+        kind: MessageKind,
+        body: String,
+        ts_ms: i64,
+    }
+
     /// Which stickers to load.
     enum StickerSource {
         Recent,
@@ -332,6 +343,14 @@ mod ffi {
         fn progress(self: &Core, request: u64) -> TransferItem;
         fn cancel(self: &Core, request: u64);
         fn open_conversation(self: &Core, account: &str, conversation: &str) -> u64;
+        /// Like `open_conversation`, but at a certain message.
+        fn open_at(self: &Core, account: &str, conversation: &str, local_id: i64) -> u64;
+        /// `within` is a conversation, or empty for all.
+        fn search(self: &Core, account: &str, words: &str, within: &str) -> u64;
+        fn take_hits(self: &Core, request: u64) -> Vec<HitItem>;
+        fn measure_pictures(self: &Core, account: &str) -> u64;
+        fn take_size(self: &Core, request: u64) -> u64;
+        fn clear_pictures(self: &Core, account: &str) -> u64;
         fn load_older(self: &Core, account: &str, conversation: &str) -> u64;
         fn load_newer(self: &Core, account: &str, conversation: &str) -> u64;
         fn run_test_hook(self: &Core, hook: TestHook) -> u64;
@@ -740,6 +759,37 @@ impl Core {
 
     fn open_conversation(&self, account: &str, conversation: &str) -> RequestId {
         self.command(account, conversation, Engine::open_conversation)
+    }
+
+    fn open_at(&self, account: &str, conversation: &str, local_id: i64) -> RequestId {
+        self.command(account, conversation, |engine, account, id| {
+            engine.open_at(account, id, local_id)
+        })
+    }
+
+    fn search(&self, account: &str, words: &str, within: &str) -> RequestId {
+        self.account_command(account, |engine, account| {
+            engine.search(account, words, parse_key(within).as_ref())
+        })
+    }
+
+    fn take_hits(&self, request: RequestId) -> Vec<ffi::HitItem> {
+        let hits = guard(|| self.engine.take_hits(request)).flatten();
+        let hits = hits.unwrap_or_default().into_iter();
+        hits.map(hit_item).collect()
+    }
+
+    fn measure_pictures(&self, account: &str) -> RequestId {
+        self.account_command(account, Engine::measure_pictures)
+    }
+
+    fn take_size(&self, request: RequestId) -> u64 {
+        let size = guard(|| self.engine.take_size(request)).flatten();
+        size.unwrap_or_default()
+    }
+
+    fn clear_pictures(&self, account: &str) -> RequestId {
+        self.account_command(account, Engine::clear_pictures)
     }
 
     fn load_older(&self, account: &str, conversation: &str) -> RequestId {

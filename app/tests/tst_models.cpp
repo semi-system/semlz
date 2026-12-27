@@ -3,11 +3,15 @@
 #include "ConversationModel.h"
 #include "MessageModel.h"
 #include "Names.h"
+#include "Preferences.h"
+#include "SearchModel.h"
 #include "TimeText.h"
 
 #include <QAbstractItemModelTester>
 #include <QRandomGenerator>
+#include <QSettings>
 #include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QTest>
 
 using namespace Qt::StringLiterals;
@@ -55,6 +59,55 @@ class ModelsTest : public QObject
     Q_OBJECT
 
 private slots:
+    void choicesAreKeptAndOnlyWhatDiffers()
+    {
+        QTemporaryDir folder;
+        const QString file = folder.filePath(u"interface.ini"_s);
+        {
+            QSettings byHand(file, QSettings::IniFormat);
+            byHand.setValue(u"choices/textSize"_s, u"riêng"_s);
+            byHand.setValue(u"choices/frameRate"_s, u"60"_s);
+        }
+        Preferences &choices = Preferences::instance();
+        choices.keepIn(file);
+        QCOMPARE(choices.frameRate(), 60);
+        QCOMPARE(choices.property("textSize").toInt(), 15);
+        choices.setProperty("tellSeen", false);
+        choices.setProperty("theme", u"dark"_s);
+        choices.setProperty("theme", u"system"_s);
+        const QSettings saved(file, QSettings::IniFormat);
+        QCOMPARE(saved.value(u"choices/tellSeen"_s).toString(), u"false"_s);
+        QVERIFY(!saved.contains(u"choices/theme"_s));
+        choices.reset();
+        QVERIFY(choices.property("tellSeen").toBool());
+        QCOMPARE(choices.frameRate(), 0);
+    }
+
+    void foundWordsAreMarked()
+    {
+        QCOMPARE(SearchModel::marked(u"Tuần này họp Dự án <b>"_s, u"du hop"_s), u"Tuần này <b>họp</b> <b>Dự</b> án &lt;b&gt;"_s);
+        QCOMPARE(SearchModel::marked(u"Đường đi"_s, u"duong"_s), u"<b>Đường</b> đi"_s);
+        QCOMPARE(SearchModel::marked(u"xung"_s, u"un"_s), u"xung"_s);
+        const QString far = SearchModel::marked(QString(100, u'a') + u" họp"_s, u"hop"_s);
+        QVERIFY(far.startsWith(u"…") && far.endsWith(u"<b>họp</b>"));
+    }
+
+    void recalledMessagesFollowTheChoice()
+    {
+        MessageModel model;
+        const MessageRow gone{.localId = 1, .body = u"bí mật"_s, .timestamp = 1, .recalled = true};
+        const MessageRow there{.localId = 2, .body = u"còn"_s, .timestamp = 2};
+        const auto body = [&](int row) { return model.index(row).data(MessageModel::BodyRole).toString(); };
+        model.setRows({gone, there});
+        QCOMPARE(body(1), u"Tin nhắn đã được thu hồi"_s);
+        model.setRecalledStyle(u"show"_s);
+        QCOMPARE(body(1), u"bí mật"_s);
+        QVERIFY(!model.index(1).data(MessageModel::RevealableRole).toBool());
+        model.setRecalledStyle(u"hide"_s);
+        model.setRows({gone, there});
+        QCOMPARE(model.rowCount(), 1);
+    }
+
     void contentIsPutInWords()
     {
         QCOMPARE(contentText(MessageKind::Text, u"chữ"_s), u"chữ"_s);

@@ -138,3 +138,23 @@ fn deleting_an_account_removes_its_pictures() {
     world.answer(world.engine().delete_data(&account)).unwrap();
     assert!(!world.folder_of(account).exists());
 }
+
+#[test]
+fn pictures_can_be_measured_and_let_go() {
+    let world = World::new();
+    let account = world.sign_in(ME);
+    let engine = world.engine();
+    let size = || {
+        let request = engine.measure_pictures(&account);
+        world.answer(request).unwrap();
+        engine.take_size(request).unwrap()
+    };
+    assert_eq!(size(), 0);
+    let url = world.server.put_file("a.png", PNG.into());
+    load(&world, account, &url).unwrap();
+    assert!(size() > PNG.len() as u64);
+    world.answer(engine.clear_pictures(&account)).unwrap();
+    assert_eq!(size(), 0);
+    assert_eq!(load(&world, account, &url), Ok((2, 1)));
+    assert_eq!(world.server.file_reads("a.png"), 2);
+}

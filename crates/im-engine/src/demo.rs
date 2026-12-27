@@ -108,7 +108,7 @@ impl DemoSource {
         let open = windows.get(id).map(|w| w.range.clone());
         let range = match (paging, open.clone()) {
             (Paging::Newest, _) => last.saturating_sub(PAGE_SIZE)..last,
-            (_, None) => return Err(ErrorCode::NotFound),
+            (_, None) | (Paging::Around(_), _) => return Err(ErrorCode::NotFound),
             (Paging::Older, Some(Range { start, end })) => {
                 let start = start.saturating_sub(PAGE_SIZE);
                 start..end.min(start + WINDOW_MAX)

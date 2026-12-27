@@ -29,7 +29,7 @@ ListView {
         readonly property int news: current && list.reading ? 0 : unread
 
         width: ListView.view.width
-        height: 68
+        height: Preferences.compactList ? 54 : 68
 
         Rectangle {
             anchors { fill: parent; leftMargin: 8; rightMargin: 8 }
@@ -43,6 +43,8 @@ ListView {
             id: face
             name: row.shownTitle
             source: row.avatar
+            width: Preferences.compactList ? 36 : 44
+            height: width
             anchors { left: parent.left; leftMargin: 18; verticalCenter: parent.verticalCenter }
         }
         Text {

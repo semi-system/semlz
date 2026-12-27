@@ -104,6 +104,17 @@ impl Media {
         stored.await.map_err(|_| ErrorCode::Internal)
     }
 
+    /// How many bytes are kept on this machine.
+    pub(crate) async fn size(self: Arc<Self>) -> u64 {
+        let size = spawn_blocking(move || self.cache.size()).await;
+        size.unwrap_or(0)
+    }
+
+    /// Everything can be fetched again.
+    pub(crate) async fn clear(self: Arc<Self>) {
+        let _ = spawn_blocking(move || self.cache.clear()).await;
+    }
+
     /// Writes the file at the address into a folder, under its name or a similar one that is
     /// free. `progress` hears how much there is so far, and how much there will be, or 0.
     pub(crate) async fn save(

@@ -326,6 +326,45 @@ quint64 CoreClient::openConversation(const QString &account, const QString &conv
     return (*d->core)->open_conversation(Utf8(account), Utf8(conversationKey));
 }
 
+quint64 CoreClient::openAt(const QString &account, const QString &conversationKey, qint64 localId)
+{
+    return (*d->core)->open_at(Utf8(account), Utf8(conversationKey), localId);
+}
+
+quint64 CoreClient::search(const QString &account, const QString &words, const QString &within)
+{
+    return (*d->core)->search(Utf8(account), Utf8(words), Utf8(within));
+}
+
+QList<HitRow> CoreClient::takeHits(quint64 request)
+{
+    QList<HitRow> rows;
+    for (const ffi::HitItem &item : (*d->core)->take_hits(request))
+        rows.append({.conversationKey = toQt(item.conversation),
+                     .localId = item.local_id,
+                     .senderName = toQt(item.sender_name),
+                     .outgoing = item.outgoing,
+                     .kind = toQt(item.kind),
+                     .body = toQt(item.body),
+                     .timestamp = item.ts_ms});
+    return rows;
+}
+
+quint64 CoreClient::measurePictures(const QString &account)
+{
+    return (*d->core)->measure_pictures(Utf8(account));
+}
+
+quint64 CoreClient::takeSize(quint64 request)
+{
+    return (*d->core)->take_size(request);
+}
+
+quint64 CoreClient::clearPictures(const QString &account)
+{
+    return (*d->core)->clear_pictures(Utf8(account));
+}
+
 quint64 CoreClient::loadOlder(const QString &account, const QString &conversationKey)
 {
     return (*d->core)->load_older(Utf8(account), Utf8(conversationKey));

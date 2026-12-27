@@ -133,6 +133,17 @@ struct MessageRow
     bool operator==(const MessageRow &) const = default;
 };
 
+struct HitRow
+{
+    QString conversationKey;
+    qint64 localId = 0;
+    QString senderName;
+    bool outgoing = false;
+    MessageKind kind = MessageKind::Text;
+    QString body;
+    qint64 timestamp = 0;
+};
+
 struct StickerPack
 {
     quint32 id = 0;
@@ -183,6 +194,15 @@ public:
     QList<MessageRow> messageWindow(const QString &account, const QString &conversationKey) const;
 
     quint64 openConversation(const QString &account, const QString &conversationKey);
+    // Like openConversation, but at a certain message.
+    quint64 openAt(const QString &account, const QString &conversationKey, qint64 localId);
+    // Messages with these words, in one conversation or, without a key, in all.
+    quint64 search(const QString &account, const QString &words, const QString &within = {});
+    QList<HitRow> takeHits(quint64 request);
+    // How much space the pictures on this machine take, in bytes.
+    quint64 measurePictures(const QString &account);
+    quint64 takeSize(quint64 request);
+    quint64 clearPictures(const QString &account);
     quint64 loadOlder(const QString &account, const QString &conversationKey);
     quint64 loadNewer(const QString &account, const QString &conversationKey);
 

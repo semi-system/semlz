@@ -27,6 +27,8 @@ ListView {
     readonly property real toNewest: originY + contentHeight - contentY - height
     property bool stay: true // at the newest message, during an update
     property bool jumping: false
+    // The message that was looked for. It is marked for a moment.
+    property var sought
     // A row in the middle of the screen during an update, and where it was.
     property var anchorId
     property real anchorY
@@ -50,6 +52,11 @@ ListView {
         if (Math.abs(moved) > 0.5)
             contentY += moved;
     }
+    Timer {
+        id: found
+        interval: 2500
+        onTriggered: list.sought = undefined
+    }
     function jumpToNewest() {
 
         jumping = model.showNewest();
@@ -60,6 +67,14 @@ ListView {
     onToNewestChanged: loadAtEdges()
     Connections {
         target: list.model
+        function onArrived(localId) {
+            list.stay = false;
+            list.anchorId = undefined;
+            list.forceLayout();
+            list.positionViewAtIndex(list.model.rowOf(localId), ListView.Center);
+            list.sought = localId;
+            found.restart();
+        }
         // An edge reached during a load was ignored, so look again.
         function onLoadingChanged() {
             Qt.callLater(list.loadAtEdges);
@@ -187,7 +202,7 @@ ListView {
             id: bubble
 
             readonly property real room: Math.min(row.width * 0.72, 560) - 28
-            readonly property bool menuFor: menu.active && menu.message.row === row.localId
+            readonly property bool menuFor: (menu.active && menu.message.row === row.localId) || list.sought === row.localId
 
             x: row.outgoing ? row.width - width - 20 : 62
             y: sender.visible ? sender.y + sender.height + 4 : row.start + (row.firstInGroup ? 10 : 3)
@@ -287,7 +302,7 @@ ListView {
                 textFormat: row.styled ? Text.StyledText : Text.PlainText
                 wrapMode: Text.Wrap
                 color: row.supported && !row.hidden ? Theme.text : Theme.dim
-                font { pixelSize: 15; italic: !row.supported || row.hidden }
+                font { pixelSize: Preferences.textSize; italic: !row.supported || row.hidden }
             }
         }
         Loader {

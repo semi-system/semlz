@@ -163,6 +163,18 @@ pub(crate) fn message_item(row: &MessageRow) -> ffi::MessageItem {
     }
 }
 
+pub(crate) fn hit_item((conversation, row): (ConversationId, MessageRow)) -> ffi::HitItem {
+    ffi::HitItem {
+        conversation: key(&conversation),
+        local_id: row.local_id,
+        sender_name: row.sender_name,
+        outgoing: row.outgoing,
+        kind: kind_item(row.kind),
+        body: row.body,
+        ts_ms: row.ts_ms,
+    }
+}
+
 fn kind_item(kind: MessageKind) -> ffi::MessageKind {
     match kind {
         MessageKind::Text => ffi::MessageKind::Text,

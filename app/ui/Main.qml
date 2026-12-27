@@ -20,7 +20,8 @@ Window {
     color: Theme.window
     flags: passive ? Qt.Window | Qt.WindowDoesNotAcceptFocus : Qt.Window
     visible: true
-    Component.onCompleted: Theme.choice = theme
+    // The command line wins over what was chosen before.
+    Binding { Theme.choice: window.theme || Preferences.theme }
 
     Root {
         anchors.fill: parent

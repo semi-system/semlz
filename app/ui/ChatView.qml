@@ -23,6 +23,7 @@ Rectangle {
         return contacts.avatarOf(key) || conversations.avatarOf(key);
     }
     readonly property bool atPeople: rail.section === "people"
+    readonly property bool atSettings: rail.section === "settings"
     readonly property bool chosen: messages.conversationKey !== ""
     readonly property bool signedOut: accounts.status === AccountController.Expired
     readonly property bool ended: signedOut || accounts.status === AccountController.Unavailable
@@ -42,6 +43,14 @@ Rectangle {
             sending.setSource("SendDialog.qml", { files: files, to: title, visible: true });
         sending.active = true;
     }
+    readonly property bool finding: !atPeople && (search.text.trim() !== "" || search.within !== "")
+    function endSearch() {
+        search.clear();
+        search.within = "";
+        contacts.filter = "";
+    }
+    // The list of people has a filter of its own.
+    onAtPeopleChanged: endSearch()
     function chooseFiles(picturesOnly) {
         chooser.picturesOnly = picturesOnly;
         chooser.active = true;
@@ -51,9 +60,14 @@ Rectangle {
     color: Theme.window
 
     Binding {
+        view.messages.tellSeen: Preferences.tellSeen
+        view.messages.tellTyping: Preferences.tellTyping
+        view.messages.recalledStyle: Preferences.recalled
+    }
+    Binding {
         target: view.messages
         property: "reading"
-        value: view.chosen && view.Window.active
+        value: view.chosen && !view.atSettings && view.Window.active
     }
     Rail {
         id: rail
@@ -68,24 +82,62 @@ Rectangle {
 
     Rectangle {
         id: sidebar
+        visible: !view.atSettings
         x: rail.width
         width: Math.min(320, (parent.width - rail.width) * 0.42)
         height: parent.height
         color: Theme.sidebar
 
-        Text {
+        Item {
             id: heading
-            x: 20
+            width: parent.width
             height: 64
-            verticalAlignment: Text.AlignVCenter
-            text: view.atPeople ? "Bạn bè" : "Tin nhắn"
-            color: Theme.text
-            font { pixelSize: 20; weight: Font.DemiBold }
+
+            TextInputField {
+                id: search
+                objectName: "search"
+                visible: !view.atPeople
+                anchors { left: parent.left; right: parent.right; leftMargin: 12; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                implicitHeight: 38
+                placeholderText: "Tìm kiếm"
+                Accessible.name: placeholderText
+                // The conversation to look in, or empty for all.
+                property string within
+                onTextEdited: view.contacts.filter = text
+                Keys.onEscapePressed: view.endSearch()
+            }
+            Text {
+                visible: view.atPeople
+                x: 20
+                height: parent.height
+                verticalAlignment: Text.AlignVCenter
+                text: "Bạn bè"
+                color: Theme.text
+                font { pixelSize: 20; weight: Font.DemiBold }
+            }
+        }
+        Loader {
+            id: results
+            anchors.fill: conversationList
+            active: view.finding
+            sourceComponent: SearchResults {
+                contacts: view.contacts
+                conversations: view.conversations
+                words: search.text
+                within: search.within
+                withinName: view.title
+                onChosen: key => {
+                    view.endSearch();
+                    view.messages.conversationKey = key;
+                }
+                onMessageChosen: (key, localId) => view.messages.openAt(key, localId)
+                onEverywhereChosen: search.within = ""
+            }
         }
         ConversationList {
             id: conversationList
             objectName: "conversations"
-            visible: !view.atPeople
+            visible: !view.atPeople && !view.finding
             anchors { left: parent.left; right: parent.right; top: heading.bottom; bottom: parent.bottom }
             model: view.conversations
             currentKey: view.messages.conversationKey
@@ -105,7 +157,7 @@ Rectangle {
             anchors.centerIn: parent
             width: parent.width - 40
             spacing: 14
-            visible: !view.atPeople && conversationList.count === 0 && view.accounts.complete
+            visible: conversationList.visible && conversationList.count === 0 && view.accounts.complete
 
             Text {
                 width: parent.width
@@ -125,7 +177,7 @@ Rectangle {
         }
         Skeleton {
             anchors.fill: conversationList
-            waiting: !view.atPeople && conversationList.count === 0 && !view.accounts.complete && !view.ended
+            waiting: conversationList.visible && conversationList.count === 0 && !view.accounts.complete && !view.ended
         }
         Rectangle {
             anchors.right: parent.right
@@ -135,7 +187,16 @@ Rectangle {
         }
     }
 
+    Loader {
+        anchors { left: rail.right; right: parent.right; top: parent.top; bottom: parent.bottom }
+        active: view.atSettings
+        sourceComponent: SettingsView {
+            accounts: view.accounts
+            messages: view.messages
+        }
+    }
     Item {
+        visible: !view.atSettings
         anchors { left: sidebar.right; right: parent.right; top: parent.top; bottom: parent.bottom }
 
         StatusBanner {
@@ -173,7 +234,7 @@ Rectangle {
                 }
                 Text {
                     id: name
-                    anchors { left: parent.left; leftMargin: 72; right: parent.right; rightMargin: 20; verticalCenter: parent.verticalCenter; verticalCenterOffset: view.messages.typing ? -9 : 0 }
+                    anchors { left: parent.left; leftMargin: 72; right: seek.left; rightMargin: 12; verticalCenter: parent.verticalCenter; verticalCenterOffset: view.messages.typing ? -9 : 0 }
                     text: view.title
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
@@ -187,6 +248,18 @@ Rectangle {
                     text: "Đang nhập…"
                     color: Theme.dim
                     font.pixelSize: 13
+                }
+                IconButton {
+                    id: seek
+                    objectName: "searchHere"
+                    anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
+                    drawing: "search"
+                    text: "Tìm trong cuộc trò chuyện này"
+                    onClicked: {
+                        rail.section = "chats";
+                        search.within = view.messages.conversationKey;
+                        search.forceActiveFocus();
+                    }
                 }
                 Rectangle {
                     anchors.bottom: parent.bottom

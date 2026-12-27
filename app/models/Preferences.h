@@ -1,0 +1,82 @@
+#pragma once
+
+#include <QObject>
+#include <QVariantMap>
+#include <QtQmlIntegration/qqmlintegration.h>
+
+class QJSEngine;
+class QQmlEngine;
+
+// Every choice a person can make about the application. A new one takes a property here, its default
+// below, and a row on a page of SettingsView; saving and loading go by the list of properties.
+class Preferences : public QObject
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_SINGLETON
+
+    // Looks: "system", "light" or "dark"; the size of message texts in pixels.
+    Q_PROPERTY(QString theme MEMBER m_theme NOTIFY changed)
+    Q_PROPERTY(int textSize MEMBER m_textSize NOTIFY changed)
+    Q_PROPERTY(bool compactList MEMBER m_compactList NOTIFY changed)
+    // Frames per second at most, or 0 for what the display does.
+    Q_PROPERTY(int frameRate MEMBER m_frameRate NOTIFY changed)
+
+    Q_PROPERTY(bool startWithSystem MEMBER m_startWithSystem NOTIFY changed)
+    // Whether closing the window only puts the application away.
+    Q_PROPERTY(bool stayInTray MEMBER m_stayInTray NOTIFY changed)
+
+    Q_PROPERTY(bool notify MEMBER m_notify NOTIFY changed)
+    // Whether notifications show who wrote what.
+    Q_PROPERTY(bool notifyContent MEMBER m_notifyContent NOTIFY changed)
+
+    // Whether Enter sends, or only together with Ctrl.
+    Q_PROPERTY(bool enterSends MEMBER m_enterSends NOTIFY changed)
+
+    // What others learn of us. What we see of them never depends on it.
+    Q_PROPERTY(bool tellSeen MEMBER m_tellSeen NOTIFY changed)
+    Q_PROPERTY(bool tellTyping MEMBER m_tellTyping NOTIFY changed)
+    // Messages that were taken back: "ask" keeps them covered until asked, "show" always shows what
+    // they said, "hide" leaves them out.
+    Q_PROPERTY(QString recalled MEMBER m_recalled NOTIFY changed)
+
+public:
+    // There is one, and it exists before QML asks for it.
+    static Preferences &instance();
+    static Preferences *create(QQmlEngine *, QJSEngine *);
+
+    // Reads the choices from a file and keeps them there from now on. Without a call to it nothing
+    // is saved.
+    void keepIn(const QString &file);
+    Q_INVOKABLE void reset();
+
+    QString theme() const { return m_theme; }
+    int frameRate() const { return m_frameRate; }
+    bool startWithSystem() const { return m_startWithSystem; }
+    bool stayInTray() const { return m_stayInTray; }
+    bool notify() const { return m_notify; }
+    bool notifyContent() const { return m_notifyContent; }
+
+signals:
+    void changed();
+
+private:
+    Preferences();
+    void save() const;
+
+    QString m_theme = QStringLiteral("system");
+    int m_textSize = 15;
+    bool m_compactList = false;
+    int m_frameRate = 0;
+    bool m_startWithSystem = false;
+    bool m_stayInTray = true;
+    bool m_notify = true;
+    bool m_notifyContent = true;
+    bool m_enterSends = true;
+    bool m_tellSeen = true;
+    bool m_tellTyping = true;
+    QString m_recalled = QStringLiteral("ask");
+
+    QString m_file;
+    QVariantMap m_defaults;
+};

@@ -165,6 +165,23 @@ impl Worker {
             });
             return Ok(());
         }
+        if let Paging::Around(local_id) = paging {
+            let rows = store
+                .window_around(&conversation, local_id, PAGE_SIZE)
+                .await
+                .map_err(internal)?;
+            if rows.is_empty() {
+                return Err(ErrorCode::NotFound);
+            }
+            self.show(Window {
+                account,
+                conversation,
+                store,
+                rows: Arc::new(rows),
+                at_newest: false,
+            });
+            return Ok(());
+        }
         let old = self
             .rows_of(account, &conversation)
             .ok_or(ErrorCode::NotFound)?;

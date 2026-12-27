@@ -420,12 +420,12 @@ async fn search_ignores_accents_and_case() {
     ];
     f.store.apply(batch, None).await.unwrap();
     let found = |query: &'static str| {
-        let rows = f.store.search(query, 10);
+        let rows = f.store.search(query, None, 10);
         async move {
             rows.await
                 .unwrap()
                 .into_iter()
-                .map(|r| r.server_id.unwrap())
+                .map(|r| r.1.server_id.unwrap())
                 .collect::<Vec<_>>()
         }
     };
@@ -457,11 +457,11 @@ async fn search_survives_any_input() {
         "👍",
     ] {
         f.store
-            .search(query, 10)
+            .search(query, None, 10)
             .await
             .unwrap_or_else(|e| panic!("{query:?}: {e}"));
     }
-    assert_eq!(f.store.search("a or", 10).await.unwrap().len(), 1);
+    assert_eq!(f.store.search("a or", None, 10).await.unwrap().len(), 1);
 }
 
 #[tokio::test]

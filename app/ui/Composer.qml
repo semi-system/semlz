@@ -263,7 +263,8 @@ Item {
                         event.accepted = true;
                         return;
                     }
-                    if ((event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter) || event.modifiers & Qt.ShiftModifier)
+                    const wanted = Preferences.enterSends ? !(event.modifiers & Qt.ShiftModifier) : event.modifiers & Qt.ControlModifier;
+                    if ((event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter) || !wanted)
                         return;
                     event.accepted = true;
                     // While an input method is composing, Enter belongs to the word.

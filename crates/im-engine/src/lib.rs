@@ -87,6 +87,8 @@ enum Source {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Paging {
     Newest,
+    /// The message with this local id, and its neighbours.
+    Around(i64),
     Older,
     Newer,
 }
@@ -159,6 +161,29 @@ impl Engine {
     /// Past [`WINDOW_MAX`] the oldest messages leave the window.
     pub fn load_newer(&self, account: &AccountId, id: &ConversationId) -> RequestId {
         self.page(account, id, Paging::Newer)
+    }
+
+    /// Like [`Self::open_conversation`], but at a certain message.
+    pub fn open_at(&self, account: &AccountId, id: &ConversationId, local_id: i64) -> RequestId {
+        self.page(account, id, Paging::Around(local_id))
+    }
+
+    /// Looks for messages with these words, in one conversation or in all. Collect them with
+    /// [`Self::take_hits`].
+    pub fn search(
+        &self,
+        account: &AccountId,
+        words: &str,
+        within: Option<&ConversationId>,
+    ) -> RequestId {
+        self.command(|live, request| live.search(request, account, words, within))
+    }
+
+    pub fn take_hits(&self, request: RequestId) -> Option<Vec<(ConversationId, MessageRow)>> {
+        match self.live()?.take_result(request)? {
+            Fetched::Hits(hits) => Some(hits),
+            _ => None,
+        }
     }
 
     /// Oldest first. Empty unless this is an open conversation.
@@ -383,6 +408,24 @@ impl Engine {
             Fetched::Path(path) => Some(path),
             _ => None,
         }
+    }
+
+    /// Finds out how much space the pictures on this machine take. Collect the bytes with
+    /// [`Self::take_size`].
+    pub fn measure_pictures(&self, account: &AccountId) -> RequestId {
+        self.command(|live, request| live.measure_pictures(request, account))
+    }
+
+    pub fn take_size(&self, request: RequestId) -> Option<u64> {
+        match self.live()?.take_result(request)? {
+            Fetched::Size(size) => Some(size),
+            _ => None,
+        }
+    }
+
+    /// Removes the pictures from this machine. They are fetched again when needed.
+    pub fn clear_pictures(&self, account: &AccountId) -> RequestId {
+        self.command(|live, request| live.clear_pictures(request, account))
     }
 
     /// How much of a transfer is done, and how much there is in all, or 0 if nobody knows.

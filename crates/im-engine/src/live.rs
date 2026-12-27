@@ -23,6 +23,9 @@ use crate::stickers::StickerChoice;
 use crate::view::View;
 use crate::{Change, ChangeSet, EngineConfig, LoginId, Paging, RequestId};
 
+/// Whoever looks for something finds it among the first ones or uses other words.
+const HITS: usize = 100;
+
 /// Real accounts. Only this type and [`Registry`] know that there can be several.
 pub(crate) struct Live {
     shared: Arc<Shared>,
@@ -68,6 +71,8 @@ pub(crate) enum Fetched {
     Packs(Vec<StickerPack>),
     Stickers(Vec<StickerId>),
     Members(Vec<Contact>),
+    Hits(Vec<(ConversationId, MessageRow)>),
+    Size(u64),
 }
 
 impl Live {
@@ -435,6 +440,36 @@ impl Live {
                 .choose(&account, &account.http, choice)
                 .await?;
             Ok(Fetched::Stickers(stickers))
+        });
+    }
+
+    pub(crate) fn search(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        words: &str,
+        within: Option<&ConversationId>,
+    ) {
+        let (words, within) = (words.to_owned(), within.cloned());
+        self.start_job(request, account, async move |_, account| {
+            let store = account.store().ok_or(ErrorCode::Unavailable)?;
+            let hits = store.search(&words, within.as_ref(), HITS).await;
+            Ok(Fetched::Hits(hits.map_err(|_| ErrorCode::Internal)?))
+        });
+    }
+
+    pub(crate) fn measure_pictures(&self, request: RequestId, account: &AccountId) {
+        self.start_job(request, account, async |_, account| {
+            let media = account.media().ok_or(ErrorCode::Unavailable)?;
+            Ok(Fetched::Size(media.size().await))
+        });
+    }
+
+    pub(crate) fn clear_pictures(&self, request: RequestId, account: &AccountId) {
+        self.with_account(request, account, async |_, account| {
+            let media = account.media().ok_or(ErrorCode::Unavailable)?;
+            media.clear().await;
+            Ok(())
         });
     }
 

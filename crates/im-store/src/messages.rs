@@ -575,14 +575,44 @@ pub(crate) fn hide(db: &Connection, row: i64) -> Result<Option<ConversationId>, 
 pub(crate) fn search(
     db: &Connection,
     expression: &str,
+    within: Option<&ConversationId>,
     limit: usize,
-) -> Result<Vec<MessageRow>, StoreError> {
+) -> Result<Vec<(ConversationId, MessageRow)>, StoreError> {
+    let within = match within {
+        Some(id) => match find(db, id)? {
+            Some(conversation) => Some(conversation),
+            None => return Ok(Vec::new()),
+        },
+        None => None,
+    };
     let mut query = db.prepare_cached(
         &(select("messages_text t JOIN messages m ON m.id = t.rowid")
-            + "WHERE messages_text MATCH ?1 ORDER BY m.ts_ms DESC, m.id DESC LIMIT ?2"),
+            + "WHERE messages_text MATCH ?1 AND m.recalled = 0 AND (?2 IS NULL OR m.conversation = ?2)
+               ORDER BY m.ts_ms DESC, m.id DESC LIMIT ?3"),
     )?;
-    let rows = query.query_map(params![expression, as_limit(limit)], read_row)?;
-    Ok(rows.collect::<Result<_, _>>()?)
+    let rows = query.query_map(params![expression, within, as_limit(limit)], read_row)?;
+    let rows: Vec<MessageRow> = rows.collect::<Result<_, _>>()?;
+    rows.into_iter()
+        .map(|row| Ok((conversation_of(db, row.local_id)?, row)))
+        .collect()
+}
+
+pub(crate) fn window_around(
+    db: &Connection,
+    id: &ConversationId,
+    row: i64,
+    limit: usize,
+) -> Result<Vec<MessageRow>, StoreError> {
+    let ts_ms: Option<i64> = db
+        .prepare_cached("SELECT ts_ms FROM messages WHERE id = ?1")?
+        .query_row([row], |row| row.get(0))
+        .optional()?;
+    let Some(ts_ms) = ts_ms else {
+        return Ok(Vec::new());
+    };
+    let mut rows = window(db, id, Some((ts_ms, row)), limit / 2)?;
+    rows.extend(window_after(db, id, (ts_ms, row - 1), limit - limit / 2)?);
+    Ok(rows)
 }
 
 pub(crate) fn raw(db: &Connection, row: i64) -> Result<Option<String>, StoreError> {

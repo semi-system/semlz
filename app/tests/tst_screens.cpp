@@ -4,6 +4,7 @@
 #include "LoginController.h"
 #include "MessageModel.h"
 #include "PictureProvider.h"
+#include "Preferences.h"
 #include "RegisterTypes.h"
 
 #include <QClipboard>
@@ -794,6 +795,77 @@ private slots:
         // What was being written has arrived.
         world.core->tellFakeServer(u"write"_s, u"xong"_s);
         QTRY_VERIFY(!world.messages.typing());
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void messagesAreFoundAndVisited()
+    {
+        World world;
+        QVERIFY(world.open());
+        for (int n = 1; n <= 90; ++n)
+            world.core->tellFakeServer(u"write"_s, n == 5 ? u"Tuần này họp dự án dời sang thứ ba"_s : u"tin số %1"_s.arg(n));
+        QTRY_COMPARE_WITH_TIMEOUT(world.newestBody(), u"tin số 90"_s, 10'000);
+        QVERIFY(world.click(u"search"_s));
+        world.type(u"hop du"_s);
+        QTRY_VERIFY(world.find(u"hit"_s));
+        QCOMPARE(world.find(u"hits"_s)->property("count").toInt(), 1);
+        QVERIFY(world.click(u"hit"_s));
+        const auto sought = [&] {
+            for (int row = 0; row < world.messages.rowCount(); ++row) {
+                if (world.messages.index(row).data(MessageModel::BodyRole).toString().startsWith(u"Tuần này họp"))
+                    return row;
+            }
+            return -1;
+        };
+        QTRY_VERIFY(sought() >= 0);
+        QTRY_VERIFY(world.find(u"toNewest"_s));
+        QTest::qWait(150);
+        world.picture(u"found"_s);
+        QVERIFY(world.click(u"toNewest"_s));
+        QTRY_COMPARE(world.newestBody(), u"tin số 90"_s);
+
+        // People as well, and one conversation alone.
+        world.find(u"search"_s)->forceActiveFocus();
+        world.press(Qt::Key_Escape);
+        QTRY_VERIFY(!world.find(u"hits"_s));
+        world.type(u"phuong"_s);
+        QTRY_VERIFY(world.find(u"foundPerson"_s));
+        QVERIFY(world.click(u"foundPerson"_s));
+        QTRY_COMPARE(world.messages.conversationKey(), u"d:1000003"_s);
+        QTRY_VERIFY(!world.find(u"hits"_s));
+        QVERIFY(world.click(u"searchHere"_s));
+        world.type(u"tin"_s);
+        QTRY_VERIFY(world.find(u"searchEverywhere"_s));
+        QTest::qWait(500);
+        QCOMPARE(world.find(u"hits"_s)->property("count").toInt(), 0);
+        QVERIFY(world.click(u"searchEverywhere"_s));
+        QTRY_VERIFY(world.find(u"hits"_s)->property("count").toInt() > 50);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void choicesTakeEffectAtOnce()
+    {
+        World world;
+        QVERIFY(world.open());
+        const auto choice = [](const char *name) { return Preferences::instance().property(name); };
+        QVERIFY(world.click(u"section-settings"_s));
+        QVERIFY(world.click(u"option 20"_s));
+        QCOMPARE(choice("textSize").toInt(), 20);
+        world.picture(u"settings-looks"_s);
+        QVERIFY(world.click(u"page privacy"_s));
+        QVERIFY(world.click(u"tellSeen"_s));
+        QCOMPARE(choice("tellSeen").toBool(), false);
+        QTRY_COMPARE(world.messages.property("tellSeen").toBool(), false);
+        world.picture(u"settings-privacy"_s);
+        for (const QString &page : {u"news"_s, u"messages"_s, u"data"_s, u"about"_s}) {
+            QVERIFY(world.click(u"page "_s + page));
+            QTest::qWait(60);
+            world.picture(u"settings-"_s + page);
+        }
+        QVERIFY(world.click(u"section-chats"_s));
+        QTRY_VERIFY(world.find(u"messageList"_s));
+        world.picture(u"large-text"_s);
+        Preferences::instance().reset();
         QCOMPARE(world.warnings, QStringList());
     }
 

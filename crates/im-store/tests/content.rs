@@ -145,7 +145,7 @@ async fn names_of_files_can_be_searched() {
         ..message(&direct("7"), "1", 1, "Kế hoạch quý 1.pdf")
     };
     f.store.apply(vec![file], None).await.unwrap();
-    assert_eq!(f.store.search("ke hoach", 5).await.unwrap().len(), 1);
+    assert_eq!(f.store.search("ke hoach", None, 5).await.unwrap().len(), 1);
 }
 
 #[tokio::test]
@@ -178,7 +178,7 @@ async fn old_unsupported_messages_get_their_content() {
     );
     assert_eq!(rows[1].attachment, Some(photo()));
     assert_eq!(f.store.conversations().await.unwrap()[0].preview, "Biển");
-    assert_eq!(f.store.search("bien", 5).await.unwrap().len(), 1);
+    assert_eq!(f.store.search("bien", None, 5).await.unwrap().len(), 1);
     assert_eq!(f.store.raw(rows[1].local_id).await.unwrap(), None);
     // The same reader has nothing new to say; a later one may.
     assert!(!f.store.reparse(1, |_| panic!("not again")).await.unwrap());
@@ -322,7 +322,7 @@ async fn a_hidden_message_does_not_come_back() {
     let left = rows(&f.store, &a).await;
     assert_eq!((left.len(), &*left[0].body), (1, "còn"));
     assert_eq!(f.store.conversations().await.unwrap()[0].preview, "còn");
-    assert!(f.store.search("xoa", 5).await.unwrap().is_empty());
+    assert!(f.store.search("xoa", None, 5).await.unwrap().is_empty());
     assert_eq!(f.store.hide(id).await.unwrap(), None);
 }
 
@@ -597,4 +597,50 @@ async fn reading_elsewhere_counts_unless_something_newer_came() {
         .await
         .unwrap();
     assert_eq!(unread().await, 0);
+}
+
+#[tokio::test]
+async fn hits_tell_where_they_are_and_can_be_visited() {
+    let f = fixture();
+    let (a, b) = (direct("7"), group("9"));
+    let many: Vec<_> = (1..=100)
+        .map(|n| message(&a, &n.to_string(), n, &format!("tin {n}")))
+        .collect();
+    f.store.apply(many, None).await.unwrap();
+    f.store
+        .apply(vec![message(&b, "1", 500, "tin nhóm")], None)
+        .await
+        .unwrap();
+    let hits = f.store.search("tin", None, 3).await.unwrap();
+    assert_eq!((&hits[0].0, &hits[1].0, hits.len()), (&b, &a, 3));
+    assert_eq!(f.store.search("tin", Some(&b), 9).await.unwrap().len(), 1);
+    assert!(
+        f.store
+            .search("tin", Some(&direct("8")), 9)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+
+    let id = f.store.search("50", Some(&a), 1).await.unwrap()[0]
+        .1
+        .local_id;
+    let around = f.store.window_around(&a, id, 10).await.unwrap();
+    let bodies: Vec<_> = around.iter().map(|row| &*row.body).collect();
+    assert_eq!(
+        (bodies.len(), bodies[0], bodies[5], bodies[9]),
+        (10, "tin 45", "tin 50", "tin 54")
+    );
+    assert!(
+        f.store
+            .window_around(&a, 9999, 10)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    f.store.mark_recalled(id).await.unwrap();
+    assert!(
+        f.store.search("50", Some(&a), 1).await.unwrap().is_empty(),
+        "taken back"
+    );
 }
