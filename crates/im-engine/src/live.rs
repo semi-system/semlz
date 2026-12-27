@@ -3,7 +3,10 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use im_auth::{LoginState, PhoneLogin, Vault, login_with_password, login_with_qr, new_identity};
+use im_auth::{
+    AccountSettings, LoginState, PhoneLogin, Vault, login_with_password, login_with_qr,
+    new_identity,
+};
 use im_media::{Frame, LocalFile, Picture};
 use im_model::{
     AccountId, Attachment, Contact, Content, ConversationId, ConversationSummary, ErrorCode, Label,
@@ -82,6 +85,7 @@ pub(crate) enum Fetched {
     Members(Vec<Contact>),
     Hits(Vec<(ConversationId, MessageRow)>),
     Size(u64),
+    Settings(AccountSettings),
 }
 
 impl Live {
@@ -352,6 +356,23 @@ impl Live {
             let session = account.session()?;
             let members = im_contacts::fetch_members(&account.http, &session, &group).await?;
             Ok(Fetched::Members(members))
+        });
+    }
+
+    /// Changes them first if `shows_seen` is given.
+    pub(crate) fn account_settings(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        shows_seen: Option<bool>,
+    ) {
+        self.start_job(request, account, async move |_, account| {
+            let (http, session) = (&account.http, account.session()?);
+            let settings = match shows_seen {
+                Some(shows) => im_auth::set_shows_seen(http, &session, shows).await?,
+                None => im_auth::fetch_settings(http, &session).await?,
+            };
+            Ok(Fetched::Settings(settings))
         });
     }
 

@@ -31,6 +31,7 @@ Item {
         target: root.accounts
         function onFailed(task) {
             toast.show(task === AccountController.Deleting ? "Không xóa được dữ liệu. Tài khoản đã đăng xuất, hãy thử xóa lại."
+                       : task === AccountController.ChangingSettings ? "Không đổi được cài đặt. Hãy thử lại."
                        : task === AccountController.SigningOut ? "Không đăng xuất được. Hãy thử lại."
                        : "Vẫn chưa mở được dữ liệu của tài khoản.");
         }

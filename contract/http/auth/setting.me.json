@@ -1,5 +1,5 @@
 {
-  "what": "",
+  "what": "Cài đặt của tài khoản, chung cho mọi thiết bị",
   "seen": "2026-12-27",
   "request": {
     "method": "GET",
@@ -22,5 +22,9 @@
     "setting_show_stranger_msg_directly": 1,
     "show_online_status": false,
     "view_birthday": 0
-  }
+  },
+  "notes": [
+    "Gọi ở máy chủ đăng nhập (`wpa.chat.zalo.me`), dùng khóa phiên như các dịch vụ khác.",
+    "`display_seen_status` là 0 thì tài khoản không gửi và cũng không nhận \"đã xem\"."
+  ]
 }

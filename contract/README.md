@@ -56,6 +56,8 @@ có mẫu, mẫu có dữ liệu trông như thật, hoặc mục lục cũ. `cr
 | [GET /api/login/getLoginInfo](http/auth/login.getLoginInfo.json) | Khóa phiên, danh sách máy chủ, cấu hình | 2026-12-27 | [info.rs](../crates/im-auth/src/info.rs) |
 | [POST /api/login/loginByPasswv2](http/auth/login.loginByPasswv2.json) | Đăng nhập bằng số điện thoại và mật khẩu | chưa | [password.rs](../crates/im-auth/src/password.rs) |
 | [GET /api/login/reqqr](http/auth/login.reqqr.json) | Xin mã QR để đăng nhập | chưa | [qr.rs](../crates/im-auth/src/qr.rs) |
+| [GET /api/setting/me](http/auth/setting.me.json) | Cài đặt của tài khoản, chung cho mọi thiết bị | 2026-12-27 | [settings.rs](../crates/im-auth/src/settings.rs) |
+| [GET /api/setting/update](http/auth/setting.update.json) | Đổi cài đặt của tài khoản | 2026-12-27 | [settings.rs](../crates/im-auth/src/settings.rs) |
 
 ### HTTP, dịch vụ `chat`
 
@@ -165,7 +167,7 @@ có mẫu, mẫu có dữ liệu trông như thật, hoặc mục lục cũ. `cr
 | [0001-1](socket/0001-1.json) | Khung đầu tiên: khóa của kết nối và các hàng đợi | 2026-12-27 | [realtime.rs](../crates/im-chat/src/realtime.rs) |
 | [0002-1](socket/0002-1.json) | Nhịp tim, ta gửi | chưa | [realtime.rs](../crates/im-chat/src/realtime.rs) |
 | [0501-0](socket/0501-0.json) | Tin mới, trò chuyện hai người | 2026-12-27 | [realtime.rs](../crates/im-chat/src/realtime.rs) |
-| [0502-0](socket/0502-0.json) | Người kia đã nhận, đã xem | chưa | [receipts.rs](../crates/im-chat/src/receipts.rs) |
+| [0502-0](socket/0502-0.json) | Người kia đã nhận, đã xem | 2026-12-27 | [receipts.rs](../crates/im-chat/src/receipts.rs) |
 | [0510-1](socket/0510-1.json) | Tin đã lỡ, trò chuyện hai người | 2026-12-27 | [realtime.rs](../crates/im-chat/src/realtime.rs) |
 | [0511-1](socket/0511-1.json) | Tin đã lỡ trong nhóm | 2026-12-27 | [realtime.rs](../crates/im-chat/src/realtime.rs) |
 | [0513-0](socket/0513-0.json) | Hàng đợi khác mà máy chủ liệt kê | 2026-12-27 | [realtime.rs](../crates/im-chat/src/realtime.rs) |
@@ -173,7 +175,7 @@ có mẫu, mẫu có dữ liệu trông như thật, hoặc mục lục cũ. `cr
 | [0518-0](socket/0518-0.json) | Hàng đợi khác mà máy chủ liệt kê | 2026-12-27 | [realtime.rs](../crates/im-chat/src/realtime.rs) |
 | [0521-0](socket/0521-0.json) | Tin mới trong nhóm | chưa | [realtime.rs](../crates/im-chat/src/realtime.rs) |
 | [0601-0](socket/0601-0.json) | Báo việc xong: ảnh, tệp đã sẵn sàng | 2026-12-27 | [realtime.rs](../crates/im-chat/src/realtime.rs), [upload.rs](../crates/im-media/src/upload.rs) |
-| [0602-0](socket/0602-0.json) | Ai đang nhập | chưa | [receipts.rs](../crates/im-chat/src/receipts.rs) |
+| [0602-0](socket/0602-0.json) | Ai đang nhập | 2026-12-27 | [receipts.rs](../crates/im-chat/src/receipts.rs) |
 | [0603-1](socket/0603-1.json) | Những báo việc xong đã lỡ | 2026-12-27 | [realtime.rs](../crates/im-chat/src/realtime.rs) |
 | [0610-1](socket/0610-1.json) | Cảm xúc đã lỡ, trò chuyện hai người | 2026-12-27 | [reactions.rs](../crates/im-chat/src/reactions.rs) |
 | [0611-1](socket/0611-1.json) | Cảm xúc đã lỡ trong nhóm | 2026-12-27 | [reactions.rs](../crates/im-chat/src/reactions.rs) |

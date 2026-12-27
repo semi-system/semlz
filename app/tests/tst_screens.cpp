@@ -905,6 +905,17 @@ private slots:
         QCOMPARE(choice("textSize").toInt(), 20);
         world.picture(u"settings-looks"_s);
         QVERIFY(world.click(u"page privacy"_s));
+        // Kept by the service, unlike the one below.
+        QTRY_VERIFY(world.accounts.settingsKnown());
+        QVERIFY(world.accounts.showsSeen());
+        world.core->tellFakeServer(u"refuse"_s, u"1"_s);
+        QVERIFY(world.click(u"showsSeen"_s));
+        QTRY_COMPARE(world.text(u"toast"_s), u"Không đổi được cài đặt. Hãy thử lại."_s);
+        QVERIFY(world.find(u"showsSeen"_s)->property("checked").toBool());
+        world.core->tellFakeServer(u"refuse"_s, u""_s);
+        QVERIFY(world.click(u"showsSeen"_s));
+        QTRY_VERIFY(!world.accounts.showsSeen());
+        QVERIFY(!world.find(u"showsSeen"_s)->property("checked").toBool());
         QVERIFY(world.click(u"tellSeen"_s));
         QCOMPARE(choice("tellSeen").toBool(), false);
         QTRY_COMPARE(world.messages.property("tellSeen").toBool(), false);

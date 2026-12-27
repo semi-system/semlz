@@ -56,6 +56,13 @@ struct ConversationRow
     bool operator==(const ConversationRow &) const = default;
 };
 
+// What the service keeps about an account, for all of its devices.
+struct AccountSettings
+{
+    bool known = false; // whether they could be had at all
+    bool showsSeen = false;
+};
+
 struct LabelRow
 {
     qint64 id = 0;
@@ -252,6 +259,11 @@ public:
     quint64 setLabel(const QString &account, const QString &conversationKey, qint64 label);
     // Lets the others know that we are writing. Not to be called at every letter.
     quint64 tellTyping(const QString &account, const QString &conversationKey);
+    // Collect them with the same request number. Works once.
+    quint64 loadAccountSettings(const QString &account);
+    // Whether others learn what we have seen, and we what they have. Leads to the settings as they are then.
+    quint64 setShowsSeen(const QString &account, bool shows);
+    AccountSettings takeAccountSettings(quint64 request);
     // Everyone in a group. Collect them with the same request number. Works once.
     quint64 loadMembers(const QString &account, const QString &groupId);
     QList<ContactRow> takeMembers(quint64 request);

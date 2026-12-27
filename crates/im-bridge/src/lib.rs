@@ -40,6 +40,12 @@ mod ffi {
         label: i64,
     }
 
+    struct AccountSettingsItem {
+        /// False if they could not be had. The rest means nothing then.
+        known: bool,
+        shows_seen: bool,
+    }
+
     struct LabelItem {
         id: i64,
         name: String,
@@ -343,6 +349,9 @@ mod ffi {
         fn tell_typing(self: &Core, account: &str, conversation: &str) -> u64;
         fn load_members(self: &Core, account: &str, group: &str) -> u64;
         fn take_members(self: &Core, request: u64) -> Vec<ContactItem>;
+        fn load_account_settings(self: &Core, account: &str) -> u64;
+        fn set_shows_seen(self: &Core, account: &str, shows: bool) -> u64;
+        fn take_account_settings(self: &Core, request: u64) -> AccountSettingsItem;
         fn sign_out(self: &Core, account: &str) -> u64;
         fn reopen(self: &Core, account: &str) -> u64;
         fn delete_data(self: &Core, account: &str) -> u64;
@@ -667,6 +676,24 @@ impl Core {
             .iter()
             .map(contact_item)
             .collect()
+    }
+
+    fn load_account_settings(&self, account: &str) -> RequestId {
+        self.account_command(account, Engine::load_account_settings)
+    }
+
+    fn set_shows_seen(&self, account: &str, shows: bool) -> RequestId {
+        self.account_command(account, |engine, account| {
+            engine.set_shows_seen(account, shows)
+        })
+    }
+
+    fn take_account_settings(&self, request: RequestId) -> ffi::AccountSettingsItem {
+        let settings = guard(|| self.engine.take_account_settings(request)).flatten();
+        ffi::AccountSettingsItem {
+            known: settings.is_some(),
+            shows_seen: settings.is_some_and(|settings| settings.shows_seen),
+        }
     }
 
     fn sign_out(&self, account: &str) -> RequestId {

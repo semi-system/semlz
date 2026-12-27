@@ -88,6 +88,7 @@ struct User {
     /// By `muteType`.
     muted: Vec<(i64, Value)>,
     labels: String,
+    hides_seen: bool,
     cut_after_first_page: bool,
     /// Everything kept for a client that reads its queue.
     queue: Vec<Value>,
@@ -770,6 +771,11 @@ fn arrange(user: &mut User, path: &str, body: &Value) -> Option<Value> {
                 &user.labels
             };
             json!({"labelData": labels, "version": 1, "lastUpdateTime": 1})
+        }
+        "/api/setting/me" => json!({"display_seen_status": i32::from(!user.hides_seen)}),
+        "/api/setting/update" => {
+            user.hides_seen = body["display_seen_status"] == 0;
+            json!("")
         }
         "/api/convlabel/update" => {
             user.labels = body["labelData"].as_str().unwrap().into();

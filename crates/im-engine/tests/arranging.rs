@@ -90,3 +90,34 @@ fn labels_are_known_and_given() {
         .unwrap();
     assert_eq!(of(ANH), None);
 }
+
+#[test]
+fn settings_of_the_account_are_the_servers() {
+    let world = World::new();
+    let account = world.sign_in(ME);
+    let settle = |request| {
+        world.answer(request)?;
+        Ok(world
+            .engine()
+            .take_account_settings(request)
+            .unwrap()
+            .shows_seen)
+    };
+    assert_eq!(
+        settle(world.engine().load_account_settings(&account)),
+        Ok(true)
+    );
+    assert_eq!(
+        settle(world.engine().set_shows_seen(&account, false)),
+        Ok(false)
+    );
+    assert_eq!(
+        settle(world.engine().load_account_settings(&account)),
+        Ok(false)
+    );
+    world.server.refuse_messages(ME, Some(1));
+    assert_eq!(
+        settle(world.engine().set_shows_seen(&account, true)),
+        Err(ErrorCode::Rejected)
+    );
+}

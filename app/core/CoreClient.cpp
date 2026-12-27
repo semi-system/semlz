@@ -501,6 +501,22 @@ quint64 CoreClient::tellTyping(const QString &account, const QString &conversati
     return (*d->core)->tell_typing(Utf8(account), Utf8(conversationKey));
 }
 
+quint64 CoreClient::loadAccountSettings(const QString &account)
+{
+    return (*d->core)->load_account_settings(Utf8(account));
+}
+
+quint64 CoreClient::setShowsSeen(const QString &account, bool shows)
+{
+    return (*d->core)->set_shows_seen(Utf8(account), shows);
+}
+
+AccountSettings CoreClient::takeAccountSettings(quint64 request)
+{
+    const ffi::AccountSettingsItem item = (*d->core)->take_account_settings(request);
+    return {.known = item.known, .showsSeen = item.shows_seen};
+}
+
 quint64 CoreClient::loadMembers(const QString &account, const QString &groupId)
 {
     return (*d->core)->load_members(Utf8(account), Utf8(groupId));
