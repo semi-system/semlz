@@ -437,7 +437,7 @@ fn openh264_is_there_before_anybody_needs_it() {
     let mut world = with_openh264();
     let reads = |world: &World| world.server.file_reads("openh264.bz2");
     wait("it to be fetched", || reads(&world) == 1);
-    let here = world.folder.path().join("openh264").join("openh264");
+    let here = world.folder.path().join("openh264").join("openh264.dll");
     wait("it to be kept", || here.exists());
     world.restart();
     std::thread::sleep(std::time::Duration::from_secs(9));
