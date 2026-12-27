@@ -81,7 +81,7 @@ def main():
         sys.exit("The package lacks " + "; ".join(found))
 
     if found := unwanted(folder):
-        sys.exit("The package contains an embedded browser: " + ", ".join(found))
+        sys.exit("The package has what must not be in it: " + ", ".join(found))
     size = sum(path.stat().st_size for path in folder.rglob("*") if path.is_file())
     print(f"{size / 1048576:.0f} MB in {folder}")
     # An archive keeps the permission to run, which a plain folder loses on its way through CI.

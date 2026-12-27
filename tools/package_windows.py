@@ -128,7 +128,7 @@ def collect(tools, package):
     if found := missing(package):
         sys.exit("The package lacks " + "; ".join(found))
     if found := unwanted(package):
-        sys.exit("The package contains an embedded browser: " + ", ".join(found))
+        sys.exit("The package has what must not be in it: " + ", ".join(found))
     size = sum(path.stat().st_size for path in package.rglob("*") if path.is_file())
     print(f"{package}: {size / 1048576:.0f} MB")
 

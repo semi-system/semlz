@@ -15,7 +15,8 @@ def unwanted(folder):
     files = [path.relative_to(folder) for path in Path(folder).rglob("*") if path.is_file()]
     if not files:
         raise ValueError(f"{folder} has no files, nothing was checked")
-    return [str(path) for path in files if FORBIDDEN.search(str(path))]
+    # Its licence may be there, and has to.
+    return [str(path) for path in files if path.suffix != ".txt" and FORBIDDEN.search(str(path))]
 
 
 if __name__ == "__main__":

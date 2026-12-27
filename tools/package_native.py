@@ -41,7 +41,7 @@ def main():
     shutil.rmtree(bundle)  # The disk image contains it, with its links intact.
 
     if found := unwanted(output):
-        sys.exit("The package contains an embedded browser: " + ", ".join(found))
+        sys.exit("The package has what must not be in it: " + ", ".join(found))
     size = sum(path.stat().st_size for path in output.rglob("*") if path.is_file())
     print(f"{size / 1048576:.0f} MB in {output}")
 
