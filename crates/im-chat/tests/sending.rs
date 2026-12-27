@@ -46,6 +46,7 @@ async fn send_text(
         content,
         quoted: None,
         upload: None,
+        lifetime_ms: 0,
     };
     send(http, session, &message).await
 }
@@ -218,6 +219,7 @@ fn original() -> MessageRow {
         state: MessageState::Sent,
         recalled: false,
         reached: Default::default(),
+        expires_ms: 0,
     }
 }
 
@@ -250,6 +252,7 @@ async fn a_reply_names_the_original() {
             content: &content,
             quoted: Some(&original),
             upload: None,
+            lifetime_ms: 0,
         };
         let sent = send(&client(), &session, &message).await;
         assert!(matches!(sent, SendOutcome::Accepted { .. }));
@@ -289,6 +292,7 @@ async fn a_reply_to_something_gone_still_names_it() {
         content: &content,
         quoted: None,
         upload: None,
+        lifetime_ms: 0,
     };
     send(&client(), &session, &message).await;
     let body = &fake.bodies("/api/message/quote")[0];
@@ -323,6 +327,7 @@ async fn a_sticker_has_its_own_endpoint() {
             content: &content,
             quoted: None,
             upload: None,
+            lifetime_ms: 0,
         };
         let sent = send(&client(), &session, &message).await;
         assert!(matches!(sent, SendOutcome::Accepted { .. }));
@@ -508,6 +513,7 @@ async fn an_uploaded_picture_or_file_becomes_a_message() {
             content,
             quoted: None,
             upload: Some(&upload),
+            lifetime_ms: 0,
         };
         send(&client(), &session, &message).await
     };
@@ -598,6 +604,7 @@ async fn a_recording_is_passed_on_by_its_addresses() {
             content: &content,
             quoted: None,
             upload: Some(&upload),
+            lifetime_ms: 0,
         };
         assert!(matches!(
             send(&client(), &session, &message).await,
@@ -619,5 +626,43 @@ async fn a_recording_is_passed_on_by_its_addresses() {
             expected["visibility"] = json!(0);
         }
         assert_eq!(body, expected);
+    }
+}
+
+#[tokio::test]
+async fn a_message_says_how_long_it_stays() {
+    let (fake, session) = start().await;
+    for path in [DIRECT, GROUP, "/api/message/sticker"] {
+        fake.answer(path, Answer::Data(json!({"msgId": 1})));
+    }
+    let sticker = Content {
+        kind: MessageKind::Sticker,
+        attachment: Some(Attachment {
+            sticker: Some(StickerId {
+                id: 1,
+                category: 2,
+                style: 3,
+            }),
+            ..Attachment::default()
+        }),
+        ..Content::default()
+    };
+    let words = text("một ngày");
+    for (kind, content, path) in [
+        (ConversationKind::Direct, &words, DIRECT),
+        (ConversationKind::Group, &words, GROUP),
+        (ConversationKind::Direct, &sticker, "/api/message/sticker"),
+    ] {
+        let to = to(kind);
+        let message = Outgoing {
+            to: &to,
+            client_id: 99,
+            content,
+            quoted: None,
+            upload: None,
+            lifetime_ms: 86_400_000,
+        };
+        send(&client(), &session, &message).await;
+        assert_eq!(fake.bodies(path)[0]["ttl"], 86_400_000, "{path}");
     }
 }

@@ -1,4 +1,4 @@
-use im_model::{Contact, ConversationId, ConversationKind, ConversationSummary, Label};
+use im_model::{Contact, ConversationId, ConversationKind, ConversationSummary, Hidden, Label};
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::fold::fold;
@@ -83,7 +83,8 @@ pub(crate) fn mark_read(
 pub(crate) fn list(db: &Connection) -> Result<Vec<ConversationSummary>, StoreError> {
     let mut query = db.prepare_cached(
         "SELECT c.kind, c.remote_id, iif(c.title <> '', c.title, c.peer_name), c.preview, c.last_ts_ms,
-                c.unread, m.outgoing, m.sender_name, m.recalled, m.kind, c.avatar, c.pinned, c.muted_until_ms, c.label, c.marked
+                c.unread, m.outgoing, m.sender_name, m.recalled, m.kind, c.avatar, c.pinned, c.muted_until_ms, c.label, c.marked,
+                c.hidden, c.lifetime_ms
          FROM conversations c JOIN messages m ON m.id = c.last_message
          ORDER BY c.pinned = 0, c.pinned, c.last_ts_ms DESC, c.id DESC",
     )?;
@@ -107,6 +108,8 @@ pub(crate) fn list(db: &Connection) -> Result<Vec<ConversationSummary>, StoreErr
             muted_until_ms: row.get(12)?,
             label: row.get(13)?,
             marked: row.get(14)?,
+            hidden: row.get(15)?,
+            lifetime_ms: row.get(16)?,
         })
     })?;
     Ok(rows.collect::<Result<_, _>>()?)
@@ -130,6 +133,43 @@ pub(crate) fn set_marked(db: &Connection, marked: &[ConversationId]) -> Result<(
         let row = find_or_create(db, id)?;
         db.prepare_cached("UPDATE conversations SET marked = 1 WHERE id = ?1")?
             .execute([row])?;
+    }
+    Ok(())
+}
+
+/// These and no others.
+pub(crate) fn set_hidden(db: &Connection, hidden: &Hidden) -> Result<(), StoreError> {
+    db.execute("UPDATE conversations SET hidden = 0 WHERE hidden = 1", [])?;
+    for id in &hidden.conversations {
+        let row = find_or_create(db, id)?;
+        db.prepare_cached("UPDATE conversations SET hidden = 1 WHERE id = ?1")?
+            .execute([row])?;
+    }
+    db.execute("DELETE FROM hidden_pin", [])?;
+    if !hidden.pin.is_empty() {
+        db.execute("INSERT INTO hidden_pin (pin) VALUES (?1)", [&hidden.pin])?;
+    }
+    Ok(())
+}
+
+pub(crate) fn hidden_pin(db: &Connection) -> Result<String, StoreError> {
+    let pin = db.query_row("SELECT pin FROM hidden_pin", [], |row| row.get(0));
+    Ok(pin.optional()?.unwrap_or_default())
+}
+
+/// In these and no others. Messages that are here already stay as long as they were meant to.
+pub(crate) fn set_lifetimes(
+    db: &Connection,
+    lifetimes: &[(ConversationId, i64)],
+) -> Result<(), StoreError> {
+    db.execute(
+        "UPDATE conversations SET lifetime_ms = 0 WHERE lifetime_ms <> 0",
+        [],
+    )?;
+    for (id, lifetime_ms) in lifetimes {
+        let row = find_or_create(db, id)?;
+        db.prepare_cached("UPDATE conversations SET lifetime_ms = ?1 WHERE id = ?2")?
+            .execute([*lifetime_ms, row])?;
     }
     Ok(())
 }

@@ -256,7 +256,7 @@ fn a_cleared_conversation_is_gone_from_here_only() {
     );
     assert_eq!(order(&world, account), [OTHER]);
     let asked = world.server.requests();
-    assert!(!asked.iter().any(|r| r.path.contains("delete")));
+    assert!(!asked.iter().any(|r| r.path.contains("/delete")));
     world.server.push(ME, ANH, "ba");
     wait("the new one", || order(&world, account).len() == 2);
     assert_eq!(world.engine().message_window(&account, &with(ANH)).len(), 1);

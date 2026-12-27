@@ -1539,6 +1539,7 @@ dependencies = [
  "im-model",
  "im-transport",
  "log",
+ "md-5",
  "serde_json",
  "tokio",
  "url",

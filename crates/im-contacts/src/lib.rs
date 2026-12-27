@@ -11,8 +11,8 @@ use im_transport::{AuthorizedSession, HttpClient, Method, Service, ServiceError,
 use serde_json::{Map, Value, json};
 
 pub use arrangement::{
-    Arrangement, LabelChange, change_label, fetch_arrangement, mute, set_label, set_marked,
-    set_pinned,
+    LabelChange, change_label, fetch_arrangement, mute, pin_as_kept, set_hidden, set_hidden_pin,
+    set_label, set_lifetime, set_marked, set_pinned,
 };
 
 pub use groups::{

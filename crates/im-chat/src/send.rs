@@ -32,6 +32,8 @@ pub struct Outgoing<'a> {
     pub quoted: Option<&'a MessageRow>,
     /// Where the server put the picture or file that belongs to it.
     pub upload: Option<&'a Upload>,
+    /// After so many ms it goes away by itself, for everyone. 0 if it stays.
+    pub lifetime_ms: i64,
 }
 
 /// Sends once. Files have to be uploaded first.
@@ -179,6 +181,9 @@ fn request(
         }
         _ => return None,
     };
+    if message.lifetime_ms > 0 || body.get("ttl").is_some() {
+        body["ttl"] = json!(message.lifetime_ms);
+    }
     if body.get("toId").is_none() {
         body[if direct { "toid" } else { "grid" }] = json!(to.remote_id);
     }

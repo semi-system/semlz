@@ -2,8 +2,8 @@ mod common;
 
 use common::{direct, echo, fixture, group, message, person};
 use im_model::{
-    Attachment, Content, ConversationId, Label, Mention, MessageKind, MessageRow, MessageState,
-    Quote, Reached, Reaction, StickerId,
+    Arrangement, Attachment, Content, ConversationId, Label, Mention, MessageKind, MessageRow,
+    MessageState, Quote, Reached, Reaction, StickerId,
 };
 use im_store::{IncomingMessage, Progress, ReactionEvent, Receipt, Shared, Store};
 
@@ -733,7 +733,13 @@ async fn conversations_are_arranged_as_the_user_wants() {
     let pinned = Some(vec![unheard, a.clone()]);
     let muted = Some(vec![(b.clone(), i64::MAX)]);
     f.store
-        .arrange(pinned, muted, Some(labels), Some(vec![a.clone()]))
+        .arrange(Arrangement {
+            pinned,
+            muted,
+            labels: Some(labels),
+            marked: Some(vec![a.clone()]),
+            ..Arrangement::default()
+        })
         .await
         .unwrap();
 
@@ -756,7 +762,10 @@ async fn conversations_are_arranged_as_the_user_wants() {
 
     // Nothing said about the rest leaves it alone.
     f.store
-        .arrange(Some(vec![]), None, None, None)
+        .arrange(Arrangement {
+            pinned: Some(vec![]),
+            ..Arrangement::default()
+        })
         .await
         .unwrap();
     let list = f.store.conversations().await.unwrap();
@@ -814,8 +823,11 @@ async fn a_mark_stays_until_the_conversation_is_opened() {
         .await
         .unwrap();
     f.store.mark_read(&a, None).await.unwrap();
-    let marks = Some(vec![a.clone()]);
-    f.store.arrange(None, None, None, marks).await.unwrap();
+    let marks = Arrangement {
+        marked: Some(vec![a.clone()]),
+        ..Arrangement::default()
+    };
+    f.store.arrange(marks).await.unwrap();
     let summary = f.store.conversations().await.unwrap().remove(0);
     assert_eq!((summary.marked, summary.unread), (true, 0));
     f.store.mark_read(&a, None).await.unwrap();

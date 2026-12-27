@@ -114,6 +114,11 @@ struct User {
     /// By the list they are in, with the time.
     marked: Vec<(String, String, i64)>,
     hides_seen: bool,
+    /// The digits as they are sent, and the conversations behind them.
+    hidden_pin: Value,
+    hidden: Vec<Value>,
+    /// As in `contract/http/conversation/conv.autodelete.getConvers.json`.
+    lifetimes: Vec<Value>,
     /// What is made out in recordings.
     words: Option<String>,
     asked: usize,
@@ -328,6 +333,23 @@ impl TestServer {
     pub fn push_other(&self, uid: &str, from: &str, kind: &str, content: Value) -> String {
         let entry = json!({"msgType": kind, "content": content});
         self.shared.lock().deliver(uid, from, uid, entry)
+    }
+
+    /// Someone sends a text that goes away after so many ms from now.
+    pub fn push_passing(&self, uid: &str, from: &str, text: &str, lifetime_ms: u64) {
+        let now = std::time::UNIX_EPOCH.elapsed().unwrap().as_millis();
+        let entry = json!({"msgType": "webchat", "content": text, "ttl": lifetime_ms,
+            "ts": u64::try_from(now).unwrap()});
+        self.shared.lock().deliver(uid, from, uid, entry);
+    }
+
+    /// How long the texts of the user are meant to stay.
+    pub fn sent_lifetimes(&self, uid: &str) -> Vec<i64> {
+        let requests = self.requests();
+        let sent = requests
+            .iter()
+            .filter(|r| r.cookie_user == uid && r.path == "/api/message/sms");
+        sent.map(|r| r.body["ttl"].as_i64().unwrap()).collect()
     }
 
     /// Someone reacts to a message, or takes that back if `icon` is empty.
@@ -1004,6 +1026,32 @@ fn arrange(user: &mut User, path: &str, body: &Value) -> Option<Value> {
             };
             let lists = json!({"convsUser": of("convsUser"), "convsGroup": of("convsGroup")});
             json!({"data": lists.to_string(), "status": 0})
+        }
+        "/api/hiddenconvers/get-all" => {
+            json!({"pin": user.hidden_pin, "threads": user.hidden})
+        }
+        "/api/hiddenconvers/update-pin" => {
+            user.hidden_pin = body["new_pin"].clone();
+            json!("")
+        }
+        "/api/hiddenconvers/add-remove" => {
+            let list = |name: &str| -> Vec<Value> {
+                serde_json::from_str(body[name].as_str().unwrap()).unwrap()
+            };
+            user.hidden.extend(list("add_threads"));
+            let gone = list("del_threads");
+            user.hidden.retain(|entry| !gone.contains(entry));
+            json!("")
+        }
+        "/api/conv/autodelete/getConvers" => json!({"convers": user.lifetimes}),
+        "/api/conv/autodelete/updateConvers" => {
+            user.lifetimes
+                .retain(|entry| entry["destId"] != body["threadId"]);
+            if body["ttl"] != 0 {
+                user.lifetimes.push(json!({"destId": body["threadId"],
+                    "isGroup": body["isGroup"] == 1, "ttl": body["ttl"], "createdAt": 1}));
+            }
+            json!("")
         }
         "/api/convlabel/update" => {
             user.labels = body["labelData"].as_str().unwrap().into();

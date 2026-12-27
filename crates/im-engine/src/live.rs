@@ -586,6 +586,45 @@ impl Live {
         });
     }
 
+    pub(crate) fn set_hidden(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        id: &ConversationId,
+        hidden: bool,
+    ) {
+        let id = id.clone();
+        self.with_account(request, account, async move |_, account| {
+            account.set_hidden(&id, hidden).await
+        });
+    }
+
+    pub(crate) fn set_hidden_pin(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        old: &str,
+        new: &str,
+    ) {
+        let (old, new) = (old.to_owned(), new.to_owned());
+        self.with_account(request, account, async move |_, account| {
+            account.set_hidden_pin(&old, &new).await
+        });
+    }
+
+    pub(crate) fn set_lifetime(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        id: &ConversationId,
+        lifetime_ms: i64,
+    ) {
+        let id = id.clone();
+        self.with_account(request, account, async move |_, account| {
+            account.set_lifetime(&id, lifetime_ms).await
+        });
+    }
+
     pub(crate) fn clear_conversation(
         &self,
         request: RequestId,

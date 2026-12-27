@@ -540,6 +540,42 @@ impl Engine {
         self.command(|live, request| live.set_marked(request, account, id, marked))
     }
 
+    /// Hides a conversation on every device, or no longer. Fails with `NotFound` as long as there are no
+    /// digits to find it again.
+    pub fn set_hidden(&self, account: &AccountId, id: &ConversationId, hidden: bool) -> RequestId {
+        self.command(|live, request| live.set_hidden(request, account, id, hidden))
+    }
+
+    /// Chooses the four digits that show what is hidden, on every device. Fails with `Rejected` if
+    /// `old` are not the present ones, or `new` are not four digits.
+    pub fn set_hidden_pin(&self, account: &AccountId, old: &str, new: &str) -> RequestId {
+        self.command(|live, request| live.set_hidden_pin(request, account, old, new))
+    }
+
+    pub fn has_hidden_pin(&self, account: &AccountId) -> bool {
+        let account = self.live().and_then(|live| live.account(account));
+        account.is_some_and(|account| account.has_hidden_pin())
+    }
+
+    /// Whether these are the digits that show what is hidden.
+    pub fn opens_hidden(&self, account: &AccountId, digits: &str) -> bool {
+        let account = self.live().and_then(|live| live.account(account));
+        account.is_some_and(|account| account.opens_hidden(digits))
+    }
+
+    /// New messages in the conversation go away for everyone after so many ms, or stay if 0.
+    pub fn set_lifetime(
+        &self,
+        account: &AccountId,
+        id: &ConversationId,
+        lifetime_ms: i64,
+    ) -> RequestId {
+        if lifetime_ms < 0 {
+            return self.reject(ErrorCode::Rejected);
+        }
+        self.command(|live, request| live.set_lifetime(request, account, id, lifetime_ms))
+    }
+
     /// Removes the messages of a conversation from this machine. The others and other devices
     /// keep theirs.
     pub fn clear_conversation(&self, account: &AccountId, id: &ConversationId) -> RequestId {

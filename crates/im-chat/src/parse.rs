@@ -66,6 +66,7 @@ fn parse(
         outgoing,
         live,
         recalls: recalls(entry),
+        lifetime_ms: number(&entry["ttl"]).unwrap_or(0).max(0),
     })
 }
 

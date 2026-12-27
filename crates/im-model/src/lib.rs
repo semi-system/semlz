@@ -12,7 +12,9 @@ mod reminder;
 
 pub use account::{AccountId, ParseAccountIdError};
 pub use board::{BoardItem, Note, Poll, PollOption, PollRules};
-pub use conversation::{Contact, ConversationId, ConversationKind, ConversationSummary, Label};
+pub use conversation::{
+    Arrangement, Contact, ConversationId, ConversationKind, ConversationSummary, Hidden, Label,
+};
 pub use error::ErrorCode;
 pub use group::{GroupInfo, GroupSetting, Member, Role};
 pub use message::{

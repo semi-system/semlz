@@ -191,6 +191,8 @@ impl Demo {
                     pinned: false,
                     muted_until_ms: 0,
                     label: None,
+                    hidden: false,
+                    lifetime_ms: 0,
                 }
             })
             .collect()
@@ -228,6 +230,7 @@ impl Demo {
             state: MessageState::Sent,
             recalled: false,
             reached: Reached::Server,
+            expires_ms: 0,
             mentions: Vec::new(),
             styles: Vec::new(),
         }

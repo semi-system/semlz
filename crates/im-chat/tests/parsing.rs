@@ -132,3 +132,17 @@ fn a_deletion_on_another_device_is_not_a_message() {
     }]});
     assert!(parse_messages(&data, ME, true).is_empty());
 }
+
+#[test]
+fn a_message_may_have_a_lifetime() {
+    let lifetime = |ttl: Value| {
+        let entry = json!({"msgId": "1", "uidFrom": "1000002", "idTo": ME, "ts": 5, "msgType": "webchat",
+            "content": "a", "ttl": ttl});
+        parse_messages(&json!({"msgs": [entry]}), ME, true)[0].lifetime_ms
+    };
+    assert_eq!(lifetime(json!(86_400_000)), 86_400_000);
+    assert_eq!(lifetime(json!("86400000")), 86_400_000);
+    for none in [json!(0), json!(null), json!(-1), json!("x")] {
+        assert_eq!(lifetime(none.clone()), 0, "{none}");
+    }
+}

@@ -15,7 +15,7 @@ const COLUMNS: &str =
     "m.id, m.server_id, m.client_id, m.sender_id, m.sender_name, m.body, m.kind, m.ts_ms,
     m.outgoing, m.state, m.recalled, coalesce(p.avatar, ''),
     iif(m.outgoing = 0 OR m.server_id IS NULL OR k.kind <> 0, 0,
-        (m.ts_ms <= k.seen_ms) + (m.ts_ms <= k.delivered_ms))";
+        (m.ts_ms <= k.seen_ms) + (m.ts_ms <= k.delivered_ms)), m.expires_ms";
 
 /// A query for whole messages, up to where conditions follow. `source` calls them `m`.
 fn select(source: &str) -> String {
@@ -45,7 +45,10 @@ pub(crate) fn apply(
             return Err(StoreError::InvalidMessage);
         }
         let conversation = find_or_create(db, &message.conversation)?;
-        if is_hidden(db, conversation, &message)? || is_cleared(db, conversation, &message)? {
+        if is_hidden(db, conversation, &message)?
+            || is_cleared(db, conversation, &message)?
+            || is_over(&message)
+        {
             continue;
         }
         if let Some(target) = &message.recalls {
@@ -110,6 +113,69 @@ fn is_cleared(
         "SELECT 1 FROM conversations WHERE id = ?1 AND cleared_ms > 0 AND cleared_ms >= ?2",
     )?;
     Ok(query.exists(params![conversation, message.ts_ms])?)
+}
+
+/// Whether its time had passed before it came here.
+fn is_over(message: &IncomingMessage) -> bool {
+    let now = std::time::UNIX_EPOCH.elapsed().unwrap_or_default();
+    let now_ms = i64::try_from(now.as_millis()).unwrap_or(i64::MAX);
+    let end = expiry(message.ts_ms, message.lifetime_ms);
+    end > 0 && end <= now_ms
+}
+
+/// 0 is never.
+fn expiry(ts_ms: i64, lifetime_ms: i64) -> i64 {
+    if lifetime_ms > 0 {
+        ts_ms.saturating_add(lifetime_ms)
+    } else {
+        0
+    }
+}
+
+pub(crate) fn next_expiry(db: &Connection) -> Result<Option<i64>, StoreError> {
+    let mut query =
+        db.prepare_cached("SELECT min(expires_ms) FROM messages WHERE expires_ms > 0")?;
+    Ok(query.query_row([], |row| row.get(0))?)
+}
+
+pub(crate) fn expire(db: &Connection, now_ms: i64) -> Result<Vec<ConversationId>, StoreError> {
+    const OVER: &str = "SELECT id FROM messages WHERE expires_ms > 0 AND expires_ms <= ?1";
+    let conversations: Vec<(i64, i64, String)> = {
+        let mut query = db.prepare_cached(
+            "SELECT DISTINCT c.id, c.kind, c.remote_id FROM messages m JOIN conversations c ON c.id = m.conversation
+             WHERE m.expires_ms > 0 AND m.expires_ms <= ?1",
+        )?;
+        let rows = query.query_map([now_ms], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
+        rows.collect::<Result<_, _>>()?
+    };
+    if conversations.is_empty() {
+        return Ok(Vec::new());
+    }
+    db.execute(
+        "DELETE FROM reactions WHERE (conversation, server_id) IN
+             (SELECT conversation, server_id FROM messages WHERE expires_ms > 0 AND expires_ms <= ?1)",
+        [now_ms],
+    )?;
+    db.execute(
+        &format!("DELETE FROM messages_text WHERE rowid IN ({OVER})"),
+        [now_ms],
+    )?;
+    db.execute(
+        &format!("DELETE FROM messages WHERE id IN ({OVER})"),
+        [now_ms],
+    )?;
+    let mut changed = Vec::new();
+    for (row, kind, remote_id) in conversations {
+        find_latest(db, row)?;
+        db.prepare_cached(
+            "UPDATE conversations SET unread = min(unread, (SELECT count(*) FROM messages
+             WHERE conversation = ?1 AND outgoing = 0 AND quiet = 0)) WHERE id = ?1",
+        )?
+        .execute([row])?;
+        let kind = crate::conversations::kind_from(kind);
+        changed.push(ConversationId { kind, remote_id });
+    }
+    Ok(changed)
 }
 
 /// Removes everything in the conversation. It does not come back, except for what is new.
@@ -339,7 +405,8 @@ fn confirm(
         return Ok(false);
     };
     let mut update = db.prepare_cached(
-        "UPDATE messages SET server_id = ?1, state = ?2, ts_ms = ?3
+        "UPDATE messages SET server_id = ?1, state = ?2, ts_ms = ?3,
+             expires_ms = iif(?6 > 0, ?6, expires_ms)
          WHERE conversation = ?4 AND client_id = ?5 AND outgoing = 1 AND server_id IS NULL RETURNING id",
     )?;
     let sent = state_number(MessageState::Sent);
@@ -349,7 +416,8 @@ fn confirm(
             sent,
             message.ts_ms,
             conversation,
-            client_id.cast_signed()
+            client_id.cast_signed(),
+            expiry(message.ts_ms, message.lifetime_ms),
         ],
         |row| row.get(0),
     );
@@ -368,8 +436,8 @@ fn insert(
 ) -> Result<i64, StoreError> {
     db.prepare_cached(
         "INSERT INTO messages (conversation, server_id, client_id, sender_id, sender_name, body, kind,
-             ts_ms, outgoing, state, raw, quiet)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+             ts_ms, outgoing, state, raw, quiet, expires_ms)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
     )?
     .execute(params![
         conversation,
@@ -384,6 +452,7 @@ fn insert(
         state_number(MessageState::Sent),
         message.raw,
         !message.live,
+        expiry(message.ts_ms, message.lifetime_ms),
     ])?;
     let row = db.last_insert_rowid();
     if message.kind != MessageKind::Unsupported {
@@ -466,13 +535,13 @@ pub(crate) fn insert_outgoing(
 ) -> Result<i64, StoreError> {
     let conversation = find_or_create(db, id)?;
     // At the bottom, where it was typed, even if this computer's clock is behind.
-    let last_ts_ms: i64 = db
-        .prepare_cached("SELECT last_ts_ms FROM conversations WHERE id = ?1")?
-        .query_row([conversation], |row| row.get(0))?;
+    let (last_ts_ms, lifetime_ms): (i64, i64) = db
+        .prepare_cached("SELECT last_ts_ms, lifetime_ms FROM conversations WHERE id = ?1")?
+        .query_row([conversation], |row| Ok((row.get(0)?, row.get(1)?)))?;
     let ts_ms = ts_ms.max(last_ts_ms);
     db.prepare_cached(
-        "INSERT INTO messages (conversation, client_id, sender_id, sender_name, body, kind, ts_ms, outgoing, state)
-         VALUES (?1, ?2, '', '', ?3, ?4, ?5, 1, ?6)",
+        "INSERT INTO messages (conversation, client_id, sender_id, sender_name, body, kind, ts_ms, outgoing, state, expires_ms)
+         VALUES (?1, ?2, '', '', ?3, ?4, ?5, 1, ?6, ?7)",
     )?
     .execute(params![
         conversation,
@@ -481,6 +550,7 @@ pub(crate) fn insert_outgoing(
         kind_number(content.kind),
         ts_ms,
         state_number(MessageState::Sending),
+        expiry(ts_ms, lifetime_ms),
     ])?;
     let row = db.last_insert_rowid();
     index_text(db, row, &content.body)?;
@@ -683,7 +753,7 @@ pub(crate) fn search(
     };
     let mut query = db.prepare_cached(
         &(select("messages_text t JOIN messages m ON m.id = t.rowid")
-            + "WHERE messages_text MATCH ?1 AND m.recalled = 0 AND (?2 IS NULL OR m.conversation = ?2)
+            + "WHERE messages_text MATCH ?1 AND m.recalled = 0 AND iif(?2 IS NULL, k.hidden = 0, m.conversation = ?2)
                ORDER BY m.ts_ms DESC, m.id DESC LIMIT ?3"),
     )?;
     let rows = query.query_map(params![expression, within, as_limit(limit)], read_row)?;
@@ -772,8 +842,8 @@ fn read_row(row: &Row<'_>) -> rusqlite::Result<MessageRow> {
         sender_name: row.get(4)?,
         body: row.get(5)?,
         kind: kind_from(row.get(6)?),
-        attachment: content::read_attachment(row, 13)?,
-        quote: content::read_quote(row, 13)?,
+        attachment: content::read_attachment(row, 14)?,
+        quote: content::read_quote(row, 14)?,
         reactions: Vec::new(),
         ts_ms: row.get(7)?,
         outgoing: row.get(8)?,
@@ -790,6 +860,7 @@ fn read_row(row: &Row<'_>) -> rusqlite::Result<MessageRow> {
             1 => Reached::Device,
             _ => Reached::Eyes,
         },
+        expires_ms: row.get(13)?,
         mentions: Vec::new(),
         styles: Vec::new(),
     })

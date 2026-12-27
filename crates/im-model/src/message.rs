@@ -160,6 +160,8 @@ pub struct MessageRow {
     pub recalled: bool,
     /// How far one of our own messages to a person has got.
     pub reached: Reached,
+    /// When it goes away by itself, or 0.
+    pub expires_ms: i64,
     pub mentions: Vec<Mention>,
     pub styles: Vec<Style>,
 }
