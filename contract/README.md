@@ -95,11 +95,12 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 
 | Sample | What for | Seen for real | Code |
 |---|---|---|---|
-| [POST /api/group/asyncfile/msg](http/file/group.asyncfile.msg.json) | Sends an uploaded file to a group | no | [send.rs](../crates/im-chat/src/send.rs) |
-| [POST /api/group/asyncfile/upload](http/file/group.asyncfile.upload.json) | Uploads a file for a group | no | [upload.rs](../crates/im-media/src/upload.rs) |
-| [POST /api/group/forward](http/file/group.forward.json) | Sends a recording to a group, or passes one on | no | [send.rs](../crates/im-chat/src/send.rs) |
-| [POST /api/group/photo_original/send](http/file/group.photo_original.send.json) | Sends an uploaded picture to a group | no | [send.rs](../crates/im-chat/src/send.rs) |
-| [POST /api/group/voice/upload](http/file/group.voice.upload.json) | Uploads a recording for a group | no | not used yet |
+| [POST /api/group/asyncfile/msg](http/file/group.asyncfile.msg.json) | Sends an uploaded file to a group | 2026-12-27 | [send.rs](../crates/im-chat/src/send.rs) |
+| [POST /api/group/asyncfile/upload](http/file/group.asyncfile.upload.json) | Uploads a file for a group | 2026-12-27 | not used yet |
+| [POST /api/group/forward](http/file/group.forward.json) | Sends a recording to a group, or passes one on | 2026-12-27 | [send.rs](../crates/im-chat/src/send.rs) |
+| [POST /api/group/photo_original/send](http/file/group.photo_original.send.json) | Sends an uploaded picture to a group | 2026-12-27 | [send.rs](../crates/im-chat/src/send.rs) |
+| [POST /api/group/photo_original/upload](http/file/group.photo_original.upload.json) | Uploads a picture for a group | 2026-12-27 | not used yet |
+| [POST /api/group/voice/upload](http/file/group.voice.upload.json) | Uploads a recording for a group | 2026-12-27 | not used yet |
 | [POST /api/message/asyncfile/msg](http/file/message.asyncfile.msg.json) | Sends an uploaded file | 2026-12-27 | [send.rs](../crates/im-chat/src/send.rs) |
 | [POST /api/message/asyncfile/upload](http/file/message.asyncfile.upload.json) | Uploads a file, piece by piece | 2026-12-27 | [upload.rs](../crates/im-media/src/upload.rs) |
 | [POST /api/message/forward](http/file/message.forward.json) | Sends a recording, a video or a contact card by its address | 2026-12-27 | [send.rs](../crates/im-chat/src/send.rs) |
@@ -125,12 +126,12 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 | [POST /api/group/getmg-v2](http/group/group.getmg-v2.json) | Details of groups | 2026-12-27 | [lib.rs](../crates/im-contacts/src/lib.rs) |
 | [GET /api/group/history](http/group/group.history.json) | Older messages of a group | no | [history.rs](../crates/im-chat/src/history.rs) |
 | [POST /api/group/mention](http/group/group.mention.json) | Sends text that mentions someone to a group | no | [send.rs](../crates/im-chat/src/send.rs) |
-| [POST /api/group/quote](http/group/group.quote.json) | Replies to a message in a group | no | [send.rs](../crates/im-chat/src/send.rs) |
-| [POST /api/group/seenv2](http/group/group.seenv2.json) | Tells a group that we have seen a message | no | [receipts.rs](../crates/im-chat/src/receipts.rs) |
-| [POST /api/group/sendmsg](http/group/group.sendmsg.json) | Sends text to a group | no | [send.rs](../crates/im-chat/src/send.rs) |
-| [POST /api/group/sticker](http/group/group.sticker.json) | Sends a sticker to a group | no | [send.rs](../crates/im-chat/src/send.rs) |
-| [POST /api/group/typing](http/group/group.typing.json) | Tells a group that we are typing | no | [receipts.rs](../crates/im-chat/src/receipts.rs) |
-| [POST /api/group/undomsg](http/group/group.undomsg.json) | Recalls a message of ours in a group | no | [remove.rs](../crates/im-chat/src/remove.rs) |
+| [POST /api/group/quote](http/group/group.quote.json) | Replies to a message in a group | 2026-12-27 | [send.rs](../crates/im-chat/src/send.rs) |
+| [POST /api/group/seenv2](http/group/group.seenv2.json) | Tells a group that we have seen a message | 2026-12-27 | [receipts.rs](../crates/im-chat/src/receipts.rs) |
+| [POST /api/group/sendmsg](http/group/group.sendmsg.json) | Sends text to a group | 2026-12-27 | [send.rs](../crates/im-chat/src/send.rs) |
+| [POST /api/group/sticker](http/group/group.sticker.json) | Sends a sticker to a group | 2026-12-27 | [send.rs](../crates/im-chat/src/send.rs) |
+| [POST /api/group/typing](http/group/group.typing.json) | Tells a group that we are typing | 2026-12-27 | [receipts.rs](../crates/im-chat/src/receipts.rs) |
+| [POST /api/group/undomsg](http/group/group.undomsg.json) | Recalls a message of ours in a group | 2026-12-27 | [remove.rs](../crates/im-chat/src/remove.rs) |
 
 ### HTTP, service `group_board`
 
@@ -157,7 +158,7 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 |---|---|---|---|
 | [GET /api/social/friend/getfriends](http/profile/social.friend.getfriends.json) | The list of friends | 2026-12-27 | [lib.rs](../crates/im-contacts/src/lib.rs) |
 | [POST /api/social/friend/getprofiles/v2](http/profile/social.friend.getprofiles.v2.json) | Profiles of some people | 2026-12-27 | not used yet |
-| [POST /api/social/group/members](http/profile/social.group.members.json) | Names and pictures of members of a group | no | [lib.rs](../crates/im-contacts/src/lib.rs) |
+| [POST /api/social/group/members](http/profile/social.group.members.json) | Names and pictures of members of a group | 2026-12-27 | [lib.rs](../crates/im-contacts/src/lib.rs) |
 | [GET /api/social/profile/getmute](http/profile/social.profile.getmute.json) | Silenced conversations | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
 | [POST /api/social/profile/setmute](http/profile/social.profile.setmute.json) | Silences a conversation, or no longer | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
 
@@ -165,7 +166,7 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 
 | Sample | What for | Seen for real | Code |
 |---|---|---|---|
-| [POST /api/group/reaction](http/reaction/group.reaction.json) | Reacts in a group, or takes it back | no | [reactions.rs](../crates/im-chat/src/reactions.rs) |
+| [POST /api/group/reaction](http/reaction/group.reaction.json) | Reacts in a group, or takes it back | 2026-12-27 | [reactions.rs](../crates/im-chat/src/reactions.rs) |
 | [POST /api/message/reaction](http/reaction/message.reaction.json) | Reacts, or takes it back | 2026-12-27 | [reactions.rs](../crates/im-chat/src/reactions.rs) |
 
 ### HTTP, service `sticker`

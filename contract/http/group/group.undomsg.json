@@ -1,21 +1,20 @@
 {
   "what": "Recalls a message of ours in a group",
-  "seen": null,
+  "seen": "2026-12-27",
   "request": {
     "method": "POST",
     "params": {
-      "cliMsgIdUndo": "1001",
-      "clientId": 6,
-      "grid": "7",
-      "imei": "<text 11>",
-      "msgId": "1002",
+      "cliMsgIdUndo": "1700000000359",
+      "clientId": 1700000000405,
+      "grid": "1000000000000000200",
+      "imei": "<text 69>",
+      "msgId": "1000000000360",
       "visibility": 0
     },
     "path": "/api/group/undomsg",
     "service": "group"
   },
-  "notes": [
-    "The request is what Semlz sends to the fake server; there is no real answer yet.",
-    "Short conversation ids (`7`) belong to the fake server."
-  ]
+  "response": {
+    "status": 0
+  }
 }

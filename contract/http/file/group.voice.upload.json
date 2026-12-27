@@ -1,20 +1,20 @@
 {
   "what": "Uploads a recording for a group",
-  "seen": null,
+  "seen": "2026-12-27",
   "request": {
     "method": "POST",
     "params": {
-      "grid": "1000000000000000012",
       "chunkId": 1,
-      "clientId": "1700000000068",
+      "clientId": "1700000000371",
       "duration": 2,
-      "fileName": "<text 9>",
-      "fileSize": 1069,
+      "fileName": "<text 23>",
+      "fileSize": 1372,
       "fileType": "<text 3>",
+      "grid": "1000000000000000200",
       "imei": "<text 69>",
       "isE2EE": 0,
       "totalChunk": 1,
-      "totalSize": 1069
+      "totalSize": 1372
     },
     "path": "/api/group/voice/upload",
     "query": {
@@ -22,8 +22,13 @@
     },
     "service": "file"
   },
+  "response": {
+    "chunkId": 1,
+    "clientFileId": 1700000000371,
+    "fileId": "10000000373",
+    "finished": 1
+  },
   "notes": [
-    "Never called: the group forms come from reference projects.",
     "`type=11` for groups."
   ]
 }

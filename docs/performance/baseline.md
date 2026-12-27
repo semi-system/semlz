@@ -1,5 +1,25 @@
 # Performance measurements
 
+## Milestone 2, near its end
+
+Measured on 2026-12-27 on the same Windows computer, on its 60 Hz display, five runs of the new build and three of one from the morning, before voice messages, videos and languages.
+
+| Figure | Budget | New | Morning |
+|---|---|---|---|
+| Frames per second while scrolling | that of the display | 59.7 | 59.7 |
+| Late frames | 1 % | 0 | 0 |
+| Work per frame, p50 | | 1.2 to 1.9 | 1.2 to 1.3 |
+| Work per frame, p95 | 4 ms | **4.1 to 5.3** | **1.7 to 5.1** |
+| Memory in use | 150 MB | 112 | 100 |
+| Memory in the tray | 60 MB | 60 to 64 | 50 to 53 |
+| Changing the conversation, p95 | 100 ms | 18 to 25 | 17 to 22 |
+
+Windows package: 69 MB unpacked.
+
+- **Work per frame goes over its budget.** The runs of one build differ as much as the builds do, so the newer functions are not shown to be the reason. The costly frames are those in which rows
+  of messages are made, and at 60 Hz twice as many come into view with each frame as at 120 Hz. To be made cheaper: a row consists of too many parts that most messages do not need.
+- Memory grew by about 10 MB, in the tray to the edge of its budget.
+
 ## Milestone 1, with the sign-in and message screens
 
 Measured on 2026-12-26 on the same Windows computer as milestone 0, median of three runs, 120 Hz display. A game was running at the time, so

@@ -1,35 +1,29 @@
 {
   "what": "Sends an uploaded picture to a group",
-  "seen": null,
+  "seen": "2026-12-27",
   "request": {
     "method": "POST",
     "params": {
-      "clientId": "99",
+      "clientId": "1700000000391",
       "desc": "",
-      "extMsgProp": "{\"groupMediaMsg\":{\"groupLayoutId\":\"55\"}}",
-      "grid": "7",
-      "groupLayoutId": "55",
-      "hdSize": "1008",
-      "hdUrl": "https://x.zdn.vn/x",
-      "height": 8,
-      "idInGroup": 1,
-      "imei": "<text 11>",
-      "isGroupLayout": 1,
+      "grid": "1000000000000000204",
+      "hdSize": "10392",
+      "hdUrl": "https://x.zdn.vn/x.jpg",
+      "height": 740,
+      "imei": "<text 69>",
       "jcp": "{\"convertible\":\"<text 3>\"}",
-      "oriUrl": "https://x.zdn.vn/x",
-      "photoId": 77,
-      "rawUrl": "https://x.zdn.vn/x",
-      "thumbUrl": "https://x.zdn.vn/x",
-      "totalItemInGroup": 3,
+      "oriUrl": "https://x.zdn.vn/x.jpg",
+      "photoId": 100000000393,
+      "rawUrl": "https://x.zdn.vn/x.jpg",
+      "thumbUrl": "https://x.zdn.vn/x.jpg",
       "ttl": 0,
-      "width": 12,
+      "width": 1394,
       "zsource": -1
     },
     "path": "/api/group/photo_original/send",
     "service": "file"
   },
-  "notes": [
-    "The request is what Semlz sends to the fake server; there is no real answer yet.",
-    "Short conversation ids (`7`) belong to the fake server."
-  ]
+  "response": {
+    "msgId": "1000000000395"
+  }
 }

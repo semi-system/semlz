@@ -38,5 +38,7 @@ an account that is open in Semlz: both would push each other aside.
 | Passing on a picture, a file and text; a contact card; styled text | Accepted by the service, in one's own notes; not looked at on a phone yet |
 | A picture of a real screen, also with several displays and enlarged ones | |
 | Others see our reactions, "seen" and typing | |
-| Sending into a group, mentioning someone there | |
+| Sending into a group: text, reply, styled text, picture, file, sticker, recording, passing on; reacting, recalling, typing, seen, silencing, pinning, marking | Passed. The official client shows the reply, the bold part, the recalled message and plays the recording |
+| A file that was passed on opens in the official client | Passed |
+| Mentioning someone in a group | |
 | Pictures we send show as an album on the phone | |

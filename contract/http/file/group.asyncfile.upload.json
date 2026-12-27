@@ -1,21 +1,18 @@
 {
   "what": "Uploads a file for a group",
-  "seen": null,
-  "code": [
-    "crates/im-media/src/upload.rs"
-  ],
+  "seen": "2026-12-27",
   "request": {
     "method": "POST",
     "params": {
       "chunkId": 1,
-      "clientId": 99,
-      "fileName": "<text 13>",
-      "grid": "7",
-      "imei": "<text 11>",
+      "clientId": 1700000000398,
+      "fileName": "<text 11>",
+      "grid": "1000000000000000204",
+      "imei": "<text 69>",
       "isE2EE": 0,
       "jxl": 0,
-      "totalChunk": 3,
-      "totalSize": 1000001
+      "totalChunk": 1,
+      "totalSize": 24
     },
     "path": "/api/group/asyncfile/upload",
     "query": {
@@ -23,9 +20,13 @@
     },
     "service": "file"
   },
+  "response": {
+    "chunkId": 1,
+    "clientFileId": 1700000000398,
+    "fileId": "100000000399",
+    "finished": 1
+  },
   "notes": [
-    "The request is what Semlz sends to the fake server; there is no real answer yet.",
-    "Short conversation ids (`7`) belong to the fake server.",
     "`type=11` for groups."
   ]
 }

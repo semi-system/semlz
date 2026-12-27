@@ -243,3 +243,13 @@ fn what_cannot_be_sent_is_refused_as_a_whole() {
         .unwrap();
     s.wait_all(MessageState::Failed);
 }
+
+#[test]
+fn a_path_from_here_is_as_good_as_a_whole_one() {
+    let s = Sender::new();
+    let path = PathBuf::from("Cargo.toml");
+    assert!(path.is_relative() && path.exists());
+    s.send(&[&path], "").unwrap();
+    s.wait_all(MessageState::Sent);
+    assert_eq!(bodies(&s.rows()), ["Cargo.toml"]);
+}

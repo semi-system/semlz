@@ -1,18 +1,33 @@
 {
   "what": "Names and pictures of members of a group",
-  "seen": null,
+  "seen": "2026-12-27",
   "request": {
     "method": "POST",
     "params": {
       "friend_pversion_map": [
-        "<text 6>"
+        "<text 20>",
+        "<text 20>"
       ]
     },
     "path": "/api/social/group/members",
     "service": "profile"
   },
+  "response": {
+    "profiles": {
+      "100000000000000168": {
+        "accountStatus": 0,
+        "avatar": "https://x.zadn.vn/x.jpg",
+        "displayName": "<text 22>",
+        "globalId": "<text 32>",
+        "id": "100000000000000168",
+        "lastUpdateTime": 1700000262,
+        "type": 0,
+        "zaloName": "<text 22>"
+      }
+    },
+    "unchangeds_profile": []
+  },
   "notes": [
-    "The request is what Semlz sends to the fake server; there is no real answer yet.",
     "Each entry of `friend_pversion_map` is `<id>_<version>`."
   ]
 }

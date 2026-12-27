@@ -1,28 +1,26 @@
 {
   "what": "Replies to a message in a group",
-  "seen": null,
+  "seen": "2026-12-27",
   "request": {
     "method": "POST",
     "params": {
-      "clientId": 99,
-      "grid": "7",
-      "imei": "<text 11>",
+      "clientId": 1700000000363,
+      "grid": "1000000000000000200",
+      "imei": "<text 69>",
       "language": "vi",
-      "message": "<text 7>",
-      "qmsg": "<text 4>",
-      "qmsgAttach": "{\"description\":\"\",\"href\":\"https://x.zdn.vn/x.jpg\",\"params\":\"{\\\"fileSize\\\":0,\\\"height\\\":8,\\\"width\\\":12}\",\"thumb\":\"https://x.zdn.vn/x.jpg\",\"title\":\"<text 4>\"}",
-      "qmsgCliId": 1001,
-      "qmsgId": 1002,
-      "qmsgOwner": 1000003,
-      "qmsgTs": 1700000000005,
-      "qmsgType": 32,
+      "message": "<text 19>",
+      "qmsg": "<text 18>",
+      "qmsgCliId": 1700000000359,
+      "qmsgId": 1000000000360,
+      "qmsgOwner": 100000000000000067,
+      "qmsgTs": 1700000000362,
+      "qmsgType": 1,
       "visibility": 0
     },
     "path": "/api/group/quote",
     "service": "group"
   },
-  "notes": [
-    "The request is what Semlz sends to the fake server; there is no real answer yet.",
-    "Short conversation ids (`7`) belong to the fake server."
-  ]
+  "response": {
+    "msgId": "1000000000364"
+  }
 }
