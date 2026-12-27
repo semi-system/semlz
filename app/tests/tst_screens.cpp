@@ -878,6 +878,23 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void aGroupTellsWhoHasSeenAMessage()
+    {
+        World world;
+        QVERIFY(world.open());
+        world.messages.setConversationKey(u"g:9000001"_s);
+        world.messages.send(u"Mai họp lúc 9 giờ nhé"_s);
+        QTRY_COMPARE(world.newestState(), int(MessageRow::Sent));
+        world.core->tellFakeServer(u"see in group"_s, u"1000001,1000002"_s);
+        QTRY_VERIFY(world.text(u"foot"_s).endsWith(u"1 người đã xem"_s));
+        QVERIFY(world.click(u"foot"_s));
+        QTRY_COMPARE(world.text(u"seen 1000002"_s), u"Đỗ Ngọc Ánh"_s);
+        world.picture(u"seen-by"_s);
+        QVERIFY(world.click(u"seen 1000002"_s));
+        QTRY_COMPARE(world.text(u"personName"_s), u"Đỗ Ngọc Ánh"_s);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
     void aNameInATextLeadsToThePerson()
     {
         World world;
@@ -1138,7 +1155,7 @@ private slots:
         const QQuickItem *list = world.find(u"messageList"_s);
         QTest::mouseClick(&world.view, Qt::LeftButton, {}, list->mapToScene({130, list->height() - 60}).toPoint());
         QTRY_VERIFY(world.find(u"viewed"_s));
-        QTRY_VERIFY(world.find(u"letters"_s) && world.find(u"letters"_s)->isEnabled());
+        QTRY_VERIFY(world.find(u"letters"_s) && world.find(u"letters"_s)->property("enabled").toBool());
         const QQuickItem *letters = world.find(u"letters"_s);
         // In points of the picture, as it was made.
         const auto at = [&](qreal x, qreal y) { return letters->mapToScene({x / 340 * letters->width(), y / 170 * letters->height()}).toPoint(); };
@@ -1172,6 +1189,20 @@ private slots:
         QTest::mouseClick(&world.view, Qt::LeftButton, {}, at(330, 5));
         QTRY_VERIFY(!world.find(u"pickedWords"_s));
         QVERIFY(world.find(u"viewer"_s) || world.find(u"viewed"_s));
+        world.press(Qt::Key_Escape);
+        QTRY_VERIFY(!world.find(u"viewed"_s));
+
+        // Whoever has switched it off asks for it.
+        Preferences::instance().setProperty("readPictures", false);
+        QTest::mouseClick(&world.view, Qt::LeftButton, {}, list->mapToScene({130, list->height() - 60}).toPoint());
+        QTRY_VERIFY(world.find(u"readPicture"_s));
+        QTest::qWait(300);
+        QVERIFY(!world.find(u"letters"_s)->property("enabled").toBool());
+        world.picture(u"picture-read"_s);
+        QVERIFY(world.click(u"readPicture"_s));
+        QTRY_VERIFY(world.find(u"letters"_s)->property("enabled").toBool());
+        QVERIFY(!world.find(u"readPicture"_s) && !world.find(u"noWords"_s));
+        Preferences::instance().setProperty("readPictures", true);
         world.press(Qt::Key_Escape);
         QTRY_VERIFY(!world.find(u"viewed"_s));
         QCOMPARE(world.warnings, QStringList());

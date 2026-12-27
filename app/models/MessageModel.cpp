@@ -181,6 +181,16 @@ void MessageModel::openAt(const QString &key, qint64 localId)
     setLoading(m_core->openAt(m_account, m_conversationKey, localId));
 }
 
+QVariantList MessageModel::seenBy(const QStringList &ids) const
+{
+    QVariantList people;
+    for (const QString &id : ids) {
+        const auto known = std::ranges::find_if(m_members, [&](const QVariant &member) { return member.toMap()[u"id"_s] == id; });
+        people.append(known != m_members.end() ? *known : QVariantMap{{u"id"_s, id}, {u"name"_s, QString()}, {u"avatar"_s, QString()}});
+    }
+    return people;
+}
+
 void MessageModel::openQuoted(qint64 localId)
 {
     if (const MessageRow *row = find(localId))
@@ -801,6 +811,8 @@ QVariant MessageModel::data(const QModelIndex &index, int role) const
                                               MessageKind::Voice, MessageKind::Video, MessageKind::Link, MessageKind::Contact};
         return row->onServer && !row->recalled && kinds.contains(row->kind);
     }
+    case SeenByRole:
+        return row->seenBy;
     case ReachedRole:
         return int(row->reached);
     case StyledRole:
@@ -829,7 +841,7 @@ QHash<int, QByteArray> MessageModel::roleNames() const
             {KindRole, "kind"},         {NameRole, "attachmentName"}, {DetailRole, "attachmentDetail"},
             {UrlRole, "url"},           {FaceRole, "face"},           {MomentRole, "moment"},      {BankCardRole, "bankCard"}, {PollRole, "poll"}, {VoiceWordsRole, "voiceWords"},           {QuoteNameRole, "quoteName"}, {QuoteTextRole, "quoteText"},
             {PicturesRole, "pictures"},   {ReactionsRole, "reactions"}, {ProgressRole, "progress"}, {OnServerRole, "onServer"}, {AnswerableRole, "answerable"}, {ForwardableRole, "forwardable"},
-            {ReachedRole, "reached"},   {StyledRole, "styled"}};
+            {ReachedRole, "reached"},   {StyledRole, "styled"}, {SeenByRole, "seenBy"}};
 }
 
 void MessageModel::copyWords(const QString &words)

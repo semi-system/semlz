@@ -48,6 +48,26 @@ fn vietnamese_and_english_are_read_light_and_dark() {
 }
 
 #[test]
+fn a_tall_picture_is_read_in_order() {
+    let (grey, width, height) = picture();
+    // The same chat over and over, as in a long screenshot.
+    let tall = grey.repeat(12);
+    let mut reader = Reader::load().unwrap();
+    let go = AtomicBool::new(false);
+    for _ in 0..2 {
+        let words = reader.read(&tall, width, height * 12, &go).unwrap();
+        let said: Vec<_> = SAID.iter().cycle().take(36).copied().collect();
+        assert_eq!(lines(&words), said);
+        let last = words.last().unwrap();
+        assert!(last.y > 0.95 && last.y + last.height <= 1.0, "{last:?}");
+        assert!(words.windows(2).all(|pair| pair[0].y <= pair[1].y + 0.01));
+    }
+    let stop = AtomicBool::new(true);
+    let stopped = reader.read(&tall, width, height * 12, &stop);
+    assert_eq!(stopped, Err(OcrError::Stopped));
+}
+
+#[test]
 fn what_cannot_be_read_does_no_harm() {
     let mut reader = Reader::load().unwrap();
     let (go, stop) = (AtomicBool::new(false), AtomicBool::new(true));

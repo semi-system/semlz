@@ -231,6 +231,7 @@ impl Demo {
             recalled: false,
             reached: Reached::Server,
             expires_ms: 0,
+            seen_by: vec![],
             mentions: Vec::new(),
             styles: Vec::new(),
         }

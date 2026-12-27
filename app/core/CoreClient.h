@@ -325,7 +325,8 @@ struct MessageRow
     bool onServer = true;    // so that others can find it
     bool answerable = true;
     enum Reached { Server, Device, Eyes };
-    Reached reached = Server; // how far one of ours has got
+    Reached reached = Server; // how far one of ours has got, in groups with anybody
+    QStringList seenBy; // the ids of those who have, in groups
     QList<Mention> mentions;
     QList<Style> styles;
     Attachment attachment;

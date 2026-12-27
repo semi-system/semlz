@@ -308,6 +308,8 @@ mod ffi {
         /// Whether an answer can name it.
         answerable: bool,
         reached: Reached,
+        /// Who has seen it, if it is ours and in a group.
+        seen_by: Vec<String>,
         mentions: Vec<MentionItem>,
         styles: Vec<StyleItem>,
         attachment: AttachmentItem,

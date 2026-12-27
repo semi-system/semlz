@@ -158,8 +158,10 @@ pub struct MessageRow {
     pub state: MessageState,
     /// Its sender took it back. `body` is what it said, or empty if it never reached us.
     pub recalled: bool,
-    /// How far one of our own messages to a person has got.
+    /// How far one of our own messages has got. In groups, how far with anybody.
     pub reached: Reached,
+    /// Who has seen one of our own messages in a group, as far as they let others know.
+    pub seen_by: Vec<String>,
     /// When it goes away by itself, or 0.
     pub expires_ms: i64,
     pub mentions: Vec<Mention>,

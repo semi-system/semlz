@@ -329,6 +329,15 @@ QList<ContactRow> CoreClient::contacts(const QString &account) const
     return rows;
 }
 
+static QStringList toQt(const rust::Vec<rust::String> &texts)
+{
+    QStringList list;
+    list.reserve(qsizetype(texts.size()));
+    for (const rust::String &text : texts)
+        list.append(toQt(text));
+    return list;
+}
+
 static QList<MessageRow> toRows(const rust::Vec<ffi::MessageItem> &items)
 {
     QList<MessageRow> rows;
@@ -349,6 +358,7 @@ static QList<MessageRow> toRows(const rust::Vec<ffi::MessageItem> &items)
                      .reached = item.reached == ffi::Reached::Eyes     ? MessageRow::Eyes
                                 : item.reached == ffi::Reached::Device ? MessageRow::Device
                                                                        : MessageRow::Server,
+                     .seenBy = toQt(item.seen_by),
                      .mentions = toQt(item.mentions),
                      .styles = toQt(item.styles),
                      .attachment = toQt(item.attachment),

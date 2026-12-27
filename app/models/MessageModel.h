@@ -41,7 +41,7 @@ public:
                 OutgoingRole, StateRole, SupportedRole, FirstInGroupRole, LastInGroupRole, DayRole,
                 RecalledRole, RevealedRole, RevealableRole, KindRole, NameRole, DetailRole, UrlRole, FaceRole, MomentRole, BankCardRole, PollRole, VoiceWordsRole,
                 QuoteNameRole, QuoteTextRole, PicturesRole, ReactionsRole, ProgressRole, OnServerRole, AnswerableRole, ForwardableRole,
-                ReachedRole, StyledRole };
+                ReachedRole, StyledRole, SeenByRole };
     // The same order as MessageKind.
     enum Kind { Text, Unsupported, Photo, Sticker, File, Voice, Video, Gif, Link, Notice, Contact, Location, Reminder, BankCard, Drawn, Poll };
     Q_ENUM(Kind)
@@ -110,6 +110,8 @@ public:
     bool typing() const { return m_typing.isActive(); }
     QVariantList members() const { return m_members; }
     Q_INVOKABLE void loadMembers();
+    // As `id`, `name` and `avatar`. Names are empty as long as the members are not known.
+    Q_INVOKABLE QVariantList seenBy(const QStringList &ids) const;
     // To be called whenever the person writes. Tells the others now and then.
     Q_INVOKABLE void wrote();
     bool loading() const { return m_loading != 0; }

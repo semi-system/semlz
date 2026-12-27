@@ -6,8 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use im_media::{Frame, Picture};
 use im_model::ErrorCode;
 use im_ocr::{Reader, Word};
-use tokio::sync::Mutex;
-use tokio::task::spawn_blocking;
+use tokio::sync::{Mutex, oneshot};
 
 /// Larger ones are made smaller first. A page of a book is still read, and in less than a second.
 pub(crate) const LARGEST: Frame = Frame {
@@ -35,15 +34,27 @@ impl Eyes {
         let stop = StopWhenDropped(Arc::default());
         let stopped = stop.0.clone();
         let mut reader = self.0.clone().lock_owned().await;
-        let read = spawn_blocking(move || {
+        let read = move || {
             if reader.is_none() {
                 *reader = Some(Reader::load().map_err(|_| ErrorCode::Unavailable)?);
             }
             let reader = reader.as_mut().ok_or(ErrorCode::Internal)?;
-            let words = reader.read(&grey(&picture), picture.width, picture.height, &stopped);
+            reader.give_way();
+            // The colours take four times as much, and nobody needs them any more.
+            let (width, height) = (picture.width, picture.height);
+            let points = grey(&picture);
+            drop(picture);
+            let words = reader.read(&points, width, height, &stopped);
             words.map_err(|_| ErrorCode::Rejected)
+        };
+        // A thread of its own, because it stays behind all others from then on.
+        let (tell, told) = oneshot::channel();
+        let thread = std::thread::Builder::new().name("eyes".into());
+        let thread = thread.spawn(move || {
+            let _ = tell.send(read());
         });
-        read.await.map_err(|_| ErrorCode::Internal)?
+        thread.map_err(|_| ErrorCode::Internal)?;
+        told.await.map_err(|_| ErrorCode::Internal)?
     }
 
     /// Gives back the memory. The next picture takes a moment longer.

@@ -2,9 +2,9 @@
 
 mod common;
 
-use common::{direct, echo, fixture, message, text};
-use im_model::{Arrangement, ConversationId, Hidden};
-use im_store::{IncomingMessage, Store};
+use common::{direct, echo, fixture, group, message, text};
+use im_model::{Arrangement, ConversationId, Hidden, Reached};
+use im_store::{IncomingMessage, Progress, Receipt, Store};
 
 const DAY_MS: i64 = 24 * 3600 * 1000;
 /// Far from now, so that nothing ends while a test runs.
@@ -131,6 +131,51 @@ async fn our_own_messages_live_as_long_as_the_conversation_says() {
 
     f.store.arrange(living(&direct("8"), DAY_MS)).await.unwrap();
     assert_eq!(f.store.conversations().await.unwrap()[0].lifetime_ms, 0);
+}
+
+#[tokio::test]
+async fn a_group_remembers_who_has_seen_how_much() {
+    let f = fixture();
+    let g = group("9");
+    let ours = |id: &str, ts_ms| {
+        let mut ours = message(&g, id, ts_ms, "chào");
+        ours.outgoing = true;
+        ours
+    };
+    let news = vec![ours("1", 100), message(&g, "2", 200, "ừ"), ours("3", 300)];
+    f.store.apply(news, None).await.unwrap();
+    let seen = |people: &[&str], id: &str| Receipt {
+        conversation: g.clone(),
+        progress: Progress::Seen,
+        people: people.iter().map(|id| (*id).to_owned()).collect(),
+        server_id: Some(id.into()),
+        ts_ms: None,
+    };
+    let by = async || {
+        let rows = f.store.window(&g, None, 9).await.unwrap();
+        let by = rows.into_iter().map(|row| (row.reached, row.seen_by));
+        by.collect::<Vec<_>>()
+    };
+    let some = |people: &[&str]| people.iter().map(|id| (*id).to_owned()).collect::<Vec<_>>();
+    let news = vec![seen(&["7", "8"], "2"), seen(&["7"], "3"), seen(&["7"], "1")];
+    assert_eq!(f.store.apply_receipts(news).await.unwrap(), vec![g.clone()]);
+    assert_eq!(
+        by().await,
+        [
+            (Reached::Eyes, some(&["7", "8"])),
+            // Nobody needs to know who has seen what others wrote.
+            (Reached::Server, vec![]),
+            (Reached::Eyes, some(&["7"])),
+        ]
+    );
+    let again = vec![seen(&["7"], "3")];
+    assert!(f.store.apply_receipts(again).await.unwrap().is_empty());
+    f.store.close().await.unwrap();
+    let path = f.folder.path().join("store.db");
+    im_store::testing::back_to_version_9(&path, &f.key);
+    let store = Store::open(&path, &f.key).unwrap();
+    let rows = store.window(&g, None, 9).await.unwrap();
+    assert!(rows.iter().all(|row| row.seen_by.is_empty()));
 }
 
 #[tokio::test]
