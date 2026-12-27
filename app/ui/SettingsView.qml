@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import QtQuick.Dialogs
 
 // All choices, by subject. A new one is a row on a page here and a property of Preferences.
 Item {
@@ -541,6 +542,43 @@ Item {
                 objectName: "historyFileCard"
                 keeper: settings.historyFile
                 ready: settings.accounts.status === AccountController.Online
+            }
+            SettingRow {
+                title: Words.of("settings.downloads")
+                detail: {
+                    Preferences.downloads; // Whenever it changes.
+                    return Preferences.downloadPlace();
+                }
+                Row {
+                    spacing: 8
+                    ActionButton {
+                        objectName: "usualDownloads"
+                        visible: Preferences.downloads !== ""
+                        implicitHeight: 34
+                        text: Words.of("settings.downloads.usual")
+                        onClicked: Preferences.downloads = ""
+                    }
+                    ActionButton {
+                        objectName: "chooseDownloads"
+                        implicitHeight: 34
+                        text: Words.of("settings.downloads.choose")
+                        onClicked: folders.active = true
+                    }
+                }
+            }
+            Loader {
+                id: folders
+                visible: false
+                active: false
+                sourceComponent: FolderDialog {
+                    title: Words.of("settings.downloads")
+                    onAccepted: {
+                        Preferences.setDownloadFolder(selectedFolder);
+                        folders.active = false;
+                    }
+                    onRejected: folders.active = false
+                }
+                onLoaded: item.open()
             }
             SettingRow {
                 title: Words.of("settings.pictures")

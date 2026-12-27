@@ -1245,7 +1245,7 @@ private slots:
         picture(u"call-video-both"_s);
         press(u"callTape"_s);
         QTRY_VERIFY(!world.call.taping());
-        QTRY_VERIFY(hint().startsWith(u"Đã lưu trong thư mục tải về: Đỗ Ngọc Ánh "));
+        QTRY_VERIFY(hint().startsWith(u"Đã lưu: Đỗ Ngọc Ánh "));
         const QString kept = world.core->call().tapeFile;
         QVERIFY(kept.endsWith(u".mp4") && QFileInfo(kept).size() > 10'000);
         QFile::remove(kept);
@@ -1452,6 +1452,17 @@ private slots:
         QVERIFY2(QFileInfo(path).fileName().startsWith(u"Zalo ") && path.endsWith(u".png"), qPrintable(path));
         QCOMPARE(QImage(path).size(), QSize(600, 900));
         QVERIFY(QFile::remove(path));
+        // Somewhere else, as long as that is there.
+        Preferences &choices = Preferences::instance();
+        const QTemporaryDir other;
+        choices.setDownloadFolder(QUrl::fromLocalFile(other.path()));
+        QVERIFY(world.click(u"savePicture"_s));
+        QTRY_COMPARE(saved.size(), 2);
+        QCOMPARE(QFileInfo(saved[1][0].toString()).absolutePath(), QFileInfo(other.path()).absoluteFilePath());
+        QTRY_VERIFY(world.text(u"toast"_s).endsWith(QFileInfo(other.path()).fileName()));
+        choices.setProperty("downloads", u"/nowhere/at/all"_s);
+        QCOMPARE(choices.downloadFolder(), QStandardPaths::writableLocation(QStandardPaths::DownloadLocation));
+        choices.setProperty("downloads", QString());
         QStandardPaths::setTestModeEnabled(false);
         world.press(Qt::Key_Escape);
         QTRY_VERIFY(!world.find(u"viewed"_s));
@@ -2229,6 +2240,7 @@ private slots:
         QVERIFY(world.click(u"page data"_s));
         QCOMPARE(choice("logDays").toInt(), 14);
         QVERIFY(world.click(u"option 30"_s));
+        world.find(u"settingsScroll"_s)->setProperty("contentY", 200);
         QVERIFY(world.click(u"option 50"_s));
         QCOMPARE(choice("logDays").toInt(), 30);
         QCOMPARE(choice("logSize").toInt(), 50);

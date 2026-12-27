@@ -1,8 +1,12 @@
 #include "Preferences.h"
 
+#include <QDir>
+#include <QFileInfo>
 #include <QMetaProperty>
 #include <QQmlEngine>
 #include <QSettings>
+#include <QStandardPaths>
+#include <QUrl>
 
 using namespace Qt::StringLiterals;
 
@@ -67,6 +71,25 @@ void Preferences::save() const
         else
             saved.setValue(Group + name, value);
     });
+}
+
+QString Preferences::downloadFolder() const
+{
+    // A drive may have been taken away.
+    return !m_downloads.isEmpty() && QFileInfo(m_downloads).isDir()
+        ? m_downloads
+        : QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
+}
+
+QString Preferences::downloadPlace() const
+{
+    return QDir::toNativeSeparators(downloadFolder());
+}
+
+void Preferences::setDownloadFolder(const QUrl &folder)
+{
+    if (folder.isLocalFile())
+        setProperty("downloads", folder.toLocalFile());
 }
 
 void Preferences::reset()

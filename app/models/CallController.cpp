@@ -3,13 +3,13 @@
 #include "ContentText.h"
 #include "Language.h"
 #include "PictureProvider.h"
+#include "Preferences.h"
 
 #include <QDateTime>
 #include <QDesktopServices>
 #include <QFile>
 #include <QFileInfo>
 #include <QRegularExpression>
-#include <QStandardPaths>
 #include <QUrl>
 
 #include <algorithm>
@@ -188,7 +188,7 @@ void CallController::tape(bool on)
     static const QRegularExpression forbidden(u"[\\x00-\\x1f\\\\/:*?\"<>|]"_s);
     const QString who = (m_name.isEmpty() ? words(u"call.title"_s) : m_name.left(60)).replace(forbidden, u"_"_s).trimmed();
     const QString when = QDateTime::currentDateTime().toString(u"yyyy-MM-dd HH.mm"_s);
-    const QString folder = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
+    const QString folder = Preferences::instance().downloadFolder();
     m_core->tapeCall(u"%1/%2 %3"_s.arg(folder, who, when));
 }
 

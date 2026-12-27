@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QObject>
+#include <QUrl>
 #include <QVariantMap>
 #include <QtQmlIntegration/qqmlintegration.h>
 
@@ -44,6 +45,8 @@ class Preferences : public QObject
 
     // Whether to ask once a day if there is a newer version.
     Q_PROPERTY(bool lookForUpdates MEMBER m_lookForUpdates NOTIFY changed)
+    // Where files go that are saved, and calls that are kept. Empty is where the system wants downloads.
+    Q_PROPERTY(QString downloads MEMBER m_downloads NOTIFY changed)
     // How much of the log is kept: so many days, and so many megabytes.
     Q_PROPERTY(int logDays MEMBER m_logDays READ logDays NOTIFY changed)
     Q_PROPERTY(int logSize MEMBER m_logSize READ logSize NOTIFY changed)
@@ -74,6 +77,12 @@ public:
     // is saved.
     void keepIn(const QString &file);
     Q_INVOKABLE void reset();
+
+    // The chosen folder for files, or the usual one while that is not there.
+    Q_INVOKABLE QString downloadFolder() const;
+    // The same as somebody would read it.
+    Q_INVOKABLE QString downloadPlace() const;
+    Q_INVOKABLE void setDownloadFolder(const QUrl &folder);
 
     QString language() const { return m_language; }
     QString theme() const { return m_theme; }
@@ -114,6 +123,7 @@ private:
     bool m_startWithSystem = false;
     bool m_stayInTray = true;
     bool m_lookForUpdates = true;
+    QString m_downloads;
     int m_logDays = 14;
     int m_logSize = 2;
     bool m_notify = true;
