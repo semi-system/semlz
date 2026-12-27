@@ -5,6 +5,7 @@ mod common;
 use common::{ANH, World, wait, with};
 use im_engine::AccountStatus;
 use im_model::{AccountId, ConversationSummary, ErrorCode};
+use serde_json::json;
 
 const ME: &str = "1000001";
 const OTHER: &str = "1000003";
@@ -110,4 +111,22 @@ fn our_messages_live_as_long_as_the_conversation_says() {
     wait("the second one", || {
         world.server.sent_lifetimes(ME) == [DAY_MS, 0]
     });
+}
+
+#[test]
+fn what_was_hidden_elsewhere_while_we_were_offline_is_hidden_here() {
+    let world = World::new();
+    let account = written_to(&world);
+    assert!(!of_anh(&world, account).hidden);
+    world.server.refuse_sockets(ME, true);
+    world.server.drop_sockets(ME);
+    world.wait_status(account, AccountStatus::Offline);
+    let threads = json!([{"thread_id": ANH, "is_group": 0}]).to_string();
+    let body = json!({"add_threads": threads, "del_threads": "[]"});
+    // The news of it reaches nobody.
+    let path = "/api/hiddenconvers/add-remove";
+    world.server.arrange_elsewhere(ME, path, &body, "hidden");
+    world.server.refuse_sockets(ME, false);
+    world.wait_status(account, AccountStatus::Online);
+    wait("it to be hidden", || of_anh(&world, account).hidden);
 }

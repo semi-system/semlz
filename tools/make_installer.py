@@ -28,7 +28,7 @@ def main():
     target = output / f"{name}-{version()}-windows-x86_64-setup.exe"
     size = sum(path.stat().st_size for path in source.rglob("*") if path.is_file())
     values = {
-        "NAME": name, "ID": branding("APP_ID"), "VERSION": version(), "SOURCE": source, "TARGET": target,
+        "NAME": name, "ID": branding("APP_ID"), "PUBLISHER": branding("APP_PUBLISHER"), "VERSION": version(), "SOURCE": source, "TARGET": target,
         "ICON": ROOT / "packaging/icon.ico", "PAGE": PAGE, "SIZE_KB": size // 1024,
     }
     program = shutil.which("makensis") or r"C:\Program Files (x86)\NSIS\makensis.exe"

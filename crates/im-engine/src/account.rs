@@ -693,6 +693,7 @@ impl Account {
 
     /// Turns what the connection reports into what the interface sees.
     async fn follow(&self, mut news: mpsc::Receiver<RealtimeEvent>) {
+        let mut was_online = false;
         while let Some(event) = news.recv().await {
             let mut changed = Vec::new();
             let mut next = Some(event);
@@ -703,7 +704,12 @@ impl Account {
                         self.set_status(AccountStatus::Connecting)
                     }
                     RealtimeEvent::Link(LinkState::Online) => {
-                        self.set_status(AccountStatus::Online)
+                        self.set_status(AccountStatus::Online);
+                        // Nobody told us what was rearranged elsewhere while we were away. The first
+                        // time everything is asked for anyway.
+                        if std::mem::replace(&mut was_online, true) {
+                            self.rearranged.notify_one();
+                        }
                     }
                     RealtimeEvent::Link(LinkState::Offline { .. }) => {
                         self.set_status(AccountStatus::Offline)

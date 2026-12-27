@@ -113,7 +113,7 @@ def make_deb(folder, output, name, identifier):
     control.mkdir()
     (control / "control").write_text(
         f"Package: {identifier}\nVersion: {version()}\nArchitecture: amd64\nSection: net\nPriority: optional\n"
-        f"Maintainer: {name} <noreply@{identifier}.invalid>\nHomepage: {PAGE}\nInstalled-Size: {size // 1024}\nDepends: libc6 (>= {oldest_libc(home)}), {DEPENDS}\n"
+        f"Maintainer: {branding('APP_PUBLISHER')} <noreply@{identifier}.invalid>\nHomepage: {PAGE}\nInstalled-Size: {size // 1024}\nDepends: libc6 (>= {oldest_libc(home)}), {DEPENDS}\n"
         "Description: An unofficial messenger for Zalo accounts\n Not affiliated with or endorsed by VNG or Zalo.\n",
         encoding="utf-8")
     for path in root.rglob("*"):  # Folders on other systems' disks lose these.
