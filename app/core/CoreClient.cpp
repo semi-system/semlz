@@ -642,6 +642,30 @@ quint64 CoreClient::loadPerson(const QString &account, const QString &id)
     return (*d->core)->load_person(Utf8(account), Utf8(id));
 }
 
+quint64 CoreClient::loadMe(const QString &account)
+{
+    return (*d->core)->load_me(Utf8(account));
+}
+
+quint64 CoreClient::changeWhoIAm(const QString &account, const QString &name, const QString &birthday, Person::Gender gender)
+{
+    return (*d->core)->change_who_i_am(Utf8(account), Utf8(name), Utf8(birthday),
+                                       gender == Person::Male     ? ffi::Gender::Male
+                                       : gender == Person::Female ? ffi::Gender::Female
+                                                                  : ffi::Gender::Unknown);
+}
+
+quint64 CoreClient::changeAboutMe(const QString &account, const QString &words)
+{
+    return (*d->core)->change_about_me(Utf8(account), Utf8(words));
+}
+
+quint64 CoreClient::changeMyPicture(const QString &account, const QByteArray &jpeg, int side)
+{
+    const rust::Slice<const uint8_t> bytes(reinterpret_cast<const uint8_t *>(jpeg.constData()), size_t(jpeg.size()));
+    return (*d->core)->change_my_picture(Utf8(account), bytes, uint32_t(side));
+}
+
 Person CoreClient::takePerson(quint64 request)
 {
     return personFrom((*d->core)->take_person(request));

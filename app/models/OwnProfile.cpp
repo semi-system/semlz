@@ -1,0 +1,91 @@
+#include "OwnProfile.h"
+
+#include "People.h"
+#include "PictureProvider.h"
+#include "SquareJpeg.h"
+
+#include <QDate>
+
+using namespace Qt::StringLiterals;
+
+void OwnProfile::setMessages(MessageModel *messages)
+{
+    if (messages == m_messages)
+        return;
+    m_messages = messages;
+    emit messagesChanged();
+    if (!core())
+        return;
+    connect(core(), &CoreClient::commandDone, this, [this](quint64 request, int errorCode) {
+        const bool loaded = request == m_loading;
+        if (!loaded && !m_requests.remove(request))
+            return;
+        if (errorCode) {
+            m_failed = !loaded;
+        } else {
+            m_me = core()->takePerson(request);
+            emit changed();
+        }
+        if (loaded) {
+            m_loading = 0;
+            if (errorCode)
+                emit loadingFailed();
+            return;
+        }
+        if (busy())
+            return;
+        emit busyChanged();
+        const bool closes = std::exchange(m_closes, false);
+        if (std::exchange(m_failed, false))
+            emit failed();
+        else if (closes)
+            emit saved();
+    });
+    m_loading = core()->loadMe(messages->account());
+}
+
+QString OwnProfile::phone() const
+{
+    return People::phoneText(m_me.phone);
+}
+
+QString OwnProfile::avatar() const
+{
+    return m_messages ? PictureProvider::source(m_messages->account(), m_me.avatar) : QString();
+}
+
+bool OwnProfile::isBirthday(const QString &text)
+{
+    const QDate date = QDate::fromString(text.trimmed(), u"d/M/yyyy"_s);
+    return date.isValid() && date.year() >= 1900 && date < QDate::currentDate();
+}
+
+void OwnProfile::save(const QString &name, const QString &birthday, Gender gender, const QString &about)
+{
+    if (!core() || busy() || !known())
+        return;
+    const QString account = m_messages->account();
+    if (name.trimmed() != m_me.ownName || birthday.trimmed() != m_me.birthday || gender != this->gender())
+        m_requests.insert(core()->changeWhoIAm(account, name, birthday, Person::Gender(gender)));
+    if (about.trimmed() != m_me.about)
+        m_requests.insert(core()->changeAboutMe(account, about));
+    if (!busy()) {
+        emit saved();
+        return;
+    }
+    m_closes = true;
+    emit busyChanged();
+}
+
+void OwnProfile::setPicture(const QUrl &file)
+{
+    if (!core() || busy())
+        return;
+    const QByteArray jpeg = squareJpeg(file.toLocalFile());
+    if (jpeg.isEmpty()) {
+        emit badPicture();
+        return;
+    }
+    m_requests.insert(core()->changeMyPicture(m_messages->account(), jpeg, SquareSide));
+    emit busyChanged();
+}

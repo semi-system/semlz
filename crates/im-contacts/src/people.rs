@@ -228,7 +228,7 @@ pub(crate) async fn aliases(
 }
 
 /// The service writes the same things in two ways.
-fn read_person(value: &Value) -> Option<Person> {
+pub(crate) fn read_person(value: &Value) -> Option<Person> {
     let text = |names: [&str; 2]| names.iter().find_map(|name| crate::text(&value[*name]));
     let id = ["userId", "uid"].iter().find_map(|name| {
         crate::id(im_model::ConversationKind::Direct, &value[*name]).map(|id| id.remote_id)

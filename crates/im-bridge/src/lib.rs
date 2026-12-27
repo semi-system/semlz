@@ -11,10 +11,10 @@ use std::sync::{Arc, Once};
 use cxx::UniquePtr;
 use im_engine::{
     BoardAct, Engine, EngineConfig, Frame, FriendAct, FriendRequest, GroupAct, GroupSetting,
-    LabelChange, LoginId, PhoneLogin, PollRules, Repeat, RequestId, Shared, StickerChoice,
-    TransferStep, Waker, keep_log, sticker_url,
+    LabelChange, LoginId, OwnChange, PhoneLogin, PollRules, Repeat, RequestId, Shared,
+    StickerChoice, TransferStep, Waker, keep_log, sticker_url,
 };
-use im_model::{AccountId, ConversationId, ErrorCode, Label, Mention, StickerId, Style};
+use im_model::{AccountId, ConversationId, ErrorCode, Gender, Label, Mention, StickerId, Style};
 
 use convert::{
     account_item, board_entry, change_item, contact_item, conversation_item, group_item, hit_item,
@@ -551,6 +551,19 @@ mod ffi {
         /// `phone` has to be a whole number. The answer is collected with `take_person`.
         fn find_person(self: &Core, account: &str, phone: &str) -> u64;
         fn load_person(self: &Core, account: &str, id: &str) -> u64;
+        /// What others see of us. These four are collected with `take_person` too.
+        fn load_me(self: &Core, account: &str) -> u64;
+        /// The birthday is written like `01/02/1990`.
+        fn change_who_i_am(
+            self: &Core,
+            account: &str,
+            name: &str,
+            birthday: &str,
+            gender: Gender,
+        ) -> u64;
+        fn change_about_me(self: &Core, account: &str, words: &str) -> u64;
+        /// A square JPEG with sides of so many pixels.
+        fn change_my_picture(self: &Core, account: &str, jpeg: &[u8], side: u32) -> u64;
         fn take_person(self: &Core, request: u64) -> PersonItem;
         fn load_friend_requests(self: &Core, account: &str) -> u64;
         fn take_friend_requests(self: &Core, request: u64) -> Vec<PersonItem>;
@@ -956,6 +969,39 @@ impl Core {
 
     fn load_person(&self, account: &str, id: &str) -> RequestId {
         self.account_command(account, |engine, account| engine.load_person(account, id))
+    }
+
+    fn load_me(&self, account: &str) -> RequestId {
+        self.account_command(account, Engine::load_me)
+    }
+
+    fn change_who_i_am(
+        &self,
+        account: &str,
+        name: &str,
+        birthday: &str,
+        gender: ffi::Gender,
+    ) -> RequestId {
+        let change = OwnChange::Who {
+            name: name.into(),
+            birthday: birthday.into(),
+            gender: match gender {
+                ffi::Gender::Male => Gender::Male,
+                ffi::Gender::Female => Gender::Female,
+                _ => Gender::Unknown,
+            },
+        };
+        self.account_command(account, |engine, account| engine.change_me(account, change))
+    }
+
+    fn change_about_me(&self, account: &str, words: &str) -> RequestId {
+        let change = OwnChange::About(words.into());
+        self.account_command(account, |engine, account| engine.change_me(account, change))
+    }
+
+    fn change_my_picture(&self, account: &str, jpeg: &[u8], side: u32) -> RequestId {
+        let change = OwnChange::Picture(jpeg.to_vec(), side);
+        self.account_command(account, |engine, account| engine.change_me(account, change))
     }
 
     fn take_person(&self, request: RequestId) -> ffi::PersonItem {

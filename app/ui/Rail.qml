@@ -9,6 +9,7 @@ Rectangle {
     property int requests
     signal signOutChosen()
     signal newAccountChosen()
+    signal profileChosen()
     // "chats", "people" or "settings".
     property string section: "chats"
 
@@ -167,6 +168,16 @@ Rectangle {
                     color: Theme.dim
                     bottomPadding: 6
                     font.pixelSize: 13
+                }
+                ActionButton {
+                    objectName: "editOwn"
+                    visible: !rail.ended
+                    width: parent.width
+                    text: Words.of("own.title")
+                    onClicked: {
+                        popup.close();
+                        rail.profileChosen();
+                    }
                 }
                 ActionButton {
                     objectName: "addAccount"

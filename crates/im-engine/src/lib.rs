@@ -32,7 +32,7 @@ use demo::DemoSource;
 pub use im_auth::{AccountSettings, FileSecrets, LoginState, PhoneLogin};
 pub use im_chat::{BankCard, TransferStep};
 pub use im_codec::{Film, FilmPicture, FilmState, Output, PlayerState, RecorderState};
-pub use im_contacts::{FriendAct, GroupAct, LabelChange};
+pub use im_contacts::{FriendAct, GroupAct, LabelChange, OwnChange};
 pub use im_media::{Frame, Picture};
 pub use im_model::{
     BoardItem, FriendRequest, FriendRequests, GroupInfo, GroupSetting, Member, Note, Person, Poll,
@@ -449,6 +449,17 @@ impl Engine {
 
     pub fn load_person(&self, account: &AccountId, id: &str) -> RequestId {
         self.command(|live, request| live.load_person(request, account, id))
+    }
+
+    /// What others see of us, to be collected with [`Self::take_person`].
+    pub fn load_me(&self, account: &AccountId) -> RequestId {
+        self.command(|live, request| live.load_me(request, account))
+    }
+
+    /// Afterwards [`Self::take_person`] has what others see from then on. Fails with `Rejected` if the
+    /// server does not want it like that.
+    pub fn change_me(&self, account: &AccountId, change: OwnChange) -> RequestId {
+        self.command(|live, request| live.change_me(request, account, change))
     }
 
     /// The inner one is `None` if nobody can be found by that number.

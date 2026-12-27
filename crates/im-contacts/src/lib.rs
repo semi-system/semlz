@@ -2,6 +2,7 @@
 
 mod arrangement;
 mod groups;
+mod own;
 mod people;
 
 use std::collections::HashMap;
@@ -18,6 +19,7 @@ pub use arrangement::{
 pub use groups::{
     GroupAct, act as group_act, create as create_group, join, load_group, look_at_link,
 };
+pub use own::{OwnChange, change_me, me};
 pub use people::{
     FriendAct, act as befriend, find_by_phone, groups_with, names_of, profile,
     requests as friend_requests,

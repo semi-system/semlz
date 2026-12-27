@@ -144,6 +144,7 @@ Rectangle {
         requests: view.finder.received.length
         accounts: view.accounts
         onNewAccountChosen: view.newAccountChosen()
+        onProfileChosen: ownProfile.active = true
         onSignOutChosen: {
             signOutQuestion.active = true;
             signOutQuestion.item.open();
@@ -617,6 +618,16 @@ Rectangle {
                 view.messages.copyWords(text);
                 view.toldOf("group.linkCopied");
             }
+        }
+    }
+    Loader {
+        id: ownProfile
+        active: false
+        sourceComponent: OwnProfileDialog {
+            messages: view.messages
+            visible: true
+            onTroubled: key => view.toldOf(key)
+            onClosed: ownProfile.active = false
         }
     }
     Loader {

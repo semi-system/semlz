@@ -1,0 +1,53 @@
+{
+  "what": "Our own profile",
+  "seen": "2026-12-27",
+  "request": {
+    "method": "GET",
+    "params": {
+      "imei": "<text 69>"
+    },
+    "path": "/api/social/profile/me-v2",
+    "service": "profile"
+  },
+  "response": {
+    "profile": {
+      "accountStatus": 0,
+      "avatar": "https://x.zadn.vn/x.jpg",
+      "bgavatar": "",
+      "bizPkg": {
+        "label": null,
+        "pkgId": 0
+      },
+      "cover": "https://x.zadn.vn/x",
+      "createdTs": 0,
+      "displayName": "<text 13>",
+      "dob": 100000068,
+      "gender": 0,
+      "globalId": "<text 32>",
+      "isActive": 0,
+      "isActivePC": 1,
+      "isActiveWeb": 0,
+      "isBlocked": 0,
+      "isEnterpriseAccount": 0,
+      "isFr": 1,
+      "isValid": 1,
+      "key": 0,
+      "lastActionTime": 0,
+      "lastUpdateTime": 1700000069,
+      "oaInfo": null,
+      "oa_status": null,
+      "phoneNumber": "<text 12>",
+      "sdob": "<text 10>",
+      "status": "",
+      "type": 0,
+      "userId": "100000000000000067",
+      "userKey": "100000000000000067",
+      "user_mode": 0,
+      "username": "<text 12>",
+      "zaloName": "<text 13>"
+    }
+  },
+  "notes": [
+    "`sdob` is written like 01/02/1990, `dob` in seconds. `gender`: 0 male, 1 female. A business has another `bizPkg.pkgId` than 0."
+  ]
+}

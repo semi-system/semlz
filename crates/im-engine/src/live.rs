@@ -9,7 +9,7 @@ use im_auth::{
 };
 use im_chat::BankCard;
 use im_codec::{Film, FilmFacts, Output, Player, Recorder, Sound};
-use im_contacts::{FriendAct, GroupAct, LabelChange};
+use im_contacts::{FriendAct, GroupAct, LabelChange, OwnChange};
 use im_media::{Frame, LocalFile, Picture};
 use im_model::{
     AccountId, Attachment, BoardItem, Contact, Content, ConversationId, ConversationKind,
@@ -451,6 +451,30 @@ impl Live {
             // Only the profile tells how we stand.
             let whole = im_contacts::profile(&account.http, &session, &found.id).await;
             Ok(Fetched::Person(Some(whole.unwrap_or(found))))
+        });
+    }
+
+    pub(crate) fn load_me(&self, request: RequestId, account: &AccountId) {
+        self.start_job(request, account, async move |shared, account| {
+            let session = account.session()?;
+            let me = im_contacts::me(&account.http, &session).await?;
+            shared
+                .rename(&account, &session.remote_uid, &me.own_name)
+                .await;
+            Ok(Fetched::Person(Some(me)))
+        });
+    }
+
+    pub(crate) fn change_me(&self, request: RequestId, account: &AccountId, change: OwnChange) {
+        self.start_job(request, account, async move |shared, account| {
+            let session = account.session()?;
+            let number = account.next_number();
+            im_contacts::change_me(&account.http, &session, number, &change).await?;
+            let me = im_contacts::me(&account.http, &session).await?;
+            shared
+                .rename(&account, &session.remote_uid, &me.own_name)
+                .await;
+            Ok(Fetched::Person(Some(me)))
         });
     }
 
@@ -1312,6 +1336,19 @@ impl Shared {
             .iter()
             .find(|account| account.id == *id)
             .cloned()
+    }
+
+    /// Our own name, as it is now.
+    async fn rename(self: &Arc<Self>, account: &Account, uid: &str, name: &str) {
+        if name.is_empty() || account.info().display_name == name {
+            return;
+        }
+        account.set_name(name);
+        self.changes.mark(Change::Accounts);
+        let (shared, id) = (self.clone(), account.id);
+        let (uid, name) = (uid.to_owned(), name.to_owned());
+        // If this fails, the name is learned again the next time.
+        let _ = spawn_blocking(move || lock(&shared.registry).put(id, &uid, &name)).await;
     }
 
     fn account(&self, id: AccountId, name: String) -> Arc<Account> {

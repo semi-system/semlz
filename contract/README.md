@@ -120,6 +120,7 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 | [POST /api/message/photo_original/send](http/file/message.photo_original.send.json) | Sends an uploaded picture | 2026-12-27 | [send.rs](../crates/im-chat/src/send.rs) |
 | [POST /api/message/photo_original/upload](http/file/message.photo_original.upload.json) | Uploads a picture, piece by piece | 2026-12-27 | [upload.rs](../crates/im-media/src/upload.rs) |
 | [POST /api/message/voice/upload](http/file/message.voice.upload.json) | Uploads a recording | 2026-12-27 | not used yet |
+| [POST /api/profile/upavatar](http/file/profile.upavatar.json) | Changes our own picture | no | [own.rs](../crates/im-contacts/src/own.rs) |
 
 ### HTTP, service `friend`
 
@@ -213,7 +214,10 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 | [POST /api/social/friend/getprofiles/v2](http/profile/social.friend.getprofiles.v2.json) | Profiles of some people | 2026-12-27 | [people.rs](../crates/im-contacts/src/people.rs) |
 | [POST /api/social/group/members](http/profile/social.group.members.json) | Names and pictures of members of a group | 2026-12-27 | [lib.rs](../crates/im-contacts/src/lib.rs) |
 | [GET /api/social/profile/getmute](http/profile/social.profile.getmute.json) | Silenced conversations | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
+| [GET /api/social/profile/me-v2](http/profile/social.profile.me-v2.json) | Our own profile | 2026-12-27 | [own.rs](../crates/im-contacts/src/own.rs) |
 | [POST /api/social/profile/setmute](http/profile/social.profile.setmute.json) | Silences a conversation, or no longer | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
+| [POST /api/social/profile/status](http/profile/social.profile.status.json) | Changes the few words about us | 2026-12-27 | [own.rs](../crates/im-contacts/src/own.rs) |
+| [POST /api/social/profile/update](http/profile/social.profile.update.json) | Changes our name, birthday and gender | 2026-12-27 | [own.rs](../crates/im-contacts/src/own.rs) |
 
 ### HTTP, service `reaction`
 

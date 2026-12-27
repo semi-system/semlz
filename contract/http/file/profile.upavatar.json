@@ -1,0 +1,20 @@
+{
+  "what": "Changes our own picture",
+  "seen": null,
+  "request": {
+    "service": "file",
+    "method": "POST",
+    "path": "/api/profile/upavatar",
+    "params": {
+      "avatarSize": 120,
+      "clientId": "<text 13>",
+      "language": "vi",
+      "metaData": "{\"origin\":{\"height\":640,\"width\":640},\"processed\":{\"height\":640,\"size\":3,\"width\":640}}"
+    }
+  },
+  "response": "",
+  "notes": [
+    "The picture is the form field `fileContent`, and `params` stand in the address, as with the picture of a group.",
+    "Not tried yet, because friends would see it."
+  ]
+}

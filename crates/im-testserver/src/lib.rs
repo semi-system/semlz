@@ -114,6 +114,8 @@ struct User {
     /// By the list they are in, with the time.
     marked: Vec<(String, String, i64)>,
     hides_seen: bool,
+    /// Our own profile: birthday, gender, words and picture.
+    own: (String, i64, String, String),
     /// The digits as they are sent, and the conversations behind them.
     hidden_pin: Value,
     hidden: Vec<Value>,
@@ -955,7 +957,9 @@ fn remind(user: &mut User, path: &str, body: &Value) -> Option<Value> {
 
 /// Pins, silence and labels.
 fn arrange(user: &mut User, path: &str, body: &Value) -> Option<Value> {
-    let changes = path.contains("/update") || path.ends_with("/setmute");
+    let changes = ["/update", "/setmute", "/profile/status", "/add-remove"]
+        .iter()
+        .any(|part| path.contains(part));
     if changes && user.refuse.is_some() {
         return None;
     }
@@ -995,6 +999,29 @@ fn arrange(user: &mut User, path: &str, body: &Value) -> Option<Value> {
         "/api/setting/me" => json!({"display_seen_status": i32::from(!user.hides_seen)}),
         "/api/setting/update" => {
             user.hides_seen = body["display_seen_status"] == 0;
+            json!("")
+        }
+        "/api/social/profile/me-v2" => {
+            let (birthday, gender, words, picture) = &user.own;
+            let birthday = if birthday.is_empty() {
+                "01/02/1990"
+            } else {
+                birthday
+            };
+            json!({"profile": {"userId": "1000001", "displayName": user.name, "zaloName": user.name, "sdob": birthday,
+                "gender": gender, "status": words, "avatar": picture, "phoneNumber": "84900000001",
+                "bizPkg": {"label": null, "pkgId": 0}}})
+        }
+        "/api/social/profile/update" => {
+            let profile: Value = serde_json::from_str(body["profile"].as_str().unwrap()).unwrap();
+            let date: Vec<_> = profile["dob"].as_str().unwrap().split('-').collect();
+            user.name = profile["name"].as_str().unwrap().into();
+            user.own.0 = format!("{}/{}/{}", date[2], date[1], date[0]);
+            user.own.1 = profile["gender"].as_i64().unwrap();
+            json!("")
+        }
+        "/api/social/profile/status" => {
+            user.own.2 = body["status"].as_str().unwrap().into();
             json!("")
         }
         "/api/conv/addUnreadMark" => {
@@ -1580,17 +1607,25 @@ async fn service(
                     }
                     if swallow {
                         json!({})
-                    } else if path == "/api/group/upavatar" {
+                    } else if path == "/api/group/upavatar" || path == "/api/profile/upavatar" {
                         let head = String::from_utf8_lossy(&raw[..200.min(raw.len())]).into_owned();
                         assert!(head.contains("name=\"fileContent\""), "{head}");
                         // The picture is between the first empty line and the last boundary.
                         let start =
                             raw.windows(4).position(|four| four == b"\r\n\r\n").unwrap() + 4;
                         let end = raw.windows(4).rposition(|four| four == b"\r\n--").unwrap();
-                        let url = shared.at("files/group-picture");
+                        let name = if path.starts_with("/api/group") {
+                            "group-picture"
+                        } else {
+                            "own-picture"
+                        };
+                        let url = shared.at(&format!("files/{name}"));
                         let picture = raw[start..end].to_vec();
-                        state.files.insert("group-picture".into(), picture);
+                        state.files.insert(name.into(), picture);
                         let user = state.users.get_mut(&uid).unwrap();
+                        if name == "own-picture" {
+                            user.own.3.clone_from(&url);
+                        }
                         let group = user.groups.iter_mut();
                         for group in group.filter(|group| body["grid"] == group.id) {
                             group.avatar = url.to_string();

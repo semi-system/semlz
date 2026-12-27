@@ -111,6 +111,7 @@ qt_add_library(app_models STATIC
   app/models/MessageModel.cpp app/models/MessageModel.h
   app/models/Names.cpp app/models/Names.h
   app/models/Notifier.cpp app/models/Notifier.h
+  app/models/OwnProfile.cpp app/models/OwnProfile.h
   app/models/People.cpp app/models/People.h
   app/models/Preferences.cpp app/models/Preferences.h
   app/models/RecipientModel.cpp app/models/RecipientModel.h
@@ -122,6 +123,7 @@ qt_add_library(app_models STATIC
   app/models/VoicePlayer.cpp app/models/VoicePlayer.h
   app/models/VoiceRecorder.cpp app/models/VoiceRecorder.h
   app/models/SharedModel.cpp app/models/SharedModel.h
+  app/models/SquareJpeg.cpp app/models/SquareJpeg.h
   app/models/Updater.cpp app/models/Updater.h
   app/models/TimeText.cpp app/models/TimeText.h
   app/models/RowModel.h app/models/RowSync.h)
@@ -130,7 +132,7 @@ target_link_libraries(app_models PUBLIC app_core Qt6::Gui Qt6::Qml Qt6::Quick)
 
 set_source_files_properties(app/ui/Theme.qml app/ui/Words.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set(qml_files)
-foreach(file ActionButton Avatar Badge BankCard ChatView Composer ContactList CutView ConversationList ConversationMenu FileCard FilmViewer FormatBar DetailsPanel HiddenDoor HiddenPinDialog HistoryCard Icon LabelsDialog LanguageButton ListTabs LockScreen PasscodeDialog NoteDialog PersonCard PollCard PollDialog IconButton Login Main MentionList MenuList
+foreach(file ActionButton Avatar Badge BankCard ChatView Composer ContactList CutView ConversationList ConversationMenu FileCard FilmViewer FormatBar DetailsPanel HiddenDoor HiddenPinDialog HistoryCard Icon LabelsDialog LanguageButton ListTabs LockScreen OwnProfileDialog PasscodeDialog NoteDialog PersonCard PollCard PollDialog IconButton Login Main MentionList MenuList
              MessageList MessageMenu MovingSticker Notice PictureGrid PictureViewer PopupMenu Question Rail RecipientDialog ReactionPill ReminderCard ReminderDialog ReminderStrip RequestList Root ScreenCutter SearchResults Segmented SendDialog SendingRing SettingRow SettingsView Skeleton StatusBanner SureButton StickerPanel TextInputField
              RecordingBar OverlayButton Theme TickBox Toast ToggleSwitch UpdateCard VoiceCard Words)
   set_source_files_properties(app/ui/${file}.qml PROPERTIES QT_RESOURCE_ALIAS ${file}.qml)

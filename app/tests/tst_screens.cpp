@@ -823,6 +823,39 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void ourOwnProfileIsChanged()
+    {
+        World world;
+        QVERIFY(world.open());
+        QVERIFY(world.click(u"me"_s));
+        QVERIFY(world.click(u"editOwn"_s));
+        const auto field = [&](const QString &name) { return world.find(name)->property("text").toString(); };
+        QTRY_VERIFY(world.find(u"ownBirthday"_s));
+        QTRY_COMPARE(field(u"ownBirthday"_s), u"01/02/1990"_s);
+        world.picture(u"own-profile"_s);
+        world.find(u"ownBirthday"_s)->setProperty("text", u"31/02/1990"_s);
+        QTRY_VERIFY(!world.find(u"saveOwn"_s)->isEnabled());
+        world.find(u"ownBirthday"_s)->setProperty("text", u"3/4/1991"_s);
+        world.find(u"ownName"_s)->setProperty("text", u"Minh Anh"_s);
+        world.find(u"ownWords"_s)->setProperty("text", u"Đi vắng"_s);
+        QVERIFY(world.click(u"option 2"_s));
+        world.core->tellFakeServer(u"refuse"_s, u"1"_s);
+        QVERIFY(world.click(u"saveOwn"_s));
+        QTRY_VERIFY(world.text(u"ownProblem"_s).startsWith(u"Không lưu được."_s));
+        QCOMPARE(field(u"ownWords"_s), u"Đi vắng"_s);
+        world.core->tellFakeServer(u"refuse"_s, {});
+        QVERIFY(world.click(u"saveOwn"_s));
+        QTRY_VERIFY(!world.find(u"saveOwn"_s));
+        QTRY_COMPARE(world.accounts.name(), u"Minh Anh"_s);
+
+        QVERIFY(world.click(u"me"_s));
+        QVERIFY(world.click(u"editOwn"_s));
+        QTRY_VERIFY(world.find(u"ownBirthday"_s));
+        QTRY_COMPARE(field(u"ownBirthday"_s), u"03/04/1991"_s);
+        QCOMPARE(field(u"ownWords"_s), u"Đi vắng"_s);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
     void labelsAreEdited()
     {
         World world;

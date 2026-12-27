@@ -453,6 +453,11 @@ public:
     // Looks for someone by their whole phone number. The answers of both are collected with takePerson.
     quint64 findPerson(const QString &account, const QString &phone);
     quint64 loadPerson(const QString &account, const QString &id);
+    // What others see of us. All of these are collected with takePerson too. The birthday is written like 01/02/1990.
+    quint64 loadMe(const QString &account);
+    quint64 changeWhoIAm(const QString &account, const QString &name, const QString &birthday, Person::Gender gender);
+    quint64 changeAboutMe(const QString &account, const QString &words);
+    quint64 changeMyPicture(const QString &account, const QByteArray &jpeg, int side);
     Person takePerson(quint64 request);
     // Those that we got, then those that we sent.
     quint64 loadFriendRequests(const QString &account);

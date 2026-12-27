@@ -1,0 +1,20 @@
+{
+  "what": "Changes our name, birthday and gender",
+  "seen": "2026-12-27",
+  "request": {
+    "method": "POST",
+    "params": {
+      "biz": "{}",
+      "language": "vi",
+      "profile": "{\"dob\":\"<text 10>\",\"gender\":0,\"name\":\"<text 13>\"}"
+    },
+    "path": "/api/social/profile/update",
+    "service": "profile"
+  },
+  "response": "",
+  "notes": [
+    "All three go together. `dob` is written like 1990-02-01.",
+    "Tried with what was there before, so how often the service lets a name change is unknown.",
+    "Of a business, others report that it forgets its category unless `biz` repeats it, so we do not send this for one."
+  ]
+}
