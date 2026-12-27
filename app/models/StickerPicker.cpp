@@ -45,7 +45,7 @@ QVariantList StickerPicker::stickers() const
 {
     QVariantList list;
     for (const StickerRef &sticker : m_stickers)
-        list.append(QVariantMap{{u"source"_s, PictureProvider::source(m_messages->account(), sticker.url)}});
+        list.append(QVariantMap{{u"source"_s, PictureProvider::source(m_messages->account(), sticker.url)}, {u"strip"_s, PictureProvider::strip(m_messages->account(), sticker.url)}});
     return list;
 }
 

@@ -67,7 +67,8 @@ Item {
                         : ""
                 sourceSize: Qt.size(Math.round(width * sharp), Math.round(height * sharp))
                 fillMode: grid.sticker ? Image.PreserveAspectFit : Image.Stretch
-                opacity: status === Image.Ready ? 1 : 0
+                // The first frame only stands in for the moving one.
+                opacity: status === Image.Ready && !(sprite.item?.ready ?? false) ? 1 : 0
                 Behavior on opacity { NumberAnimation { duration: 120 } }
             }
             Text {
@@ -79,6 +80,25 @@ Item {
                 text: Words.of("picture.failedRetry")
                 color: Theme.dim
                 font.pixelSize: 12
+            }
+            Loader {
+                id: sprite
+                active: grid.sticker && (place.modelData.strip ?? "") !== ""
+                anchors.fill: parent
+                sourceComponent: MovingSticker {
+                    source: place.modelData.strip
+                    playing: Application.state === Qt.ApplicationActive && (first.running || over.hovered)
+                    // On its own once, when it comes into view.
+                    Timer {
+                        id: first
+                        running: true
+                        interval: 5000
+                    }
+                }
+            }
+            HoverHandler {
+                id: over
+                enabled: grid.sticker
             }
             Loader {
                 active: grid.moving !== "" && Application.state === Qt.ApplicationActive

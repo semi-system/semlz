@@ -187,7 +187,7 @@
     "error_message": ""
   },
   "notes": [
-    "`act_type` tells what: `file_done`, `photo_success` files and pictures are ready; `mute`, `pinned_convers`, `label_convers` conversations were arranged on some device; `voice2text` the words of a voice message; `my_settings` settings of the account; `oneone` reminders of two people; `group` people joining and leaving (`act`: `join`, `remove_member`…).",
+    "`act_type` tells what: `file_done`, `photo_success` files and pictures are ready; `voice_aac_success` the addresses of a recording; `mute`, `pinned_convers`, `label_convers` conversations were arranged on some device; `voice2text` the words of a voice message; `my_settings` settings of the account; `oneone` reminders of two people; `group` people joining and leaving (`act`: `join`, `remove_member`…).",
     "`data` is sometimes an object, sometimes JSON as text, sometimes null."
   ]
 }

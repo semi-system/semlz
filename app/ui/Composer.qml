@@ -19,6 +19,7 @@ Item {
     signal filesWanted()
     signal reminderWanted()
     signal contactWanted()
+    signal screenTroubled()
     // Something other than text is to be pasted.
     signal filesPasted(var urls)
 
@@ -130,6 +131,12 @@ Item {
             onEmojiChosen: emoji => input.insert(input.cursorPosition, emoji)
         }
     }
+    ScreenCutter {
+        id: screen
+        objectName: "screenCutter"
+        onPicked: file => composer.filesPasted([file])
+        onRefused: composer.screenTroubled()
+    }
     Row {
         id: tools
         visible: composer.ready
@@ -150,6 +157,13 @@ Item {
             drawing: "image"
             text: Words.of("composer.sendPictures")
             onClicked: composer.picturesWanted()
+        }
+        IconButton {
+            objectName: "cutScreen"
+            visible: screen.grab.available
+            drawing: "cut"
+            text: Words.of("screen.cut")
+            onClicked: screen.start()
         }
         IconButton {
             objectName: "chooseFiles"

@@ -6,6 +6,8 @@
 #include "Preferences.h"
 #include "RegisterTypes.h"
 
+#include <QPainter>
+#include <QBuffer>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
@@ -92,6 +94,34 @@ private slots:
     void cleanup()
     {
         QCOMPARE(m_warnings, QStringList());
+    }
+
+    void stickersMoveAndComeToRest()
+    {
+        // Three frames: red, green and blue.
+        QImage strip(90, 30, QImage::Format_RGB32);
+        for (int frame = 0; frame < 3; ++frame) {
+            QPainter painter(&strip);
+            painter.fillRect(frame * 30, 0, 30, 30, QList<QColor>{Qt::red, Qt::green, Qt::blue}[frame]);
+        }
+        QByteArray png;
+        QBuffer buffer(&png);
+        strip.save(&buffer, "PNG");
+        const auto view = show(u"MovingSticker"_s, {{u"source"_s, QUrl(u"data:image/png;base64,"_s + QString::fromLatin1(png.toBase64()))},
+                                                     {u"rounds"_s, 1}});
+        QVERIFY(view);
+        QQuickItem *sticker = view->rootObject();
+        QTRY_COMPARE(sticker->property("frames").toInt(), 3);
+        const auto color = [&] {
+            const QPoint middle = sticker->mapToScene({sticker->width() / 2, sticker->height() / 2}).toPoint();
+            return view->grabWindow().pixelColor(middle * view->devicePixelRatio());
+        };
+        QTRY_COMPARE(sticker->property("frame").toInt(), 1);
+        QCOMPARE(color(), QColor(Qt::green));
+        QTRY_COMPARE(sticker->property("round").toInt(), 1);
+        QTest::qWait(400);
+        QCOMPARE(sticker->property("frame").toInt(), 0);
+        QCOMPARE(color(), QColor(Qt::red));
     }
 
     void opensAtTheNewestMessage()

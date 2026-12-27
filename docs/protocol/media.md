@@ -37,7 +37,8 @@ Other kinds are kept as they came and shown as a line that says so.
 | Sound of a voice message | `params.m4a`, then `href`. AAC-LC, 16 kHz, one channel, bare (ADTS) **[live, 2026-12-27]** |
 
 Stickers: `content` is `{"id": n, "catId": n, "type": n}`. The still picture is at
-`https://zalo-api.zadn.vn/api/emoticon/sticker/webpc?eid={id}&size=130`. **[agreed]**
+`https://zalo-api.zadn.vn/api/emoticon/sticker/webpc?eid={id}&size=130`. **[agreed]** With `sprite` instead of `sticker/webpc` all frames of a moving one come side by side, each 130×130; `duration`
+in `sticker_detail` is the time of one frame in ms, 30 to 300 in what was seen. **[live, 2026-12-27]**
 
 ### Albums
 
@@ -83,7 +84,7 @@ A voice message is uploaded and then passed on like one that somebody else had m
 
 1. `POST {file}/api/message/voice/upload` or `/api/group/voice/upload`, in one piece, as AAC at 16 kHz with one channel, bare (ADTS). `duration` is in seconds here.
    The answer has a `fileId`.
-2. The addresses come over the socket: `act_type: "voice_aac_success"`, `fileId`, and `data` with `"5"` (AMR) and `"6"` (AAC). **[one source]**
+2. The addresses come over the socket: `act_type: "voice_aac_success"`, `fileId`, and `data` with `"5"` (AMR) and `"6"` (AAC). **[live, 2026-12-27]**
 3. `POST {file}/api/message/forward` with `toId` (not `toid`), or `/api/group/forward` with `grid` and `visibility: 0`; `msgType: 3` and `msgInfo`, JSON as text:
    `{"voiceUrl", "m4aUrl", "fileSize", "duration"}`, the duration in ms.
 

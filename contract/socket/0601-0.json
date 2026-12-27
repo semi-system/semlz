@@ -50,6 +50,18 @@
             "data": "{\"client_msg_id\":1700000000354,\"created_time\":1700000000364,\"global_msg_id\":1000000000359,\"id\":100000000365,\"type\":\"file\"}"
           },
           "controlId": "1000000000366"
+        },
+        {
+          "actionId": "1700000000349",
+          "content": {
+            "act": "file_done",
+            "act_type": "voice_aac_success",
+            "data": {
+              "6": "https://x.zdn.vn/x.aac"
+            },
+            "fileId": 10000000348
+          },
+          "controlId": "1000000000350"
         }
       ],
       "lastActionId": "1700000000345",
@@ -81,6 +93,7 @@
     "error_message": ""
   },
   "notes": [
-    "Every `act_type` seen so far is in 0603-1."
+    "Most `act_type` are described in 0603-1.",
+    "`voice_aac_success` only names the AAC form (`6`) in what was seen; reference projects also know `5`, AMR."
   ]
 }
