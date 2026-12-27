@@ -134,12 +134,21 @@ Rectangle {
                 onEverywhereChosen: search.within = ""
             }
         }
+        ListTabs {
+            id: tabs
+            visible: conversationList.visible && (conversationList.count > 0 || view.conversations.filter !== "")
+            // Without conversations there is nothing to sort.
+            height: visible ? 34 : 0
+            anchors { left: parent.left; right: parent.right; top: heading.bottom }
+            conversations: view.conversations
+        }
         ConversationList {
             id: conversationList
             objectName: "conversations"
             visible: !view.atPeople && !view.finding
-            anchors { left: parent.left; right: parent.right; top: heading.bottom; bottom: parent.bottom }
+            anchors { left: parent.left; right: parent.right; top: tabs.bottom; bottom: parent.bottom }
             model: view.conversations
+            conversations: view.conversations
             currentKey: view.messages.conversationKey
             reading: view.messages.reading
             onChosen: key => view.messages.conversationKey = key
@@ -163,13 +172,16 @@ Rectangle {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
-                text: "Máy này chưa có tin nhắn nào.\nTin mới sẽ hiện ở đây."
+                text: view.conversations.filter === "unread" ? "Bạn đã đọc hết tin nhắn."
+                      : view.conversations.filter !== "" ? "Chưa có cuộc trò chuyện nào mang nhãn này."
+                      : "Máy này chưa có tin nhắn nào.\nTin mới sẽ hiện ở đây."
                 lineHeight: 1.2
                 color: Theme.dim
                 font.pixelSize: 14
             }
             ActionButton {
                 objectName: "findSomeone"
+                visible: view.conversations.filter === ""
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: "Nhắn cho bạn bè"
                 onClicked: rail.section = "people"
@@ -284,7 +296,18 @@ Rectangle {
                     hideQuestion.active = true;
                     hideQuestion.item.open();
                 }
+                onBankCardAsked: url => view.messages.loadBankCard(url)
+                onWordsCopied: words => view.messages.copyWords(words)
                 onLinkChosen: url => Qt.openUrlExternally(url)
+                onPersonChosen: url => {
+                    const [page, uid] = url.split("#uid=");
+                    const key = "d:" + uid;
+                    // Of a stranger there is only the page that the service shows.
+                    if (uid && (view.contacts.nameOf(key) || view.conversations.titleOf(key)))
+                        view.messages.conversationKey = key;
+                    else
+                        Qt.openUrlExternally(page);
+                }
                 onPictureChosen: localId => {
                     viewer.pictures = view.messages.allPictures();
                     viewer.start = viewer.pictures.findIndex(picture => picture.localId === localId);

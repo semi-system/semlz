@@ -1,0 +1,28 @@
+{
+  "what": "Trả lời một tin trong nhóm",
+  "seen": null,
+  "request": {
+    "method": "POST",
+    "params": {
+      "clientId": 99,
+      "grid": "7",
+      "imei": "<chuỗi 11>",
+      "language": "vi",
+      "message": "<chuỗi 7>",
+      "qmsg": "<chuỗi 4>",
+      "qmsgAttach": "{\"description\":\"\",\"href\":\"https://x.zdn.vn/x.jpg\",\"params\":\"{\\\"fileSize\\\":0,\\\"height\\\":8,\\\"width\\\":12}\",\"thumb\":\"https://x.zdn.vn/x.jpg\",\"title\":\"<chuỗi 4>\"}",
+      "qmsgCliId": 1001,
+      "qmsgId": 1002,
+      "qmsgOwner": 1000003,
+      "qmsgTs": 1700000000005,
+      "qmsgType": 32,
+      "visibility": 0
+    },
+    "path": "/api/group/quote",
+    "service": "group"
+  },
+  "notes": [
+    "Request lấy từ mã của Semlz khi chạy với máy chủ giả; chưa có response thật.",
+    "Mã hội thoại ngắn (`7`) là của máy chủ giả."
+  ]
+}

@@ -250,5 +250,5 @@ fn services_that_an_older_version_did_not_know_get_their_usual_address() {
     let services = vault.load().unwrap().unwrap().endpoints.services;
     let reactions = &services[&Service::Reaction];
     assert_eq!(reactions[0].host_str(), Some("reaction.chat.zalo.me"));
-    assert_eq!(services.len(), 7);
+    assert_eq!(services.len(), im_transport::Service::ALL.len());
 }

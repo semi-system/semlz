@@ -1,4 +1,4 @@
-use im_model::{Contact, ConversationId, ConversationKind, ConversationSummary};
+use im_model::{Contact, ConversationId, ConversationKind, ConversationSummary, Label};
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::fold::fold;
@@ -62,9 +62,9 @@ pub(crate) fn mark_read(db: &Connection, id: &ConversationId) -> Result<(), Stor
 pub(crate) fn list(db: &Connection) -> Result<Vec<ConversationSummary>, StoreError> {
     let mut query = db.prepare_cached(
         "SELECT c.kind, c.remote_id, iif(c.title <> '', c.title, c.peer_name), c.preview, c.last_ts_ms,
-                c.unread, m.outgoing, m.sender_name, m.recalled, m.kind, c.avatar
+                c.unread, m.outgoing, m.sender_name, m.recalled, m.kind, c.avatar, c.pinned, c.muted_until_ms, c.label
          FROM conversations c JOIN messages m ON m.id = c.last_message
-         ORDER BY c.last_ts_ms DESC, c.id DESC",
+         ORDER BY c.pinned = 0, c.pinned, c.last_ts_ms DESC, c.id DESC",
     )?;
     let rows = query.query_map([], |row| {
         let kind = kind_from(row.get(0)?);
@@ -82,6 +82,71 @@ pub(crate) fn list(db: &Connection) -> Result<Vec<ConversationSummary>, StoreErr
             preview_recalled: row.get(8)?,
             preview_kind: crate::content::kind_from(row.get(9)?),
             avatar: row.get(10)?,
+            pinned: row.get::<_, i64>(11)? > 0,
+            muted_until_ms: row.get(12)?,
+            label: row.get(13)?,
+        })
+    })?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+/// These and no others, the first one on top.
+pub(crate) fn set_pinned(db: &Connection, pinned: &[ConversationId]) -> Result<(), StoreError> {
+    db.execute("UPDATE conversations SET pinned = 0 WHERE pinned <> 0", [])?;
+    for (place, id) in (1_i64..).zip(pinned) {
+        let row = find_or_create(db, id)?;
+        db.prepare_cached("UPDATE conversations SET pinned = ?1 WHERE id = ?2")?
+            .execute([place, row])?;
+    }
+    Ok(())
+}
+
+pub(crate) fn set_muted(
+    db: &Connection,
+    muted: &[(ConversationId, i64)],
+) -> Result<(), StoreError> {
+    db.execute(
+        "UPDATE conversations SET muted_until_ms = 0 WHERE muted_until_ms <> 0",
+        [],
+    )?;
+    for (id, until) in muted {
+        let row = find_or_create(db, id)?;
+        db.prepare_cached("UPDATE conversations SET muted_until_ms = ?1 WHERE id = ?2")?
+            .execute([*until, row])?;
+    }
+    Ok(())
+}
+
+pub(crate) fn set_labels(
+    db: &Connection,
+    labels: &[(Label, Vec<ConversationId>)],
+) -> Result<(), StoreError> {
+    db.execute("DELETE FROM labels", [])?;
+    db.execute(
+        "UPDATE conversations SET label = NULL WHERE label IS NOT NULL",
+        [],
+    )?;
+    for (place, (label, conversations)) in (0_i64..).zip(labels) {
+        db.prepare_cached(
+            "INSERT OR REPLACE INTO labels (id, place, name, color) VALUES (?1, ?2, ?3, ?4)",
+        )?
+        .execute(params![label.id, place, label.name, label.color])?;
+        for id in conversations {
+            let row = find_or_create(db, id)?;
+            db.prepare_cached("UPDATE conversations SET label = ?1 WHERE id = ?2")?
+                .execute([label.id, row])?;
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn labels(db: &Connection) -> Result<Vec<Label>, StoreError> {
+    let mut query = db.prepare_cached("SELECT id, name, color FROM labels ORDER BY place")?;
+    let rows = query.query_map([], |row| {
+        Ok(Label {
+            id: row.get(0)?,
+            name: row.get(1)?,
+            color: row.get(2)?,
         })
     })?;
     Ok(rows.collect::<Result<_, _>>()?)

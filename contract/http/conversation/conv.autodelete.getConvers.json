@@ -1,0 +1,16 @@
+{
+  "what": "Các hội thoại có tin tự xóa",
+  "seen": "2026-12-27",
+  "request": {
+    "method": "GET",
+    "params": {},
+    "path": "/api/conv/autodelete/getConvers",
+    "service": "conversation"
+  },
+  "response": {
+    "convers": []
+  },
+  "notes": [
+    "Chưa có hội thoại nào như vậy, nên chưa biết hình dạng của một mục."
+  ]
+}

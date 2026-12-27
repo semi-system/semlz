@@ -1,0 +1,40 @@
+{
+  "what": "Lời nhắc trong cuộc trò chuyện hai người",
+  "seen": "2026-12-27",
+  "request": {
+    "method": "GET",
+    "params": {
+      "imei": "<chuỗi 69>",
+      "objectData": "{\"board_type\":1,\"count\":20,\"last_id\":0,\"last_type\":0,\"page\":1,\"uid\":\"1000000000000000012\"}"
+    },
+    "path": "/api/board/oneone/list",
+    "service": "group_board"
+  },
+  "response": [
+    {
+      "color": -10000068,
+      "createTime": 1700000000070,
+      "creatorUid": "100000000000000067",
+      "editTime": 1700000000070,
+      "emoji": "<chuỗi 1>",
+      "endTime": 0,
+      "onlyMe": 0,
+      "params": {
+        "setTitle": true,
+        "title": "<chuỗi 18>"
+      },
+      "reminderId": "100000000000000071",
+      "repeat": 0,
+      "repeatRule": [],
+      "startTime": 1700000000069,
+      "toUid": "1000000000000000012",
+      "type": 0
+    }
+  ],
+  "errors": {
+    "-1": "không có lời nhắc nào"
+  },
+  "notes": [
+    "Trả về danh sách trần."
+  ]
+}

@@ -3,7 +3,7 @@ use std::time::Duration;
 use bytes::Bytes;
 use futures_util::{SinkExt, StreamExt};
 use reqwest::header::{COOKIE, HeaderValue, ORIGIN, REFERER, USER_AGENT};
-use serde_json::Value;
+use serde_json::{Value, json};
 use tokio::net::TcpStream;
 use tokio::time::timeout;
 use tokio_tungstenite::tungstenite::Message;
@@ -11,7 +11,7 @@ use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async_with_config};
 use url::Url;
 
-use crate::{Credentials, Frame, FrameCodec, NetError, encode_frame};
+use crate::{Credentials, Frame, FrameCodec, NetError, encode_frame, record};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 /// Send small frames at once. The system would otherwise hold them back to combine them.
@@ -73,7 +73,12 @@ impl Socket {
     pub async fn next(&mut self) -> Result<SocketEvent, NetError> {
         Ok(match self.stream.next().await {
             Some(Ok(Message::Binary(bytes))) => match self.codec.decode(&bytes) {
-                Some(frame) => SocketEvent::Frame(frame),
+                Some(frame) => {
+                    let name = format!("socket.{}-{}", frame.cmd, frame.sub);
+                    let request = || json!({"cmd": frame.cmd, "sub": frame.sub});
+                    record::exchange(&name, request, Ok(&frame.body));
+                    SocketEvent::Frame(frame)
+                }
                 None => {
                     log::info!("a frame of {} bytes could not be read", bytes.len());
                     SocketEvent::Alive
@@ -91,6 +96,9 @@ impl Socket {
     }
 
     pub async fn send(&mut self, cmd: u16, sub: u8, body: &Value) -> Result<(), NetError> {
+        let request = || json!({"cmd": cmd, "sub": sub, "body": body});
+        let name = format!("socket.{cmd}-{sub}.sent");
+        record::exchange(&name, request, Ok(&Value::Null));
         self.write(Message::binary(encode_frame(cmd, sub, body)))
             .await
     }

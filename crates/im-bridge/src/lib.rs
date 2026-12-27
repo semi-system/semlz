@@ -16,8 +16,8 @@ use im_engine::{
 use im_model::{AccountId, ConversationId, ErrorCode, Mention, StickerId};
 
 use convert::{
-    account_item, change_item, contact_item, conversation_item, hit_item, login_item, message_item,
-    parse_key,
+    account_item, change_item, contact_item, conversation_item, hit_item, label_item, login_item,
+    message_item, parse_key,
 };
 
 #[cxx::bridge(namespace = "im::ffi")]
@@ -34,6 +34,32 @@ mod ffi {
         preview_kind: MessageKind,
         last_ts_ms: i64,
         unread: u32,
+        pinned: bool,
+        muted_until_ms: i64,
+        /// The id of its label, or 0.
+        label: i64,
+    }
+
+    /// All empty if there is none.
+    struct BankCardItem {
+        bank: String,
+        number: String,
+        holder: String,
+        /// A PNG, or empty.
+        code: Vec<u8>,
+    }
+
+    struct AccountSettingsItem {
+        /// False if they could not be had. The rest means nothing then.
+        known: bool,
+        shows_seen: bool,
+    }
+
+    struct LabelItem {
+        id: i64,
+        name: String,
+        /// As `#rrggbb`, or empty.
+        color: String,
     }
 
     struct ContactItem {
@@ -89,6 +115,11 @@ mod ffi {
         Video,
         Gif,
         Link,
+        Notice,
+        Contact,
+        Location,
+        Reminder,
+        BankCard,
     }
 
     /// Fields that do not apply are empty or 0.
@@ -324,14 +355,25 @@ mod ffi {
         fn retry_send(self: &Core, account: &str, local_id: i64) -> u64;
         /// `tell` lets the others know that we have seen their messages.
         fn mark_read(self: &Core, account: &str, conversation: &str, tell: bool) -> u64;
+        fn set_pinned(self: &Core, account: &str, conversation: &str, pinned: bool) -> u64;
+        /// For so many seconds, for ever if negative, or no longer if 0.
+        fn mute(self: &Core, account: &str, conversation: &str, seconds: i64) -> u64;
+        /// 0 is no label.
+        fn set_label(self: &Core, account: &str, conversation: &str, label: i64) -> u64;
         fn tell_typing(self: &Core, account: &str, conversation: &str) -> u64;
         fn load_members(self: &Core, account: &str, group: &str) -> u64;
         fn take_members(self: &Core, request: u64) -> Vec<ContactItem>;
+        fn load_bank_card(self: &Core, account: &str, url: &str) -> u64;
+        fn take_bank_card(self: &Core, request: u64) -> BankCardItem;
+        fn load_account_settings(self: &Core, account: &str) -> u64;
+        fn set_shows_seen(self: &Core, account: &str, shows: bool) -> u64;
+        fn take_account_settings(self: &Core, request: u64) -> AccountSettingsItem;
         fn sign_out(self: &Core, account: &str) -> u64;
         fn reopen(self: &Core, account: &str) -> u64;
         fn delete_data(self: &Core, account: &str) -> u64;
 
         fn conversations(self: &Core, account: &str) -> Vec<ConversationItem>;
+        fn labels(self: &Core, account: &str) -> Vec<LabelItem>;
         fn contacts(self: &Core, account: &str) -> Vec<ContactItem>;
         fn message_window(self: &Core, account: &str, conversation: &str) -> Vec<MessageItem>;
         fn take_changes(self: &Core) -> Vec<ChangeItem>;
@@ -615,6 +657,24 @@ impl Core {
         })
     }
 
+    fn set_pinned(&self, account: &str, conversation: &str, pinned: bool) -> RequestId {
+        self.command(account, conversation, |engine, account, id| {
+            engine.set_pinned(account, id, pinned)
+        })
+    }
+
+    fn mute(&self, account: &str, conversation: &str, seconds: i64) -> RequestId {
+        self.command(account, conversation, |engine, account, id| {
+            engine.mute(account, id, seconds)
+        })
+    }
+
+    fn set_label(&self, account: &str, conversation: &str, label: i64) -> RequestId {
+        self.command(account, conversation, |engine, account, id| {
+            engine.set_label(account, id, (label != 0).then_some(label))
+        })
+    }
+
     fn tell_typing(&self, account: &str, conversation: &str) -> RequestId {
         self.command(account, conversation, Engine::tell_typing)
     }
@@ -632,6 +692,41 @@ impl Core {
             .iter()
             .map(contact_item)
             .collect()
+    }
+
+    fn load_bank_card(&self, account: &str, url: &str) -> RequestId {
+        self.account_command(account, |engine, account| {
+            engine.load_bank_card(account, url)
+        })
+    }
+
+    fn take_bank_card(&self, request: RequestId) -> ffi::BankCardItem {
+        let card = guard(|| self.engine.take_bank_card(request)).flatten();
+        let (card, code) = card.unwrap_or_default();
+        ffi::BankCardItem {
+            bank: card.bank,
+            number: card.number,
+            holder: card.holder,
+            code,
+        }
+    }
+
+    fn load_account_settings(&self, account: &str) -> RequestId {
+        self.account_command(account, Engine::load_account_settings)
+    }
+
+    fn set_shows_seen(&self, account: &str, shows: bool) -> RequestId {
+        self.account_command(account, |engine, account| {
+            engine.set_shows_seen(account, shows)
+        })
+    }
+
+    fn take_account_settings(&self, request: RequestId) -> ffi::AccountSettingsItem {
+        let settings = guard(|| self.engine.take_account_settings(request)).flatten();
+        ffi::AccountSettingsItem {
+            known: settings.is_some(),
+            shows_seen: settings.is_some_and(|settings| settings.shows_seen),
+        }
     }
 
     fn sign_out(&self, account: &str) -> RequestId {
@@ -675,6 +770,17 @@ impl Core {
             };
             let list = self.engine.conversations(&account);
             list.iter().map(conversation_item).collect()
+        })
+        .unwrap_or_default()
+    }
+
+    fn labels(&self, account: &str) -> Vec<ffi::LabelItem> {
+        guard(|| {
+            let Ok(account) = account.parse() else {
+                return Vec::new();
+            };
+            let list = self.engine.labels(&account);
+            list.iter().map(label_item).collect()
         })
         .unwrap_or_default()
     }

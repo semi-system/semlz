@@ -1,0 +1,29 @@
+{
+  "what": "Các hội thoại đang tắt thông báo",
+  "seen": "2026-12-27",
+  "request": {
+    "method": "GET",
+    "params": {
+      "imei": "<chuỗi 69>"
+    },
+    "path": "/api/social/profile/getmute",
+    "service": "profile"
+  },
+  "response": {
+    "chatEntries": [
+      {
+        "advanced": null,
+        "currentTime": 1700000621,
+        "duration": 1010,
+        "id": "1000000000000000012",
+        "muteMode": 1,
+        "startTime": 1700000621,
+        "systemTime": 1700000621
+      }
+    ],
+    "groupChatEntries": []
+  },
+  "notes": [
+    "`duration` tính bằng giây, -1 là mãi mãi; `startTime` tính bằng giây. Nhóm nằm ở `groupChatEntries` (chưa thấy mục nào)."
+  ]
+}

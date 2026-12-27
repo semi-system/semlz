@@ -1,0 +1,22 @@
+{
+  "what": "Các hội thoại đã ghim",
+  "seen": "2026-12-27",
+  "request": {
+    "method": "GET",
+    "params": {
+      "imei": "<chuỗi 69>"
+    },
+    "path": "/api/pinconvers/list",
+    "service": "conversation"
+  },
+  "response": {
+    "conversations": [
+      "u1000000000000000012"
+    ],
+    "otherTabConvs": [],
+    "version": 1700000000068
+  },
+  "notes": [
+    "Tiền tố của mã: `u` là một người, `g` là nhóm."
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "what": "Các hội thoại bị ẩn và mã PIN",
+  "seen": "2026-12-27",
+  "request": {
+    "method": "GET",
+    "params": {
+      "imei": "<chuỗi 69>"
+    },
+    "path": "/api/hiddenconvers/get-all",
+    "service": "conversation"
+  },
+  "response": {
+    "pin": null,
+    "threads": []
+  },
+  "notes": [
+    "Chưa có hội thoại nào như vậy, nên chưa biết hình dạng của một mục."
+  ]
+}

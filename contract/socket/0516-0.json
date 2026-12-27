@@ -1,0 +1,48 @@
+{
+  "what": "Hàng đợi khác mà máy chủ liệt kê",
+  "seen": "2026-12-27",
+  "code": [
+    "crates/im-chat/src/realtime.rs"
+  ],
+  "request": {
+    "cmd": 516,
+    "sub": 0
+  },
+  "sent": {
+    "body": {
+      "first": true,
+      "lastId": 1,
+      "preIds": [],
+      "reqId": "req_1"
+    },
+    "cmd": 516,
+    "sub": 0
+  },
+  "received": {
+    "data": {
+      "clearUnreads": [],
+      "delivereds": [],
+      "eesession": [],
+      "groupMsgs": [],
+      "groupSeens": [],
+      "lastActionId": "1",
+      "more": 0,
+      "msgs": [],
+      "pageMsgs": [],
+      "queueStatus": {
+        "516_0": {
+          "evict": 0,
+          "ids": [],
+          "lastId": "1"
+        }
+      },
+      "reqId": "req_1",
+      "seens": []
+    },
+    "error_code": 0,
+    "error_message": ""
+  },
+  "notes": [
+    "Luôn trống cho đến nay; chưa rõ dùng cho gì."
+  ]
+}

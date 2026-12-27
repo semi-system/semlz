@@ -17,7 +17,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use im_auth::{SecretStore, best_secret_store};
 pub use im_chat::sticker_url;
 use im_model::{
-    AccountId, Attachment, Contact, Content, ConversationId, ConversationSummary, ErrorCode,
+    AccountId, Attachment, Contact, Content, ConversationId, ConversationSummary, ErrorCode, Label,
     Mention, MessageKind, MessageRow, StickerId, StickerPack,
 };
 use im_transport::{HttpClient, SessionProfile};
@@ -26,7 +26,8 @@ use url::Url;
 pub use account::{AccountInfo, AccountStatus};
 pub use changes::{Change, ChangeSet, LoginId, RequestId, Waker};
 use demo::DemoSource;
-pub use im_auth::{FileSecrets, LoginState, PhoneLogin};
+pub use im_auth::{AccountSettings, FileSecrets, LoginState, PhoneLogin};
+pub use im_chat::BankCard;
 pub use im_media::{Frame, Picture};
 use live::{Fetched, Live, Method};
 pub use logbook::keep_log;
@@ -131,12 +132,19 @@ impl Engine {
         }
     }
 
-    /// Newest first.
+    /// Pinned ones first, then the newest.
     pub fn conversations(&self, account: &AccountId) -> Arc<Vec<ConversationSummary>> {
         match &self.source {
             Source::Demo(demo) => demo.conversations(account),
             Source::Live(live) => live.conversations(account),
         }
+    }
+
+    /// In the order in which the user has put them. Changes together with the conversations.
+    pub fn labels(&self, account: &AccountId) -> Arc<Vec<Label>> {
+        self.live()
+            .map(|live| live.labels(account))
+            .unwrap_or_default()
     }
 
     /// Everyone the account can write to, sorted by name.
@@ -339,6 +347,26 @@ impl Engine {
         self.command(|live, request| live.mark_read(request, account, id, tell))
     }
 
+    /// Keeps a conversation at the top, on every device.
+    pub fn set_pinned(&self, account: &AccountId, id: &ConversationId, pinned: bool) -> RequestId {
+        self.command(|live, request| live.set_pinned(request, account, id, pinned))
+    }
+
+    /// No notifications for so many seconds, for ever if negative, or from now on again if 0.
+    pub fn mute(&self, account: &AccountId, id: &ConversationId, seconds: i64) -> RequestId {
+        self.command(|live, request| live.mute(request, account, id, seconds))
+    }
+
+    /// Instead of the label it had, or none.
+    pub fn set_label(
+        &self,
+        account: &AccountId,
+        id: &ConversationId,
+        label: Option<i64>,
+    ) -> RequestId {
+        self.command(|live, request| live.set_label(request, account, id, label))
+    }
+
     /// Lets the others know that we are writing. Not to be called at every letter.
     pub fn tell_typing(&self, account: &AccountId, id: &ConversationId) -> RequestId {
         self.command(|live, request| live.tell_typing(request, account, id))
@@ -352,6 +380,38 @@ impl Engine {
     pub fn take_members(&self, request: RequestId) -> Option<Vec<Contact>> {
         match self.live()?.take_result(request)? {
             Fetched::Members(members) => Some(members),
+            _ => None,
+        }
+    }
+
+    /// What the service keeps about the account, for all of its devices. Collect it with
+    /// [`Self::take_account_settings`].
+    pub fn load_account_settings(&self, account: &AccountId) -> RequestId {
+        self.command(|live, request| live.account_settings(request, account, None))
+    }
+
+    /// Whether others learn what we have seen, and we what they have. Collect the settings as they are
+    /// afterwards with [`Self::take_account_settings`].
+    pub fn set_shows_seen(&self, account: &AccountId, shows: bool) -> RequestId {
+        self.command(|live, request| live.account_settings(request, account, Some(shows)))
+    }
+
+    pub fn take_account_settings(&self, request: RequestId) -> Option<AccountSettings> {
+        match self.live()?.take_result(request)? {
+            Fetched::Settings(settings) => Some(settings),
+            _ => None,
+        }
+    }
+
+    /// Reads the bank card at the address of a message. Collect it with [`Self::take_bank_card`].
+    pub fn load_bank_card(&self, account: &AccountId, url: &str) -> RequestId {
+        self.command(|live, request| live.load_bank_card(request, account, url))
+    }
+
+    /// With a PNG of its code, which is empty if there is none.
+    pub fn take_bank_card(&self, request: RequestId) -> Option<(BankCard, Vec<u8>)> {
+        match self.live()?.take_result(request)? {
+            Fetched::BankCard(card, code) => Some((card, code)),
             _ => None,
         }
     }

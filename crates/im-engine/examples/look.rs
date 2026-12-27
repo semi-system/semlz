@@ -41,6 +41,9 @@ fn main() {
         return;
     };
     let folder = Path::new(folder);
+    if let Some(place) = std::env::var_os("SEMLZ_RECORD") {
+        im_transport::record::keep_in(Path::new(&place));
+    }
     let (config, _) = EngineConfig::standard(folder, service);
     im_engine::keep_log(&folder.join("log.txt"));
     let engine = Engine::new(config, Arc::new(NoWaker)).expect("the data can be opened");

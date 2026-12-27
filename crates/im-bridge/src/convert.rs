@@ -1,6 +1,6 @@
 use im_engine::{AccountInfo, AccountStatus, Change, LoginState};
 use im_model::{
-    Attachment, Contact, ConversationId, ConversationKind, ConversationSummary, MessageKind,
+    Attachment, Contact, ConversationId, ConversationKind, ConversationSummary, Label, MessageKind,
     MessageRow, MessageState, Quote, Reached,
 };
 
@@ -39,6 +39,17 @@ pub(crate) fn conversation_item(summary: &ConversationSummary) -> ffi::Conversat
         preview_kind: kind_item(summary.preview_kind),
         last_ts_ms: summary.last_ts_ms,
         unread: summary.unread,
+        pinned: summary.pinned,
+        muted_until_ms: summary.muted_until_ms,
+        label: summary.label.unwrap_or(0),
+    }
+}
+
+pub(crate) fn label_item(label: &Label) -> ffi::LabelItem {
+    ffi::LabelItem {
+        id: label.id,
+        name: label.name.clone(),
+        color: label.color.clone(),
     }
 }
 
@@ -186,6 +197,11 @@ fn kind_item(kind: MessageKind) -> ffi::MessageKind {
         MessageKind::Video => ffi::MessageKind::Video,
         MessageKind::Gif => ffi::MessageKind::Gif,
         MessageKind::Link => ffi::MessageKind::Link,
+        MessageKind::Notice => ffi::MessageKind::Notice,
+        MessageKind::Contact => ffi::MessageKind::Contact,
+        MessageKind::Location => ffi::MessageKind::Location,
+        MessageKind::Reminder => ffi::MessageKind::Reminder,
+        MessageKind::BankCard => ffi::MessageKind::BankCard,
     }
 }
 

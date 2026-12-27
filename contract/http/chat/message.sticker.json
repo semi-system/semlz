@@ -1,0 +1,25 @@
+{
+  "what": "Gửi nhãn dán cho một người",
+  "seen": "2026-12-27",
+  "code": [
+    "crates/im-chat/src/send.rs"
+  ],
+  "request": {
+    "method": "POST",
+    "params": {
+      "cateId": 10446,
+      "clientId": 1700000000481,
+      "imei": "<chuỗi 69>",
+      "stickerId": 10469,
+      "toid": "1000000000000000012",
+      "ttl": 0,
+      "type": 7,
+      "zsource": -1
+    },
+    "path": "/api/message/sticker",
+    "service": "chat"
+  },
+  "response": {
+    "msgId": "1000000000482"
+  }
+}

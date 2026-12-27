@@ -1,0 +1,22 @@
+{
+  "what": "Lưu lại mọi thẻ phân loại",
+  "seen": "2026-12-27",
+  "request": {
+    "service": "label",
+    "method": "POST",
+    "path": "/api/convlabel/update",
+    "params": {
+      "labelData": "[{\"color\":\"<chuỗi 7>\",\"conversations\":[],\"createTime\":1700000000069,\"emoji\":\"\",\"id\":1,\"offset\":1,\"text\":\"<chuỗi 10>\",\"textKey\":\"\"}]",
+      "version": 1,
+      "imei": "<chuỗi 69>"
+    }
+  },
+  "response": {
+    "labelData": "[{\"color\":\"<chuỗi 7>\",\"conversations\":[\"u1000000000000000012\"],\"createTime\":1700000000611,\"emoji\":\"\",\"id\":1,\"offset\":1,\"text\":\"<chuỗi 10>\",\"textKey\":\"\"}]",
+    "lastUpdateTime": 1700000000617,
+    "version": 2
+  },
+  "notes": [
+    "Gửi cả danh sách, kèm `version` vừa đọc; `version` tăng 1 sau mỗi lần. Đọc lại ngay trước khi gửi để không ghi đè thay đổi từ điện thoại, và giữ nguyên trường không hiểu."
+  ]
+}

@@ -5,6 +5,9 @@ Item {
     id: card
 
     property string icon: "file"
+    // Someone's picture instead of the drawing, for `title`.
+    property bool person
+    property string face
     property string title
     property string detail
     property real room
@@ -15,7 +18,15 @@ Item {
     implicitWidth: Math.min(room, 56 + Math.max(titleText.implicitWidth, detailText.implicitWidth))
     implicitHeight: 44
 
+    Loader {
+        active: card.person
+        sourceComponent: Avatar {
+            name: card.title
+            source: card.face
+        }
+    }
     Rectangle {
+        visible: !card.person
         width: 44
         height: 44
         radius: 9

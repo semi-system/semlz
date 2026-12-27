@@ -1,0 +1,38 @@
+{
+  "what": "Tải một ảnh lên, từng mảnh",
+  "seen": "2026-12-27",
+  "code": [
+    "crates/im-media/src/upload.rs"
+  ],
+  "request": {
+    "method": "POST",
+    "params": {
+      "chunkId": 1,
+      "clientId": 1700000000331,
+      "fileName": "<chuỗi 10>",
+      "imei": "<chuỗi 69>",
+      "isE2EE": 0,
+      "jxl": 0,
+      "toid": "1000000000000000012",
+      "totalChunk": 1,
+      "totalSize": 10209
+    },
+    "path": "/api/message/photo_original/upload",
+    "query": {
+      "type": 2
+    },
+    "service": "file"
+  },
+  "response": {
+    "chunkId": 1,
+    "clientFileId": 1700000000331,
+    "finished": 1,
+    "hdUrl": "https://x.zdn.vn/x.jpg",
+    "normalUrl": "https://x.zdn.vn/x.jpg",
+    "photoId": "100000000332",
+    "thumbUrl": "https://x.zdn.vn/x.jpg"
+  },
+  "notes": [
+    "Máy chủ `file`; `type=2` nằm trên địa chỉ, mảnh ảnh là phần `chunkContent` của multipart."
+  ]
+}

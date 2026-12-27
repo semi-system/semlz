@@ -1,0 +1,26 @@
+{
+  "what": "Tạo lời nhắc trong nhóm",
+  "seen": null,
+  "request": {
+    "service": "group_board",
+    "method": "POST",
+    "path": "/api/board/topic/createv2",
+    "params": {
+      "grid": "1000000000000000068",
+      "type": 0,
+      "color": -16245706,
+      "emoji": "<chuỗi 1>",
+      "startTime": 1700000000001,
+      "duration": -1,
+      "params": "{\"title\":\"<chuỗi 5>\"}",
+      "repeat": 0,
+      "src": 1,
+      "imei": "<chuỗi 69>",
+      "pinAct": 0
+    }
+  },
+  "notes": [
+    "Chưa gọi thật: request lấy từ một nguồn tham chiếu.",
+    "`params` bên trong là chuỗi JSON."
+  ]
+}

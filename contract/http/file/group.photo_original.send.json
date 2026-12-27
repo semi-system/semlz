@@ -1,0 +1,35 @@
+{
+  "what": "Gửi ảnh đã tải lên vào nhóm",
+  "seen": null,
+  "request": {
+    "method": "POST",
+    "params": {
+      "clientId": "99",
+      "desc": "",
+      "extMsgProp": "{\"groupMediaMsg\":{\"groupLayoutId\":\"55\"}}",
+      "grid": "7",
+      "groupLayoutId": "55",
+      "hdSize": "1008",
+      "hdUrl": "https://x.zdn.vn/x",
+      "height": 8,
+      "idInGroup": 1,
+      "imei": "<chuỗi 11>",
+      "isGroupLayout": 1,
+      "jcp": "{\"convertible\":\"<chuỗi 3>\"}",
+      "oriUrl": "https://x.zdn.vn/x",
+      "photoId": 77,
+      "rawUrl": "https://x.zdn.vn/x",
+      "thumbUrl": "https://x.zdn.vn/x",
+      "totalItemInGroup": 3,
+      "ttl": 0,
+      "width": 12,
+      "zsource": -1
+    },
+    "path": "/api/group/photo_original/send",
+    "service": "file"
+  },
+  "notes": [
+    "Request lấy từ mã của Semlz khi chạy với máy chủ giả; chưa có response thật.",
+    "Mã hội thoại ngắn (`7`) là của máy chủ giả."
+  ]
+}

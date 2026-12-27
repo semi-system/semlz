@@ -4,44 +4,29 @@ use im_crypto::{RequestCipher, SessionKey, sign};
 use im_model::ErrorCode;
 use im_transport::{
     AuthorizedSession, Credentials, DeviceIdentity, Endpoints, HttpClient, Service, ServiceError,
-    SessionProfile, open_reply,
+    SessionProfile, note, open_reply,
 };
 use serde_json::{Value, json};
 use url::Url;
 
 use crate::identity::now_ms;
 
-/// Name in the server's list, and the address to use when the list has none we trust.
-const SERVICES: [(Service, &str, &str); 7] = [
-    (
-        Service::Profile,
-        "profile",
-        "https://tt-profile-wpa.chat.zalo.me",
-    ),
-    (
-        Service::Conversation,
-        "conversation",
-        "https://tt-convers-wpa.chat.zalo.me",
-    ),
-    (Service::Chat, "chat", "https://tt-chat3-wpa.chat.zalo.me"),
-    (Service::Group, "group", "https://tt-group-wpa.chat.zalo.me"),
-    (Service::File, "file", "https://tt-files-wpa.chat.zalo.me"),
-    (
-        Service::Sticker,
-        "sticker",
-        "https://tt-sticker-wpa.chat.zalo.me",
-    ),
-    (
-        Service::Reaction,
-        "reaction",
-        "https://reaction.chat.zalo.me",
-    ),
-];
-
+/// The address to use when the server's list has none we trust.
 pub(crate) fn fallback(service: Service) -> Url {
-    let entry = SERVICES.iter().find(|(other, ..)| *other == service);
-    let (_, _, url) = entry.expect("every service is listed");
-    Url::parse(url).expect("a constant address")
+    let host = match service {
+        Service::Profile => "tt-profile-wpa",
+        Service::Conversation => "tt-convers-wpa",
+        Service::Chat => "tt-chat3-wpa",
+        Service::Group => "tt-group-wpa",
+        Service::File => "tt-files-wpa",
+        Service::Sticker => "tt-sticker-wpa",
+        Service::Reaction => "reaction",
+        Service::Label => "tt-label-wpa",
+        Service::Board => "groupboard-wpa",
+        Service::Friend => "tt-friend-wpa",
+        Service::Account => "wpa",
+    };
+    Url::parse(&format!("https://{host}.chat.zalo.me")).expect("a constant address")
 }
 
 /// Asks the server for the session's current addresses and key.
@@ -111,7 +96,10 @@ pub(crate) async fn signed_get(
         signed_url(auth, path, tag, body, profile, identity).ok_or(ServiceError::Protocol)?;
     let reply = http.get(url, Some(credentials)).await?;
     credentials.absorb(&reply.headers);
-    open_reply(&reply, |data| cipher.open(data))
+    let result = open_reply(&reply, |data| cipher.open(data));
+    let request = || json!({"service": "auth", "method": "GET", "path": path, "params": body});
+    note(path, request, &result);
+    result
 }
 
 /// A request from before the session exists: see "Trước khi đăng nhập" in envelope.md. The
@@ -178,8 +166,8 @@ pub(crate) fn authorize(
         return Err(ErrorCode::Rejected);
     };
 
-    let services = SERVICES.into_iter().map(|(service, name, _)| {
-        let mut urls = trusted(&info["zpw_service_map_v3"][name]);
+    let services = Service::ALL.into_iter().map(|service| {
+        let mut urls = trusted(&info["zpw_service_map_v3"][service.name()]);
         if urls.is_empty() {
             urls.push(fallback(service));
         }

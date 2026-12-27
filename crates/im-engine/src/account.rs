@@ -7,10 +7,10 @@ use std::time::Duration;
 use im_auth::{Vault, refresh};
 use im_chat::realtime::{self, LinkState, RealtimeEvent, Settings};
 use im_chat::{ClientIds, SendOutcome, parse_stored, preload, send};
-use im_contacts::fetch_directory;
+use im_contacts::{Arrangement, fetch_arrangement, fetch_directory};
 use im_media::LocalFile;
 use im_model::{
-    AccountId, Attachment, Contact, Content, ConversationId, ConversationSummary, ErrorCode,
+    AccountId, Attachment, Contact, Content, ConversationId, ConversationSummary, ErrorCode, Label,
     MessageKind, MessageRow, MessageState, Quote, Upload,
 };
 use im_store::{ReactionEvent, Store, StoreError};
@@ -31,7 +31,7 @@ use crate::{Change, ChangeSet, RequestId};
 const STOP_WITHIN: Duration = Duration::from_secs(5);
 const READY_WITHIN: Duration = Duration::from_secs(30);
 /// To be raised whenever messages can be shown that an earlier version could not.
-const READER: u32 = 1;
+const READER: u32 = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AccountStatus {
@@ -75,6 +75,9 @@ pub(crate) struct Account {
     client_ids: ClientIds,
     pub(crate) stickers: Stickers,
     /// The last message in each conversation of which others know that we have seen it.
+    rearranged: tokio::sync::Notify,
+    /// Held while the labels are read, changed and written.
+    labelling: tokio::sync::Mutex<()>,
     told: Mutex<HashMap<ConversationId, String>>,
     /// The messages whose requests are on their way, or 0: one of text and one with a file.
     in_flight: [AtomicU64; 2],
@@ -92,6 +95,7 @@ struct State {
     store: Option<Store>,
     conversations: Arc<Vec<ConversationSummary>>,
     contacts: Arc<Vec<Contact>>,
+    labels: Arc<Vec<Label>>,
     running: Option<Running>,
     media: Option<Arc<Media>>,
     /// Present while the server can be asked for something.
@@ -159,6 +163,7 @@ impl Account {
             store: None,
             conversations: Arc::default(),
             contacts: Arc::default(),
+            labels: Arc::default(),
             running: None,
             media: None,
             session: None,
@@ -175,6 +180,8 @@ impl Account {
             gates: tools.gates,
             client_ids,
             stickers: Stickers::default(),
+            rearranged: tokio::sync::Notify::new(),
+            labelling: tokio::sync::Mutex::default(),
             told: Mutex::default(),
             in_flight: Default::default(),
             transfers: Mutex::default(),
@@ -200,6 +207,63 @@ impl Account {
 
     pub(crate) fn contacts(&self) -> Arc<Vec<Contact>> {
         self.lock().contacts.clone()
+    }
+
+    pub(crate) fn labels(&self) -> Arc<Vec<Label>> {
+        self.lock().labels.clone()
+    }
+
+    pub(crate) async fn set_pinned(
+        &self,
+        id: &ConversationId,
+        pinned: bool,
+    ) -> Result<(), ErrorCode> {
+        let session = self.session()?;
+        let pinned = im_contacts::set_pinned(&self.http, &session, id, pinned).await?;
+        let pinned = Some(pinned);
+        self.arrange(Arrangement {
+            pinned,
+            ..Arrangement::default()
+        })
+        .await
+    }
+
+    pub(crate) async fn mute(&self, id: &ConversationId, seconds: i64) -> Result<(), ErrorCode> {
+        let session = self.session()?;
+        let muted = im_contacts::mute(&self.http, &session, id, seconds, now_ms()).await?;
+        let muted = Some(muted);
+        self.arrange(Arrangement {
+            muted,
+            ..Arrangement::default()
+        })
+        .await
+    }
+
+    pub(crate) async fn set_label(
+        &self,
+        id: &ConversationId,
+        label: Option<i64>,
+    ) -> Result<(), ErrorCode> {
+        let session = self.session()?;
+        // The server takes all labels at once, so two changes must not overlap.
+        let _guard = self.labelling.lock().await;
+        let labels = im_contacts::set_label(&self.http, &session, id, label).await?;
+        let labels = Some(labels);
+        self.arrange(Arrangement {
+            labels,
+            ..Arrangement::default()
+        })
+        .await
+    }
+
+    async fn arrange(&self, news: Arrangement) -> Result<(), ErrorCode> {
+        let store = self.store().ok_or(ErrorCode::Internal)?;
+        store
+            .arrange(news.pinned, news.muted, news.labels)
+            .await
+            .map_err(internal)?;
+        self.reload().await;
+        Ok(())
     }
 
     /// Reads the names again and announces them if they are different.
@@ -363,6 +427,7 @@ impl Account {
         tokio::join!(
             link,
             self.follow(news),
+            self.keep_arranged(&session, &running.cancel),
             self.fill(&session, store),
             self.deliver(texts, &session, store),
             self.deliver_files(files, &session, store),
@@ -423,6 +488,7 @@ impl Account {
                     }
                     RealtimeEvent::Link(LinkState::Expired) => self.expire(),
                     RealtimeEvent::Stored(conversations) => changed.extend(conversations),
+                    RealtimeEvent::Rearranged => self.rearranged.notify_one(),
                     RealtimeEvent::Typing(places) => {
                         for (place, _) in places {
                             self.changes.mark(Change::Typing(self.id, place));
@@ -444,11 +510,24 @@ impl Account {
         }
     }
 
+    /// Asks how things are arranged whenever that has changed, many changes at once.
+    async fn keep_arranged(&self, session: &AuthorizedSession, cancel: &CancellationToken) {
+        let next = async || {
+            self.rearranged.notified().await;
+            tokio::time::sleep(Duration::from_millis(150)).await;
+        };
+        while cancel.run_until_cancelled(next()).await.is_some() {
+            let arrangement = fetch_arrangement(&self.http, session).await;
+            let _ = self.arrange(arrangement).await;
+        }
+    }
+
     /// Names and latest messages, for an account that is new here or was away for long.
     async fn fill(&self, session: &AuthorizedSession, store: &Store) {
-        let (names, messages) = tokio::join!(
+        let (names, messages, arrangement) = tokio::join!(
             fetch_directory(&self.http, session),
-            preload(&self.http, session)
+            preload(&self.http, session),
+            fetch_arrangement(&self.http, session)
         );
         if [names.as_ref().err(), messages.as_ref().err()]
             .contains(&Some(&ErrorCode::SessionExpired))
@@ -464,6 +543,7 @@ impl Account {
             Ok(messages) => store.apply(messages, None).await.unwrap_or_default(),
             Err(_) => Vec::new(),
         };
+        let _ = self.arrange(arrangement).await;
         self.refresh_views(changed).await;
         self.lock().filled = true;
         self.changes.mark(Change::Accounts);
@@ -913,14 +993,16 @@ impl Account {
     /// Reads the conversation list again and announces it if it is different.
     pub(crate) async fn reload(&self) {
         let Some(store) = self.store() else { return };
-        let Ok(list) = store.conversations().await else {
+        let (Ok(list), Ok(labels)) = (store.conversations().await, store.labels().await) else {
             return;
         };
         let (changed, unread_changed) = {
             let mut state = self.lock();
             let old = std::mem::replace(&mut state.conversations, Arc::new(list));
+            let relabelled = *state.labels != labels;
+            state.labels = Arc::new(labels);
             (
-                old != state.conversations,
+                relabelled || old != state.conversations,
                 unread(&old) != unread(&state.conversations),
             )
         };
@@ -975,9 +1057,17 @@ async fn quote(store: &Store, to: &ConversationId, original: i64, me: &Me) -> Op
     })
 }
 
+/// Without those that the user has silenced.
 fn unread(conversations: &[ConversationSummary]) -> u32 {
+    let now = now_ms();
     conversations
         .iter()
+        .filter(|c| c.muted_until_ms <= now)
         .map(|c| c.unread)
         .fold(0, u32::saturating_add)
+}
+
+fn now_ms() -> i64 {
+    let now = std::time::UNIX_EPOCH.elapsed().unwrap_or_default();
+    i64::try_from(now.as_millis()).unwrap_or(i64::MAX)
 }

@@ -76,58 +76,10 @@ Popup {
                 }
             }
         }
-        Rectangle {
+        MenuList {
             visible: menu.actions.length > 0
-            width: 236
-            height: list.height + 12
-            radius: 12
-            color: Theme.card
-            border { width: 1; color: Theme.line }
-
-            Column {
-                id: list
-                y: 6
-                x: 6
-                width: parent.width - 12
-
-                Repeater {
-                    model: menu.actions
-
-                    AbstractButton {
-                        id: entry
-                        required property var modelData
-                        readonly property color ink: modelData.danger ? Theme.error : Theme.text
-
-                        objectName: "menu " + modelData.name
-                        width: list.width
-                        height: 36
-                        text: modelData.text
-                        onClicked: {
-                            // Closing takes this menu away, so it comes last.
-                            modelData.run();
-                            menu.close();
-                        }
-                        background: Rectangle {
-                            radius: 8
-                            color: entry.hovered || entry.visualFocus ? Theme.hover : "transparent"
-                        }
-                        Icon {
-                            x: 10
-                            anchors.verticalCenter: parent.verticalCenter
-                            name: entry.modelData.icon
-                            size: 18
-                            color: entry.modelData.danger ? entry.ink : Theme.dim
-                        }
-                        contentItem: Text {
-                            leftPadding: 40
-                            verticalAlignment: Text.AlignVCenter
-                            text: entry.text
-                            color: entry.ink
-                            font.pixelSize: 14
-                        }
-                    }
-                }
-            }
+            actions: menu.actions
+            onFinished: menu.close()
         }
     }
 }

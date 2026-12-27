@@ -126,6 +126,45 @@ private slots:
         QCOMPARE(reactionEmoji(u"chưa biết"_s), u"🙂"_s);
     }
 
+    void theListCanBeNarrowedDown()
+    {
+        ConversationModel model;
+        QList<ConversationRow> rows{conversation(u"d:1"_s), conversation(u"d:2"_s), conversation(u"g:3"_s)};
+        rows[1].unread = 2;
+        rows[2].label = 7;
+        rows[0].mutedUntil = QDateTime::currentMSecsSinceEpoch() + 300;
+        model.setRows(rows);
+        model.setLabels({{.id = 7, .name = u"Nhà"_s, .color = u"#00ff00"_s}});
+        QCOMPARE(model.index(2).data(ConversationModel::LabelColorRole), u"#00ff00"_s);
+        QCOMPARE(model.index(1).data(ConversationModel::LabelColorRole), QString());
+        model.setFilter(u"unread"_s);
+        QCOMPARE(keys(model, ConversationModel::KeyRole), QStringList{u"d:2"_s});
+        QCOMPARE(model.titleOf(u"d:1"_s), u"d:1"_s); // Known, although not listed.
+        model.setFilter(u"7"_s);
+        QCOMPARE(keys(model, ConversationModel::KeyRole), QStringList{u"g:3"_s});
+        model.setLabels({});
+        QCOMPARE(model.filter(), QString());
+        QCOMPARE(model.rowCount(), 3);
+
+        // Silence ends by itself.
+        QSignalSpy changed(&model, &QAbstractItemModel::dataChanged);
+        QVERIFY(model.index(0).data(ConversationModel::MutedRole).toBool());
+        QTRY_VERIFY(!model.index(0).data(ConversationModel::MutedRole).toBool());
+        QTRY_VERIFY(!changed.isEmpty());
+    }
+
+    void silenceLastsAsLongAsItSays()
+    {
+        const auto until = [](int day, int hour) {
+            return ConversationModel::lengthOf(ConversationModel::UntilMorning, QDateTime({2026, 12, day}, {hour, 0}));
+        };
+        QCOMPARE(until(27, 22), 10 * 3600);
+        QCOMPARE(until(28, 6), 2 * 3600);
+        QCOMPARE(until(28, 8), 24 * 3600);
+        QCOMPARE(ConversationModel::lengthOf(ConversationModel::Always, {}), -1);
+        QCOMPARE(ConversationModel::lengthOf(ConversationModel::NotAtAll, {}), 0);
+    }
+
     void previewsNameWhatHasNoWords()
     {
         ConversationModel model;

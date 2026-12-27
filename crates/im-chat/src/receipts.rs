@@ -86,7 +86,13 @@ pub fn parse_typing(data: &Value, self_uid: &str) -> Vec<(ConversationId, String
     let typing = actions.filter(|action| action["act_type"] == "typing");
     typing
         .filter_map(|action| {
-            let who = unfold(&action["data"]);
+            // The service leaves out the braces.
+            let who = match action["data"].as_str() {
+                Some(text) if !text.trim_start().starts_with('{') => {
+                    serde_json::from_str(&format!("{{{text}}}")).unwrap_or_default()
+                }
+                _ => unfold(&action["data"]),
+            };
             let uid = id(&who["uid"]).filter(|uid| uid != self_uid)?;
             let conversation = match id(&who["gid"]) {
                 Some(remote_id) => ConversationId {
@@ -125,7 +131,10 @@ pub async fn tell_seen(
         MessageKind::Voice => "chat.voice",
         MessageKind::Video => "chat.video.msg",
         MessageKind::Gif => "chat.gif",
-        MessageKind::Link => "chat.recommended",
+        MessageKind::Link | MessageKind::Contact => "chat.recommended",
+        MessageKind::Location => "chat.location.new",
+        MessageKind::Notice | MessageKind::Reminder => "chat.ecard",
+        MessageKind::BankCard => "chat.webcontent",
     };
     let direct = to.kind == ConversationKind::Direct;
     let client_id = latest

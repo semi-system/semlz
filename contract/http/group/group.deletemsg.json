@@ -1,0 +1,26 @@
+{
+  "what": "Xóa tin trong nhóm ở phía mình",
+  "seen": null,
+  "request": {
+    "method": "POST",
+    "params": {
+      "cliMsgId": 6,
+      "grid": "7",
+      "msgs": [
+        {
+          "cliMsgId": 1001,
+          "destId": "7",
+          "globalMsgId": 1002,
+          "ownerId": "1000003"
+        }
+      ],
+      "onlyMe": 1
+    },
+    "path": "/api/group/deletemsg",
+    "service": "group"
+  },
+  "notes": [
+    "Request lấy từ mã của Semlz khi chạy với máy chủ giả; chưa có response thật.",
+    "Mã hội thoại ngắn (`7`) là của máy chủ giả."
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "what": "Ai đang nhập",
+  "seen": "2026-12-27",
+  "code": [
+    "crates/im-chat/src/receipts.rs"
+  ],
+  "request": {
+    "cmd": 602,
+    "sub": 0
+  },
+  "received": {
+    "data": {
+      "actions": [
+        {
+          "act": "typing",
+          "act_type": "typing",
+          "data": "\"uid\":\"100000000000000156\", \"ts\": \"1700000000001\", \"isPC\":0"
+        }
+      ]
+    },
+    "error_code": 0,
+    "error_message": ""
+  },
+  "notes": [
+    "`data` là JSON thiếu dấu ngoặc nhọn."
+  ]
+}

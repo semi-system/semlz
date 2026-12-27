@@ -31,6 +31,13 @@ QString dayText(qint64 timestampMs, const QDateTime &now)
         + day.toString(day.year() == now.date().year() ? u"dd/MM"_s : u"dd/MM/yyyy"_s);
 }
 
+QString momentText(qint64 timestampMs, const QDateTime &now)
+{
+    const QDateTime time = QDateTime::fromMSecsSinceEpoch(timestampMs, now.timeZone());
+    const bool tomorrow = now.date().daysTo(time.date()) == 1;
+    return (tomorrow ? u"Ngày mai"_s : dayText(timestampMs, now)) + time.toString(u" 'lúc' H:mm"_s);
+}
+
 QString messageTime(qint64 timestampMs)
 {
     return QDateTime::fromMSecsSinceEpoch(timestampMs).toString(u"HH:mm"_s);

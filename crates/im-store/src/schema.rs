@@ -5,7 +5,7 @@ use rusqlite::{Connection, OpenFlags};
 
 use crate::{DbKey, StoreError, messages};
 
-const VERSION: u32 = 3;
+const VERSION: u32 = 4;
 
 /// The first version. Later ones are made from it by `UPGRADES`, also in new files.
 const CREATE: &str = "
@@ -56,7 +56,8 @@ CREATE TABLE cursors (
 /// reading has not reached its end.
 /// `delivered_ms` and `seen_ms` tell how far the other person has got.
 /// `hidden` names messages that were removed here and must not return, and `facts` holds single values.
-const UPGRADES: [&str; 2] = [
+/// `pinned` is the place among the pinned ones, starting at 1, or 0.
+const UPGRADES: [&str; 3] = [
     "
 ALTER TABLE messages ADD COLUMN recalled INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE messages ADD COLUMN quiet INTEGER NOT NULL DEFAULT 0;
@@ -117,6 +118,17 @@ CREATE TABLE facts (
     name TEXT PRIMARY KEY,
     value INTEGER NOT NULL
 ) STRICT, WITHOUT ROWID;
+",
+    "
+ALTER TABLE conversations ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE conversations ADD COLUMN muted_until_ms INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE conversations ADD COLUMN label INTEGER;
+CREATE TABLE labels (
+    id INTEGER PRIMARY KEY,
+    place INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    color TEXT NOT NULL
+) STRICT;
 ",
 ];
 

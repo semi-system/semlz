@@ -238,11 +238,42 @@ Item {
         id: privacy
 
         Column {
+            id: privacyPage
             spacing: 10
+            readonly property bool online: settings.accounts.status === AccountController.Online
+            // The service refuses while there is no connection.
+            function ask() {
+                if (online)
+                    settings.accounts.loadSettings();
+            }
+            Component.onCompleted: ask()
+            onOnlineChanged: ask()
 
+            Heading { text: "Của tài khoản, trên mọi thiết bị" }
+            SettingRow {
+                readonly property bool known: settings.accounts.settingsKnown
+
+                enabled: known && privacyPage.online
+                opacity: enabled ? 1 : 0.5
+                title: "Trạng thái “Đã xem”"
+                detail: !known ? privacyPage.online ? "Đang hỏi máy chủ…" : "Cần có kết nối"
+                      : settings.accounts.showsSeen ? "Bạn và người khác thấy khi nào tin được xem, nếu họ cũng bật"
+                      : "Đang tắt: không ai thấy “đã xem”, kể cả bạn"
+                ToggleSwitch {
+                    objectName: "showsSeen"
+                    text: "Trạng thái “Đã xem”"
+                    checked: settings.accounts.showsSeen
+                    onToggled: {
+                        settings.accounts.setShowsSeen(checked);
+                        // What it shows is what the service says.
+                        checked = Qt.binding(() => settings.accounts.showsSeen);
+                    }
+                }
+            }
+            Heading { text: "Của máy này" }
             SettingRow {
                 title: "Cho người khác biết bạn đã xem"
-                detail: "Tắt thì họ không thấy “đã xem” của bạn, còn bạn vẫn thấy của họ"
+                detail: "Tắt thì " + Application.displayName + " không báo khi bạn đọc, còn bạn vẫn thấy “đã xem” của họ"
                 ToggleSwitch {
                     objectName: "tellSeen"
                     text: "Cho người khác biết bạn đã xem"

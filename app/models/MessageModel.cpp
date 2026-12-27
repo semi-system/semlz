@@ -64,6 +64,18 @@ MessageModel::MessageModel(CoreClient *core, QObject *parent) : RowModel(parent)
             m_clearing = 0;
             measurePictures();
         }
+        if (const QString url = m_bankCardRequests.take(request); !url.isEmpty()) {
+            const ::BankCard card = m_core->takeBankCard(request);
+            QVariantMap shown;
+            if (!errorCode && !card.bank.isEmpty())
+                shown = {{u"bank"_s, card.bank}, {u"number"_s, card.number}, {u"holder"_s, card.holder},
+                         {u"code"_s, card.code.isEmpty() ? QString() : u"data:image/png;base64,"_s + QString::fromLatin1(card.code.toBase64())}};
+            m_bankCards.insert(url, shown);
+            for (qsizetype row = 0; row < m_rows.size(); ++row) {
+                if (m_rows[row].kind == MessageKind::BankCard && m_rows[row].attachment.url == url)
+                    emit dataChanged(index(int(row)), index(int(row)), {BankCardRole});
+            }
+        }
         if (request == m_membersRequest) {
             m_membersRequest = 0;
             for (const ContactRow &member : m_core->takeMembers(request))
@@ -414,6 +426,10 @@ QString MessageModel::textOf(const MessageRow &row) const
     case MessageKind::Voice:
     case MessageKind::Sticker:
     case MessageKind::Gif:
+    case MessageKind::Contact:
+    case MessageKind::Location:
+    case MessageKind::Reminder:
+    case MessageKind::BankCard:
         return {};
     case MessageKind::Photo:
     case MessageKind::Video:
@@ -675,11 +691,29 @@ QVariant MessageModel::data(const QModelIndex &index, int role) const
             return row->attachment.durationMs ? durationText(row->attachment.durationMs) : QString();
         case MessageKind::Link:
             return QUrl(row->attachment.url).host();
+        case MessageKind::Contact:
+            return u"Danh thiếp"_s;
+        case MessageKind::Location:
+            return u"Vị trí"_s;
         default:
             return QString();
         }
     case UrlRole:
         return row->attachment.url;
+    case MomentRole: {
+        if (row->kind != MessageKind::Reminder)
+            return QVariantMap();
+        const auto start = qint64(row->attachment.size);
+        const QDate day = QDateTime::fromMSecsSinceEpoch(start).date();
+        return QVariantMap{{u"month"_s, u"TH%1"_s.arg(day.month())}, {u"day"_s, QString::number(day.day())},
+                           {u"when"_s, momentText(start, QDateTime::currentDateTime())}};
+    }
+    case BankCardRole: {
+        const auto card = m_bankCards.constFind(row->attachment.url);
+        return row->kind == MessageKind::BankCard && card != m_bankCards.constEnd() ? QVariant(*card) : QVariant();
+    }
+    case FaceRole:
+        return row->kind == MessageKind::Contact ? PictureProvider::source(m_account, row->attachment.thumb) : QString();
     case PicturesRole: {
         QVariantList pictures;
         if (row->kind != MessageKind::Photo && row->kind != MessageKind::Sticker && row->kind != MessageKind::Gif
@@ -742,9 +776,22 @@ QHash<int, QByteArray> MessageModel::roleNames() const
             {FirstInGroupRole, "firstInGroup"}, {LastInGroupRole, "lastInGroup"}, {DayRole, "day"},
             {RecalledRole, "recalled"}, {RevealedRole, "revealed"}, {RevealableRole, "revealable"},
             {KindRole, "kind"},         {NameRole, "attachmentName"}, {DetailRole, "attachmentDetail"},
-            {UrlRole, "url"},           {QuoteNameRole, "quoteName"}, {QuoteTextRole, "quoteText"},
+            {UrlRole, "url"},           {FaceRole, "face"},           {MomentRole, "moment"},      {BankCardRole, "bankCard"},           {QuoteNameRole, "quoteName"}, {QuoteTextRole, "quoteText"},
             {PicturesRole, "pictures"},   {ReactionsRole, "reactions"}, {ProgressRole, "progress"}, {OnServerRole, "onServer"}, {AnswerableRole, "answerable"},
             {ReachedRole, "reached"},   {StyledRole, "styled"}};
+}
+
+void MessageModel::copyWords(const QString &words)
+{
+    QGuiApplication::clipboard()->setText(words);
+}
+
+void MessageModel::loadBankCard(const QString &url)
+{
+    const auto known = m_bankCards.constFind(url);
+    if (!m_core || (known != m_bankCards.constEnd() && !known->isEmpty()) || m_bankCardRequests.values().contains(url))
+        return;
+    m_bankCardRequests.insert(m_core->loadBankCard(m_account, url), url);
 }
 
 void MessageModel::openFile(const QString &path)

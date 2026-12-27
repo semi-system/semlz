@@ -9,6 +9,8 @@ license.workspace = true
 [features]
 # Lets tests talk to a server on this machine. Never enabled by the application.
 test-support = []
+# Writes down exchanges for `contract/`. Never enabled by the application.
+record = []
 
 [dependencies]
 bytes.workspace = true
@@ -31,6 +33,7 @@ im-transport = { path = ".", features = ["test-support"] }
 axum = { workspace = true, features = ["ws"] }
 aes.workspace = true
 aes-gcm.workspace = true
+tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 
 [lints]

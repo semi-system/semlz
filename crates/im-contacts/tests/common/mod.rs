@@ -93,12 +93,7 @@ pub async fn start() -> (Arc<Fake>, AuthorizedSession) {
 }
 
 pub fn session(url: &Url) -> AuthorizedSession {
-    let services = [
-        Service::Profile,
-        Service::Conversation,
-        Service::Chat,
-        Service::Group,
-    ];
+    let services = Service::ALL;
     let mut credentials = Credentials::default();
     credentials.set("zpw_sek", "abc");
     AuthorizedSession {

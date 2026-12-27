@@ -1,0 +1,21 @@
+{
+  "what": "Thẻ phân loại và hội thoại của từng thẻ",
+  "seen": "2026-12-27",
+  "request": {
+    "method": "GET",
+    "params": {
+      "imei": "<chuỗi 69>"
+    },
+    "path": "/api/convlabel/get",
+    "service": "label"
+  },
+  "response": {
+    "labelData": "[{\"color\":\"<chuỗi 7>\",\"conversations\":[],\"createTime\":1700000000069,\"emoji\":\"\",\"id\":1,\"offset\":1,\"text\":\"<chuỗi 10>\",\"textKey\":\"\"}]",
+    "lastUpdateTime": 1700000000069,
+    "version": 1
+  },
+  "notes": [
+    "`labelData` là chuỗi JSON. `conversations` của từng thẻ dùng tiền tố `u` cho một người, `g` cho nhóm (chưa thấy).",
+    "`color` có dạng `#rrggbb`."
+  ]
+}

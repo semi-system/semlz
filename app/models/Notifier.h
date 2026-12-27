@@ -33,6 +33,7 @@ private:
     {
         quint32 unread = 0;
         qint64 timestamp = 0;
+        qint64 mutedUntil = 0;
     };
     struct News
     {

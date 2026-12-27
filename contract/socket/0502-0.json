@@ -1,0 +1,47 @@
+{
+  "what": "Người kia đã nhận, đã xem",
+  "seen": "2026-12-27",
+  "code": [
+    "crates/im-chat/src/receipts.rs"
+  ],
+  "request": {
+    "cmd": 502,
+    "sub": 0
+  },
+  "received": {
+    "data": {
+      "clearUnreads": [],
+      "delivereds": [
+        {
+          "deliveredUids": [
+            "100000000000000156"
+          ],
+          "mSTs": -1,
+          "msgId": "1000000000317",
+          "realMsgId": "0",
+          "seen": 0,
+          "seenUids": []
+        }
+      ],
+      "eesession": [],
+      "groupMsgs": [],
+      "groupSeens": [],
+      "more": 0,
+      "msgs": [],
+      "pageMsgs": [],
+      "seens": [
+        {
+          "idTo": "100000000000000156",
+          "msgId": "1000000000317",
+          "realMsgId": "0"
+        }
+      ]
+    },
+    "error_code": 0,
+    "error_message": ""
+  },
+  "notes": [
+    "Người nằm ở `deliveredUids`, `seenUids`, hoặc `idTo` trong `seens`. Mốc là `realMsgId`, là \"0\" thì dùng `msgId`.",
+    "Không có \"đã xem\" khi một trong hai bên tắt `display_seen_status` (xem http/auth/setting.me.json)."
+  ]
+}

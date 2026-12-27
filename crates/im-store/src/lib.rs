@@ -19,7 +19,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use im_model::{
-    Attachment, Contact, Content, ConversationId, ConversationSummary, Mention, MessageKind,
+    Attachment, Contact, Content, ConversationId, ConversationSummary, Label, Mention, MessageKind,
     MessageRow, MessageState, Quote, StickerId,
 };
 use rusqlite::{Connection, ErrorCode};
@@ -363,7 +363,7 @@ impl Store {
         self.read(move |db| messages::raw(db, local_id)).await
     }
 
-    /// Conversations with at least one message, latest first.
+    /// Conversations with at least one message, pinned ones first, then the latest.
     pub async fn conversations(&self) -> Result<Vec<ConversationSummary>, StoreError> {
         self.read(conversations::list).await
     }
@@ -383,6 +383,34 @@ impl Store {
             Ok(())
         })
         .await
+    }
+
+    /// How the conversations are arranged. What is `None` stays as it is.
+    pub async fn arrange(
+        &self,
+        pinned: Option<Vec<ConversationId>>,
+        muted: Option<Vec<(ConversationId, i64)>>,
+        labels: Option<Vec<(Label, Vec<ConversationId>)>>,
+    ) -> Result<(), StoreError> {
+        self.write(move |db| {
+            let transaction = db.transaction()?;
+            if let Some(pinned) = pinned {
+                conversations::set_pinned(&transaction, &pinned)?;
+            }
+            if let Some(muted) = muted {
+                conversations::set_muted(&transaction, &muted)?;
+            }
+            if let Some(labels) = labels {
+                conversations::set_labels(&transaction, &labels)?;
+            }
+            transaction.commit()?;
+            Ok(())
+        })
+        .await
+    }
+
+    pub async fn labels(&self) -> Result<Vec<Label>, StoreError> {
+        self.read(conversations::labels).await
     }
 
     pub async fn mark_read(&self, conversation: &ConversationId) -> Result<(), StoreError> {

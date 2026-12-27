@@ -1,0 +1,18 @@
+{
+  "what": "Tin cũ của nhóm",
+  "seen": null,
+  "request": {
+    "method": "GET",
+    "params": {
+      "count": 50,
+      "grid": "1000010",
+      "imei": "<chuỗi 11>"
+    },
+    "path": "/api/group/history",
+    "service": "group"
+  },
+  "notes": [
+    "Request lấy từ mã của Semlz khi chạy với máy chủ giả; chưa có response thật.",
+    "Mã hội thoại ngắn (`7`) là của máy chủ giả."
+  ]
+}

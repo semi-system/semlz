@@ -95,6 +95,29 @@ private slots:
         QCOMPARE(arrived[1][3], u"không ai nhìn"_s);
     }
 
+    void silencedConversationsAreNoNews()
+    {
+        World world;
+        QVERIFY(world.open());
+        world.core->tellFakeServer(u"write"_s, u"1000003:một"_s);
+        world.core->tellFakeServer(u"write"_s, u"hai"_s);
+        QTRY_COMPARE(world.conversations.rowCount(), 2);
+        QTRY_COMPARE(world.conversations.index(1).data(ConversationModel::KeyRole), u"d:1000003"_s);
+        Notifier notifier(world.core.get());
+        const int before = notifier.unread();
+        QSignalSpy arrived(&notifier, &Notifier::arrived);
+        world.conversations.mute(u"d:1000003"_s, ConversationModel::Always);
+        const auto muted = [&](int row) { return world.conversations.index(row).data(ConversationModel::MutedRole).toBool(); };
+        QTRY_VERIFY(muted(1));
+        QVERIFY(!muted(0));
+        QCOMPARE(notifier.unread(), before - 1);
+        world.core->tellFakeServer(u"write"_s, u"1000003:im lặng"_s);
+        QTRY_VERIFY(muted(0)); // It has moved to the top.
+        QTest::qWait(600);
+        QCOMPARE(arrived.size(), 0);
+        QCOMPARE(notifier.unread(), before - 1);
+    }
+
     void aWrongPasswordIsRefusedAndTheRightOneWorks()
     {
         World world;

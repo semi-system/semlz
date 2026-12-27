@@ -46,6 +46,47 @@ pub enum Service {
     File,
     Sticker,
     Reaction,
+    /// Labels and archived conversations.
+    Label,
+    /// Reminders and notes of a conversation.
+    Board,
+    /// Requests to become friends.
+    Friend,
+    /// The settings of the account, which are kept where one signs in.
+    Account,
+}
+
+impl Service {
+    /// Those in the service's list of addresses, which is all but `Account`.
+    pub const ALL: [Self; 10] = [
+        Self::Profile,
+        Self::Conversation,
+        Self::Chat,
+        Self::Group,
+        Self::File,
+        Self::Sticker,
+        Self::Reaction,
+        Self::Label,
+        Self::Board,
+        Self::Friend,
+    ];
+
+    /// How the service calls it in its list of addresses.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Profile => "profile",
+            Self::Conversation => "conversation",
+            Self::Chat => "chat",
+            Self::Group => "group",
+            Self::File => "file",
+            Self::Sticker => "sticker",
+            Self::Reaction => "reaction",
+            Self::Label => "label",
+            Self::Board => "group_board",
+            Self::Friend => "friend",
+            Self::Account => "auth",
+        }
+    }
 }
 
 #[derive(Clone, Debug)]

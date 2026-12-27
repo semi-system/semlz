@@ -65,6 +65,16 @@ MessageKind toQt(ffi::MessageKind kind)
         return MessageKind::Gif;
     case ffi::MessageKind::Link:
         return MessageKind::Link;
+    case ffi::MessageKind::Notice:
+        return MessageKind::Notice;
+    case ffi::MessageKind::Contact:
+        return MessageKind::Contact;
+    case ffi::MessageKind::Location:
+        return MessageKind::Location;
+    case ffi::MessageKind::Reminder:
+        return MessageKind::Reminder;
+    case ffi::MessageKind::BankCard:
+        return MessageKind::BankCard;
     }
     Q_UNREACHABLE_RETURN(MessageKind::Unsupported);
 }
@@ -278,8 +288,19 @@ QList<ConversationRow> CoreClient::conversations(const QString &account) const
                      .previewRecalled = item.preview_recalled,
                      .previewKind = toQt(item.preview_kind),
                      .timestamp = item.last_ts_ms,
-                     .unread = item.unread});
+                     .unread = item.unread,
+                     .pinned = item.pinned,
+                     .mutedUntil = item.muted_until_ms,
+                     .label = item.label});
     }
+    return rows;
+}
+
+QList<LabelRow> CoreClient::labels(const QString &account) const
+{
+    QList<LabelRow> rows;
+    for (const ffi::LabelItem &item : (*d->core)->labels(Utf8(account)))
+        rows.append({.id = item.id, .name = toQt(item.name), .color = toQt(item.color)});
     return rows;
 }
 
@@ -470,9 +491,52 @@ quint64 CoreClient::markRead(const QString &account, const QString &conversation
     return (*d->core)->mark_read(Utf8(account), Utf8(conversationKey), tell);
 }
 
+quint64 CoreClient::setPinned(const QString &account, const QString &conversationKey, bool pinned)
+{
+    return (*d->core)->set_pinned(Utf8(account), Utf8(conversationKey), pinned);
+}
+
+quint64 CoreClient::mute(const QString &account, const QString &conversationKey, qint64 seconds)
+{
+    return (*d->core)->mute(Utf8(account), Utf8(conversationKey), seconds);
+}
+
+quint64 CoreClient::setLabel(const QString &account, const QString &conversationKey, qint64 label)
+{
+    return (*d->core)->set_label(Utf8(account), Utf8(conversationKey), label);
+}
+
 quint64 CoreClient::tellTyping(const QString &account, const QString &conversationKey)
 {
     return (*d->core)->tell_typing(Utf8(account), Utf8(conversationKey));
+}
+
+quint64 CoreClient::loadBankCard(const QString &account, const QString &url)
+{
+    return (*d->core)->load_bank_card(Utf8(account), Utf8(url));
+}
+
+BankCard CoreClient::takeBankCard(quint64 request)
+{
+    const ffi::BankCardItem item = (*d->core)->take_bank_card(request);
+    const QByteArray code(reinterpret_cast<const char *>(item.code.data()), qsizetype(item.code.size()));
+    return {.bank = toQt(item.bank), .number = toQt(item.number), .holder = toQt(item.holder), .code = code};
+}
+
+quint64 CoreClient::loadAccountSettings(const QString &account)
+{
+    return (*d->core)->load_account_settings(Utf8(account));
+}
+
+quint64 CoreClient::setShowsSeen(const QString &account, bool shows)
+{
+    return (*d->core)->set_shows_seen(Utf8(account), shows);
+}
+
+AccountSettings CoreClient::takeAccountSettings(quint64 request)
+{
+    const ffi::AccountSettingsItem item = (*d->core)->take_account_settings(request);
+    return {.known = item.known, .showsSeen = item.shows_seen};
 }
 
 quint64 CoreClient::loadMembers(const QString &account, const QString &groupId)

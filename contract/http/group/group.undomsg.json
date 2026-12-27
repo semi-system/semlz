@@ -1,0 +1,21 @@
+{
+  "what": "Thu hồi tin của mình trong nhóm",
+  "seen": null,
+  "request": {
+    "method": "POST",
+    "params": {
+      "cliMsgIdUndo": "1001",
+      "clientId": 6,
+      "grid": "7",
+      "imei": "<chuỗi 11>",
+      "msgId": "1002",
+      "visibility": 0
+    },
+    "path": "/api/group/undomsg",
+    "service": "group"
+  },
+  "notes": [
+    "Request lấy từ mã của Semlz khi chạy với máy chủ giả; chưa có response thật.",
+    "Mã hội thoại ngắn (`7`) là của máy chủ giả."
+  ]
+}

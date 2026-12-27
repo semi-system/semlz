@@ -1,0 +1,23 @@
+{
+  "what": "Thả, gỡ cảm xúc trong nhóm",
+  "seen": null,
+  "request": {
+    "method": "POST",
+    "params": {
+      "grid": "7",
+      "imei": "<chuỗi 11>",
+      "react_list": [
+        {
+          "clientId": 6,
+          "message": "{\"rIcon\":\"\",\"rMsg\":[{\"cMsgID\":1001,\"gMsgID\":1002,\"msgType\":1}],\"rType\":-1,\"source\":6}"
+        }
+      ]
+    },
+    "path": "/api/group/reaction",
+    "service": "reaction"
+  },
+  "notes": [
+    "Request lấy từ mã của Semlz khi chạy với máy chủ giả; chưa có response thật.",
+    "Mã hội thoại ngắn (`7`) là của máy chủ giả."
+  ]
+}

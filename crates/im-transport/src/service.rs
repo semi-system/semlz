@@ -1,8 +1,10 @@
 use bytes::Bytes;
 use im_crypto::CryptoError;
-use serde_json::Value;
+use serde_json::{Value, json};
 
-use crate::{AuthorizedSession, HttpClient, NetError, Reply, Service, ServiceError, open_reply};
+use crate::{
+    AuthorizedSession, HttpClient, NetError, Reply, Service, ServiceError, open_reply, record,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Method {
@@ -10,11 +12,34 @@ pub enum Method {
     Post,
 }
 
+impl Method {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Get => "GET",
+            Self::Post => "POST",
+        }
+    }
+}
+
 impl HttpClient {
     /// A request of a signed-in account: see "Sau khi đăng nhập" in envelope.md. The next
     /// address is tried only when the server cannot have acted on the request. A body of null is sent
     /// as an empty text.
     pub async fn call(
+        &self,
+        session: &AuthorizedSession,
+        service: Service,
+        method: Method,
+        path: &str,
+        body: Option<&Value>,
+    ) -> Result<Value, ServiceError> {
+        let result = self.exchange(session, service, method, path, body).await;
+        let request = || json!({"service": service.name(), "method": method.name(), "path": path, "params": body});
+        note(path, request, &result);
+        result
+    }
+
+    async fn exchange(
         &self,
         session: &AuthorizedSession,
         service: Service,
@@ -32,13 +57,15 @@ impl HttpClient {
         let sealed = plain.map(|plain| session.key.seal(plain.as_bytes()));
         let open = |data: &str| -> Result<Vec<u8>, CryptoError> { session.key.open(data) };
         let mut last = ServiceError::Protocol;
-        for host in session
-            .endpoints
-            .services
-            .get(&service)
-            .into_iter()
-            .flatten()
-        {
+        let hosts = match service {
+            Service::Account => std::slice::from_ref(&session.endpoints.auth),
+            listed => session
+                .endpoints
+                .services
+                .get(&listed)
+                .map_or(&[][..], Vec::as_slice),
+        };
+        for host in hosts {
             let mut url = host.join(path).map_err(|_| ServiceError::Protocol)?;
             url.query_pairs_mut()
                 .append_pair("zpw_ver", &session.profile.api_version.to_string())
@@ -89,6 +116,19 @@ impl HttpClient {
         let reply = self
             .post_piece(url, file_name, piece, &session.credentials)
             .await?;
-        open_reply(&reply, |data| session.key.open(data))
+        let result = open_reply(&reply, |data| session.key.open(data));
+        let request = || json!({"service": "file", "method": "POST", "path": path, "query": {"type": kind}, "params": params});
+        note(path, request, &result);
+        result
+    }
+}
+
+/// For the contract, if this program was built to record it.
+pub fn note(path: &str, request: impl FnOnce() -> Value, result: &Result<Value, ServiceError>) {
+    let name = path.trim_start_matches('/').replace('/', ".");
+    match result {
+        Ok(response) => record::exchange(&name, request, Ok(response)),
+        Err(ServiceError::Refused { code, .. }) => record::exchange(&name, request, Err(*code)),
+        Err(_) => {}
     }
 }

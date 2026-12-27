@@ -3,10 +3,14 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use im_auth::{LoginState, PhoneLogin, Vault, login_with_password, login_with_qr, new_identity};
+use im_auth::{
+    AccountSettings, LoginState, PhoneLogin, Vault, login_with_password, login_with_qr,
+    new_identity,
+};
+use im_chat::BankCard;
 use im_media::{Frame, LocalFile, Picture};
 use im_model::{
-    AccountId, Attachment, Contact, Content, ConversationId, ConversationSummary, ErrorCode,
+    AccountId, Attachment, Contact, Content, ConversationId, ConversationSummary, ErrorCode, Label,
     MessageKind, MessageRow, StickerId, StickerPack,
 };
 use im_transport::AuthorizedSession;
@@ -82,6 +86,9 @@ pub(crate) enum Fetched {
     Members(Vec<Contact>),
     Hits(Vec<(ConversationId, MessageRow)>),
     Size(u64),
+    Settings(AccountSettings),
+    /// With a picture of its code, or nothing.
+    BankCard(BankCard, Vec<u8>),
 }
 
 impl Live {
@@ -135,6 +142,13 @@ impl Live {
         self.shared
             .find(account)
             .map(|account| account.conversations())
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn labels(&self, account: &AccountId) -> Arc<Vec<Label>> {
+        self.shared
+            .find(account)
+            .map(|account| account.labels())
             .unwrap_or_default()
     }
 
@@ -293,6 +307,45 @@ impl Live {
         });
     }
 
+    pub(crate) fn set_pinned(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        id: &ConversationId,
+        pinned: bool,
+    ) {
+        let id = id.clone();
+        self.with_account(request, account, async move |_, account| {
+            account.set_pinned(&id, pinned).await
+        });
+    }
+
+    pub(crate) fn mute(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        id: &ConversationId,
+        seconds: i64,
+    ) {
+        let id = id.clone();
+        self.with_account(request, account, async move |_, account| {
+            account.mute(&id, seconds).await
+        });
+    }
+
+    pub(crate) fn set_label(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        id: &ConversationId,
+        label: Option<i64>,
+    ) {
+        let id = id.clone();
+        self.with_account(request, account, async move |_, account| {
+            account.set_label(&id, label).await
+        });
+    }
+
     pub(crate) fn tell_typing(&self, request: RequestId, account: &AccountId, id: &ConversationId) {
         let id = id.clone();
         self.with_account(request, account, async move |_, account| {
@@ -306,6 +359,23 @@ impl Live {
             let session = account.session()?;
             let members = im_contacts::fetch_members(&account.http, &session, &group).await?;
             Ok(Fetched::Members(members))
+        });
+    }
+
+    /// Changes them first if `shows_seen` is given.
+    pub(crate) fn account_settings(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        shows_seen: Option<bool>,
+    ) {
+        self.start_job(request, account, async move |_, account| {
+            let (http, session) = (&account.http, account.session()?);
+            let settings = match shows_seen {
+                Some(shows) => im_auth::set_shows_seen(http, &session, shows).await?,
+                None => im_auth::fetch_settings(http, &session).await?,
+            };
+            Ok(Fetched::Settings(settings))
         });
     }
 
@@ -414,6 +484,18 @@ impl Live {
             let media = account.media().ok_or(ErrorCode::Unavailable)?;
             let picture = media.picture(url, frame).await?;
             Ok(Fetched::Picture(picture))
+        });
+    }
+
+    pub(crate) fn load_bank_card(&self, request: RequestId, account: &AccountId, url: &str) {
+        let url = url.to_owned();
+        self.start_job(request, account, async move |_, account| {
+            let media = account.media().ok_or(ErrorCode::Unavailable)?;
+            let page = String::from_utf8(media.bytes(url).await?);
+            let card = page.ok().and_then(|page| im_chat::parse_bank_card(&page));
+            let card = card.ok_or(ErrorCode::Rejected)?;
+            let code = card.code().and_then(|code| im_auth::draw_code(&code));
+            Ok(Fetched::BankCard(card, code.unwrap_or_default()))
         });
     }
 

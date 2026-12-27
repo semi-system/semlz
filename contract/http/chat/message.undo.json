@@ -1,0 +1,18 @@
+{
+  "what": "Thu hồi tin của mình với mọi người",
+  "seen": "2026-12-27",
+  "request": {
+    "method": "POST",
+    "params": {
+      "cliMsgIdUndo": "1700000000311",
+      "clientId": 1700000000327,
+      "msgId": "1000000000312",
+      "toid": "1000000000000000012"
+    },
+    "path": "/api/message/undo",
+    "service": "chat"
+  },
+  "response": {
+    "status": 0
+  }
+}

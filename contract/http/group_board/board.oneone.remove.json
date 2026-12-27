@@ -1,0 +1,17 @@
+{
+  "what": "Xóa lời nhắc của hai người",
+  "seen": "2026-12-27",
+  "request": {
+    "method": "POST",
+    "params": {
+      "reminderId": "100000000000000070",
+      "uid": "1000000000000000012"
+    },
+    "path": "/api/board/oneone/remove",
+    "service": "group_board"
+  },
+  "response": 100000072,
+  "notes": [
+    "Trả về một số, chưa rõ nghĩa."
+  ]
+}

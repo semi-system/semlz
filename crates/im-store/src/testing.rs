@@ -6,7 +6,21 @@ use crate::{DbKey, schema};
 
 /// # Panics
 /// If the database cannot be changed.
+pub fn back_to_version_3(path: &Path, key: &DbKey) {
+    let db = Connection::open(path).unwrap();
+    schema::unlock(&db, key).unwrap();
+    db.execute_batch(
+        "DROP TABLE labels; ALTER TABLE conversations DROP COLUMN label;
+         ALTER TABLE conversations DROP COLUMN pinned; ALTER TABLE conversations DROP COLUMN muted_until_ms;
+         PRAGMA user_version = 3",
+    )
+    .unwrap();
+}
+
+/// # Panics
+/// If the database cannot be changed.
 pub fn back_to_version_2(path: &Path, key: &DbKey) {
+    back_to_version_3(path, key);
     let db = Connection::open(path).unwrap();
     schema::unlock(&db, key).unwrap();
     db.execute_batch(

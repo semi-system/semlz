@@ -1,0 +1,36 @@
+{
+  "what": "Tạo lời nhắc cho hai người",
+  "seen": "2026-12-27",
+  "request": {
+    "service": "group_board",
+    "method": "POST",
+    "path": "/api/board/oneone/create",
+    "params": {
+      "objectData": "{\"toUid\":\"1000000000000000012\",\"type\":0,\"color\":-16245706,\"emoji\":\"<chuỗi 1>\",\"startTime\":1700000000001,\"duration\":-1,\"params\":{\"title\":\"<chuỗi 5>\"},\"needPin\":false,\"repeat\":0,\"creatorUid\":\"1000000000000000067\",\"src\":1}",
+      "imei": "<chuỗi 69>"
+    }
+  },
+  "response": {
+    "color": -10000068,
+    "createTime": 1700000000070,
+    "creatorUid": "100000000000000067",
+    "editTime": 1700000000070,
+    "emoji": "<chuỗi 1>",
+    "endTime": 0,
+    "onlyMe": 0,
+    "params": {
+      "setTitle": true,
+      "title": "<chuỗi 18>"
+    },
+    "reminderId": "100000000000000071",
+    "repeat": 0,
+    "repeatRule": [],
+    "startTime": 1700000000069,
+    "toUid": "1000000000000000012",
+    "type": 0
+  },
+  "notes": [
+    "`objectData` là chuỗi JSON; `startTime` tính bằng mili giây. `repeat` 0 là một lần; các giá trị khác chưa thử.",
+    "Sau đó cả hai bên nhận một tin `chat.ecard` và khung 601 với `create_reminder11`."
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "what": "Thông tin của vài nhãn dán",
+  "seen": "2026-12-27",
+  "code": [
+    "crates/im-chat/src/stickers.rs"
+  ],
+  "request": {
+    "method": "GET",
+    "params": {
+      "cid": "10446"
+    },
+    "path": "/api/message/sticker/category/sticker_detail",
+    "service": "sticker"
+  },
+  "response": [
+    {
+      "cateId": 10446,
+      "checksum": null,
+      "duration": 60,
+      "effectId": 0,
+      "ext": 0,
+      "extInfo": null,
+      "fkey": 0,
+      "fss": null,
+      "fssInfo": null,
+      "id": 10469,
+      "source": 0,
+      "status": 0,
+      "stickerSpriteUrl": "https://x.zadn.vn/x",
+      "stickerUrl": "https://x.zadn.vn/x",
+      "stickerWebpUrl": null,
+      "text": "<chuỗi 15>",
+      "totalFrames": 0,
+      "type": 7,
+      "uri": "10469",
+      "version": 0
+    }
+  ]
+}

@@ -13,6 +13,13 @@ AccountController::AccountController(CoreClient *core, const QString &settingsFi
         return;
     connect(core, &CoreClient::accountsChanged, this, [this] { refresh(m_row.id); });
     connect(core, &CoreClient::commandDone, this, [this](quint64 request, int errorCode) {
+        if (request == m_settingsRequest) {
+            m_settingsRequest = 0;
+            // After a change that was refused, the switch goes back to how things are.
+            if (!errorCode)
+                m_settings = m_core->takeAccountSettings(request);
+            emit settingsChanged();
+        }
         const auto task = m_tasks.constFind(request);
         if (task == m_tasks.constEnd())
             return;
@@ -60,8 +67,12 @@ void AccountController::refresh(const QString &wanted)
         emit allChanged();
     if (different)
         emit changed();
-    if (other)
+    if (other) {
+        m_settings = {};
+        m_settingsRequest = 0;
+        emit settingsChanged();
         emit currentChanged();
+    }
 }
 
 void AccountController::signOut()
@@ -80,4 +91,18 @@ void AccountController::reopen()
 {
     if (m_core && !m_row.id.isEmpty())
         m_tasks.insert(m_core->reopen(m_row.id), Reopening);
+}
+
+void AccountController::loadSettings()
+{
+    if (m_core && !m_row.id.isEmpty())
+        m_settingsRequest = m_core->loadAccountSettings(m_row.id);
+}
+
+void AccountController::setShowsSeen(bool shows)
+{
+    if (!m_core || m_row.id.isEmpty())
+        return;
+    m_settingsRequest = m_core->setShowsSeen(m_row.id, shows);
+    m_tasks.insert(m_settingsRequest, ChangingSettings);
 }

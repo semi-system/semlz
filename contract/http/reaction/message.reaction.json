@@ -1,0 +1,24 @@
+{
+  "what": "Thả, gỡ cảm xúc",
+  "seen": "2026-12-27",
+  "request": {
+    "method": "POST",
+    "params": {
+      "react_list": [
+        {
+          "clientId": 1700000000319,
+          "message": "{\"rIcon\":\"/-heart\",\"rMsg\":[{\"cMsgID\":1700000000311,\"gMsgID\":1000000000312,\"msgType\":1}],\"rType\":5,\"source\":6}"
+        }
+      ],
+      "toid": "1000000000000000012"
+    },
+    "path": "/api/message/reaction",
+    "service": "reaction"
+  },
+  "response": {
+    "msgIds": "[1000000000320]"
+  },
+  "notes": [
+    "`rType` -1 và `rIcon` trống là gỡ."
+  ]
+}

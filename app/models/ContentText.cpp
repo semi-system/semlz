@@ -21,8 +21,17 @@ QString contentText(MessageKind kind, const QString &body)
         return u"Tin thoại"_s;
     case MessageKind::Gif:
         return u"Ảnh động"_s;
+    case MessageKind::Contact:
+        return u"Danh thiếp: "_s + body;
+    case MessageKind::Location:
+        return body.isEmpty() ? u"Vị trí"_s : u"Vị trí: "_s + body;
+    case MessageKind::Reminder:
+        return u"Nhắc hẹn: "_s + body;
+    case MessageKind::BankCard:
+        return u"Tài khoản ngân hàng"_s;
     case MessageKind::Text:
     case MessageKind::Link:
+    case MessageKind::Notice:
     case MessageKind::Unsupported:
         break;
     }

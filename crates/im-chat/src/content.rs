@@ -6,6 +6,7 @@ use url::Url;
 use crate::parse::{id, number};
 
 const UNSUPPORTED: &str = "Tin nhắn chưa được hỗ trợ";
+const ON_THE_PHONE: &str = "Xem chi tiết trên điện thoại";
 const END_TO_END: &str = "Tin nhắn mã hóa đầu cuối chưa được hỗ trợ";
 pub(crate) const EVERYONE: &str = "-1";
 /// Used when a sticker does not name its type.
@@ -27,7 +28,10 @@ pub(crate) fn read(entry: &Value) -> Content {
     }
     let body = &entry["content"];
     let kind = entry["msgType"].as_str().unwrap_or_default();
-    let content = if matches!(kind, "webchat" | "chat.text") {
+    let content = if body["action"] == "msginfo.actionlist" {
+        // Such as that a reminder was removed. It comes as an ordinary message.
+        notice(body["title"].as_str().unwrap_or_default())
+    } else if matches!(kind, "webchat" | "chat.text") {
         // With a quote or a mention the text moves into `title`.
         let text = body.as_str().or_else(|| body["title"].as_str());
         text.map(|text| Content {
@@ -56,6 +60,35 @@ fn unsupported(why: &str) -> Content {
         body: why.into(),
         ..Content::default()
     }
+}
+
+/// The address of its page.
+fn bank_card(content: &Value, params: &Value) -> Option<String> {
+    let page = &params["pcItem"]["data_url"];
+    (content["action"] == "zinstant.bankcard").then(|| address(page))?
+}
+
+/// What is to be done and when, in ms.
+fn reminder(params: &Value) -> Option<(String, u64)> {
+    let action = params["actions"].as_array()?.iter().find_map(|action| {
+        let event = unfold(&action["data"]);
+        let created = event["act"].as_str()?.starts_with("create_reminder");
+        created.then(|| unfold(&event["data"]))
+    })?;
+    let title = unfold(&action["params"])["title"]
+        .as_str()?
+        .trim()
+        .to_owned();
+    let start = number(&action["startTime"]).and_then(|start| u64::try_from(start).ok());
+    Some((title, start.filter(|start| *start > 0)?))
+}
+
+fn notice(words: &str) -> Option<Content> {
+    (!words.is_empty()).then(|| Content {
+        kind: MessageKind::Notice,
+        body: words.into(),
+        ..Content::default()
+    })
 }
 
 /// Objects also come as text that contains them.
@@ -134,6 +167,17 @@ fn rich(kind: &str, content: &Value) -> Option<Content> {
             attachment.url = url?;
             (MessageKind::Gif, String::new())
         }
+        "chat.recommended" if content["action"] == "recommened.user" => {
+            attachment.name = Some(text("title")).filter(|name| !name.is_empty())?;
+            let mut url = url.unwrap_or_else(|| "https://zalo.me/".into());
+            if let Some(uid) =
+                id(&content["params"]).filter(|uid| uid.bytes().all(|b| b.is_ascii_digit()))
+            {
+                url += &format!("#uid={uid}");
+            }
+            attachment.url = url;
+            (MessageKind::Contact, attachment.name.clone())
+        }
         "chat.link" | "chat.recommended" => {
             let action = content["action"].as_str().unwrap_or_default();
             // The same type also carries contact cards and notices about calls.
@@ -148,6 +192,47 @@ fn rich(kind: &str, content: &Value) -> Option<Content> {
                 MessageKind::Link,
                 words.unwrap_or_else(|| attachment.url.clone()),
             )
+        }
+        "chat.ecard" if reminder(&params).is_some() => {
+            let (title, start) = reminder(&params)?;
+            attachment = Attachment {
+                name: title.clone(),
+                size: start,
+                ..Attachment::default()
+            };
+            (MessageKind::Reminder, title)
+        }
+        "chat.ecard" => {
+            let words = [text("title"), text("description")];
+            let words: Vec<_> = words.into_iter().filter(|part| !part.is_empty()).collect();
+            // The picture is only decoration, and there is nothing to open.
+            return notice(&words.join("\n"));
+        }
+        "chat.webcontent" if bank_card(content, &params).is_some() => {
+            attachment.url = bank_card(content, &params)?;
+            (MessageKind::BankCard, String::new())
+        }
+        "chat.webcontent" => {
+            // What it shows is drawn by the service. In words there is only what it is.
+            let what = params["customMsg"]["msg"]["vi"].as_str()?.trim();
+            return notice(what).map(|content| Content {
+                body: format!("{what}\n{ON_THE_PHONE}"),
+                ..content
+            });
+        }
+        "chat.location.new" | "chat.location" => {
+            let degrees = |name: &str, limit: f64| {
+                let value = &params[name];
+                let value = value
+                    .as_f64()
+                    .or_else(|| value.as_str()?.trim().parse().ok())?;
+                (value.abs() <= limit).then_some(value)
+            };
+            let (north, east) = (degrees("latitude", 90.0)?, degrees("longitude", 180.0)?);
+            attachment.url =
+                format!("https://www.google.com/maps/search/?api=1&query={north},{east}");
+            attachment.name = text("description");
+            (MessageKind::Location, attachment.name.clone())
         }
         _ => return None,
     };

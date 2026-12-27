@@ -31,6 +31,7 @@ Item {
         target: root.accounts
         function onFailed(task) {
             toast.show(task === AccountController.Deleting ? "Không xóa được dữ liệu. Tài khoản đã đăng xuất, hãy thử xóa lại."
+                       : task === AccountController.ChangingSettings ? "Không đổi được cài đặt. Hãy thử lại."
                        : task === AccountController.SigningOut ? "Không đăng xuất được. Hãy thử lại."
                        : "Vẫn chưa mở được dữ liệu của tài khoản.");
         }
@@ -49,6 +50,12 @@ Item {
         target: root.messages
         function onFileSaved(path) {
             toast.show("Đã lưu " + path.split(/[\\/]/).pop() + " vào thư mục Tải xuống", "Mở", () => root.messages.openFile(path));
+        }
+    }
+    Connections {
+        target: root.conversations
+        function onChangeFailed() {
+            toast.show("Không thay đổi được. Hãy kiểm tra kết nối rồi thử lại.");
         }
     }
     Loader {

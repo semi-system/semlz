@@ -1,0 +1,16 @@
+{
+  "what": "Đổi cài đặt của tài khoản",
+  "seen": "2026-12-27",
+  "request": {
+    "method": "GET",
+    "params": {
+      "display_seen_status": 1
+    },
+    "path": "/api/setting/update",
+    "service": "auth"
+  },
+  "response": "",
+  "notes": [
+    "Là GET dù có thay đổi. Chỉ gửi trường cần đổi, tên như trong `/api/setting/me`; riêng mục Ưu tiên/Khác dùng `archivedChatStatus` (một nguồn)."
+  ]
+}
