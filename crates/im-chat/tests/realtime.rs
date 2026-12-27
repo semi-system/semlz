@@ -47,11 +47,10 @@ impl Server {
 }
 
 impl Peer {
+    /// The client may have given up already. Whoever waits for its answer will notice.
     async fn send(&mut self, cmd: u16, sub: u8, body: Value) {
-        self.0
-            .send(Message::binary(encode_frame(cmd, sub, &body)))
-            .await
-            .unwrap();
+        let frame = Message::binary(encode_frame(cmd, sub, &body));
+        let _ = self.0.send(frame).await;
     }
 
     /// The next frame that is not a control message.
