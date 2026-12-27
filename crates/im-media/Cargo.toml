@@ -7,17 +7,25 @@ publish.workspace = true
 license.workspace = true
 
 [dependencies]
+bytes.workspace = true
 chacha20poly1305.workspace = true
 getrandom.workspace = true
 image.workspace = true
+im-model.workspace = true
 im-transport.workspace = true
 log.workspace = true
+md-5.workspace = true
+serde_json.workspace = true
 sha2.workspace = true
+tokio = { workspace = true, features = ["rt", "time"] }
 url.workspace = true
 
 [dev-dependencies]
+axum = { workspace = true, features = ["multipart"] }
+im-crypto.workspace = true
 im-transport = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true
+tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread"] }
 
 [lints]
 workspace = true

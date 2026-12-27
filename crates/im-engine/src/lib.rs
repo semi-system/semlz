@@ -214,6 +214,31 @@ impl Engine {
         self.command(|live, request| live.send(request, account, to, content, reply_to))
     }
 
+    /// Sends files from this machine, pictures among them as pictures, together with some words if
+    /// there are any. Refused as a whole if one of them cannot be sent. Answers once all are in the
+    /// conversation.
+    pub fn send_files(
+        &self,
+        account: &AccountId,
+        to: &ConversationId,
+        paths: Vec<PathBuf>,
+        words: String,
+    ) -> RequestId {
+        self.command(|live, request| live.send_files(request, account, to, paths, words))
+    }
+
+    /// How much of a message's file has been handed over, and how much there is.
+    pub fn sending_progress(&self, account: &AccountId, local_id: i64) -> Option<(u64, u64)> {
+        self.live()?.sending_progress(account, local_id)
+    }
+
+    /// Stops handing over a message's file. The message stays, as one that was not sent.
+    pub fn cancel_sending(&self, account: &AccountId, local_id: i64) {
+        if let Some(live) = self.live() {
+            live.cancel_sending(account, local_id);
+        }
+    }
+
     /// Reacts to a message with one of the server's icons, or takes back all of our reactions to
     /// it if `icon` is empty.
     pub fn react(&self, account: &AccountId, local_id: i64, icon: &str) -> RequestId {

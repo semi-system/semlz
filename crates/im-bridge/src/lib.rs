@@ -152,6 +152,8 @@ mod ffi {
         Messages,
         /// A transfer has moved on.
         Progress,
+        /// Files on their way out have moved on.
+        Sending,
         CommandDone,
     }
 

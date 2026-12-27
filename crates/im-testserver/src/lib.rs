@@ -5,8 +5,9 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
+use axum::body::Bytes;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::{OriginalUri, Path, Query, State};
+use axum::extract::{DefaultBodyLimit, OriginalUri, Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -67,6 +68,9 @@ struct User {
     drop_replies: bool,
     swallow: bool,
     hold_info: Duration,
+    /// Whether the notice that a file is ready is held back.
+    hold_files: bool,
+    held: Vec<Value>,
     preload: bool,
     refuse_sockets: bool,
     cut_after_first_page: bool,
@@ -118,6 +122,7 @@ impl TestServer {
             .route("/api/login/getLoginInfo", get(login_info))
             .route("/files/{name}", get(file))
             .fallback(service)
+            .layer(DefaultBodyLimit::disable())
             .with_state(shared.clone());
         runtime.spawn(async move { axum::serve(listener, app).await.unwrap() });
         Self {
@@ -261,6 +266,18 @@ impl TestServer {
         self.shared.lock().users.get_mut(uid).unwrap().hold_info = delay;
     }
 
+    /// Uploaded files get their address only once this is turned off again.
+    pub fn hold_files(&self, uid: &str, hold: bool) {
+        let mut state = self.shared.lock();
+        let user = state.users.get_mut(uid).unwrap();
+        user.hold_files = hold;
+        if !hold {
+            for notice in std::mem::take(&mut user.held) {
+                user.tell(601, &notice);
+            }
+        }
+    }
+
     /// Whether the newest message is also offered before the queue is read.
     pub fn preload(&self, uid: &str, on: bool) {
         self.shared.lock().users.get_mut(uid).unwrap().preload = on;
@@ -370,6 +387,49 @@ impl Inner {
         user.tell(612, &json!({"reacts": [entry]}));
     }
 
+    /// Takes a piece of a file. The last one is answered with what is needed to send it.
+    fn take_piece(
+        &mut self,
+        uid: &str,
+        path: &str,
+        params: &Value,
+        form: &[u8],
+        base: &Url,
+    ) -> Value {
+        let find = |what: &[u8]| {
+            form.windows(what.len())
+                .position(|part| part == what)
+                .unwrap()
+        };
+        let boundary = &form[..find(b"\r\n")];
+        let start = find(b"\r\n\r\n") + 4;
+        let end = form.len() - boundary.len() - 6;
+        let name = format!("{uid}-{}", params["clientId"]);
+        let file = self.files.entry(name.clone()).or_default();
+        if params["chunkId"] == 1 {
+            file.clear();
+        }
+        file.extend_from_slice(&form[start..end]);
+        if params["chunkId"] != params["totalChunk"] {
+            return json!({});
+        }
+        assert_eq!(params["totalSize"], file.len());
+        let url = base.join(&format!("files/{name}")).unwrap();
+        if path.contains("photo_original") {
+            return json!({"photoId": "31", "normalUrl": url, "hdUrl": url, "thumbUrl": url});
+        }
+        let notice = json!({"controls": [{"content": {"act_type": "file_done", "fileId": name,
+            "data": json!({"url": url}).to_string()}}]});
+        let user = self.users.get_mut(uid).unwrap();
+        if user.hold_files {
+            user.held.push(notice);
+        } else {
+            // Before the answer, as it can happen.
+            user.tell(601, &notice);
+        }
+        json!({"fileId": name, "clientFileId": params["clientId"]})
+    }
+
     /// Carries out what a user asks for. `None` if there is no such request.
     fn act(&mut self, uid: &str, path: &str, body: &Value) -> Option<Value> {
         let to = body["toid"].as_str().unwrap_or_default().to_owned();
@@ -386,6 +446,26 @@ impl Inner {
                 "chat.sticker",
                 json!({"id": body["stickerId"], "catId": body["cateId"], "type": body["type"]}),
             ),
+            "/api/message/photo_original/send" => {
+                let mut params =
+                    json!({"width": body["width"], "height": body["height"], "hd": body["hdUrl"]});
+                if body["isGroupLayout"] == 1 {
+                    params["group_layout_id"] = body["groupLayoutId"].clone();
+                    params["id_in_group"] = body["idInGroup"].clone();
+                    params["total_item_in_group"] = body["totalItemInGroup"].clone();
+                }
+                entry(
+                    "chat.photo",
+                    json!({"title": body["desc"], "href": body["normalUrl"], "thumb": body["thumbUrl"], "params": params.to_string()}),
+                )
+            }
+            "/api/message/asyncfile/msg" => {
+                let params = json!({"fileSize": body["fileSize"], "fileExt": body["fileExt"]});
+                entry(
+                    "share.file",
+                    json!({"title": body["fileName"], "href": body["fileUrl"], "params": params.to_string()}),
+                )
+            }
             "/api/message/undo" => {
                 let target =
                     json!({"globalMsgId": body["msgId"], "cliMsgId": body["cliMsgIdUndo"]});
@@ -560,15 +640,13 @@ async fn service(
     OriginalUri(uri): OriginalUri,
     headers: HeaderMap,
     Query(query): Query<Params>,
-    form: String,
+    raw: Bytes,
 ) -> Response {
     let Some(uid) = cookie_user(&headers) else {
         return Json(json!({"error_code": 600})).into_response();
     };
     let key = SessionKey::from_base64(&key_of(&uid)).unwrap();
-    let form: Params = url::form_urlencoded::parse(form.as_bytes())
-        .into_owned()
-        .collect();
+    let form: Params = url::form_urlencoded::parse(&raw).into_owned().collect();
     let body = query
         .get("params")
         .or_else(|| form.get("params"))
@@ -621,6 +699,8 @@ async fn service(
                     }
                     if swallow {
                         json!({})
+                    } else if path.ends_with("/upload") {
+                        state.take_piece(&uid, path, &body, &raw, &shared.url)
                     } else {
                         match state.act(&uid, path, &body) {
                             Some(data) => data,

@@ -238,6 +238,15 @@ impl Store {
             .await
     }
 
+    pub async fn set_attachment(
+        &self,
+        local_id: i64,
+        attachment: Attachment,
+    ) -> Result<(), StoreError> {
+        self.write(move |db| messages::set_attachment(db, local_id, &attachment))
+            .await
+    }
+
     /// Marks a message as taken back and keeps what it said.
     pub async fn mark_recalled(&self, local_id: i64) -> Result<(), StoreError> {
         self.write(move |db| messages::mark_recalled(db, local_id))
@@ -292,8 +301,8 @@ impl Store {
 
     /// Whatever was being sent may or may not arrive: nobody is waiting for the answer now.
     /// Only `in_flight` had been handed to the server; the others certainly did not arrive.
-    pub async fn interrupt_sends(&self, in_flight: Option<u64>) -> Result<(), StoreError> {
-        self.write(move |db| messages::interrupt_sends(db, in_flight))
+    pub async fn interrupt_sends(&self, in_flight: Vec<u64>) -> Result<(), StoreError> {
+        self.write(move |db| messages::interrupt_sends(db, &in_flight))
             .await
     }
 

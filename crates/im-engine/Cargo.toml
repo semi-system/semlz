@@ -24,6 +24,7 @@ tokio-util = { workspace = true, features = ["rt"] }
 url.workspace = true
 
 [dev-dependencies]
+image.workspace = true
 im-testserver.workspace = true
 im-transport = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true

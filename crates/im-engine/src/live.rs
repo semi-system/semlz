@@ -4,15 +4,17 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use im_auth::{LoginState, PhoneLogin, Vault, login_with_password, login_with_qr, new_identity};
-use im_media::{Frame, Picture};
+use im_media::{Frame, LocalFile, Picture};
 use im_model::{
-    AccountId, Contact, Content, ConversationId, ConversationSummary, ErrorCode, MessageRow,
+    AccountId, Attachment, Contact, Content, ConversationId, ConversationSummary, ErrorCode,
+    MessageKind, MessageRow,
 };
 use im_transport::AuthorizedSession;
 use tokio::runtime::{Builder, Runtime};
 use tokio::sync::watch;
 use tokio::task::spawn_blocking;
 use tokio_util::sync::CancellationToken;
+use url::Url;
 
 use crate::account::{Account, AccountInfo, AccountStatus, Outgoing, Tools};
 use crate::media::{Gates, Media};
@@ -160,10 +162,11 @@ impl Live {
         let result = match self.shared.find(account) {
             None => Err(ErrorCode::NotFound),
             Some(account) => account.send(Outgoing::New {
-                request,
+                request: Some(request),
                 to: to.clone(),
                 content: Box::new(content),
                 reply_to,
+                with_files: false,
             }),
         };
         self.shared.failed(request, result);
@@ -175,6 +178,60 @@ impl Live {
             Some(account) => account.send(Outgoing::Retry { request, local_id }),
         };
         self.shared.failed(request, result);
+    }
+
+    /// Pictures become one album. `words` go with a single picture and otherwise follow.
+    pub(crate) fn send_files(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        to: &ConversationId,
+        paths: Vec<PathBuf>,
+        words: String,
+    ) {
+        let Some(account) = self.shared.find(account) else {
+            return self.shared.done(request, Err(ErrorCode::NotFound));
+        };
+        let (shared, to) = (self.shared.clone(), to.clone());
+        let send = async move || {
+            let looks = spawn_blocking(move || {
+                paths
+                    .iter()
+                    .map(|path| LocalFile::look(path))
+                    .collect::<Result<Vec<_>, _>>()
+            });
+            let files = looks.await.map_err(|_| ErrorCode::Internal)??;
+            if files.is_empty() {
+                return Err(ErrorCode::Rejected);
+            }
+            let mut messages = messages_with(files, &words, account.next_number()).into_iter();
+            while let Some(content) = messages.next() {
+                account.send(Outgoing::New {
+                    // The last one answers for all.
+                    request: (messages.len() == 0).then_some(request),
+                    to: to.clone(),
+                    content: Box::new(content),
+                    reply_to: None,
+                    with_files: true,
+                })?;
+            }
+            Ok(())
+        };
+        self.spawn(async move { shared.failed(request, send().await) });
+    }
+
+    pub(crate) fn sending_progress(
+        &self,
+        account: &AccountId,
+        local_id: i64,
+    ) -> Option<(u64, u64)> {
+        self.shared.find(account)?.sending_progress(local_id)
+    }
+
+    pub(crate) fn cancel_sending(&self, account: &AccountId, local_id: i64) {
+        if let Some(account) = self.shared.find(account) {
+            account.cancel_sending(local_id);
+        }
     }
 
     pub(crate) fn react(
@@ -618,4 +675,55 @@ impl Shared {
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// `album` names the pictures among them, if there are several.
+fn messages_with(files: Vec<LocalFile>, words: &str, album: u64) -> Vec<Content> {
+    let count = files.iter().filter(|file| file.picture.is_some()).count() as u32;
+    let words = words.trim();
+    let together = count == 1 && files.len() == 1;
+    let mut place = 0;
+    let mut messages: Vec<_> = files
+        .into_iter()
+        .filter_map(|file| {
+            let mut attachment = Attachment {
+                url: Url::from_file_path(&file.path).ok()?.into(),
+                name: file.name.clone(),
+                size: file.size,
+                ..Attachment::default()
+            };
+            let Some((width, height)) = file.picture else {
+                return Some(Content {
+                    kind: MessageKind::File,
+                    body: file.name,
+                    attachment: Some(attachment),
+                    quote: None,
+                });
+            };
+            (attachment.width, attachment.height) = (width, height);
+            if count > 1 {
+                attachment.album = album.to_string();
+                attachment.album_place = place;
+                attachment.album_count = count;
+                place += 1;
+            }
+            Some(Content {
+                kind: MessageKind::Photo,
+                body: if together {
+                    words.to_owned()
+                } else {
+                    String::new()
+                },
+                attachment: Some(attachment),
+                quote: None,
+            })
+        })
+        .collect();
+    if !together && !words.is_empty() {
+        messages.push(Content {
+            body: words.to_owned(),
+            ..Content::default()
+        });
+    }
+    messages
 }

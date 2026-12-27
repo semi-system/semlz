@@ -215,6 +215,10 @@ pub(crate) fn change_item(change: Change) -> ffi::ChangeItem {
             item.kind = ffi::ChangeKind::Progress;
             item.request = request;
         }
+        Change::Sending(account) => {
+            item.kind = ffi::ChangeKind::Sending;
+            item.account = account.to_string();
+        }
         Change::CommandDone { request, result } => {
             item.kind = ffi::ChangeKind::CommandDone;
             item.request = request;

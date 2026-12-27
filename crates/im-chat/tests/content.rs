@@ -46,7 +46,10 @@ fn reads_an_album_member() {
     let content = json!({"href": "https://p.zdn.vn/a.jpg",
         "params": {"group_layout_id": 1766700000000_i64, "id_in_group": 1, "total_item_in_group": 3}});
     let photo = read("chat.photo", content).attachment.unwrap();
-    assert_eq!((&*photo.album, photo.album_place), ("1766700000000", 1));
+    assert_eq!(
+        (&*photo.album, photo.album_place, photo.album_count),
+        ("1766700000000", 1, 3)
+    );
 }
 
 #[test]

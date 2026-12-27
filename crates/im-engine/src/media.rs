@@ -64,6 +64,13 @@ impl Media {
 
     /// What is at the address, from this machine if it was fetched before.
     pub(crate) async fn bytes(self: Arc<Self>, address: String) -> Result<Vec<u8>, ErrorCode> {
+        let url = Url::parse(&address).map_err(|_| ErrorCode::NotFound)?;
+        if url.scheme() == "file" {
+            // One of our own that is still being sent. Addresses from others are never like this.
+            let path = url.to_file_path().map_err(|()| ErrorCode::NotFound)?;
+            let read = spawn_blocking(move || std::fs::read(path)).await;
+            return read.ok().and_then(Result::ok).ok_or(ErrorCode::NotFound);
+        }
         let lock = {
             let mut busy = self.busy.lock().unwrap_or_else(PoisonError::into_inner);
             busy.retain(|_, lock| lock.strong_count() > 0);
@@ -81,7 +88,6 @@ impl Media {
             return Ok(bytes);
         }
         let _turn = self.gates.fetching.acquire().await;
-        let url = Url::parse(&address).map_err(|_| ErrorCode::NotFound)?;
         let mut bytes = Vec::new();
         let status = self.http.download(url, |piece, _| {
             bytes.extend_from_slice(piece);

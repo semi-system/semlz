@@ -1,3 +1,4 @@
+use bytes::Bytes;
 use im_crypto::CryptoError;
 use serde_json::Value;
 
@@ -55,5 +56,31 @@ impl HttpClient {
             };
         }
         Err(last)
+    }
+
+    /// Sends a piece of a file: see "Tải lên" in media.md. `kind` goes beside the sealed parameters.
+    pub async fn upload(
+        &self,
+        session: &AuthorizedSession,
+        path: &str,
+        kind: u32,
+        params: &Value,
+        file_name: &str,
+        piece: Bytes,
+    ) -> Result<Value, ServiceError> {
+        let hosts = session.endpoints.services.get(&Service::File);
+        let host = hosts.and_then(|hosts| hosts.first());
+        let mut url = host
+            .and_then(|host| host.join(path).ok())
+            .ok_or(ServiceError::Protocol)?;
+        url.query_pairs_mut()
+            .append_pair("type", &kind.to_string())
+            .append_pair("zpw_ver", &session.profile.api_version.to_string())
+            .append_pair("zpw_type", &session.profile.api_type.to_string())
+            .append_pair("params", &session.key.seal(params.to_string().as_bytes()));
+        let reply = self
+            .post_piece(url, file_name, piece, &session.credentials)
+            .await?;
+        open_reply(&reply, |data| session.key.open(data))
     }
 }

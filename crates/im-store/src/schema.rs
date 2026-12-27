@@ -74,6 +74,7 @@ CREATE TABLE attachments (
     duration_ms INTEGER NOT NULL,
     album TEXT NOT NULL,
     album_place INTEGER NOT NULL,
+    album_count INTEGER NOT NULL,
     sticker INTEGER,
     sticker_category INTEGER,
     sticker_style INTEGER

@@ -531,7 +531,7 @@ async fn interrupted_sends_can_be_marked_while_open() {
         .insert_outgoing(&a, 1, &text("Chào"), 5)
         .await
         .unwrap();
-    f.store.interrupt_sends(Some(1)).await.unwrap();
+    f.store.interrupt_sends(vec![1]).await.unwrap();
     assert_eq!(
         f.store.window(&a, None, 1).await.unwrap()[0].state,
         MessageState::Uncertain
@@ -770,7 +770,7 @@ async fn what_never_left_this_computer_has_failed() {
             .await
             .unwrap();
     }
-    f.store.interrupt_sends(Some(2)).await.unwrap();
+    f.store.interrupt_sends(vec![2]).await.unwrap();
     let rows = f.store.window(&a, None, 10).await.unwrap();
     assert_eq!(
         rows.iter().map(|r| r.state).collect::<Vec<_>>(),

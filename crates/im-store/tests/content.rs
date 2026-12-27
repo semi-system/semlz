@@ -18,6 +18,7 @@ fn photo() -> Attachment {
         duration_ms: 7,
         album: "99".into(),
         album_place: 2,
+        album_count: 4,
         sticker: Some(StickerId {
             id: 1,
             category: 2,

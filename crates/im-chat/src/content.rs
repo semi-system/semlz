@@ -85,6 +85,7 @@ fn rich(kind: &str, content: &Value) -> Option<Content> {
             attachment.url = best.or(normal)?;
             attachment.album = id(&params["group_layout_id"]).unwrap_or_default();
             attachment.album_place = size("id_in_group");
+            attachment.album_count = size("total_item_in_group");
             let words = [text("title"), text("description")];
             let caption = words.into_iter().find(|words| !words.is_empty());
             let is_file_name =

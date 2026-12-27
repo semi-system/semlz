@@ -46,6 +46,7 @@ pub struct Attachment {
     /// Pictures that were sent together have the same one.
     pub album: String,
     pub album_place: u32,
+    pub album_count: u32,
     pub sticker: Option<StickerId>,
 }
 
@@ -95,4 +96,19 @@ pub struct MessageRow {
     pub state: MessageState,
     /// Its sender took it back. `body` is what it said, or empty if it never reached us.
     pub recalled: bool,
+}
+
+/// What the server said about a file that was uploaded. It takes this to send the message.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Upload {
+    /// Of the picture or the file.
+    pub id: String,
+    /// The number under which the server wants the message, if it chose one.
+    pub client_id: Option<u64>,
+    /// Addresses of a picture in three sizes, or of the file.
+    pub url: String,
+    pub best: String,
+    pub thumb: String,
+    /// MD5 of a file, in hexadecimal digits.
+    pub checksum: String,
 }

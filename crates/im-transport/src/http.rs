@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bytes::{Bytes, BytesMut};
-use reqwest::header::{COOKIE, HeaderMap, HeaderValue, LOCATION, ORIGIN, REFERER};
+use reqwest::header::{CONTENT_TYPE, COOKIE, HeaderMap, HeaderValue, LOCATION, ORIGIN, REFERER};
 use reqwest::{Client, RequestBuilder, redirect};
 use tokio::time::timeout;
 use url::Url;
@@ -115,6 +115,42 @@ impl HttpClient {
             name,
             send(self.client.post(url).form(form), credentials).await,
         )
+    }
+
+    /// Sends a piece of a file as a form with one field.
+    pub(crate) async fn post_piece(
+        &self,
+        url: Url,
+        file_name: &str,
+        piece: Bytes,
+        credentials: &Credentials,
+    ) -> Result<Reply, NetError> {
+        self.check(&url)?;
+        let name = name_of(&url);
+        let mut random = [0_u8; 16];
+        getrandom::fill(&mut random).map_err(|_| NetError::Offline)?;
+        let boundary: String = random.iter().map(|byte| format!("{byte:02x}")).collect();
+        // As browsers do it: a name must not be able to end the header it stands in.
+        let file_name = file_name
+            .replace('"', "%22")
+            .replace('\r', "%0D")
+            .replace('\n', "%0A");
+        let head = format!(
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"chunkContent\"; filename=\"{file_name}\"\r\n\
+             Content-Type: application/octet-stream\r\n\r\n"
+        );
+        let tail = format!("\r\n--{boundary}--\r\n");
+        let body = [head.as_bytes(), &piece, tail.as_bytes()].concat();
+        let request = self
+            .client
+            .post(url)
+            .timeout(self.patience * 2)
+            .header(
+                CONTENT_TYPE,
+                format!("multipart/form-data; boundary={boundary}"),
+            )
+            .body(body);
+        report(name, send(request, Some(credentials)).await)
     }
 
     /// Fetches a file that needs no credentials and hands it over piece by piece, with its whole

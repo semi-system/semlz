@@ -14,6 +14,7 @@ use tokio::sync::mpsc;
 use tokio::time::{Instant, MissedTickBehavior, interval, sleep, sleep_until};
 use tokio_util::sync::CancellationToken;
 
+use crate::content::unfold;
 use crate::parse::{id, number, parse_messages};
 use crate::reactions::parse_reactions;
 
@@ -47,6 +48,11 @@ pub enum RealtimeEvent {
     Link(LinkState),
     /// These conversations changed in the store.
     Stored(Vec<ConversationId>),
+    /// An uploaded file has got its address.
+    FileReady {
+        file_id: String,
+        url: String,
+    },
 }
 
 pub trait Clock: Send + Sync {
@@ -269,6 +275,12 @@ impl Link {
         if frame.cmd == GREETING {
             return self.greet(connection, data).await;
         }
+        for (file_id, url) in parse_ready_files(data) {
+            let _ = self
+                .events
+                .send(RealtimeEvent::FileReady { file_id, url })
+                .await;
+        }
         let queue = (frame.cmd, frame.sub);
         let pull = connection.pulls.get_mut(&queue);
         let live = pull.as_ref().is_none_or(|pull| !pull.history);
@@ -380,6 +392,21 @@ impl Link {
     fn now_ms(&self) -> i64 {
         i64::try_from(self.settings.clock.wall().as_millis()).unwrap_or(i64::MAX)
     }
+}
+
+/// See "Tải lên" in docs/protocol/media.md.
+fn parse_ready_files(data: &Value) -> Vec<(String, String)> {
+    let controls = data["controls"].as_array().into_iter().flatten();
+    let contents = controls.map(|control| unfold(&control["content"]));
+    let ready = contents.filter(|content| content["act_type"] == "file_done");
+    ready
+        .filter_map(|content| {
+            let data = unfold(&content["data"]);
+            let file_id = id(&content["fileId"]).or_else(|| id(&data["fileId"]))?;
+            let url = data["url"].as_str().or_else(|| data["fileUrl"].as_str())?;
+            Some((file_id, url.to_owned()))
+        })
+        .collect()
 }
 
 /// `more` comes as a boolean, a number or text.

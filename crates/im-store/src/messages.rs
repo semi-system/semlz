@@ -1,4 +1,6 @@
-use im_model::{Content, ConversationId, ConversationKind, MessageKind, MessageRow, MessageState};
+use im_model::{
+    Attachment, Content, ConversationId, ConversationKind, MessageKind, MessageRow, MessageState,
+};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::content::{self, kind_from, kind_number, save_attachment, save_quote};
@@ -515,6 +517,15 @@ pub(crate) fn mark_recalled(db: &Connection, row: i64) -> Result<(), StoreError>
     Ok(())
 }
 
+/// Replaces the attachment of a message of ours, once the server has told its addresses.
+pub(crate) fn set_attachment(
+    db: &Connection,
+    row: i64,
+    attachment: &Attachment,
+) -> Result<(), StoreError> {
+    save_attachment(db, row, Some(attachment))
+}
+
 /// Removes a message here for good. Returns where it was, or `None` if there is no such message.
 pub(crate) fn hide(db: &Connection, row: i64) -> Result<Option<ConversationId>, StoreError> {
     let known: Option<(i64, Option<String>)> = db
@@ -641,15 +652,22 @@ pub(crate) fn retry(
     }))
 }
 
-pub(crate) fn interrupt_sends(db: &Connection, in_flight: Option<u64>) -> Result<(), StoreError> {
+pub(crate) fn interrupt_sends(db: &Connection, in_flight: &[u64]) -> Result<(), StoreError> {
+    let [uncertain, failed, sending] = [
+        MessageState::Uncertain,
+        MessageState::Failed,
+        MessageState::Sending,
+    ]
+    .map(state_number);
+    for client_id in in_flight {
+        db.execute(
+            "UPDATE messages SET state = ?1 WHERE client_id = ?2 AND server_id IS NULL AND state = ?3",
+            params![uncertain, client_id.cast_signed(), sending],
+        )?;
+    }
     db.execute(
-        "UPDATE messages SET state = iif(client_id IS ?1, ?2, ?3) WHERE server_id IS NULL AND state = ?4",
-        params![
-            in_flight.map(u64::cast_signed),
-            state_number(MessageState::Uncertain),
-            state_number(MessageState::Failed),
-            state_number(MessageState::Sending),
-        ],
+        "UPDATE messages SET state = ?1 WHERE server_id IS NULL AND state = ?2",
+        [failed, sending],
     )?;
     Ok(())
 }

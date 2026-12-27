@@ -234,8 +234,11 @@ impl Worker {
             let Ok(mut rows) = store.window(&conversation, None, WINDOW_MAX).await else {
                 return;
             };
-            let shown = |row: &MessageRow| old.iter().any(|o| o.local_id == row.local_id);
-            rows.drain(..rows.iter().position(shown).unwrap_or(0));
+            // In a short conversation everything is shown already, so nothing older can be left out.
+            if old.len() >= PAGE_SIZE {
+                let shown = |row: &MessageRow| old.iter().any(|o| o.local_id == row.local_id);
+                rows.drain(..rows.iter().position(shown).unwrap_or(0));
+            }
             rows
         } else {
             let Some(first) = old.first() else { return };
