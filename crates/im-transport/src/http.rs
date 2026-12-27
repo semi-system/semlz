@@ -211,6 +211,10 @@ impl HttpClient {
     }
 
     fn check(&self, url: &Url) -> Result<(), NetError> {
+        // Tests never reach the real service, not even by mistake.
+        if self.allow_loopback && self.trusts(url) && url.host_str() != Some("127.0.0.1") {
+            return Err(NetError::Offline);
+        }
         if self.trusts(url) {
             Ok(())
         } else {

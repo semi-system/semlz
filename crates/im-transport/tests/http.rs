@@ -355,3 +355,15 @@ async fn a_download_ends_for_a_reason() {
         Err(NetError::BlockedHost)
     );
 }
+
+#[tokio::test]
+async fn tests_cannot_reach_the_real_service() {
+    let real = Url::parse("https://chat.zalo.me/").unwrap();
+    assert!(client().trusts(&real));
+    let start = std::time::Instant::now();
+    assert_eq!(
+        client().get(real, None).await.unwrap_err(),
+        NetError::Offline
+    );
+    assert!(start.elapsed() < Duration::from_millis(100));
+}

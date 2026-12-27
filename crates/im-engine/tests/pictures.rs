@@ -68,8 +68,11 @@ fn what_cannot_be_shown_says_why_and_can_be_tried_again() {
         load(&world, account, "https://example.com/a.png"),
         Err(ErrorCode::Rejected)
     );
+    let text = world.folder.path().join("text.txt");
+    std::fs::write(&text, "no picture").unwrap();
+    let text = url::Url::from_file_path(text).unwrap();
     assert_eq!(
-        load(&world, account, "file:///etc/passwd"),
+        load(&world, account, text.as_str()),
         Err(ErrorCode::Rejected)
     );
     assert_eq!(load(&world, account, ""), Err(ErrorCode::NotFound));

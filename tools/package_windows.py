@@ -15,7 +15,7 @@ from check_package import embedded_browsers
 
 ROOT = Path(__file__).resolve().parent.parent
 HOME = Path.home() / "build/semlz"
-PLUGINS = ["platforms/qwindows.dll", "imageformats/qjpeg.dll"]
+PLUGINS = ["platforms/qwindows.dll"]
 SKIPPED = {".qmltypes", ".debug", ".prl"}
 
 
