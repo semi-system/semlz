@@ -158,7 +158,7 @@ async fn a_group_remembers_who_has_seen_how_much() {
     };
     let some = |people: &[&str]| people.iter().map(|id| (*id).to_owned()).collect::<Vec<_>>();
     let news = vec![seen(&["7", "8"], "2"), seen(&["7"], "3"), seen(&["7"], "1")];
-    assert_eq!(f.store.apply_receipts(news).await.unwrap(), [g.clone()]);
+    assert_eq!(f.store.apply_receipts(news).await.unwrap(), vec![g.clone()]);
     assert_eq!(
         by().await,
         [
