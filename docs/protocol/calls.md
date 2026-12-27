@@ -33,6 +33,14 @@ RTP version 2, payload type 112, Opus with 16 kHz, one channel and 20 ms, so the
 before it, coming in only `04`. Reports (RTCP) have `05` and the token. `0D`, `0E` and `0F` are the same for pictures. Which reports come in with a token is not certain, so we look for the place where a
 report begins that is as long as it says.
 
+## Pictures
+
+RTP as well, with a time that goes up by 90,000 a second, and numbers of their own beside those of the sound. Only the number in the extension is shared by both. Payload type 97 is H.264 that says what
+has changed, 98 a whole picture together with what is needed to read it; 122 and 121 are the same for HEVC. The content has the form of Annex B. Up to 1140 bytes go into one packet as they are. More are cut
+up, and two bytes stand before each piece: `1C 80` the first, `1C 00` those between, `1C 40` the last. The packet that ends a picture is marked, but not by everybody.
+
+## Reports
+
 The other side expects a sender report every few seconds; without one it shows a bad connection. It asks for lost packets with type 205, format 1.
 
 `srtpMode` is 0 in everything that was seen: the sound is not encrypted on its way to the relay or there.

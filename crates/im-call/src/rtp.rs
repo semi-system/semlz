@@ -35,15 +35,8 @@ impl Sender {
 
     /// `is_first` marks the first sound after a silence.
     pub fn next(&mut self, opus: &[u8], is_first: bool) -> Vec<u8> {
-        let mut packet = Vec::with_capacity(HEADER + 8 + opus.len());
-        packet.extend([0x90, OPUS | u8::from(is_first) << 7]);
-        packet.extend(self.sequence.to_be_bytes());
-        packet.extend(self.timestamp.to_be_bytes());
-        packet.extend(self.source.to_be_bytes());
-        self.counter = self.counter.wrapping_add(1);
-        packet.extend(EXTENSION);
-        packet.extend(self.counter.to_be_bytes());
-        packet.push(0);
+        let mut packet = begin(OPUS, is_first, self.sequence, self.timestamp, self.source);
+        self.count(&mut packet);
         packet.extend(opus);
         self.sequence = self.sequence.wrapping_add(1);
         self.timestamp = self.timestamp.wrapping_add(SAMPLES_PER_PACKET);
@@ -51,6 +44,14 @@ impl Sender {
         let length = u32::try_from(opus.len()).unwrap_or(0);
         self.bytes = self.bytes.wrapping_add(length);
         packet
+    }
+
+    /// Gives a packet the next number of everything we send.
+    pub(crate) fn count(&mut self, packet: &mut Vec<u8>) {
+        self.counter = self.counter.wrapping_add(1);
+        packet.extend(EXTENSION);
+        packet.extend(self.counter.to_be_bytes());
+        packet.push(0);
     }
 
     /// Lets 20 ms pass without a packet.
@@ -66,6 +67,16 @@ impl Sender {
     pub fn sent(&self) -> (u32, u32, u32) {
         (self.timestamp, self.packets, self.bytes)
     }
+}
+
+/// Up to where the extension follows.
+pub(crate) fn begin(kind: u8, marked: bool, sequence: u16, timestamp: u32, source: u32) -> Vec<u8> {
+    let mut packet = Vec::with_capacity(1200);
+    packet.extend([0x90, kind | u8::from(marked) << 7]);
+    packet.extend(sequence.to_be_bytes());
+    packet.extend(timestamp.to_be_bytes());
+    packet.extend(source.to_be_bytes());
+    packet
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -1,6 +1,6 @@
 # Milestone 7: pictures in calls with one person
 
-**Not begun.** It waits for two things: a call in which sound was heard (milestone 4, task 8), because pictures use the same way, and a decision of the user about the encoder.
+Only the packets are done. The rest waits for two things: a call in which sound was heard (milestone 4, task 8), because pictures use the same way, and a decision of the user about the encoder.
 
 ## What is known
 
@@ -35,10 +35,10 @@ The delay without a graphics card stayed the same with every setting FFmpeg offe
 **Proposed:** OpenH264 (BSD) as a dynamic library in a folder of its own, for all three systems, so that every computer can send a picture in the same way. The encoders of graphics cards can come later, to save power.
 Cisco pays the licence for the patents on H.264 only for the files it has built itself, and only if they are downloaded from Cisco. One that we build is not covered by that.
 
-## Tasks, once both are there
+## Tasks
 
-1. Packets (`im-call`): cutting up and putting together, with lost and reordered pieces.
-2. The encoder and the camera (`im-codec`), and both decoders without a delay.
-3. Signalling and the course of a call: switching the camera on and off, and calls without a camera, as those without a microphone.
-4. The interface: the other side large, ourselves small, choosing the camera.
-5. Together with the user.
+- [x] **1. Packets** (`im-call/src/picture.rs`): cutting up and putting together, with pieces that come late, twice or never. Tested with a bad network and with anything a stranger may send.
+- [ ] **2.** The encoder and the camera (`im-codec`), and both decoders without a delay.
+- [ ] **3.** Signalling and the course of a call: switching the camera on and off, and calls without a camera, as those without a microphone.
+- [ ] **4.** The interface: the other side large, ourselves small, choosing the camera.
+- [ ] **5.** Together with the user.
