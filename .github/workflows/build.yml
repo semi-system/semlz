@@ -83,6 +83,8 @@ jobs:
         run: |
           call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
           set >> %GITHUB_ENV%
+          rem Git brings another program called link, and Bash finds that one first.
+          echo CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=%VCToolsInstallDir%bin\Hostx64\x64\link.exe>> %GITHUB_ENV%
 
       - name: Restore FFmpeg
         uses: actions/cache@v6
