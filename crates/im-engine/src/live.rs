@@ -1,21 +1,30 @@
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use im_auth::{LoginState, PhoneLogin, Vault, login_with_password, login_with_qr, new_identity};
+use im_media::{Frame, LocalFile, Picture};
 use im_model::{
-    AccountId, Contact, Content, ConversationId, ConversationSummary, ErrorCode, MessageRow,
+    AccountId, Attachment, Contact, Content, ConversationId, ConversationSummary, ErrorCode,
+    MessageKind, MessageRow, StickerId, StickerPack,
 };
 use im_transport::AuthorizedSession;
 use tokio::runtime::{Builder, Runtime};
 use tokio::sync::watch;
 use tokio::task::spawn_blocking;
 use tokio_util::sync::CancellationToken;
+use url::Url;
 
-use crate::account::{Account, AccountInfo, AccountStatus, Outgoing};
+use crate::account::{Account, AccountInfo, AccountStatus, Outgoing, Tools};
+use crate::media::Gates;
 use crate::registry::Registry;
+use crate::stickers::StickerChoice;
 use crate::view::View;
 use crate::{Change, ChangeSet, EngineConfig, LoginId, Paging, RequestId};
+
+/// Whoever looks for something finds it among the first ones or uses other words.
+const HITS: usize = 100;
 
 /// Real accounts. Only this type and [`Registry`] know that there can be several.
 pub(crate) struct Live {
@@ -30,9 +39,21 @@ struct Shared {
     registry: Mutex<Registry>,
     accounts: Mutex<Vec<Arc<Account>>>,
     logins: Mutex<HashMap<LoginId, Login>>,
+    /// Pictures and files that are on their way or wait to be collected.
+    jobs: Mutex<HashMap<RequestId, Job>>,
+    gates: Arc<Gates>,
     /// Held while an account is added, replaced or removed, so that these never overlap.
     changing: tokio::sync::Mutex<()>,
     view: View,
+    /// The conversation to show as soon as the data of its account is open.
+    wanted: Mutex<Option<Wanted>>,
+}
+
+struct Wanted {
+    request: RequestId,
+    account: AccountId,
+    conversation: ConversationId,
+    paging: Paging,
 }
 
 pub(crate) enum Method {
@@ -44,6 +65,23 @@ struct Login {
     state: LoginState,
     account: Option<AccountId>,
     cancel: CancellationToken,
+}
+
+struct Job {
+    cancel: CancellationToken,
+    /// How much is done, and how much there is in all.
+    progress: (u64, u64),
+    result: Option<Fetched>,
+}
+
+pub(crate) enum Fetched {
+    Picture(Picture),
+    Path(PathBuf),
+    Packs(Vec<StickerPack>),
+    Stickers(Vec<StickerId>),
+    Members(Vec<Contact>),
+    Hits(Vec<(ConversationId, MessageRow)>),
+    Size(u64),
 }
 
 impl Live {
@@ -65,14 +103,18 @@ impl Live {
             registry: Mutex::new(registry),
             accounts: Mutex::default(),
             logins: Mutex::default(),
+            jobs: Mutex::default(),
+            gates: Arc::default(),
             changing: tokio::sync::Mutex::default(),
             view,
+            wanted: Mutex::default(),
         });
         for entry in entries {
             if let Some(id) = entry.id() {
                 let account = shared.account(id, entry.name);
                 lock(&shared.accounts).push(account.clone());
-                runtime.spawn(account.restore());
+                let shared = shared.clone();
+                runtime.spawn(async move { shared.restore(account).await });
             }
         }
         shared.changes.mark(Change::Accounts);
@@ -118,15 +160,17 @@ impl Live {
         id: &ConversationId,
         paging: Paging,
     ) {
-        match self.shared.find(account).map(|account| account.store()) {
-            Some(Some(store)) => {
-                self.shared
-                    .view
-                    .page(request, *account, id.clone(), store, paging)
-            }
-            Some(None) => self.shared.done(request, Err(ErrorCode::Internal)),
-            None => self.shared.done(request, Err(ErrorCode::NotFound)),
+        let wanted = Wanted {
+            request,
+            account: *account,
+            conversation: id.clone(),
+            paging,
+        };
+        // Only what was asked for last will be shown.
+        if let Some(older) = lock(&self.shared.wanted).replace(wanted) {
+            self.shared.done(older.request, Err(ErrorCode::NotFound));
         }
+        self.shared.show_wanted();
     }
 
     pub(crate) fn send(
@@ -140,10 +184,11 @@ impl Live {
         let result = match self.shared.find(account) {
             None => Err(ErrorCode::NotFound),
             Some(account) => account.send(Outgoing::New {
-                request,
+                request: Some(request),
                 to: to.clone(),
                 content: Box::new(content),
                 reply_to,
+                with_files: false,
             }),
         };
         self.shared.failed(request, result);
@@ -155,6 +200,60 @@ impl Live {
             Some(account) => account.send(Outgoing::Retry { request, local_id }),
         };
         self.shared.failed(request, result);
+    }
+
+    /// Pictures become one album. `words` go with a single picture and otherwise follow.
+    pub(crate) fn send_files(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        to: &ConversationId,
+        paths: Vec<PathBuf>,
+        words: String,
+    ) {
+        let Some(account) = self.shared.find(account) else {
+            return self.shared.done(request, Err(ErrorCode::NotFound));
+        };
+        let (shared, to) = (self.shared.clone(), to.clone());
+        let send = async move || {
+            let looks = spawn_blocking(move || {
+                paths
+                    .iter()
+                    .map(|path| LocalFile::look(path))
+                    .collect::<Result<Vec<_>, _>>()
+            });
+            let files = looks.await.map_err(|_| ErrorCode::Internal)??;
+            if files.is_empty() {
+                return Err(ErrorCode::Rejected);
+            }
+            let mut messages = messages_with(files, &words, account.next_number()).into_iter();
+            while let Some(content) = messages.next() {
+                account.send(Outgoing::New {
+                    // The last one answers for all.
+                    request: (messages.len() == 0).then_some(request),
+                    to: to.clone(),
+                    content: Box::new(content),
+                    reply_to: None,
+                    with_files: true,
+                })?;
+            }
+            Ok(())
+        };
+        self.spawn(async move { shared.failed(request, send().await) });
+    }
+
+    pub(crate) fn sending_progress(
+        &self,
+        account: &AccountId,
+        local_id: i64,
+    ) -> Option<(u64, u64)> {
+        self.shared.find(account)?.sending_progress(local_id)
+    }
+
+    pub(crate) fn cancel_sending(&self, account: &AccountId, local_id: i64) {
+        if let Some(account) = self.shared.find(account) {
+            account.cancel_sending(local_id);
+        }
     }
 
     pub(crate) fn react(
@@ -181,10 +280,32 @@ impl Live {
         });
     }
 
-    pub(crate) fn mark_read(&self, request: RequestId, account: &AccountId, id: &ConversationId) {
+    pub(crate) fn mark_read(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        id: &ConversationId,
+        tell: bool,
+    ) {
         let id = id.clone();
         self.with_account(request, account, async move |_, account| {
-            account.mark_read(&id).await
+            account.mark_read(&id, tell).await
+        });
+    }
+
+    pub(crate) fn tell_typing(&self, request: RequestId, account: &AccountId, id: &ConversationId) {
+        let id = id.clone();
+        self.with_account(request, account, async move |_, account| {
+            account.tell_typing(&id).await
+        });
+    }
+
+    pub(crate) fn load_members(&self, request: RequestId, account: &AccountId, group: &str) {
+        let group = group.to_owned();
+        self.start_job(request, account, async move |_, account| {
+            let session = account.session()?;
+            let members = im_contacts::fetch_members(&account.http, &session, &group).await?;
+            Ok(Fetched::Members(members))
         });
     }
 
@@ -195,7 +316,7 @@ impl Live {
                 return Ok(());
             }
             account.set_status(AccountStatus::Connecting);
-            account.clone().restore().await;
+            shared.restore(account.clone()).await;
             match account.info().status {
                 AccountStatus::Unavailable => Err(ErrorCode::Unavailable),
                 _ => Ok(()),
@@ -281,6 +402,134 @@ impl Live {
         }
     }
 
+    pub(crate) fn load_picture(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        url: &str,
+        frame: Frame,
+    ) {
+        let url = url.to_owned();
+        self.start_job(request, account, async move |_, account| {
+            let media = account.media().ok_or(ErrorCode::Unavailable)?;
+            let picture = media.picture(url, frame).await?;
+            Ok(Fetched::Picture(picture))
+        });
+    }
+
+    pub(crate) fn save_file(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        url: &str,
+        folder: &Path,
+        name: &str,
+    ) {
+        let (url, folder, name) = (url.to_owned(), folder.to_owned(), name.to_owned());
+        self.start_job(request, account, async move |shared, account| {
+            let media = account.media().ok_or(ErrorCode::Unavailable)?;
+            let progress = |done, all| shared.progressed(request, done, all);
+            let path = media.save(&url, &folder, &name, progress).await?;
+            Ok(Fetched::Path(path))
+        });
+    }
+
+    pub(crate) fn load_sticker_packs(&self, request: RequestId, account: &AccountId) {
+        self.start_job(request, account, async |_, account| {
+            let packs = account.stickers.packs(&account, &account.http).await?;
+            Ok(Fetched::Packs(packs))
+        });
+    }
+
+    pub(crate) fn load_stickers(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        choice: StickerChoice,
+    ) {
+        self.start_job(request, account, async move |_, account| {
+            let stickers = account
+                .stickers
+                .choose(&account, &account.http, choice)
+                .await?;
+            Ok(Fetched::Stickers(stickers))
+        });
+    }
+
+    pub(crate) fn search(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        words: &str,
+        within: Option<&ConversationId>,
+    ) {
+        let (words, within) = (words.to_owned(), within.cloned());
+        self.start_job(request, account, async move |_, account| {
+            let store = account.store().ok_or(ErrorCode::Unavailable)?;
+            let hits = store.search(&words, within.as_ref(), HITS).await;
+            Ok(Fetched::Hits(hits.map_err(|_| ErrorCode::Internal)?))
+        });
+    }
+
+    pub(crate) fn measure_pictures(&self, request: RequestId, account: &AccountId) {
+        self.start_job(request, account, async |_, account| {
+            let media = account.media().ok_or(ErrorCode::Unavailable)?;
+            Ok(Fetched::Size(media.size().await))
+        });
+    }
+
+    pub(crate) fn clear_pictures(&self, request: RequestId, account: &AccountId) {
+        self.with_account(request, account, async |_, account| {
+            let media = account.media().ok_or(ErrorCode::Unavailable)?;
+            media.clear().await;
+            Ok(())
+        });
+    }
+
+    pub(crate) fn take_result(&self, request: RequestId) -> Option<Fetched> {
+        let mut jobs = lock(&self.shared.jobs);
+        jobs.get(&request)?.result.as_ref()?;
+        jobs.remove(&request)?.result
+    }
+
+    pub(crate) fn progress(&self, request: RequestId) -> Option<(u64, u64)> {
+        Some(lock(&self.shared.jobs).get(&request)?.progress)
+    }
+
+    pub(crate) fn cancel(&self, request: RequestId) {
+        if let Some(job) = lock(&self.shared.jobs).remove(&request) {
+            job.cancel.cancel();
+        }
+    }
+
+    fn start_job<F>(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        run: impl FnOnce(Arc<Shared>, Arc<Account>) -> F,
+    ) where
+        F: Future<Output = Result<Fetched, ErrorCode>> + Send + 'static,
+    {
+        let Some(account) = self.shared.find(account) else {
+            return self.shared.done(request, Err(ErrorCode::NotFound));
+        };
+        let cancel = CancellationToken::new();
+        let job = Job {
+            cancel: cancel.clone(),
+            progress: (0, 0),
+            result: None,
+        };
+        lock(&self.shared.jobs).insert(request, job);
+        let shared = self.shared.clone();
+        let work = run(shared.clone(), account);
+        self.spawn(async move {
+            let Some(result) = cancel.run_until_cancelled(work).await else {
+                return;
+            };
+            shared.finish_job(request, result);
+        });
+    }
+
     fn with_account<F>(
         &self,
         request: RequestId,
@@ -345,18 +594,80 @@ impl Shared {
     fn account(&self, id: AccountId, name: String) -> Arc<Account> {
         let folder = self.config.data_dir.join("accounts").join(id.to_string());
         let vault = Vault::new(&folder, id, self.config.secrets.clone());
-        Account::new(
-            id,
-            folder,
-            name,
-            vault,
-            self.config.http.clone(),
-            self.changes.clone(),
-            self.view.clone(),
-        )
+        let tools = Tools {
+            http: self.config.http.clone(),
+            changes: self.changes.clone(),
+            view: self.view.clone(),
+            gates: self.gates.clone(),
+        };
+        Account::new(id, folder, name, vault, tools)
+    }
+
+    fn progressed(&self, request: RequestId, done: u64, all: u64) {
+        if let Some(job) = lock(&self.jobs).get_mut(&request) {
+            job.progress = (done, all);
+        }
+        self.changes.mark(Change::Progress(request));
+    }
+
+    fn finish_job(&self, request: RequestId, result: Result<Fetched, ErrorCode>) {
+        let result = {
+            let mut jobs = lock(&self.jobs);
+            // Given up in the last moment.
+            let Some(job) = jobs.get_mut(&request) else {
+                return;
+            };
+            match result {
+                Ok(fetched) => {
+                    job.result = Some(fetched);
+                    Ok(())
+                }
+                Err(error) => {
+                    jobs.remove(&request);
+                    Err(error)
+                }
+            }
+        };
+        self.changes.mark(Change::CommandDone { request, result });
     }
 
     /// Goes through the view, so that whatever the command changed there is visible first.
+    async fn restore(&self, account: Arc<Account>) {
+        account.restore().await;
+        self.show_wanted();
+    }
+
+    /// Shows what was asked for, unless the data of the account is still being opened.
+    fn show_wanted(&self) {
+        // Held until the order is given, so that orders keep their sequence.
+        let mut waiting = lock(&self.wanted);
+        let Some(wanted) = waiting.as_ref() else {
+            return;
+        };
+        let account = self.find(&wanted.account);
+        let store = account.as_ref().and_then(|account| account.store());
+        let opening = account
+            .as_ref()
+            .is_some_and(|account| account.info().status == AccountStatus::Connecting);
+        if store.is_none() && opening {
+            return;
+        }
+        let Some(wanted) = waiting.take() else {
+            return;
+        };
+        match store {
+            Some(store) => self.view.page(
+                wanted.request,
+                wanted.account,
+                wanted.conversation,
+                store,
+                wanted.paging,
+            ),
+            None if account.is_some() => self.done(wanted.request, Err(ErrorCode::Internal)),
+            None => self.done(wanted.request, Err(ErrorCode::NotFound)),
+        }
+    }
+
     fn done(&self, request: RequestId, result: Result<(), ErrorCode>) {
         self.view.answer(request, result);
     }
@@ -482,4 +793,55 @@ impl Shared {
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// `album` names the pictures among them, if there are several.
+fn messages_with(files: Vec<LocalFile>, words: &str, album: u64) -> Vec<Content> {
+    let count = files.iter().filter(|file| file.picture.is_some()).count() as u32;
+    let words = words.trim();
+    let together = count == 1 && files.len() == 1;
+    let mut place = 0;
+    let mut messages: Vec<_> = files
+        .into_iter()
+        .filter_map(|file| {
+            let mut attachment = Attachment {
+                url: Url::from_file_path(&file.path).ok()?.into(),
+                name: file.name.clone(),
+                size: file.size,
+                ..Attachment::default()
+            };
+            let Some((width, height)) = file.picture else {
+                return Some(Content {
+                    kind: MessageKind::File,
+                    body: file.name,
+                    attachment: Some(attachment),
+                    ..Content::default()
+                });
+            };
+            (attachment.width, attachment.height) = (width, height);
+            if count > 1 {
+                attachment.album = album.to_string();
+                attachment.album_place = place;
+                attachment.album_count = count;
+                place += 1;
+            }
+            Some(Content {
+                kind: MessageKind::Photo,
+                body: if together {
+                    words.to_owned()
+                } else {
+                    String::new()
+                },
+                attachment: Some(attachment),
+                ..Content::default()
+            })
+        })
+        .collect();
+    if !together && !words.is_empty() {
+        messages.push(Content {
+            body: words.to_owned(),
+            ..Content::default()
+        });
+    }
+    messages
 }

@@ -12,6 +12,7 @@ from pathlib import Path
 
 from check_package import embedded_browsers
 from package_windows import branding
+from qt_parts import is_unused
 
 ROOT = Path(__file__).resolve().parent.parent
 PLUGINS = ["platforms", "platforminputcontexts", "platformthemes", "imageformats", "iconengines",
@@ -38,7 +39,7 @@ def main():
         [qt / "libexec/qmlimportscanner", "-rootPath", ROOT / "app/ui", "-importPath", qt / "qml"],
         check=True, capture_output=True, text=True).stdout
     modules = {Path(entry["path"]) for entry in json.loads(scan) if entry.get("path")}
-    for module in sorted(path for path in modules if path.is_relative_to(qt / "qml")):
+    for module in sorted(path for path in modules if path.is_relative_to(qt / "qml") and not is_unused(path)):
         shutil.copytree(module, folder / "qml" / module.relative_to(qt / "qml"), dirs_exist_ok=True,
                         ignore=lambda path, names: [n for n in names if (Path(path) / n).is_dir()])
     for plugin in PLUGINS:

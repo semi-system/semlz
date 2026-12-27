@@ -17,6 +17,7 @@ im-store = { path = "crates/im-store" }
 im-auth = { path = "crates/im-auth" }
 im-chat = { path = "crates/im-chat" }
 im-contacts = { path = "crates/im-contacts" }
+im-media = { path = "crates/im-media" }
 im-testserver = { path = "crates/im-testserver" }
 im-engine = { path = "crates/im-engine" }
 im-bridge = { path = "crates/im-bridge" }
@@ -29,6 +30,7 @@ cbc = { version = "0.1", features = ["alloc"] }
 chacha20poly1305 = "0.10"
 flate2 = "1"
 hkdf = "0.12"
+image = { version = "0.25", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
 log = { version = "0.4", features = ["std"] }
 keyring = { version = "3", default-features = false, features = ["apple-native", "windows-native", "async-secret-service", "async-io", "crypto-rust"] }
 md-5 = "0.10"

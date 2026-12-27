@@ -23,12 +23,13 @@ ListView {
         required property string preview
         required property string time
         required property int unread
+        required property string avatar
         readonly property string shownTitle: title || Theme.unnamed
         readonly property bool current: key === list.currentKey
         readonly property int news: current && list.reading ? 0 : unread
 
         width: ListView.view.width
-        height: 68
+        height: Preferences.compactList ? 54 : 68
 
         Rectangle {
             anchors { fill: parent; leftMargin: 8; rightMargin: 8 }
@@ -39,8 +40,11 @@ ListView {
         TapHandler { onTapped: list.chosen(row.key) }
 
         Avatar {
-            id: avatar
+            id: face
             name: row.shownTitle
+            source: row.avatar
+            width: Preferences.compactList ? 36 : 44
+            height: width
             anchors { left: parent.left; leftMargin: 18; verticalCenter: parent.verticalCenter }
         }
         Text {
@@ -50,7 +54,7 @@ ListView {
             elide: Text.ElideRight
             color: Theme.text
             font { pixelSize: 15; weight: row.news > 0 ? Font.DemiBold : Font.Normal }
-            anchors { left: avatar.right; leftMargin: 12; right: timeText.left; rightMargin: 8; bottom: parent.verticalCenter; bottomMargin: 2 }
+            anchors { left: face.right; leftMargin: 12; right: timeText.left; rightMargin: 8; bottom: parent.verticalCenter; bottomMargin: 2 }
         }
         Text {
             id: timeText

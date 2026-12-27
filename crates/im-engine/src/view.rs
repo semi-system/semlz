@@ -165,6 +165,23 @@ impl Worker {
             });
             return Ok(());
         }
+        if let Paging::Around(local_id) = paging {
+            let rows = store
+                .window_around(&conversation, local_id, PAGE_SIZE)
+                .await
+                .map_err(internal)?;
+            if rows.is_empty() {
+                return Err(ErrorCode::NotFound);
+            }
+            self.show(Window {
+                account,
+                conversation,
+                store,
+                rows: Arc::new(rows),
+                at_newest: false,
+            });
+            return Ok(());
+        }
         let old = self
             .rows_of(account, &conversation)
             .ok_or(ErrorCode::NotFound)?;
@@ -234,8 +251,11 @@ impl Worker {
             let Ok(mut rows) = store.window(&conversation, None, WINDOW_MAX).await else {
                 return;
             };
-            let shown = |row: &MessageRow| old.iter().any(|o| o.local_id == row.local_id);
-            rows.drain(..rows.iter().position(shown).unwrap_or(0));
+            // In a short conversation everything is shown already, so nothing older can be left out.
+            if old.len() >= PAGE_SIZE {
+                let shown = |row: &MessageRow| old.iter().any(|o| o.local_id == row.local_id);
+                rows.drain(..rows.iter().position(shown).unwrap_or(0));
+            }
             rows
         } else {
             let Some(first) = old.first() else { return };

@@ -17,7 +17,7 @@ pub use backoff::Backoff;
 pub use credentials::Credentials;
 pub use envelope::{ServiceError, open_reply, shape};
 pub use frame::{Frame, FrameCodec, encode_frame};
-pub use hosts::is_trusted;
+pub use hosts::{is_trusted, serves_files};
 pub use http::{HttpClient, Reply};
 pub use service::Method;
 pub use session::{AuthorizedSession, DeviceIdentity, Endpoints, Service, SessionProfile};
@@ -33,6 +33,7 @@ pub enum NetError {
     /// The request may have arrived, but no complete answer came back.
     NoReply,
     BlockedHost,
+    /// Larger than whoever asked was ready to take.
     TooLarge,
 }
 

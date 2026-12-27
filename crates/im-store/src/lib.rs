@@ -7,6 +7,7 @@ mod fold;
 mod key;
 mod messages;
 mod reactions;
+mod receipts;
 mod schema;
 mod workers;
 
@@ -18,8 +19,8 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use im_model::{
-    Attachment, Contact, Content, ConversationId, ConversationSummary, MessageKind, MessageRow,
-    MessageState, Quote,
+    Attachment, Contact, Content, ConversationId, ConversationSummary, Mention, MessageKind,
+    MessageRow, MessageState, Quote, StickerId,
 };
 use rusqlite::{Connection, ErrorCode};
 
@@ -43,6 +44,7 @@ pub struct IncomingMessage {
     pub kind: MessageKind,
     pub attachment: Option<Attachment>,
     pub quote: Option<Quote>,
+    pub mentions: Vec<Mention>,
     pub ts_ms: i64,
     pub outgoing: bool,
     /// The original, kept for messages this version cannot show.
@@ -72,6 +74,26 @@ pub struct ReactionEvent {
     pub mine: bool,
     /// `None` if it was just made here and the server has not told its time.
     pub ts_ms: Option<i64>,
+}
+
+/// News about how far messages have got.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Receipt {
+    pub conversation: ConversationId,
+    pub progress: Progress,
+    /// The latest message it is about, or else its time.
+    pub server_id: Option<String>,
+    pub ts_ms: Option<i64>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Progress {
+    /// Our messages have reached a device of the other person.
+    Delivered,
+    /// The other person has seen them.
+    Seen,
+    /// We have read theirs on another device.
+    ReadByUs,
 }
 
 /// How far one of the server's queues has been read.
@@ -238,6 +260,15 @@ impl Store {
             .await
     }
 
+    pub async fn set_attachment(
+        &self,
+        local_id: i64,
+        attachment: Attachment,
+    ) -> Result<(), StoreError> {
+        self.write(move |db| messages::set_attachment(db, local_id, &attachment))
+            .await
+    }
+
     /// Marks a message as taken back and keeps what it said.
     pub async fn mark_recalled(&self, local_id: i64) -> Result<(), StoreError> {
         self.write(move |db| messages::mark_recalled(db, local_id))
@@ -274,6 +305,30 @@ impl Store {
         .await
     }
 
+    /// Returns the conversations that changed. Older news than what is known changes nothing.
+    pub async fn apply_receipts(
+        &self,
+        batch: Vec<Receipt>,
+    ) -> Result<Vec<ConversationId>, StoreError> {
+        self.write(move |db| {
+            let transaction = db.transaction()?;
+            let changed = receipts::apply(&transaction, batch)?;
+            transaction.commit()?;
+            Ok(changed)
+        })
+        .await
+    }
+
+    /// The latest message that someone else wrote.
+    pub async fn latest_incoming(
+        &self,
+        conversation: &ConversationId,
+    ) -> Result<Option<MessageRow>, StoreError> {
+        let conversation = conversation.clone();
+        self.read(move |db| messages::latest_incoming(db, &conversation))
+            .await
+    }
+
     /// Offers the originals of messages that could not be shown to `parse`, once for each version
     /// of the `reader`. Whether any of them can be shown now.
     pub async fn reparse(
@@ -292,8 +347,14 @@ impl Store {
 
     /// Whatever was being sent may or may not arrive: nobody is waiting for the answer now.
     /// Only `in_flight` had been handed to the server; the others certainly did not arrive.
-    pub async fn interrupt_sends(&self, in_flight: Option<u64>) -> Result<(), StoreError> {
-        self.write(move |db| messages::interrupt_sends(db, in_flight))
+    pub async fn interrupt_sends(&self, in_flight: Vec<u64>) -> Result<(), StoreError> {
+        self.write(move |db| messages::interrupt_sends(db, &in_flight))
+            .await
+    }
+
+    /// The stickers that were sent last from this account, the latest first and each once.
+    pub async fn recent_stickers(&self, limit: usize) -> Result<Vec<StickerId>, StoreError> {
+        self.read(move |db| content::recent_stickers(db, limit))
             .await
     }
 
@@ -313,13 +374,11 @@ impl Store {
         self.read(conversations::contacts).await
     }
 
-    pub async fn upsert_titles(
-        &self,
-        titles: Vec<(ConversationId, String)>,
-    ) -> Result<(), StoreError> {
+    /// Names and pictures of people and groups.
+    pub async fn upsert_people(&self, people: Vec<Contact>) -> Result<(), StoreError> {
         self.write(move |db| {
             let transaction = db.transaction()?;
-            conversations::upsert_titles(&transaction, &titles)?;
+            conversations::upsert_people(&transaction, &people)?;
             transaction.commit()?;
             Ok(())
         })
@@ -336,13 +395,32 @@ impl Store {
         self.read(cursors::list).await
     }
 
-    /// Messages with words that begin like those in `query`, without regard to accents.
-    /// Newest first.
-    pub async fn search(&self, query: &str, limit: usize) -> Result<Vec<MessageRow>, StoreError> {
+    /// Messages with words that begin like those in `query`, without regard to accents, and where
+    /// they are. Newest first. `within` looks into one conversation only.
+    pub async fn search(
+        &self,
+        query: &str,
+        within: Option<&ConversationId>,
+        limit: usize,
+    ) -> Result<Vec<(ConversationId, MessageRow)>, StoreError> {
         let Some(query) = fold::match_expression(query) else {
             return Ok(Vec::new());
         };
-        self.read(move |db| messages::search(db, &query, limit))
+        let within = within.cloned();
+        self.read(move |db| messages::search(db, &query, within.as_ref(), limit))
+            .await
+    }
+
+    /// A message with about as many before it as after it, `limit` in all. Oldest first. Empty if it
+    /// is not there.
+    pub async fn window_around(
+        &self,
+        conversation: &ConversationId,
+        local_id: i64,
+        limit: usize,
+    ) -> Result<Vec<MessageRow>, StoreError> {
+        let conversation = conversation.clone();
+        self.read(move |db| messages::window_around(db, &conversation, local_id, limit))
             .await
     }
 

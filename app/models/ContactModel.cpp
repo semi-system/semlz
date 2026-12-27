@@ -1,17 +1,9 @@
 #include "ContactModel.h"
 
-#include <algorithm>
+#include "Names.h"
+#include "PictureProvider.h"
 
-// Lower case without accents.
-static QString plain(const QString &text)
-{
-    QString result;
-    for (const QChar character : text.normalized(QString::NormalizationForm_D).toLower()) {
-        if (character.category() != QChar::Mark_NonSpacing)
-            result.append(character == u'đ' ? QChar(u'd') : character);
-    }
-    return result;
-}
+#include <algorithm>
 
 ContactModel::ContactModel(CoreClient *core, QObject *parent) : RowModel(parent), m_core(core)
 {
@@ -57,10 +49,10 @@ void ContactModel::setContacts(const QList<ContactRow> &contacts)
 
 void ContactModel::select()
 {
-    const QStringList words = plain(m_filter).split(u' ', Qt::SkipEmptyParts);
+    const QStringList words = Names::plain(m_filter).split(u' ', Qt::SkipEmptyParts);
     QList<ContactRow> chosen = m_all;
     chosen.removeIf([&](const ContactRow &contact) {
-        const QString name = plain(contact.name);
+        const QString name = Names::plain(contact.name);
         return !std::ranges::all_of(words, [&](const QString &word) { return name.contains(word); });
     });
     replaceRows(m_rows, chosen, [](const ContactRow &row) { return row.key; });
@@ -70,6 +62,12 @@ QString ContactModel::nameOf(const QString &key) const
 {
     const auto found = std::ranges::find(m_all, key, &ContactRow::key);
     return found == m_all.end() ? QString() : found->name;
+}
+
+QString ContactModel::avatarOf(const QString &key) const
+{
+    const auto found = std::ranges::find(m_all, key, &ContactRow::key);
+    return found == m_all.end() ? QString() : PictureProvider::source(m_account, found->avatar);
 }
 
 int ContactModel::rowCount(const QModelIndex &parent) const
@@ -90,11 +88,13 @@ QVariant ContactModel::data(const QModelIndex &index, int role) const
         return row->name;
     case GroupRole:
         return row->key.startsWith(u"g:");
+    case AvatarRole:
+        return PictureProvider::source(m_account, row->avatar);
     }
     return {};
 }
 
 QHash<int, QByteArray> ContactModel::roleNames() const
 {
-    return {{KeyRole, "key"}, {NameRole, "name"}, {GroupRole, "group"}};
+    return {{KeyRole, "key"}, {NameRole, "name"}, {GroupRole, "group"}, {AvatarRole, "avatar"}};
 }

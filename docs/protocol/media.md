@@ -25,7 +25,7 @@ Loại khác lưu nguyên văn và hiện dòng thay thế.
 |---|---|
 | Địa chỉ | `href`, `normalUrl`, `hdUrl`, `oriUrl` |
 | Bản xem trước | `thumb`, `thumbUrl` |
-| Bản nét của ảnh | `params.hd`, `hdUrl` |
+| Bản nét của ảnh | `params.hd`, `hdUrl`. Bong bóng hiện `href`, vì `thumb` quá nhỏ |
 | Lời kèm ảnh | `title`, rồi `description`. Bỏ qua khi trùng tên tệp trong địa chỉ **[một nguồn]** |
 | Tên tệp | `title`; thiếu đuôi thì thêm `params.fileExt` |
 | Cỡ tệp | `params.fileSize`, `params.totalSize` (số hoặc chuỗi) |
@@ -42,11 +42,12 @@ Nhãn dán: `content` là `{"id": n, "catId": n, "type": n}`. Ảnh tĩnh ở
 
 ## Tải về
 
-GET thẳng địa chỉ trong tin, chỉ khi là HTTPS tới tên miền tin cậy. Không gửi cookie. **[chưa rõ]**: tệp có thể cần.
+GET thẳng địa chỉ trong tin, chỉ khi là HTTPS tới tên miền tin cậy hoặc `dlfl.vn`, nơi giữ tệp người khác gửi
+**[thật, 2026-12-27]**. Không gửi cookie. Chạy được với cả ảnh lẫn tệp. **[thật, 2026-12-27]**
 
 ## Tải lên
 
-Dịch vụ `file`, dự phòng `https://tt-files-wpa.chat.zalo.me`. **[đối chiếu]** Hai bước.
+Dịch vụ `file`, dự phòng `https://tt-files-wpa.chat.zalo.me`. **[thật với tin riêng, 2026-12-27]** Hai bước.
 
 **1. Từng mảnh 2 MB.** `POST` dạng multipart, trường `chunkContent` mang tên tệp; `params` mã hóa nằm trên query cùng
 `type` = 2 (riêng) hoặc 11 (nhóm).

@@ -18,6 +18,8 @@ pub struct ConversationId {
 pub struct Contact {
     pub id: ConversationId,
     pub name: String,
+    /// The address of a picture, or empty.
+    pub avatar: String,
 }
 
 /// One row of the conversation list.
@@ -25,6 +27,8 @@ pub struct Contact {
 pub struct ConversationSummary {
     pub id: ConversationId,
     pub title: String,
+    /// The address of a picture, or empty.
+    pub avatar: String,
     pub preview: String,
     /// Tells what to show when the preview is empty, as with a picture without words.
     pub preview_kind: MessageKind,

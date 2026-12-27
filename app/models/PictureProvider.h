@@ -1,0 +1,26 @@
+#pragma once
+
+#include "CoreClient.h"
+
+#include <QQuickAsyncImageProvider>
+
+#include <memory>
+
+// Gives QML the engine's pictures. An address is image://media/<account>/<key>, with ?fill to fill
+// the size that is asked for and radius=<pixels> for round corners.
+class PictureProvider : public QQuickAsyncImageProvider
+{
+public:
+    explicit PictureProvider(CoreClient *core);
+    ~PictureProvider() override;
+
+    // Empty if there is no address.
+    static QString source(const QString &account, const QString &url);
+
+    // Called from a thread of QML's.
+    QQuickImageResponse *requestImageResponse(const QString &id, const QSize &requestedSize) override;
+
+private:
+    class Desk;
+    std::shared_ptr<Desk> m_desk;
+};

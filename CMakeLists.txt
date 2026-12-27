@@ -11,7 +11,10 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
-find_package(Qt6 6.10 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2 Test)
+find_package(Qt6 6.10 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2 Test)
+# For the icon beside the clock. Belongs to this very version of Qt.
+set(QT_NO_PRIVATE_MODULE_WARNING ON)
+find_package(Qt6 REQUIRED COMPONENTS GuiPrivate)
 qt_standard_project_setup(REQUIRES 6.10)
 
 include(FetchContent)
@@ -51,7 +54,7 @@ endif()
 
 add_library(app_core STATIC app/core/CoreClient.cpp app/core/CoreClient.h app/core/UiWaker.cpp app/core/UiWaker.h)
 target_include_directories(app_core PUBLIC app/core)
-target_link_libraries(app_core PUBLIC Qt6::Core PRIVATE im_bridge_cxx)
+target_link_libraries(app_core PUBLIC Qt6::Core Qt6::Gui PRIVATE im_bridge_cxx)
 target_compile_definitions(app_core PRIVATE APP_ID="${APP_ID}")
 
 qt_add_library(app_models STATIC
@@ -62,28 +65,36 @@ qt_add_library(app_models STATIC
   app/models/LoginController.cpp app/models/LoginController.h
   app/models/MessageModel.cpp app/models/MessageModel.h
   app/models/Names.cpp app/models/Names.h
+  app/models/Notifier.cpp app/models/Notifier.h
+  app/models/Preferences.cpp app/models/Preferences.h
+  app/models/SearchModel.cpp app/models/SearchModel.h
+  app/models/PictureProvider.cpp app/models/PictureProvider.h
+  app/models/StickerPicker.cpp app/models/StickerPicker.h
   app/models/TimeText.cpp app/models/TimeText.h
   app/models/RowModel.h app/models/RowSync.h)
 target_include_directories(app_models PUBLIC app/models)
-target_link_libraries(app_models PUBLIC app_core Qt6::Gui Qt6::Qml)
+target_link_libraries(app_models PUBLIC app_core Qt6::Gui Qt6::Qml Qt6::Quick)
 
 set_source_files_properties(app/ui/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set(qml_files)
-foreach(file ActionButton Avatar Badge ChatView Composer ContactList ConversationList FileCard Icon Login Main
-             MessageList MessageMenu Notice Question Rail ReactionPill Root Skeleton StatusBanner TextInputField
-             Theme TickBox Toast)
+foreach(file ActionButton Avatar Badge ChatView Composer ContactList ConversationList FileCard Icon IconButton Login Main MentionList
+             MessageList MessageMenu Notice PictureGrid PictureViewer Question Rail ReactionPill Root SearchResults Segmented SendDialog SendingRing SettingRow SettingsView Skeleton StatusBanner StickerPanel TextInputField
+             Theme TickBox Toast ToggleSwitch)
   set_source_files_properties(app/ui/${file}.qml PROPERTIES QT_RESOURCE_ALIAS ${file}.qml)
   list(APPEND qml_files app/ui/${file}.qml)
 endforeach()
+set_source_files_properties(app/ui/Emoji.js PROPERTIES QT_RESOURCE_ALIAS Emoji.js)
+list(APPEND qml_files app/ui/Emoji.js)
 
 qt_add_qml_module(app_models URI App NO_PLUGIN OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/App"
   QML_FILES ${qml_files})
 target_link_libraries(app_models PUBLIC Qt6::Quick Qt6::QuickControls2)
 
 qt_add_executable(${APP_ID} WIN32 MACOSX_BUNDLE app/main.cpp app/Bench.cpp app/Bench.h
-  app/platform/FramePacing.cpp app/platform/FramePacing.h)
+  app/platform/AppIcon.cpp app/platform/AppIcon.h app/platform/AutoStart.cpp app/platform/AutoStart.h
+  app/platform/FramePacing.cpp app/platform/FramePacing.h app/platform/Tray.cpp app/platform/Tray.h)
 target_include_directories(${APP_ID} PRIVATE app/platform)
-target_link_libraries(${APP_ID} PRIVATE app_models)
+target_link_libraries(${APP_ID} PRIVATE app_models Qt6::GuiPrivate Qt6::Network)
 # Qt is linked dynamically, so there are no static QML plugins to look for.
 set_target_properties(${APP_ID} PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
 target_compile_definitions(${APP_ID} PRIVATE
@@ -106,3 +117,8 @@ if(TEST_HOOKS)
 endif()
 app_test(tst_models app_models)
 app_test(tst_ui app_models)
+# The application itself, from the command line to the first picture of its window.
+if(NOT WIN32 AND NOT APPLE)
+  add_test(NAME starts COMMAND ${APP_ID} --demo 50,200 --screenshot "${CMAKE_BINARY_DIR}/started.png")
+  set_tests_properties(starts PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_FORCE_STDERR_LOGGING=1" TIMEOUT 30)
+endif()

@@ -3,8 +3,9 @@
 set -euo pipefail
 
 packages=(
-  cmake ninja-build pkg-config
-  qt6-base-dev qt6-declarative-dev qt6-declarative-dev-tools
+  cmake ninja-build pkg-config patchelf
+  qt6-base-dev qt6-base-private-dev qt6-declarative-dev qt6-declarative-dev-tools
+  qml6-module-qtquick-dialogs qml6-module-qtquick-shapes
   qml6-module-qtquick qml6-module-qtquick-controls
   qml6-module-qtquick-layouts qml6-module-qtquick-window
   qml6-module-qtqml-workerscript qml6-module-qtquick-templates

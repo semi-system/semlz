@@ -34,6 +34,7 @@ Item {
             required property string key
             required property string name
             required property bool group
+            required property string avatar
 
             width: ListView.view.width
             height: 56
@@ -47,14 +48,15 @@ Item {
             TapHandler { onTapped: people.chosen(row.key) }
 
             Avatar {
-                id: avatar
+                id: face
                 name: row.name
+                source: row.avatar
                 width: 38
                 height: 38
                 anchors { left: parent.left; leftMargin: 18; verticalCenter: parent.verticalCenter }
             }
             Text {
-                anchors { left: avatar.right; leftMargin: 12; right: parent.right; rightMargin: 20; verticalCenter: parent.verticalCenter }
+                anchors { left: face.right; leftMargin: 12; right: parent.right; rightMargin: 20; verticalCenter: parent.verticalCenter }
                 text: row.name
                 textFormat: Text.PlainText
                 elide: Text.ElideRight

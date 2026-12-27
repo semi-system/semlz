@@ -31,6 +31,8 @@ pub enum Answer {
     Error(i64),
     Status(u16),
     Never,
+    /// Not sealed, as files are.
+    Raw(Vec<u8>),
 }
 
 impl Fake {
@@ -59,13 +61,15 @@ async fn handle(
     Query(query): Query<Params>,
     form: String,
 ) -> impl IntoResponse {
-    assert_eq!((&*query["zpw_ver"], &*query["zpw_type"]), ("690", "23"));
+    if let Some(version) = query.get("zpw_ver") {
+        assert_eq!((&**version, &*query["zpw_type"]), ("690", "23"));
+    }
     let form: Params = url::form_urlencoded::parse(form.as_bytes())
         .into_owned()
         .collect();
     let sealed = query.get("params").or_else(|| form.get("params"));
     let body = sealed.map_or(Value::Null, |p| {
-        serde_json::from_slice(&key().open(p).unwrap()).unwrap()
+        serde_json::from_slice(&key().open(p).unwrap()).unwrap_or(json!("empty"))
     });
     let path = uri.path().to_owned();
     let answer = fake.answers.lock().unwrap().get(&path).cloned();
@@ -79,6 +83,7 @@ async fn handle(
         Answer::Error(code) => ok(json!({"error_code": code, "error_message": "x"})),
         Answer::Status(status) => StatusCode::from_u16(status).unwrap().into_response(),
         Answer::Never => std::future::pending().await,
+        Answer::Raw(bytes) => bytes.into_response(),
     }
 }
 

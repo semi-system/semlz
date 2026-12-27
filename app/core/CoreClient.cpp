@@ -98,6 +98,14 @@ QList<Reaction> toQt(const rust::Vec<ffi::ReactionItem> &items)
     return reactions;
 }
 
+QList<Mention> toQt(const rust::Vec<ffi::MentionItem> &items)
+{
+    QList<Mention> mentions;
+    for (const ffi::MentionItem &item : items)
+        mentions.append({.userId = toQt(item.user_id), .start = item.start, .length = item.length});
+    return mentions;
+}
+
 AccountRow::Status toQt(ffi::AccountStatus status)
 {
     switch (status) {
@@ -263,6 +271,7 @@ QList<ConversationRow> CoreClient::conversations(const QString &account) const
     for (const ffi::ConversationItem &item : items) {
         rows.append({.key = toQt(item.key),
                      .title = toQt(item.title),
+                     .avatar = toQt(item.avatar),
                      .preview = toQt(item.preview),
                      .previewOutgoing = item.preview_outgoing,
                      .previewSender = toQt(item.preview_sender),
@@ -278,7 +287,7 @@ QList<ContactRow> CoreClient::contacts(const QString &account) const
 {
     QList<ContactRow> rows;
     for (const ffi::ContactItem &item : (*d->core)->contacts(Utf8(account)))
-        rows.append({.key = toQt(item.key), .name = toQt(item.name)});
+        rows.append({.key = toQt(item.key), .name = toQt(item.name), .avatar = toQt(item.avatar)});
     return rows;
 }
 
@@ -292,6 +301,7 @@ QList<MessageRow> CoreClient::messageWindow(const QString &account,
         rows.append({.localId = item.local_id,
                      .senderId = toQt(item.sender_id),
                      .senderName = toQt(item.sender_name),
+                     .senderAvatar = toQt(item.sender_avatar),
                      .body = toQt(item.body),
                      .timestamp = item.ts_ms,
                      .outgoing = item.outgoing,
@@ -300,6 +310,10 @@ QList<MessageRow> CoreClient::messageWindow(const QString &account,
                      .recalled = item.recalled,
                      .onServer = item.on_server,
                      .answerable = item.answerable,
+                     .reached = item.reached == ffi::Reached::Eyes     ? MessageRow::Eyes
+                                : item.reached == ffi::Reached::Device ? MessageRow::Device
+                                                                       : MessageRow::Server,
+                     .mentions = toQt(item.mentions),
                      .attachment = toQt(item.attachment),
                      .quote = toQt(item.quote),
                      .reactions = toQt(item.reactions)});
@@ -310,6 +324,45 @@ QList<MessageRow> CoreClient::messageWindow(const QString &account,
 quint64 CoreClient::openConversation(const QString &account, const QString &conversationKey)
 {
     return (*d->core)->open_conversation(Utf8(account), Utf8(conversationKey));
+}
+
+quint64 CoreClient::openAt(const QString &account, const QString &conversationKey, qint64 localId)
+{
+    return (*d->core)->open_at(Utf8(account), Utf8(conversationKey), localId);
+}
+
+quint64 CoreClient::search(const QString &account, const QString &words, const QString &within)
+{
+    return (*d->core)->search(Utf8(account), Utf8(words), Utf8(within));
+}
+
+QList<HitRow> CoreClient::takeHits(quint64 request)
+{
+    QList<HitRow> rows;
+    for (const ffi::HitItem &item : (*d->core)->take_hits(request))
+        rows.append({.conversationKey = toQt(item.conversation),
+                     .localId = item.local_id,
+                     .senderName = toQt(item.sender_name),
+                     .outgoing = item.outgoing,
+                     .kind = toQt(item.kind),
+                     .body = toQt(item.body),
+                     .timestamp = item.ts_ms});
+    return rows;
+}
+
+quint64 CoreClient::measurePictures(const QString &account)
+{
+    return (*d->core)->measure_pictures(Utf8(account));
+}
+
+quint64 CoreClient::takeSize(quint64 request)
+{
+    return (*d->core)->take_size(request);
+}
+
+quint64 CoreClient::clearPictures(const QString &account)
+{
+    return (*d->core)->clear_pictures(Utf8(account));
 }
 
 quint64 CoreClient::loadOlder(const QString &account, const QString &conversationKey)
@@ -323,9 +376,73 @@ quint64 CoreClient::loadNewer(const QString &account, const QString &conversatio
 }
 
 quint64 CoreClient::sendText(const QString &account, const QString &conversationKey,
-                             const QString &text, qint64 replyTo)
+                             const QString &text, qint64 replyTo, const QList<Mention> &mentions)
 {
-    return (*d->core)->send_text(Utf8(account), Utf8(conversationKey), Utf8(text), replyTo);
+    rust::Vec<ffi::MentionItem> list;
+    for (const Mention &mention : mentions)
+        list.push_back({.user_id = mention.userId.toStdString(), .start = mention.start, .length = mention.length});
+    return (*d->core)->send_text(Utf8(account), Utf8(conversationKey), Utf8(text), replyTo, std::move(list));
+}
+
+quint64 CoreClient::sendFiles(const QString &account, const QString &conversationKey,
+                              const QStringList &paths, const QString &words)
+{
+    rust::Vec<rust::String> list;
+    for (const QString &path : paths)
+        list.push_back(rust::String(reinterpret_cast<const char16_t *>(path.utf16()), size_t(path.size())));
+    return (*d->core)->send_files(Utf8(account), Utf8(conversationKey), std::move(list), Utf8(words));
+}
+
+double CoreClient::sendingProgress(const QString &account, qint64 localId) const
+{
+    const ffi::TransferItem item = (*d->core)->sending_progress(Utf8(account), localId);
+    return item.all > 0 ? qMin(1.0, double(item.done) / double(item.all)) : -1;
+}
+
+void CoreClient::cancelSending(const QString &account, qint64 localId)
+{
+    (*d->core)->cancel_sending(Utf8(account), localId);
+}
+
+quint64 CoreClient::sendSticker(const QString &account, const QString &conversationKey, const StickerRef &sticker)
+{
+    return (*d->core)->send_sticker(Utf8(account), Utf8(conversationKey), sticker.id, sticker.category, sticker.style);
+}
+
+quint64 CoreClient::loadStickerPacks(const QString &account)
+{
+    return (*d->core)->load_sticker_packs(Utf8(account));
+}
+
+QList<StickerPack> CoreClient::takeStickerPacks(quint64 request)
+{
+    QList<StickerPack> packs;
+    for (const ffi::StickerPackItem &item : (*d->core)->take_sticker_packs(request))
+        packs.append({.id = item.id, .name = toQt(item.name), .icon = toQt(item.icon)});
+    return packs;
+}
+
+quint64 CoreClient::loadRecentStickers(const QString &account)
+{
+    return (*d->core)->load_stickers(Utf8(account), ffi::StickerSource::Recent, 0, rust::Str());
+}
+
+quint64 CoreClient::loadStickers(const QString &account, quint32 pack)
+{
+    return (*d->core)->load_stickers(Utf8(account), ffi::StickerSource::Pack, pack, rust::Str());
+}
+
+quint64 CoreClient::searchStickers(const QString &account, const QString &words)
+{
+    return (*d->core)->load_stickers(Utf8(account), ffi::StickerSource::Words, 0, Utf8(words));
+}
+
+QList<StickerRef> CoreClient::takeStickers(quint64 request)
+{
+    QList<StickerRef> stickers;
+    for (const ffi::StickerItem &item : (*d->core)->take_stickers(request))
+        stickers.append({.id = item.id, .category = item.category, .style = item.style, .url = toQt(item.url)});
+    return stickers;
 }
 
 quint64 CoreClient::react(const QString &account, qint64 localId, const QString &icon)
@@ -348,9 +465,70 @@ quint64 CoreClient::retrySend(const QString &account, qint64 localId)
     return (*d->core)->retry_send(Utf8(account), localId);
 }
 
-quint64 CoreClient::markRead(const QString &account, const QString &conversationKey)
+quint64 CoreClient::markRead(const QString &account, const QString &conversationKey, bool tell)
 {
-    return (*d->core)->mark_read(Utf8(account), Utf8(conversationKey));
+    return (*d->core)->mark_read(Utf8(account), Utf8(conversationKey), tell);
+}
+
+quint64 CoreClient::tellTyping(const QString &account, const QString &conversationKey)
+{
+    return (*d->core)->tell_typing(Utf8(account), Utf8(conversationKey));
+}
+
+quint64 CoreClient::loadMembers(const QString &account, const QString &groupId)
+{
+    return (*d->core)->load_members(Utf8(account), Utf8(groupId));
+}
+
+QList<ContactRow> CoreClient::takeMembers(quint64 request)
+{
+    QList<ContactRow> members;
+    for (const ffi::ContactItem &item : (*d->core)->take_members(request))
+        members.append({.key = toQt(item.key), .name = toQt(item.name), .avatar = toQt(item.avatar)});
+    return members;
+}
+
+quint64 CoreClient::loadPicture(const QString &account, const QString &url, const Frame &frame)
+{
+    return (*d->core)->load_picture(Utf8(account), Utf8(url),
+                                    {.width = quint32(qMax(0, frame.size.width())),
+                                     .height = quint32(qMax(0, frame.size.height())),
+                                     .fill = frame.fill,
+                                     .radius = quint32(qMax(0, frame.radius))});
+}
+
+QImage CoreClient::takePicture(quint64 request)
+{
+    // The image uses the pixels where they are and frees them at the end.
+    auto item = std::make_unique<ffi::PictureItem>((*d->core)->take_picture(request));
+    if (item->width == 0)
+        return {};
+    ffi::PictureItem *owned = item.release();
+    return QImage(owned->pixels.data(), int(owned->width), int(owned->height), qsizetype(owned->width) * 4,
+                  QImage::Format_RGBA8888_Premultiplied,
+                  [](void *pixels) { delete static_cast<ffi::PictureItem *>(pixels); }, owned);
+}
+
+quint64 CoreClient::saveFile(const QString &account, const QString &url, const QString &folder,
+                             const QString &name)
+{
+    return (*d->core)->save_file(Utf8(account), Utf8(url), Utf8(folder), Utf8(name));
+}
+
+QString CoreClient::takePath(quint64 request)
+{
+    return toQt((*d->core)->take_path(request));
+}
+
+double CoreClient::progress(quint64 request) const
+{
+    const ffi::TransferItem item = (*d->core)->progress(request);
+    return item.all > 0 ? qMin(1.0, double(item.done) / double(item.all)) : -1;
+}
+
+void CoreClient::cancel(quint64 request)
+{
+    (*d->core)->cancel(request);
 }
 
 void CoreClient::tellFakeServer(const QString &action, const QString &argument)
@@ -389,6 +567,15 @@ void CoreClient::deliverChanges()
             break;
         case ffi::ChangeKind::Messages:
             emit messagesChanged(toQt(change.account), toQt(change.conversation));
+            break;
+        case ffi::ChangeKind::Typing:
+            emit typing(toQt(change.account), toQt(change.conversation));
+            break;
+        case ffi::ChangeKind::Progress:
+            emit progressed(change.request);
+            break;
+        case ffi::ChangeKind::Sending:
+            emit sendingChanged(toQt(change.account));
             break;
         case ffi::ChangeKind::CommandDone:
             emit commandDone(change.request, change.error);

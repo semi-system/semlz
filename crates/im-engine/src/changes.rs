@@ -19,6 +19,12 @@ pub enum Change {
     Conversations(AccountId),
     Contacts(AccountId),
     Messages(AccountId, ConversationId),
+    /// Someone is writing there.
+    Typing(AccountId, ConversationId),
+    /// A transfer has moved on.
+    Progress(RequestId),
+    /// Files on their way out have moved on.
+    Sending(AccountId),
     CommandDone {
         request: RequestId,
         result: Result<(), ErrorCode>,

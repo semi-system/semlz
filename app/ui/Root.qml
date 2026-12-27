@@ -40,7 +40,15 @@ Item {
         function onActionFailed(action) {
             toast.show(action === MessageModel.Recalling ? "Không thu hồi được tin này. Có thể tin đã gửi quá lâu."
                        : action === MessageModel.Hiding ? "Không xóa được tin này. Hãy thử lại."
+                       : action === MessageModel.SendingFiles ? "Không gửi được: có tệp trống, quá 1 GB, hoặc không đọc được."
+                       : action === MessageModel.Saving ? "Không tải được tệp. Hãy thử lại."
                        : "Không thả được cảm xúc. Hãy thử lại.");
+        }
+    }
+    Connections {
+        target: root.messages
+        function onFileSaved(path) {
+            toast.show("Đã lưu " + path.split(/[\\/]/).pop() + " vào thư mục Tải xuống", "Mở", () => root.messages.openFile(path));
         }
     }
     Loader {

@@ -8,6 +8,9 @@ Item {
     property string title
     property string detail
     property real room
+    // While the file is being sent, otherwise negative.
+    property real progress: -1
+    signal stopChosen()
 
     implicitWidth: Math.min(room, 56 + Math.max(titleText.implicitWidth, detailText.implicitWidth))
     implicitHeight: 44
@@ -19,9 +22,18 @@ Item {
         color: Theme.accent
 
         Icon {
+            visible: card.progress < 0
             anchors.centerIn: parent
             name: card.icon
             color: Theme.accentText
+        }
+        Loader {
+            active: card.progress >= 0
+            anchors.fill: parent
+            sourceComponent: SendingRing {
+                progress: card.progress
+                onClicked: card.stopChosen()
+            }
         }
     }
     Column {

@@ -19,11 +19,16 @@ ListView {
     signal recallChosen(var localId)
     signal hideChosen(var localId)
     signal linkChosen(string url)
+    signal pictureChosen(var localId)
+    signal fileChosen(var localId)
+    signal stopChosen(var localId)
 
     readonly property real toOldest: contentY - originY
     readonly property real toNewest: originY + contentHeight - contentY - height
     property bool stay: true // at the newest message, during an update
     property bool jumping: false
+    // The message that was looked for. It is marked for a moment.
+    property var sought
     // A row in the middle of the screen during an update, and where it was.
     property var anchorId
     property real anchorY
@@ -47,6 +52,11 @@ ListView {
         if (Math.abs(moved) > 0.5)
             contentY += moved;
     }
+    Timer {
+        id: found
+        interval: 2500
+        onTriggered: list.sought = undefined
+    }
     function jumpToNewest() {
 
         jumping = model.showNewest();
@@ -57,6 +67,14 @@ ListView {
     onToNewestChanged: loadAtEdges()
     Connections {
         target: list.model
+        function onArrived(localId) {
+            list.stay = false;
+            list.anchorId = undefined;
+            list.forceLayout();
+            list.positionViewAtIndex(list.model.rowOf(localId), ListView.Center);
+            list.sought = localId;
+            found.restart();
+        }
         // An edge reached during a load was ignored, so look again.
         function onLoadingChanged() {
             Qt.callLater(list.loadAtEdges);
@@ -89,6 +107,7 @@ ListView {
         required property var localId
         required property string body
         required property string senderName
+        required property string senderAvatar
         required property string time
         required property string day
         required property bool outgoing
@@ -105,19 +124,30 @@ ListView {
         required property string url
         required property string quoteName
         required property string quoteText
+        required property var pictures
         required property var reactions
+        required property real progress
         required property bool onServer
         required property bool answerable
+        required property int reached
+        required property string styled
         readonly property bool hidden: recalled && !revealed
         readonly property bool settled: messageState === MessageList.Sent
         readonly property bool troubled: messageState === MessageList.Failed || messageState === MessageList.Uncertain
         readonly property real start: day ? 40 : 0
         readonly property bool hasCard: !hidden && [MessageModel.File, MessageModel.Voice, MessageModel.Link].includes(kind)
+        readonly property bool hasPictures: !hidden && pictures.length > 0
+        // Pictures alone need no bubble around them.
+        readonly property bool bare: hasPictures && body === "" && quoteText === ""
+        readonly property real side: bare ? 0 : 14
+        readonly property real edge: bare ? 0 : 9
         readonly property real below: reactions.length > 0 ? 14 : 0
 
-        function openMenu(x, y) {
+        function openMenu(x, y, part) {
+            // Of an album, only the picture that was pointed at.
+            const target = part ?? localId;
             menu.message = {
-                localId: localId, outgoing: outgoing, onServer: onServer, answerable: answerable, recalled: recalled,
+                localId: target, row: localId, outgoing: outgoing, onServer: onServer, answerable: answerable, recalled: recalled,
                 sending: messageState === MessageList.Sending, words: body !== "" && !hidden && supported,
                 mine: reactions.filter(reaction => reaction.mine).map(reaction => reaction.icon)
             };
@@ -166,21 +196,22 @@ ListView {
             width: 32
             height: 32
             name: row.senderName || Theme.unnamed
+            source: row.senderAvatar
         }
         Rectangle {
             id: bubble
 
             readonly property real room: Math.min(row.width * 0.72, 560) - 28
-            readonly property bool menuFor: menu.active && menu.message.localId === row.localId
+            readonly property bool menuFor: (menu.active && menu.message.row === row.localId) || list.sought === row.localId
 
             x: row.outgoing ? row.width - width - 20 : 62
             y: sender.visible ? sender.y + sender.height + 4 : row.start + (row.firstInGroup ? 10 : 3)
-            width: Math.min(Math.max(bodyText.visible ? bodyText.implicitWidth : 0, quote.item?.implicitWidth ?? 0, card.item?.implicitWidth ?? 0), room) + 28
-            height: (card.active ? card.y + card.height : bodyText.y + bodyText.height) + 9
+            width: Math.min(Math.max(bodyText.visible ? bodyText.implicitWidth : 0, quote.item?.implicitWidth ?? 0, card.item?.implicitWidth ?? 0, picture.item?.implicitWidth ?? 0), room) + row.side * 2
+            height: (card.active ? card.y + card.height : bodyText.visible ? bodyText.y + bodyText.height : picture.y + picture.height) + row.edge
             radius: 16
-            color: row.hidden ? "transparent" : row.outgoing ? Theme.outgoing : Theme.incoming
-            border { width: row.recalled || menuFor ? 1 : 0; color: menuFor ? Theme.accent : Theme.line }
-            opacity: row.messageState === MessageList.Sending ? 0.65 : 1
+            color: row.hidden || row.bare ? "transparent" : row.outgoing ? Theme.outgoing : Theme.incoming
+            border { width: (row.recalled && !row.bare) || menuFor ? 1 : 0; color: menuFor ? Theme.accent : Theme.line }
+            opacity: row.messageState === MessageList.Sending && row.progress < 0 ? 0.65 : 1
 
             Loader {
                 id: quote
@@ -221,6 +252,24 @@ ListView {
                 }
             }
             Loader {
+                id: picture
+                active: row.hasPictures
+                x: row.side
+                y: row.edge + quote.height
+                height: item?.implicitHeight ?? 0
+                sourceComponent: PictureGrid {
+                    pictures: row.pictures
+                    room: bubble.room
+                    sticker: row.kind === MessageModel.Sticker
+                    video: row.kind === MessageModel.Video || row.kind === MessageModel.Gif
+                    duration: row.attachmentDetail
+                    progress: row.progress
+                    onStopChosen: row.pictures.forEach(picture => list.stopChosen(picture.localId))
+                    onOpened: localId => row.kind === MessageModel.Photo ? list.pictureChosen(localId) : list.fileChosen(localId)
+                    onMenuAsked: (localId, x, y) => row.openMenu(bubble.x + picture.x + x, bubble.y + picture.y + y, localId)
+                }
+            }
+            Loader {
                 id: card
                 active: row.hasCard
                 x: 14
@@ -233,27 +282,27 @@ ListView {
                     room: bubble.room
                     width: bubble.width - 28
 
+                    progress: row.progress
+                    onStopChosen: list.stopChosen(row.localId)
+
                     TapHandler {
-                        enabled: row.kind === MessageModel.Link
-                        onTapped: list.linkChosen(row.url)
+                        enabled: row.progress < 0
+                        onTapped: row.kind === MessageModel.Link ? list.linkChosen(row.url) : list.fileChosen(row.localId)
                     }
-                    HoverHandler {
-                        enabled: row.kind === MessageModel.Link
-                        cursorShape: Qt.PointingHandCursor
-                    }
+                    HoverHandler { cursorShape: Qt.PointingHandCursor }
                 }
             }
             Text {
                 id: bodyText
                 visible: text !== ""
                 x: 14
-                y: 9 + quote.height
+                y: 9 + quote.height + (picture.active ? picture.height + 8 : 0)
                 width: bubble.room
-                text: row.body
-                textFormat: Text.PlainText
+                text: row.styled || row.body
+                textFormat: row.styled ? Text.StyledText : Text.PlainText
                 wrapMode: Text.Wrap
                 color: row.supported && !row.hidden ? Theme.text : Theme.dim
-                font { pixelSize: 15; italic: !row.supported || row.hidden }
+                font { pixelSize: Preferences.textSize; italic: !row.supported || row.hidden }
             }
         }
         Loader {
@@ -307,7 +356,7 @@ ListView {
                 visible: !row.troubled
                 x: row.outgoing ? foot.width - width - 24 : 66
                 text: row.revealed ? row.time + "  Đã thu hồi" : row.recalled ? row.time
-                      : row.messageState === MessageList.Sending ? "Đang gửi…" : row.outgoing ? row.time + "  ✓ Đã gửi" : row.time
+                      : row.messageState === MessageList.Sending ? row.progress >= 0 ? "Đang gửi " + Math.round(row.progress * 100) + "%" : "Đang gửi…" : row.outgoing ? row.time + ["  ✓ Đã gửi", "  ✓✓ Đã nhận", "  ✓✓ Đã xem"][row.reached] : row.time
                 textFormat: Text.PlainText
                 color: Theme.dim
                 font.pixelSize: 12
@@ -375,7 +424,7 @@ ListView {
     // Created when asked for and gone when closed.
     Loader {
         id: menu
-        property var message: ({ localId: undefined })
+        property var message: ({ localId: undefined, row: undefined })
         property point place
         parent: list
         active: false

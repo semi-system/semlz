@@ -3,9 +3,12 @@
 #include "CoreClient.h"
 #include "RowModel.h"
 
+#include <QElapsedTimer>
 #include <QHash>
 #include <QPointer>
 #include <QSet>
+#include <QTimer>
+#include <QUrl>
 #include <QtQmlIntegration/qqmlintegration.h>
 
 // The loaded part of one conversation, newest first: row 0 is the bottom of the screen.
@@ -18,22 +21,36 @@ class MessageModel : public RowModel
     Q_PROPERTY(QString conversationKey READ conversationKey WRITE setConversationKey NOTIFY conversationKeyChanged)
     // Whether someone is looking at the conversation, so that what arrives counts as read.
     Q_PROPERTY(bool reading READ reading WRITE setReading NOTIFY readingChanged)
+    // Whether the other side is writing right now.
+    Q_PROPERTY(bool typing READ typing NOTIFY typingChanged)
+    // Whether others learn what we have seen, and when we are writing. What we learn of them does not
+    // depend on it.
+    Q_PROPERTY(bool tellSeen MEMBER m_tellSeen NOTIFY sharingChanged)
+    Q_PROPERTY(bool tellTyping MEMBER m_tellTyping NOTIFY sharingChanged)
+    // "ask", "show" or "hide": see Preferences.
+    Q_PROPERTY(QString recalledStyle READ recalledStyle WRITE setRecalledStyle NOTIFY recalledStyleChanged)
+    // How much space pictures take on this machine, in words. Empty until measured.
+    Q_PROPERTY(QString pictureSpace READ pictureSpace NOTIFY pictureSpaceChanged)
+    // Everyone in the open group: `id`, `name` and `avatar`. Loaded when first asked for.
+    Q_PROPERTY(QVariantList members READ members NOTIFY membersChanged)
     // Whether an answer is still on its way. When it turns false, the view may need more rows.
     Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
 
 public:
-    enum Role { LocalIdRole = Qt::UserRole, BodyRole, SenderNameRole, TimestampRole, TimeRole,
+    enum Role { LocalIdRole = Qt::UserRole, BodyRole, SenderNameRole, SenderAvatarRole, TimestampRole, TimeRole,
                 OutgoingRole, StateRole, SupportedRole, FirstInGroupRole, LastInGroupRole, DayRole,
                 RecalledRole, RevealedRole, RevealableRole, KindRole, NameRole, DetailRole, UrlRole,
-                QuoteNameRole, QuoteTextRole, ReactionsRole, OnServerRole, AnswerableRole };
+                QuoteNameRole, QuoteTextRole, PicturesRole, ReactionsRole, ProgressRole, OnServerRole, AnswerableRole,
+                ReachedRole, StyledRole };
     // The same order as MessageKind.
     enum Kind { Text, Unsupported, Photo, Sticker, File, Voice, Video, Gif, Link };
     Q_ENUM(Kind)
-    enum Action { Reacting, Recalling, Hiding };
+    enum Action { Reacting, Recalling, Hiding, Saving, SendingFiles };
     Q_ENUM(Action)
 
     explicit MessageModel(CoreClient *core = nullptr, QObject *parent = nullptr);
 
+    CoreClient *core() const { return m_core; }
     QString account() const { return m_account; }
     void setAccount(const QString &account);
     QString conversationKey() const { return m_conversationKey; }
@@ -43,14 +60,29 @@ public:
     void setReading(bool reading);
 
     // Spaces around the text are dropped, and nothing is sent if nothing is left.
-    // `replyTo` is the message that is answered, or 0.
-    Q_INVOKABLE void send(const QString &text, qint64 replyTo = 0);
+    // `replyTo` is the message that is answered, or 0. `people` are entries of `members` whose names stand in
+    // the text after an @.
+    Q_INVOKABLE void send(const QString &text, qint64 replyTo = 0, const QVariantList &people = {});
+    void sendSticker(const StickerRef &sticker);
+    Q_INVOKABLE void sendFiles(const QStringList &paths, const QString &words);
+    // Files to choose from, by address: `path`, `name`, `detail`, `picture` and `source`. What is not a file
+    // on this machine is left out.
+    Q_INVOKABLE QVariantList describeFiles(const QList<QUrl> &urls) const;
+    // The files that were copied somewhere, or a picture that was copied, as a file.
+    Q_INVOKABLE static QList<QUrl> copiedFiles();
+    Q_INVOKABLE void stopSending(qint64 localId);
     Q_INVOKABLE void retry(qint64 localId);
     // Adds our reaction with this icon, or takes back all of ours if it is one of them.
     Q_INVOKABLE void react(qint64 localId, const QString &icon);
     Q_INVOKABLE void recall(qint64 localId);
     Q_INVOKABLE void hide(qint64 localId);
     Q_INVOKABLE void copy(qint64 localId) const;
+    // All pictures that are loaded, oldest first: `localId` and `source`.
+    Q_INVOKABLE QVariantList allPictures() const;
+    // Saves the picture or file of a message where downloads go.
+    Q_INVOKABLE void saveFile(qint64 localId);
+    // With whatever the system uses for it. Programs are only shown in their folder.
+    Q_INVOKABLE static void openFile(const QString &path);
     // What an answer to this message shows of it: `localId`, `name` and `text`.
     Q_INVOKABLE QVariantMap quoted(qint64 localId) const;
 
@@ -64,10 +96,22 @@ public:
     // Shows what a recalled message said, or hides it again.
     Q_INVOKABLE void reveal(qint64 localId, bool shown);
 
+    bool typing() const { return m_typing.isActive(); }
+    QVariantList members() const { return m_members; }
+    Q_INVOKABLE void loadMembers();
+    // To be called whenever the person writes. Tells the others now and then.
+    Q_INVOKABLE void wrote();
     bool loading() const { return m_loading != 0; }
     // Both are ignored while loading, and once the respective end has been reached.
     Q_INVOKABLE void loadOlder();
     Q_INVOKABLE void loadNewer();
+    // Opens a conversation at one of its messages.
+    Q_INVOKABLE void openAt(const QString &key, qint64 localId);
+    QString recalledStyle() const { return m_recalledStyle; }
+    void setRecalledStyle(const QString &style);
+    QString pictureSpace() const { return m_pictureSpace; }
+    Q_INVOKABLE void measurePictures();
+    Q_INVOKABLE void clearPictures();
     // Goes back to the newest rows, however far away they are. False if they are already here.
     Q_INVOKABLE bool showNewest();
 
@@ -86,16 +130,33 @@ signals:
     void conversationKeyChanged();
     void readingChanged();
     void loadingChanged();
+    void typingChanged();
+    void sharingChanged();
+    void membersChanged();
+    void recalledStyleChanged();
+    void pictureSpaceChanged();
+    // The message that openAt was asked for is here.
+    void arrived(qint64 localId);
     // The text did not even get into the conversation. It has been put before the draft of the
     // conversation it belongs to; whoever shows that draft has to add it.
     void sendFailed(const QString &conversation, const QString &text);
     void actionFailed(MessageModel::Action action);
+    void fileSaved(const QString &path);
     // Around every update of the rows, for a view that has to stay at the newest message.
     void aboutToUpdate();
     void updated();
 
 private:
+    // A message, or several pictures that were sent together and look like one.
+    struct Shown : MessageRow
+    {
+        QList<MessageRow> album; // all of them, oldest first, or empty
+        bool operator==(const Shown &) const = default;
+    };
+    QList<Shown> joined(const QList<MessageRow> &oldestFirst) const;
+    QVariantMap picture(const MessageRow &row) const;
     void open();
+    // Also finds a picture that is part of an album.
     const MessageRow *find(qint64 localId) const;
     bool isRevealed(const MessageRow &row) const;
     QString textOf(const MessageRow &row) const;
@@ -113,7 +174,7 @@ private:
     void setLoading(quint64 request);
 
     QPointer<CoreClient> m_core;
-    QList<MessageRow> m_rows;
+    QList<Shown> m_rows;
     QString m_account;
     QString m_conversationKey;
     QHash<qint64, Place> m_places;
@@ -127,6 +188,17 @@ private:
     QHash<QString, QString> m_drafts;
     QSet<qint64> m_revealed;
     bool m_reading = false;
+    bool m_tellSeen = true;
+    QString m_recalledStyle = QStringLiteral("ask");
+    QString m_pictureSpace;
+    quint64 m_measuring = 0;
+    quint64 m_clearing = 0;
+    qint64 m_sought = 0;
+    bool m_tellTyping = true;
+    QTimer m_typing;
+    QElapsedTimer m_toldTyping;
+    QVariantList m_members;
+    quint64 m_membersRequest = 0;
     quint64 m_loading = 0;
     enum class Direction { None, Older, Newer };
     Direction m_direction = Direction::None;

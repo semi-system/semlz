@@ -11,6 +11,7 @@ getrandom.workspace = true
 im-auth.workspace = true
 im-chat.workspace = true
 im-contacts.workspace = true
+im-media.workspace = true
 im-model.workspace = true
 im-store.workspace = true
 im-transport.workspace = true
@@ -23,6 +24,7 @@ tokio-util = { workspace = true, features = ["rt"] }
 url.workspace = true
 
 [dev-dependencies]
+image.workspace = true
 im-testserver.workspace = true
 im-transport = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true

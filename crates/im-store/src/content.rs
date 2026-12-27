@@ -7,7 +7,7 @@ use crate::StoreError;
 
 /// To be joined as `a` and `q`; read by [`read_attachment`] and [`read_quote`].
 pub(crate) const COLUMNS: &str = "a.url, a.thumb, a.name, a.size, a.width, a.height, a.duration_ms,
-    a.album, a.album_place, a.sticker, a.sticker_category, a.sticker_style,
+    a.album, a.album_place, a.album_count, a.sticker, a.sticker_category, a.sticker_style,
     q.server_id, q.client_id, q.sender_id, q.sender_name, q.text, q.kind";
 pub(crate) const JOINS: &str =
     "LEFT JOIN attachments a ON a.message = m.id LEFT JOIN quotes q ON q.message = m.id";
@@ -45,8 +45,8 @@ pub(crate) fn save_attachment(
     let Some(a) = attachment else { return Ok(()) };
     db.prepare_cached(
         "INSERT OR REPLACE INTO attachments (message, url, thumb, name, size, width, height, duration_ms,
-             album, album_place, sticker, sticker_category, sticker_style)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+             album, album_place, album_count, sticker, sticker_category, sticker_style)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
     )?
     .execute(params![
         message,
@@ -59,6 +59,7 @@ pub(crate) fn save_attachment(
         a.duration_ms,
         a.album,
         a.album_place,
+        a.album_count,
         a.sticker.map(|s| s.id),
         a.sticker.map(|s| s.category),
         a.sticker.map(|s| s.style),
@@ -93,11 +94,11 @@ pub(crate) fn read_attachment(row: &Row<'_>, at: usize) -> rusqlite::Result<Opti
     let Some(url) = row.get(at)? else {
         return Ok(None);
     };
-    let sticker = match row.get(at + 9)? {
+    let sticker = match row.get(at + 10)? {
         Some(id) => Some(StickerId {
             id,
-            category: row.get(at + 10)?,
-            style: row.get(at + 11)?,
+            category: row.get(at + 11)?,
+            style: row.get(at + 12)?,
         }),
         None => None,
     };
@@ -111,21 +112,22 @@ pub(crate) fn read_attachment(row: &Row<'_>, at: usize) -> rusqlite::Result<Opti
         duration_ms: row.get(at + 6)?,
         album: row.get(at + 7)?,
         album_place: row.get(at + 8)?,
+        album_count: row.get(at + 9)?,
         sticker,
     }))
 }
 
 pub(crate) fn read_quote(row: &Row<'_>, at: usize) -> rusqlite::Result<Option<Quote>> {
-    let Some(server_id) = row.get(at + 12)? else {
+    let Some(server_id) = row.get(at + 13)? else {
         return Ok(None);
     };
     Ok(Some(Quote {
         server_id,
-        client_id: row.get(at + 13)?,
-        sender_id: row.get(at + 14)?,
-        sender_name: row.get(at + 15)?,
-        text: row.get(at + 16)?,
-        kind: kind_from(row.get(at + 17)?),
+        client_id: row.get(at + 14)?,
+        sender_id: row.get(at + 15)?,
+        sender_name: row.get(at + 16)?,
+        text: row.get(at + 17)?,
+        kind: kind_from(row.get(at + 18)?),
     }))
 }
 
@@ -154,6 +156,7 @@ pub(crate) fn reparse(
             .execute(params![kind_number(content.kind), content.body, row])?;
         save_attachment(db, *row, content.attachment.as_ref())?;
         save_quote(db, *row, content.quote.as_ref())?;
+        crate::receipts::save_mentions(db, *row, &content.mentions)?;
         crate::messages::index_text(db, *row, &content.body)?;
         db.prepare_cached("UPDATE conversations SET preview = ?1 WHERE last_message = ?2")?
             .execute(params![content.body, row])?;
@@ -161,4 +164,21 @@ pub(crate) fn reparse(
     db.prepare_cached("INSERT OR REPLACE INTO facts (name, value) VALUES (?1, ?2)")?
         .execute(params![READER, reader])?;
     Ok(!found.is_empty())
+}
+
+pub(crate) fn recent_stickers(db: &Connection, limit: usize) -> Result<Vec<StickerId>, StoreError> {
+    let mut query = db.prepare_cached(
+        "SELECT a.sticker, a.sticker_category, a.sticker_style FROM attachments a
+         JOIN messages m ON m.id = a.message
+         WHERE a.sticker IS NOT NULL AND m.outgoing = 1
+         GROUP BY a.sticker ORDER BY max(m.ts_ms) DESC LIMIT ?1",
+    )?;
+    let rows = query.query_map([i64::try_from(limit).unwrap_or(i64::MAX)], |row| {
+        Ok(StickerId {
+            id: row.get(0)?,
+            category: row.get(1)?,
+            style: row.get(2)?,
+        })
+    })?;
+    Ok(rows.collect::<Result<_, _>>()?)
 }

@@ -24,3 +24,13 @@ int Names::tint(const QString &name, int count)
         sum = sum * 31 + character.unicode();
     return count > 0 ? int(sum % quint32(count)) : 0;
 }
+
+QString Names::plain(const QString &text)
+{
+    QString result;
+    for (const QChar character : text.normalized(QString::NormalizationForm_D).toLower()) {
+        if (character.category() != QChar::Mark_NonSpacing)
+            result.append(character == u'đ' ? QChar(u'd') : character);
+    }
+    return result;
+}

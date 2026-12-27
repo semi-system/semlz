@@ -1,11 +1,11 @@
 mod common;
 
-use common::{direct, echo, fixture, group, message};
+use common::{direct, echo, fixture, group, message, person};
 use im_model::{
-    Attachment, Content, ConversationId, MessageKind, MessageRow, MessageState, Quote, Reaction,
-    StickerId,
+    Attachment, Content, ConversationId, Mention, MessageKind, MessageRow, MessageState, Quote,
+    Reached, Reaction, StickerId,
 };
-use im_store::{IncomingMessage, ReactionEvent, Store};
+use im_store::{IncomingMessage, Progress, ReactionEvent, Receipt, Store};
 
 fn photo() -> Attachment {
     Attachment {
@@ -18,6 +18,7 @@ fn photo() -> Attachment {
         duration_ms: 7,
         album: "99".into(),
         album_place: 2,
+        album_count: 4,
         sticker: Some(StickerId {
             id: 1,
             category: 2,
@@ -144,7 +145,7 @@ async fn names_of_files_can_be_searched() {
         ..message(&direct("7"), "1", 1, "Kế hoạch quý 1.pdf")
     };
     f.store.apply(vec![file], None).await.unwrap();
-    assert_eq!(f.store.search("ke hoach", 5).await.unwrap().len(), 1);
+    assert_eq!(f.store.search("ke hoach", None, 5).await.unwrap().len(), 1);
 }
 
 #[tokio::test]
@@ -166,6 +167,7 @@ async fn old_unsupported_messages_get_their_content() {
             body: "Biển".into(),
             attachment: Some(photo()),
             quote: None,
+            mentions: vec![],
         })
     };
     assert!(f.store.reparse(1, parse).await.unwrap());
@@ -176,7 +178,7 @@ async fn old_unsupported_messages_get_their_content() {
     );
     assert_eq!(rows[1].attachment, Some(photo()));
     assert_eq!(f.store.conversations().await.unwrap()[0].preview, "Biển");
-    assert_eq!(f.store.search("bien", 5).await.unwrap().len(), 1);
+    assert_eq!(f.store.search("bien", None, 5).await.unwrap().len(), 1);
     assert_eq!(f.store.raw(rows[1].local_id).await.unwrap(), None);
     // The same reader has nothing new to say; a later one may.
     assert!(!f.store.reparse(1, |_| panic!("not again")).await.unwrap());
@@ -320,7 +322,7 @@ async fn a_hidden_message_does_not_come_back() {
     let left = rows(&f.store, &a).await;
     assert_eq!((left.len(), &*left[0].body), (1, "còn"));
     assert_eq!(f.store.conversations().await.unwrap()[0].preview, "còn");
-    assert!(f.store.search("xoa", 5).await.unwrap().is_empty());
+    assert!(f.store.search("xoa", None, 5).await.unwrap().is_empty());
     assert_eq!(f.store.hide(id).await.unwrap(), None);
 }
 
@@ -353,6 +355,11 @@ async fn what_we_send_is_stored_whole_and_can_be_retried_whole() {
         body: "lời kèm".into(),
         attachment: Some(photo()),
         quote: Some(quote()),
+        mentions: vec![Mention {
+            user_id: "5".into(),
+            start: 0,
+            length: 3,
+        }],
     };
     let id = f.store.insert_outgoing(&a, 10, &content, 1).await.unwrap();
     f.store
@@ -399,4 +406,241 @@ async fn a_message_is_found_by_its_local_id() {
     assert!(f.store.message(id + 1).await.unwrap().is_none());
     f.store.mark_recalled(id).await.unwrap();
     assert!(f.store.message(id).await.unwrap().unwrap().1.recalled);
+}
+
+#[tokio::test]
+async fn pictures_of_people_are_shown_wherever_they_are() {
+    let f = fixture();
+    let (friend, crowd) = (direct("1000002"), group("9"));
+    f.store
+        .upsert_people(vec![
+            person(friend.clone(), "Ánh"),
+            person(crowd.clone(), "Nhóm"),
+        ])
+        .await
+        .unwrap();
+    let stranger = IncomingMessage {
+        sender_id: "77".into(),
+        ..message(&crowd, "3", 3, "c")
+    };
+    f.store
+        .apply(
+            vec![
+                message(&friend, "1", 1, "a"),
+                message(&crowd, "2", 2, "b"),
+                stranger,
+            ],
+            None,
+        )
+        .await
+        .unwrap();
+    let avatar = "https://a.zdn.vn/1000002";
+    let list = f.store.conversations().await.unwrap();
+    assert_eq!(
+        (&*list[0].avatar, &*list[1].avatar),
+        ("https://a.zdn.vn/9", avatar)
+    );
+    assert_eq!(f.store.contacts().await.unwrap()[0].avatar, avatar);
+    let rows = rows(&f.store, &crowd).await;
+    assert_eq!(
+        (&*rows[0].sender_avatar, &*rows[1].sender_avatar),
+        (avatar, "")
+    );
+    // A new picture under the same name.
+    let changed = im_model::Contact {
+        avatar: "https://a.zdn.vn/new".into(),
+        ..person(friend, "Ánh")
+    };
+    f.store.upsert_people(vec![changed]).await.unwrap();
+    assert_eq!(
+        f.store.conversations().await.unwrap()[1].avatar,
+        "https://a.zdn.vn/new"
+    );
+}
+
+#[tokio::test]
+async fn the_last_stickers_are_remembered() {
+    let f = fixture();
+    let a = direct("7");
+    let sticker = |id| StickerId {
+        id,
+        category: 1,
+        style: 7,
+    };
+    for (n, id) in [5, 6, 5, 8].into_iter().enumerate() {
+        let content = Content {
+            kind: MessageKind::Sticker,
+            attachment: Some(Attachment {
+                sticker: Some(sticker(id)),
+                ..Attachment::default()
+            }),
+            ..Content::default()
+        };
+        f.store
+            .insert_outgoing(&a, n as u64 + 1, &content, n as i64)
+            .await
+            .unwrap();
+    }
+    let theirs = IncomingMessage {
+        kind: MessageKind::Sticker,
+        attachment: Some(Attachment {
+            sticker: Some(sticker(9)),
+            ..Attachment::default()
+        }),
+        ..message(&a, "1", 99, "")
+    };
+    f.store.apply(vec![theirs], None).await.unwrap();
+    let recent = f.store.recent_stickers(2).await.unwrap();
+    assert_eq!(recent, [sticker(8), sticker(5)]);
+}
+
+fn receipt(progress: Progress, server_id: Option<&str>, ts_ms: Option<i64>) -> Receipt {
+    Receipt {
+        conversation: direct("7"),
+        progress,
+        server_id: server_id.map(Into::into),
+        ts_ms,
+    }
+}
+
+#[tokio::test]
+async fn our_messages_know_how_far_they_got() {
+    let f = fixture();
+    let a = direct("7");
+    let ours = |id: &str, ts_ms| IncomingMessage {
+        ts_ms,
+        ..echo(&a, id, ts_ms.unsigned_abs(), "x")
+    };
+    f.store
+        .apply(
+            vec![
+                ours("1", 10),
+                message(&a, "2", 20, "y"),
+                ours("3", 30),
+                ours("4", 40),
+            ],
+            None,
+        )
+        .await
+        .unwrap();
+    let reached = async || {
+        rows(&f.store, &a)
+            .await
+            .iter()
+            .map(|row| row.reached)
+            .collect::<Vec<_>>()
+    };
+    use Reached::*;
+    for (news, expected) in [
+        (
+            receipt(Progress::Delivered, Some("4"), None),
+            [Device, Server, Device, Device],
+        ),
+        (
+            receipt(Progress::Seen, Some("3"), Some(999)),
+            [Eyes, Server, Eyes, Device],
+        ),
+        (
+            receipt(Progress::Seen, Some("1"), None),
+            [Eyes, Server, Eyes, Device],
+        ),
+        (
+            receipt(Progress::Seen, Some("unknown"), None),
+            [Eyes, Server, Eyes, Device],
+        ),
+        (
+            receipt(Progress::Seen, None, Some(40)),
+            [Eyes, Server, Eyes, Eyes],
+        ),
+    ] {
+        f.store.apply_receipts(vec![news]).await.unwrap();
+        assert_eq!(reached().await, expected);
+    }
+    let again = f
+        .store
+        .apply_receipts(vec![receipt(Progress::Seen, None, Some(40))])
+        .await
+        .unwrap();
+    assert!(again.is_empty());
+    assert_eq!(
+        f.store.latest_incoming(&a).await.unwrap().unwrap().body,
+        "y"
+    );
+    assert!(
+        f.store
+            .latest_incoming(&direct("8"))
+            .await
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[tokio::test]
+async fn reading_elsewhere_counts_unless_something_newer_came() {
+    let f = fixture();
+    let a = direct("7");
+    f.store
+        .apply(
+            vec![message(&a, "1", 10, "a"), message(&a, "2", 20, "b")],
+            None,
+        )
+        .await
+        .unwrap();
+    let unread = async || f.store.conversations().await.unwrap()[0].unread;
+    f.store
+        .apply_receipts(vec![receipt(Progress::ReadByUs, Some("1"), None)])
+        .await
+        .unwrap();
+    assert_eq!(unread().await, 2);
+    f.store
+        .apply_receipts(vec![receipt(Progress::ReadByUs, Some("2"), None)])
+        .await
+        .unwrap();
+    assert_eq!(unread().await, 0);
+}
+
+#[tokio::test]
+async fn hits_tell_where_they_are_and_can_be_visited() {
+    let f = fixture();
+    let (a, b) = (direct("7"), group("9"));
+    let many: Vec<_> = (1..=100)
+        .map(|n| message(&a, &n.to_string(), n, &format!("tin {n}")))
+        .collect();
+    f.store.apply(many, None).await.unwrap();
+    f.store
+        .apply(vec![message(&b, "1", 500, "tin nhóm")], None)
+        .await
+        .unwrap();
+    let hits = f.store.search("tin", None, 3).await.unwrap();
+    assert_eq!((&hits[0].0, &hits[1].0, hits.len()), (&b, &a, 3));
+    assert_eq!(f.store.search("tin", Some(&b), 9).await.unwrap().len(), 1);
+    assert!(
+        f.store
+            .search("tin", Some(&direct("8")), 9)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+
+    let id = f.store.search("50", Some(&a), 1).await.unwrap()[0]
+        .1
+        .local_id;
+    let around = f.store.window_around(&a, id, 10).await.unwrap();
+    let bodies: Vec<_> = around.iter().map(|row| &*row.body).collect();
+    assert_eq!(
+        (bodies.len(), bodies[0], bodies[5], bodies[9]),
+        (10, "tin 45", "tin 50", "tin 54")
+    );
+    assert!(
+        f.store
+            .window_around(&a, 9999, 10)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    f.store.mark_recalled(id).await.unwrap();
+    assert!(
+        f.store.search("50", Some(&a), 1).await.unwrap().is_empty(),
+        "taken back"
+    );
 }

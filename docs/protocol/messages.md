@@ -59,20 +59,20 @@ dung để giữ. Sự kiện thu hồi không tính là tin chưa đọc.
 `chat.delete` là tin tự xóa ở phía mình trên thiết bị khác. Hiện chỉ bỏ qua sự kiện này, không xóa theo.
 
 **Tự thu hồi:** `POST {chat}/api/message/undo` với `toid, msgId, clientId, cliMsgIdUndo`; nhóm
-`{group}/api/group/undomsg` thêm `grid, visibility: 0, imei`. `cliMsgIdUndo` là `cliMsgId` của tin gốc. **[đối chiếu]** Giới hạn thời
+`{group}/api/group/undomsg` thêm `grid, visibility: 0, imei`. `cliMsgIdUndo` là `cliMsgId` của tin gốc. **[thật với tin riêng, 2026-12-27]** Giới hạn thời
 gian cho phép: **[chưa rõ]**, máy chủ từ chối thì báo lỗi.
 
 ## Xóa ở phía mình
 
 `POST {chat}/api/message/delete` với `cliMsgId (mới), msgs: [{cliMsgId, globalMsgId, ownerId, destId}], onlyMe: 1, toid, imei`; nhóm
-`{group}/api/group/deletemsg` dùng `grid`, không có `imei`. **[một nguồn: zalux-r]**
+`{group}/api/group/deletemsg` dùng `grid`, không có `imei`. **[thật với tin riêng, 2026-12-27]**
 
 Khi xóa trên thiết bị khác, tin `chat.delete` mang mảng `content: [{globalDelMsgId, clientDelMsgId, uidFrom, uidTo}]`. Semlz bỏ
 qua: tin đã có trên máy này chỉ bị xóa khi người dùng xóa tại đây.
 
 ## Trả lời
 
-`POST {chat}/api/message/quote` hoặc `{group}/api/group/quote`. **[thật, theo ghi chép của ctdozlite]**
+`POST {chat}/api/message/quote` hoặc `{group}/api/group/quote`. **[thật với tin riêng, 2026-12-27; nhóm theo ghi chép của ctdozlite]**
 
 Như tin chữ, thêm `qmsgOwner` (mã người viết tin gốc), `qmsgId`, `qmsgCliId`, `qmsgType` (số ở [media.md](media.md)), `qmsgTs`, `qmsg`
 (chữ của tin gốc), và `qmsgAttach` (chuỗi JSON của `content`) khi tin gốc là ảnh hay tệp. Nhóm thêm `language: "vi"`.
@@ -81,6 +81,7 @@ Như tin chữ, thêm `qmsgOwner` (mã người viết tin gốc), `qmsgId`, `qm
 lời tin có đủ hai mã.
 
 Tin đến mang trường `quote`, là đối tượng hoặc chuỗi JSON: `globalMsgId, cliMsgId, ownerId, fromD` (tên), `msg`, `ts, attach`.
+`globalMsgId` có thể là `0`; khi đó chỉ còn `cliMsgId`. **[thật, 2026-12-27]**
 
 ## Nhắc tên trong nhóm
 
@@ -91,7 +92,7 @@ trường đó đi với `quote`. **[đối chiếu]** Tin đến mang mảng `m
 ## Cảm xúc
 
 `POST {reaction}/api/message/reaction` với `{"react_list": [{"message": "<chuỗi JSON>", "clientId": ms}], "toid"}`; nhóm
-`/api/group/reaction` với `grid, imei`. Dịch vụ `reaction`, dự phòng `https://reaction.chat.zalo.me`. **[đối chiếu]**
+`/api/group/reaction` với `grid, imei`. Dịch vụ `reaction`, dự phòng `https://reaction.chat.zalo.me`. **[thật với tin riêng, 2026-12-27]**
 
 Chuỗi JSON: `{"rMsg": [{"gMsgID": <msgId>, "cMsgID": <cliMsgId>, "msgType": 1}], "rIcon", "rType", "source": 6}`. Hai mã là số.
 
@@ -118,8 +119,11 @@ Semlz lưu mỗi người một lần cho mỗi biểu tượng, nên xử lý l
   `"0"`, `msgType`, thời gian. **[đối chiếu]**
 - Báo đang nhập: `…/api/message/typing` hoặc `…/api/group/typing` với `toid, destType: 3, imei` hoặc `grid, imei`. Tối đa 4 giây một
   lần. **[đối chiếu]**
-- Người khác đã nhận, đã xem: cmd 502 và 522, mảng `delivereds`, `seens`. Mỗi mục là đối tượng hoặc chuỗi JSON: người ở `uidFrom`
-  (của ta thì ở `idTo`), mốc là `realMsgId`, không có thì `msgId`, không có nữa thì `ts`. Cmd 502 với sub 2 nghĩa là đã xem dù nằm
-  trong `delivereds`. **[một nguồn: zalux-r]**
+- Người khác đã nhận, đã xem: cmd 502, mảng `delivereds`, `seens`. Mỗi mục là đối tượng hoặc chuỗi JSON. Mục trong `delivereds` là
+  `{msgId, realMsgId, deliveredUids[], seenUids[], seen, mSTs}`, người nhận là phần tử của `deliveredUids`; đã xem khi `seen` khác 0
+  hoặc có trong `seenUids`. Mục trong `seens` là `{idTo, msgId, realMsgId}`, `idTo` là người đã xem. **[một nguồn: zca-js]**
+  Có nguồn khác ghi người ở `uidFrom` và mốc ở `ts`, và sub 2 nghĩa là đã xem dù nằm trong `delivereds`; Semlz đọc cả hai cách.
+  Mốc là `realMsgId`, không có thì `msgId`.
+- Với nhóm: cmd 522, mảng `delivereds` và `groupSeens`, mỗi mục có thêm `groupId`. Semlz chưa hiện, nên bỏ qua.
 - Người khác đang nhập: `data.actions[]` với `act_type: "typing"`, `data` là chuỗi JSON có `uid`, và `gid` khi là nhóm.
   **[chưa rõ với nhóm]**

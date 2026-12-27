@@ -37,3 +37,9 @@ Tin trả về không chắc là mới nhất của nhóm đông người **[m�
 
 `GET {group}/api/group/history` với `{"grid": "2000001", "count": 50, "imei": "<device_id>"}`. **[đối chiếu]** Trả `groupMsgs`. Không có
 điểm cuối tương đương cho hội thoại riêng: lịch sử cũ chỉ có trên điện thoại.
+
+## Thành viên nhóm
+
+1. `getmg-v2` cho nhóm đó trả `gridInfoMap[mã].memVerList`: mảng `"<mã người>_<phiên bản>"`. **[đối chiếu]**
+2. `POST {profile}/api/social/group/members` với `{"friend_pversion_map": ["<mã người>_0", …]}`, tối đa 50 người mỗi lần, trả
+   `profiles`: mã người → `displayName, zaloName, avatar`. **[một nguồn: zalux-r]**

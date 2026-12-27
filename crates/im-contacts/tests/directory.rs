@@ -2,7 +2,7 @@ mod common;
 
 use common::{Answer, client, start};
 use im_contacts::fetch_directory;
-use im_model::{ConversationId, ConversationKind, ErrorCode};
+use im_model::{Contact, ConversationId, ConversationKind, ErrorCode};
 use serde_json::{Value, json};
 
 const FRIENDS: &str = "/api/social/friend/getfriends";
@@ -17,14 +17,16 @@ fn fixture(name: &str) -> Value {
     serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
 }
 
-fn entry(kind: ConversationKind, id: &str, name: &str) -> (ConversationId, String) {
-    (
-        ConversationId {
-            kind,
-            remote_id: id.into(),
-        },
-        name.into(),
-    )
+fn entry(kind: ConversationKind, id: &str, name: &str, avatar: &str) -> Contact {
+    let id = ConversationId {
+        kind,
+        remote_id: id.into(),
+    };
+    Contact {
+        id,
+        name: name.into(),
+        avatar: avatar.into(),
+    }
 }
 
 #[tokio::test]
@@ -38,15 +40,15 @@ async fn merges_friends_and_groups() {
     fake.answer(GROUP_INFO, Answer::Data(fixture("groups")));
 
     let mut directory = fetch_directory(&client(), &session).await.unwrap();
-    directory.sort();
+    directory.sort_by(|a, b| a.id.cmp(&b.id));
 
     use ConversationKind::{Direct, Group};
     assert_eq!(
         directory,
         [
-            entry(Direct, "1000002", "Chị Ánh"),
-            entry(Direct, "1000003", "Lê Phượng"),
-            entry(Group, "2000001", "Nhóm Thử"),
+            entry(Direct, "1000002", "Chị Ánh", "https://a.zdn.vn/2"),
+            entry(Direct, "1000003", "Lê Phượng", ""),
+            entry(Group, "2000001", "Nhóm Thử", "https://a.zdn.vn/g"),
         ],
         "nameless entries and groups we left are not listed"
     );
@@ -134,8 +136,38 @@ async fn the_place_for_ones_own_notes_has_a_name_of_ours() {
     let directory = fetch_directory(&client(), &session).await.unwrap();
     let notes: Vec<_> = directory
         .iter()
-        .filter(|(id, _)| id.remote_id == "1000003")
-        .map(|(_, name)| &**name)
+        .filter(|contact| contact.id.remote_id == "1000003")
+        .map(|contact| &*contact.name)
         .collect();
     assert_eq!(notes, ["Tài liệu của tôi"]);
+}
+
+#[tokio::test]
+async fn members_have_names_and_pictures() {
+    let (fake, session) = start().await;
+    let list: Vec<_> = (0..60).map(|n| format!("30{n:02}_17")).collect();
+    fake.answer(
+        GROUP_INFO,
+        Answer::Data(json!({"gridInfoMap": {"2000001": {"memVerList": list}}})),
+    );
+    let path = "/api/social/group/members";
+    fake.answer(path, Answer::Data(json!({"profiles": {
+        "3000": {"displayName": "Chị Ánh", "zaloName": "Đỗ Ngọc Ánh", "avatar": "https://a.zdn.vn/0"},
+        "3055": {"zaloName": "Phúc"}, "3056": {"zaloName": ""}}})));
+    let members = im_contacts::fetch_members(&client(), &session, "2000001")
+        .await
+        .unwrap();
+    use ConversationKind::Direct;
+    assert_eq!(
+        members,
+        [
+            entry(Direct, "3000", "Chị Ánh", "https://a.zdn.vn/0"),
+            entry(Direct, "3055", "Phúc", "")
+        ]
+    );
+    let asked = fake.bodies(path);
+    assert_eq!(
+        (asked.len(), &asked[1]["friend_pversion_map"][0]),
+        (2, &json!("3050_0"))
+    );
 }

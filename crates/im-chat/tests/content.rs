@@ -29,7 +29,7 @@ fn reads_a_photo() {
     );
     assert_eq!(
         (&*photo.url, &*photo.thumb),
-        ("https://p.zdn.vn/hd.jpg", "https://p.zdn.vn/t.jpg")
+        ("https://p.zdn.vn/hd.jpg", "https://p.zdn.vn/a.jpg")
     );
     assert_eq!((photo.width, photo.height), (1200, 800));
     assert!(message.raw.is_none());
@@ -46,7 +46,10 @@ fn reads_an_album_member() {
     let content = json!({"href": "https://p.zdn.vn/a.jpg",
         "params": {"group_layout_id": 1766700000000_i64, "id_in_group": 1, "total_item_in_group": 3}});
     let photo = read("chat.photo", content).attachment.unwrap();
-    assert_eq!((&*photo.album, photo.album_place), ("1766700000000", 1));
+    assert_eq!(
+        (&*photo.album, photo.album_place, photo.album_count),
+        ("1766700000000", 1, 3)
+    );
 }
 
 #[test]
@@ -165,6 +168,17 @@ fn reads_a_quote_as_object_and_as_text() {
             ("6001", "Minh", "Mấy giờ?")
         );
     }
+    // The service often knows the original only by the number its sender gave it.
+    let mut entry = entry("webchat", json!({"title": "3 giờ"}));
+    entry["quote"] = json!({"ownerId": "1000001", "cliMsgId": "6000", "globalMsgId": "0", "fromD": "Minh", "msg": "Mấy giờ?"});
+    let quote = parse_messages(&json!({"msgs": [entry]}), "1000001", true)
+        .remove(0)
+        .quote;
+    let quote = quote.expect("a quote");
+    assert_eq!(
+        (&*quote.server_id, &*quote.client_id, &*quote.text),
+        ("", "6000", "Mấy giờ?")
+    );
     assert!(read("webchat", json!("không trích dẫn")).quote.is_none());
 }
 

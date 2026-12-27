@@ -1,4 +1,5 @@
-use im_model::{Attachment, Content, MessageKind, Quote, StickerId};
+use im_model::{Attachment, Content, Mention, MessageKind, Quote, StickerId};
+use im_transport::shape;
 use serde_json::Value;
 use url::Url;
 
@@ -6,12 +7,18 @@ use crate::parse::{id, number};
 
 const UNSUPPORTED: &str = "Tin nhắn chưa được hỗ trợ";
 const END_TO_END: &str = "Tin nhắn mã hóa đầu cuối chưa được hỗ trợ";
+pub(crate) const EVERYONE: &str = "-1";
 /// Used when a sticker does not name its type.
-const STICKER_STYLE: u32 = 7;
+pub(crate) const STICKER_STYLE: u32 = 7;
 
 /// Reads what an entry of `msgs` says: see docs/protocol/media.md.
 pub(crate) fn read(entry: &Value) -> Content {
-    let quote = quote(&entry["quote"]);
+    let quoted = &entry["quote"];
+    let quote = quote(quoted);
+    if quote.is_none() && !matches!(quoted, Value::Null) {
+        log::info!("an answer names nothing: {}", shape(&unfold(quoted)));
+    }
+    let mentions = mentions(&entry["mentions"]);
     if number(&entry["isE2EE"]).unwrap_or(0) != 0 {
         return Content {
             quote,
@@ -32,6 +39,7 @@ pub(crate) fn read(entry: &Value) -> Content {
     };
     Content {
         quote,
+        mentions,
         ..content.unwrap_or_else(|| unsupported(UNSUPPORTED))
     }
 }
@@ -78,9 +86,14 @@ fn rich(kind: &str, content: &Value) -> Option<Content> {
     };
     let (kind, body) = match kind {
         "chat.photo" | "chat.doodle" => {
-            attachment.url = first(&[&params["hd"], &content["hdUrl"]]).or_else(|| url.clone())?;
+            let normal = url.clone();
+            let best = first(&[&params["hd"], &content["hdUrl"]]);
+            // Bubbles show the middle size. The very small one is too coarse even for them.
+            attachment.thumb = best.as_ref().and(normal.clone()).unwrap_or_default();
+            attachment.url = best.or(normal)?;
             attachment.album = id(&params["group_layout_id"]).unwrap_or_default();
             attachment.album_place = size("id_in_group");
+            attachment.album_count = size("total_item_in_group");
             let words = [text("title"), text("description")];
             let caption = words.into_iter().find(|words| !words.is_empty());
             let is_file_name =
@@ -142,7 +155,7 @@ fn rich(kind: &str, content: &Value) -> Option<Content> {
         kind,
         body,
         attachment: Some(attachment),
-        quote: None,
+        ..Content::default()
     })
 }
 
@@ -153,14 +166,38 @@ pub fn sticker_url(id: u32) -> String {
 fn quote(value: &Value) -> Option<Quote> {
     let quote = unfold(value);
     let text = |name: &str| quote[name].as_str().unwrap_or_default().to_owned();
+    let (server_id, client_id) = (id(&quote["globalMsgId"]), id(&quote["cliMsgId"]));
+    // One of the two is enough, and often only the second is there.
+    if server_id.is_none() && client_id.is_none() {
+        return None;
+    }
     Some(Quote {
         kind: kind_from(small(&quote["cliMsgType"])),
-        server_id: id(&quote["globalMsgId"])?,
-        client_id: id(&quote["cliMsgId"]).unwrap_or_default(),
+        server_id: server_id.unwrap_or_default(),
+        client_id: client_id.unwrap_or_default(),
         sender_id: id(&quote["ownerId"]).unwrap_or_default(),
         sender_name: text("fromD"),
         text: text("msg"),
     })
+}
+
+/// `uid` -1 stands for everyone.
+fn mentions(value: &Value) -> Vec<Mention> {
+    let list = unfold(value);
+    let list = list.as_array().into_iter().flatten();
+    list.filter_map(|entry| {
+        let user_id = id(&entry["uid"])?;
+        Some(Mention {
+            user_id: if user_id == EVERYONE {
+                String::new()
+            } else {
+                user_id
+            },
+            start: small(&entry["pos"]),
+            length: Some(small(&entry["len"])).filter(|length| *length > 0)?,
+        })
+    })
+    .collect()
 }
 
 /// Only what could be opened safely counts as an address.

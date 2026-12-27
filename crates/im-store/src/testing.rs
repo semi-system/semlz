@@ -10,8 +10,10 @@ pub fn back_to_version_2(path: &Path, key: &DbKey) {
     let db = Connection::open(path).unwrap();
     schema::unlock(&db, key).unwrap();
     db.execute_batch(
-        "DROP TABLE attachments; DROP TABLE quotes; DROP TABLE reactions; DROP TABLE hidden;
-         DROP TABLE facts; PRAGMA user_version = 2",
+        "DROP TABLE attachments; DROP TABLE quotes; DROP TABLE reactions; DROP TABLE hidden; DROP TABLE mentions;
+         DROP TABLE facts; ALTER TABLE conversations DROP COLUMN avatar;
+         ALTER TABLE conversations DROP COLUMN delivered_ms; ALTER TABLE conversations DROP COLUMN seen_ms;
+         PRAGMA user_version = 2",
     )
     .unwrap();
 }

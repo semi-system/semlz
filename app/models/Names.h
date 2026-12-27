@@ -16,5 +16,7 @@ public:
     // The first letter in upper case, or the whole first character if there is no letter.
     Q_INVOKABLE static QString initial(const QString &name);
     // Always the same number below `count` for the same name.
+    // Lower case without accents, for comparing.
+    Q_INVOKABLE static QString plain(const QString &text);
     Q_INVOKABLE static int tint(const QString &name, int count);
 };

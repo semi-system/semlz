@@ -54,6 +54,7 @@ CREATE TABLE cursors (
 /// Entry n leads from version n + 1 to the next.
 /// `quiet` marks what was stored without being announced as new, `history` a queue whose first
 /// reading has not reached its end.
+/// `delivered_ms` and `seen_ms` tell how far the other person has got.
 /// `hidden` names messages that were removed here and must not return, and `facts` holds single values.
 const UPGRADES: [&str; 2] = [
     "
@@ -63,6 +64,9 @@ CREATE INDEX messages_quiet ON messages (conversation) WHERE quiet = 1;
 ALTER TABLE cursors ADD COLUMN history INTEGER NOT NULL DEFAULT 0;
 ",
     "
+ALTER TABLE conversations ADD COLUMN avatar TEXT NOT NULL DEFAULT '';
+ALTER TABLE conversations ADD COLUMN delivered_ms INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE conversations ADD COLUMN seen_ms INTEGER NOT NULL DEFAULT 0;
 CREATE TABLE attachments (
     message INTEGER PRIMARY KEY REFERENCES messages (id) ON DELETE CASCADE,
     url TEXT NOT NULL,
@@ -74,6 +78,7 @@ CREATE TABLE attachments (
     duration_ms INTEGER NOT NULL,
     album TEXT NOT NULL,
     album_place INTEGER NOT NULL,
+    album_count INTEGER NOT NULL,
     sticker INTEGER,
     sticker_category INTEGER,
     sticker_style INTEGER
@@ -87,6 +92,13 @@ CREATE TABLE quotes (
     text TEXT NOT NULL,
     kind INTEGER NOT NULL
 ) STRICT;
+CREATE TABLE mentions (
+    message INTEGER NOT NULL REFERENCES messages (id) ON DELETE CASCADE,
+    start INTEGER NOT NULL,
+    length INTEGER NOT NULL,
+    user_id TEXT NOT NULL,
+    PRIMARY KEY (message, start)
+) STRICT, WITHOUT ROWID;
 CREATE TABLE reactions (
     conversation INTEGER NOT NULL REFERENCES conversations (id),
     server_id TEXT NOT NULL,

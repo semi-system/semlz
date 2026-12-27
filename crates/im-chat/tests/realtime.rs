@@ -47,24 +47,24 @@ impl Server {
 }
 
 impl Peer {
+    /// The client may have given up already. Whoever waits for its answer will notice.
     async fn send(&mut self, cmd: u16, sub: u8, body: Value) {
-        self.0
-            .send(Message::binary(encode_frame(cmd, sub, &body)))
-            .await
-            .unwrap();
+        let frame = Message::binary(encode_frame(cmd, sub, &body));
+        let _ = self.0.send(frame).await;
     }
 
     /// The next frame that is not a control message.
     async fn receive(&mut self) -> (u16, u8, Value) {
+        self.try_receive().await.expect("the connection ended")
+    }
+
+    /// `None` if the client gave up on the connection.
+    async fn try_receive(&mut self) -> Option<(u16, u8, Value)> {
         loop {
-            let message = timeout(Duration::from_secs(200), self.0.next())
-                .await
-                .expect("silence")
-                .unwrap()
-                .unwrap();
-            if let Message::Binary(bytes) = message {
+            let message = timeout(Duration::from_secs(200), self.0.next()).await;
+            if let Message::Binary(bytes) = message.expect("silence")?.ok()? {
                 let body = serde_json::from_slice(&bytes[4..]).unwrap_or_default();
-                return (u16::from_le_bytes([bytes[1], bytes[2]]), bytes[3], body);
+                return Some((u16::from_le_bytes([bytes[1], bytes[2]]), bytes[3], body));
             }
         }
     }
@@ -398,16 +398,26 @@ async fn heartbeats_follow_the_servers_wish_within_limits() {
         (json!({"pingInterval": 1_000}), 30),
     ] {
         let c = client().await;
-        let mut peer = c.server.accept().await;
-        peer.send(1, 1, json!({"error_code": 0, "data": greeting}))
-            .await;
-        let mut times = Vec::new();
-        for _ in 0..2 {
-            let start = Instant::now();
-            let (cmd, sub, body) = peer.receive().await;
-            assert_eq!((cmd, sub, body["eventId"].is_i64()), (2, 1, true));
-            times.push(start.elapsed().as_secs_f64());
-        }
+        // While real bytes are slow the simulated clock may run past the time after which the client
+        // gives up. It comes again, and so does the test.
+        let times = loop {
+            let mut peer = c.server.accept().await;
+            peer.send(1, 1, json!({"error_code": 0, "data": greeting}))
+                .await;
+            let mut times = Vec::new();
+            let mut start = Instant::now();
+            while let Some((cmd, sub, body)) = peer.try_receive().await {
+                assert_eq!((cmd, sub, body["eventId"].is_i64()), (2, 1, true));
+                times.push(start.elapsed().as_secs_f64());
+                start = Instant::now();
+                if times.len() == 2 {
+                    break;
+                }
+            }
+            if times.len() == 2 {
+                break times;
+            }
+        };
         // The simulated clock moves on in steps while real bytes are under way. The limits are
         // at least 30 seconds apart, so half of that still tells them from each other.
         let off = (times[1] - f64::from(wanted)).abs();

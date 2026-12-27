@@ -29,6 +29,7 @@ pub struct Content {
     pub body: String,
     pub attachment: Option<Attachment>,
     pub quote: Option<Quote>,
+    pub mentions: Vec<Mention>,
 }
 
 /// Whatever is not text. Fields that do not apply are empty or 0.
@@ -46,6 +47,7 @@ pub struct Attachment {
     /// Pictures that were sent together have the same one.
     pub album: String,
     pub album_place: u32,
+    pub album_count: u32,
     pub sticker: Option<StickerId>,
 }
 
@@ -57,11 +59,20 @@ pub struct StickerId {
     pub style: u32,
 }
 
+/// Stickers that belong together.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StickerPack {
+    pub id: u32,
+    pub name: String,
+    pub icon: String,
+}
+
 /// The message that is being answered.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Quote {
     /// Of the original.
     pub kind: MessageKind,
+    /// Either of the two may be empty, but not both.
     pub server_id: String,
     pub client_id: String,
     pub sender_id: String,
@@ -77,6 +88,24 @@ pub struct Reaction {
     pub mine: bool,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Reached {
+    /// Nothing is known beyond that the server has it.
+    #[default]
+    Server,
+    Device,
+    Eyes,
+}
+
+/// A name in the text that calls someone. Positions count UTF-16 units, as the server does.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Mention {
+    /// Empty for everyone.
+    pub user_id: String,
+    pub start: u32,
+    pub length: u32,
+}
+
 /// One row of an open conversation.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MessageRow {
@@ -85,6 +114,8 @@ pub struct MessageRow {
     pub client_id: Option<u64>,
     pub sender_id: String,
     pub sender_name: String,
+    /// The address of a picture, or empty.
+    pub sender_avatar: String,
     pub body: String,
     pub kind: MessageKind,
     pub attachment: Option<Attachment>,
@@ -95,4 +126,22 @@ pub struct MessageRow {
     pub state: MessageState,
     /// Its sender took it back. `body` is what it said, or empty if it never reached us.
     pub recalled: bool,
+    /// How far one of our own messages to a person has got.
+    pub reached: Reached,
+    pub mentions: Vec<Mention>,
+}
+
+/// What the server said about a file that was uploaded. It takes this to send the message.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Upload {
+    /// Of the picture or the file.
+    pub id: String,
+    /// The number under which the server wants the message, if it chose one.
+    pub client_id: Option<u64>,
+    /// Addresses of a picture in three sizes, or of the file.
+    pub url: String,
+    pub best: String,
+    pub thumb: String,
+    /// MD5 of a file, in hexadecimal digits.
+    pub checksum: String,
 }

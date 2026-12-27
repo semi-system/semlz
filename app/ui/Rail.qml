@@ -7,7 +7,7 @@ Rectangle {
     required property AccountController accounts
     signal signOutChosen()
     signal newAccountChosen()
-    // "chats" or "people".
+    // "chats", "people" or "settings".
     property string section: "chats"
 
     implicitWidth: 64
@@ -115,6 +115,24 @@ Rectangle {
         }
     }
 
+    IconButton {
+        id: gear
+        objectName: "section-settings"
+        readonly property bool here: rail.section === "settings"
+        anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 14 }
+        width: 46
+        height: 46
+        drawing: "sliders"
+        drawingSize: 24
+        text: "Cài đặt"
+        ink: here ? Theme.accent : Theme.dim
+        onClicked: rail.section = "settings"
+        background: Rectangle {
+            radius: 11
+            color: gear.here ? Theme.selected : gear.hovered ? Theme.hover : "transparent"
+            border { width: gear.visualFocus ? 2 : 0; color: Theme.accent }
+        }
+    }
     Loader {
         id: menu
         active: false

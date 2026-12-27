@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -7,22 +8,28 @@ use im_auth::{Vault, refresh};
 use im_chat::realtime::{self, LinkState, RealtimeEvent, Settings};
 use im_chat::{ClientIds, SendOutcome, parse_stored, preload, send};
 use im_contacts::fetch_directory;
+use im_media::LocalFile;
 use im_model::{
-    AccountId, Contact, Content, ConversationId, ConversationSummary, ErrorCode, MessageRow,
-    MessageState, Quote,
+    AccountId, Attachment, Contact, Content, ConversationId, ConversationSummary, ErrorCode,
+    MessageKind, MessageRow, MessageState, Quote, Upload,
 };
 use im_store::{ReactionEvent, Store, StoreError};
 use im_transport::{AuthorizedSession, HttpClient};
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
+use tokio::sync::watch;
 use tokio::task::spawn_blocking;
 use tokio::time::timeout;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
+use url::Url;
 
+use crate::media::{Gates, Media};
+use crate::stickers::Stickers;
 use crate::view::View;
 use crate::{Change, ChangeSet, RequestId};
 
 const STOP_WITHIN: Duration = Duration::from_secs(5);
+const READY_WITHIN: Duration = Duration::from_secs(30);
 /// To be raised whenever messages can be shown that an earlier version could not.
 const READER: u32 = 1;
 
@@ -47,17 +54,34 @@ pub struct AccountInfo {
     pub complete: bool,
 }
 
+/// What all accounts share.
+#[derive(Clone)]
+pub(crate) struct Tools {
+    pub(crate) http: HttpClient,
+    pub(crate) changes: Arc<ChangeSet>,
+    pub(crate) view: View,
+    pub(crate) gates: Arc<Gates>,
+}
+
 /// Everything that belongs to one account. Nothing of it is reachable from another.
 pub(crate) struct Account {
     pub(crate) id: AccountId,
     pub(crate) folder: PathBuf,
     pub(crate) vault: Vault,
-    http: HttpClient,
+    pub(crate) http: HttpClient,
     changes: Arc<ChangeSet>,
     view: View,
+    gates: Arc<Gates>,
     client_ids: ClientIds,
-    /// The message whose request is on its way, or 0.
-    in_flight: AtomicU64,
+    pub(crate) stickers: Stickers,
+    /// The last message in each conversation of which others know that we have seen it.
+    told: Mutex<HashMap<ConversationId, String>>,
+    /// The messages whose requests are on their way, or 0: one of text and one with a file.
+    in_flight: [AtomicU64; 2],
+    /// Files that wait for their turn or are being uploaded, by the local id of the message.
+    transfers: Mutex<HashMap<i64, Transfer>>,
+    /// Addresses of uploaded files that nobody has asked for yet.
+    ready: watch::Sender<Vec<(String, String)>>,
     state: Mutex<State>,
 }
 
@@ -69,6 +93,7 @@ struct State {
     conversations: Arc<Vec<ConversationSummary>>,
     contacts: Arc<Vec<Contact>>,
     running: Option<Running>,
+    media: Option<Arc<Media>>,
     /// Present while the server can be asked for something.
     session: Option<Arc<AuthorizedSession>>,
     /// A session that has ended but may still be tidying up.
@@ -85,11 +110,14 @@ struct Running {
 
 pub(crate) enum Outgoing {
     New {
-        request: RequestId,
+        /// To be answered, unless another message is the last of the command.
+        request: Option<RequestId>,
         to: ConversationId,
         content: Box<Content>,
         /// The local id of the message that is answered.
         reply_to: Option<i64>,
+        /// Whether it has to stay behind the files that were sent before it.
+        with_files: bool,
     },
     Retry {
         request: RequestId,
@@ -97,7 +125,20 @@ pub(crate) enum Outgoing {
     },
 }
 
+struct Transfer {
+    cancel: CancellationToken,
+    done: u64,
+    all: u64,
+}
+
+/// Text does not wait for files, so they have a line of their own.
+struct Lines {
+    texts: UnboundedSender<Delivery>,
+    files: UnboundedSender<Delivery>,
+}
+
 struct Delivery {
+    local_id: i64,
     to: ConversationId,
     client_id: u64,
     content: Content,
@@ -109,9 +150,7 @@ impl Account {
         folder: PathBuf,
         name: String,
         vault: Vault,
-        http: HttpClient,
-        changes: Arc<ChangeSet>,
-        view: View,
+        tools: Tools,
     ) -> Arc<Self> {
         let state = State {
             name,
@@ -121,6 +160,7 @@ impl Account {
             conversations: Arc::default(),
             contacts: Arc::default(),
             running: None,
+            media: None,
             session: None,
             ending: None,
         };
@@ -129,11 +169,16 @@ impl Account {
             id,
             folder,
             vault,
-            http,
-            changes,
-            view,
+            http: tools.http,
+            changes: tools.changes,
+            view: tools.view,
+            gates: tools.gates,
             client_ids,
-            in_flight: AtomicU64::new(0),
+            stickers: Stickers::default(),
+            told: Mutex::default(),
+            in_flight: Default::default(),
+            transfers: Mutex::default(),
+            ready: watch::Sender::default(),
             state: Mutex::new(state),
         })
     }
@@ -174,6 +219,15 @@ impl Account {
         }
     }
 
+    pub(crate) fn media(&self) -> Option<Arc<Media>> {
+        self.lock().media.clone()
+    }
+
+    /// A number that this account has not used yet.
+    pub(crate) fn next_number(&self) -> u64 {
+        self.client_ids.next()
+    }
+
     pub(crate) fn store(&self) -> Option<Store> {
         self.lock().store.clone()
     }
@@ -199,10 +253,14 @@ impl Account {
         let opened = spawn_blocking(move || {
             std::fs::create_dir_all(&account.folder).ok()?;
             let key = account.vault.db_key().ok()?;
-            Store::open(&account.folder.join("store.db"), &key).ok()
+            let store = Store::open(&account.folder.join("store.db"), &key).ok()?;
+            let key = account.vault.media_key().ok()?;
+            let (http, gates) = (account.http.clone(), account.gates.clone());
+            Some((store, Media::new(&account.folder, &key, http, gates)))
         });
-        let store = opened.await.ok().flatten();
-        let store = store.ok_or(ErrorCode::Unavailable)?;
+        let opened = opened.await.ok().flatten();
+        let (store, media) = opened.ok_or(ErrorCode::Unavailable)?;
+        self.lock().media = Some(Arc::new(media));
         let _ = store.reparse(READER, parse_stored).await;
         self.lock().store = Some(store);
         self.reload().await;
@@ -256,15 +314,23 @@ impl Account {
         orders: &mut UnboundedReceiver<Outgoing>,
         running: &Running,
     ) {
-        let (deliveries, to_deliver) = mpsc::unbounded_channel();
+        let (texts, waiting_texts) = mpsc::unbounded_channel();
+        let (files, waiting_files) = mpsc::unbounded_channel();
+        let lines = Lines { texts, files };
         let me = Me {
             uid: session.remote_uid.clone(),
             name: session.display_name.clone(),
         };
         // What is typed appears at once, even if connecting takes long.
         tokio::join!(
-            self.accept(orders, deliveries, store, &me),
-            self.connect(session, stored, store, to_deliver, running),
+            self.accept(orders, lines, store, &me),
+            self.connect(
+                session,
+                stored,
+                store,
+                (waiting_texts, waiting_files),
+                running
+            ),
         );
     }
 
@@ -273,7 +339,7 @@ impl Account {
         mut session: AuthorizedSession,
         stored: bool,
         store: &Store,
-        to_deliver: UnboundedReceiver<Delivery>,
+        (texts, files): (UnboundedReceiver<Delivery>, UnboundedReceiver<Delivery>),
         running: &Running,
     ) {
         if stored {
@@ -298,7 +364,8 @@ impl Account {
             link,
             self.follow(news),
             self.fill(&session, store),
-            self.deliver(to_deliver, &session, store),
+            self.deliver(texts, &session, store),
+            self.deliver_files(files, &session, store),
         );
     }
 
@@ -308,19 +375,23 @@ impl Account {
         self.lock().session = None;
         orders.close();
         while let Ok(order) = orders.try_recv() {
-            let (Outgoing::New { request, .. } | Outgoing::Retry { request, .. }) = order;
-            let result = Err(ErrorCode::SessionExpired);
-            self.view.answer(request, result);
+            let request = match order {
+                Outgoing::New { request, .. } => request,
+                Outgoing::Retry { request, .. } => Some(request),
+            };
+            if let Some(request) = request {
+                self.view.answer(request, Err(ErrorCode::SessionExpired));
+            }
         }
         self.interrupt(store).await;
         self.refresh_shown().await;
     }
 
     async fn interrupt(&self, store: &Store) {
-        let in_flight = self.in_flight.swap(0, Ordering::SeqCst);
-        let _ = store
-            .interrupt_sends((in_flight != 0).then_some(in_flight))
-            .await;
+        let in_flight = self.in_flight.iter().map(|id| id.swap(0, Ordering::SeqCst));
+        let in_flight = in_flight.filter(|id| *id != 0).collect();
+        let _ = store.interrupt_sends(in_flight).await;
+        self.transfers().clear();
     }
 
     async fn save(self: &Arc<Self>, session: AuthorizedSession) -> AuthorizedSession {
@@ -352,6 +423,18 @@ impl Account {
                     }
                     RealtimeEvent::Link(LinkState::Expired) => self.expire(),
                     RealtimeEvent::Stored(conversations) => changed.extend(conversations),
+                    RealtimeEvent::Typing(places) => {
+                        for (place, _) in places {
+                            self.changes.mark(Change::Typing(self.id, place));
+                        }
+                    }
+                    RealtimeEvent::FileReady { file_id, url } => self.ready.send_modify(|ready| {
+                        // Those of other devices are never asked for.
+                        if ready.len() >= 50 {
+                            ready.remove(0);
+                        }
+                        ready.push((file_id, url));
+                    }),
                 }
                 next = news.try_recv().ok();
             }
@@ -374,7 +457,7 @@ impl Account {
         }
         // Either may be missing: the live connection brings the messages, and senders have names.
         if let Ok(names) = names {
-            let _ = store.upsert_titles(names).await;
+            let _ = store.upsert_people(names).await;
             self.reload_contacts().await;
         }
         let changed = match messages {
@@ -390,23 +473,26 @@ impl Account {
     async fn accept(
         &self,
         orders: &mut UnboundedReceiver<Outgoing>,
-        deliveries: UnboundedSender<Delivery>,
+        lines: Lines,
         store: &Store,
         me: &Me,
     ) {
         while let Some(order) = orders.recv().await {
             let client_id = self.client_ids.next();
-            let (request, delivery) = match order {
+            let (request, message, with_files) = match order {
                 Outgoing::New {
                     request,
                     to,
                     mut content,
                     reply_to,
+                    with_files,
                 } => {
                     if let Some(original) = reply_to {
                         content.quote = quote(store, &to, original, me).await;
                         if content.quote.is_none() {
-                            self.view.answer(request, Err(ErrorCode::NotFound));
+                            if let Some(request) = request {
+                                self.view.answer(request, Err(ErrorCode::NotFound));
+                            }
                             continue;
                         }
                     }
@@ -414,16 +500,37 @@ impl Account {
                     let inserted = store
                         .insert_outgoing(&to, client_id, &content, now_ms)
                         .await;
-                    (request, inserted.map(|_| Some((to, *content))))
+                    let message = inserted.map(|local_id| Some((local_id, to, *content)));
+                    (request, message, with_files)
                 }
                 Outgoing::Retry { request, local_id } => {
-                    (request, store.retry(local_id, client_id).await)
+                    let found = store.retry(local_id, client_id).await;
+                    let message =
+                        found.map(|found| found.map(|(to, content)| (local_id, to, content)));
+                    (Some(request), message, false)
                 }
             };
-            let result = match delivery {
-                Ok(Some((to, content))) => {
+            let result = match message {
+                Ok(Some((local_id, to, content))) => {
+                    let has_file = local_file(&content).is_some();
+                    if has_file {
+                        let all = content.attachment.as_ref().map_or(0, |file| file.size);
+                        let cancel = CancellationToken::new();
+                        let transfer = Transfer {
+                            cancel,
+                            done: 0,
+                            all,
+                        };
+                        self.transfers().insert(local_id, transfer);
+                    }
                     self.refresh_views(vec![to.clone()]).await;
-                    let _ = deliveries.send(Delivery {
+                    let line = if has_file || with_files {
+                        &lines.files
+                    } else {
+                        &lines.texts
+                    };
+                    let _ = line.send(Delivery {
+                        local_id,
                         to,
                         client_id,
                         content,
@@ -433,7 +540,9 @@ impl Account {
                 Ok(None) => Err(ErrorCode::NotFound),
                 Err(_) => Err(ErrorCode::Internal),
             };
-            self.view.answer(request, result);
+            if let Some(request) = request {
+                self.view.answer(request, result);
+            }
         }
     }
 
@@ -444,36 +553,161 @@ impl Account {
         session: &AuthorizedSession,
         store: &Store,
     ) {
-        while let Some(Delivery {
+        while let Some(delivery) = waiting.recv().await {
+            self.send_out(&delivery, None, &self.in_flight[0], session, store)
+                .await;
+        }
+    }
+
+    async fn deliver_files(
+        &self,
+        mut waiting: UnboundedReceiver<Delivery>,
+        session: &AuthorizedSession,
+        store: &Store,
+    ) {
+        while let Some(delivery) = waiting.recv().await {
+            let Some(path) = local_file(&delivery.content) else {
+                self.send_out(&delivery, None, &self.in_flight[1], session, store)
+                    .await;
+                continue;
+            };
+            let local_id = delivery.local_id;
+            let cancel = self.transfers().get(&local_id).map(|t| t.cancel.clone());
+            let cancel = cancel.unwrap_or_default();
+            let uploading = self.upload(&delivery, path, session);
+            let uploaded = cancel.run_until_cancelled(uploading).await;
+            self.transfers().remove(&local_id);
+            match uploaded {
+                Some(Ok(upload)) => {
+                    self.send_out(&delivery, Some(&upload), &self.in_flight[1], session, store)
+                        .await;
+                }
+                // Nobody has received anything yet, so this is a certain failure.
+                failed => {
+                    let failed_state = MessageState::Failed;
+                    let _ = store
+                        .set_outgoing_state(delivery.client_id, failed_state, None)
+                        .await;
+                    self.refresh_views(vec![delivery.to]).await;
+                    if let Some(Err(ErrorCode::SessionExpired)) = failed {
+                        self.expire();
+                    }
+                }
+            }
+        }
+    }
+
+    async fn upload(
+        &self,
+        delivery: &Delivery,
+        path: PathBuf,
+        session: &AuthorizedSession,
+    ) -> Result<Upload, ErrorCode> {
+        let look = spawn_blocking(move || LocalFile::look(&path)).await;
+        let file = look.map_err(|_| ErrorCode::Internal)??;
+        if (delivery.content.kind == MessageKind::Photo) != file.picture.is_some() {
+            return Err(ErrorCode::NotFound); // It is another file by now.
+        }
+        let progress = |done| {
+            if let Some(transfer) = self.transfers().get_mut(&delivery.local_id) {
+                transfer.done = done;
+                transfer.all = file.size;
+            }
+            self.changes.mark(Change::Sending(self.id));
+        };
+        let to = &delivery.to;
+        let mut upload =
+            im_media::upload(&self.http, session, to, delivery.client_id, &file, progress).await?;
+        if upload.url.is_empty() {
+            upload.url = self.address_of(&upload.id).await?;
+        }
+        Ok(upload)
+    }
+
+    /// Waits until the server has told where an uploaded file is. It may have done so already.
+    async fn address_of(&self, file_id: &str) -> Result<String, ErrorCode> {
+        let mut ready = self.ready.subscribe();
+        let is_it = |(id, _): &(String, String)| id == file_id;
+        let found = ready.wait_for(|ready| ready.iter().any(is_it));
+        let found = timeout(READY_WITHIN, found).await;
+        let found = found.map_err(|_| ErrorCode::Timeout)?;
+        let ready = found.map_err(|_| ErrorCode::Internal)?;
+        let url = ready.iter().find(|entry| is_it(entry));
+        Ok(url.map(|(_, url)| url.clone()).unwrap_or_default())
+    }
+
+    async fn send_out(
+        &self,
+        delivery: &Delivery,
+        upload: Option<&Upload>,
+        in_flight: &AtomicU64,
+        session: &AuthorizedSession,
+        store: &Store,
+    ) {
+        let Delivery {
+            local_id,
             to,
             client_id,
             content,
-        }) = waiting.recv().await
+        } = delivery;
+        in_flight.store(*client_id, Ordering::SeqCst);
+        let quoted = match &content.quote {
+            Some(quote) => store.find(to, &quote.server_id).await.ok().flatten(),
+            None => None,
+        };
+        let message = im_chat::Outgoing {
+            to,
+            client_id: *client_id,
+            content,
+            quoted: quoted.as_ref(),
+            upload,
+        };
+        let outcome = send(&self.http, session, &message).await;
+        let (state, server_id) = match &outcome {
+            SendOutcome::Accepted { server_id } => (MessageState::Sent, server_id.as_deref()),
+            SendOutcome::Rejected(_) => (MessageState::Failed, None),
+            SendOutcome::Uncertain => (MessageState::Uncertain, None),
+        };
+        if let (MessageState::Sent, Some(upload), Some(file)) = (state, upload, &content.attachment)
         {
-            self.in_flight.store(client_id, Ordering::SeqCst);
-            let quoted = match &content.quote {
-                Some(quote) => store.find(&to, &quote.server_id).await.ok().flatten(),
-                None => None,
+            // The file on this machine may go away, the one at the server stays.
+            let has_best = !upload.best.is_empty();
+            let served = Attachment {
+                url: if has_best { &upload.best } else { &upload.url }.clone(),
+                thumb: if has_best {
+                    upload.url.clone()
+                } else {
+                    String::new()
+                },
+                ..file.clone()
             };
-            let message = im_chat::Outgoing {
-                to: &to,
-                client_id,
-                content: &content,
-                quoted: quoted.as_ref(),
-            };
-            let outcome = send(&self.http, session, &message).await;
-            let (state, server_id) = match &outcome {
-                SendOutcome::Accepted { server_id } => (MessageState::Sent, server_id.as_deref()),
-                SendOutcome::Rejected(_) => (MessageState::Failed, None),
-                SendOutcome::Uncertain => (MessageState::Uncertain, None),
-            };
-            let _ = store.set_outgoing_state(client_id, state, server_id).await;
-            self.in_flight.store(0, Ordering::SeqCst);
-            self.refresh_views(vec![to]).await;
-            if outcome == SendOutcome::Rejected(ErrorCode::SessionExpired) {
-                self.expire();
-            }
+            let _ = store.set_attachment(*local_id, served).await;
         }
+        let _ = store.set_outgoing_state(*client_id, state, server_id).await;
+        in_flight.store(0, Ordering::SeqCst);
+        self.refresh_views(vec![to.clone()]).await;
+        if outcome == SendOutcome::Rejected(ErrorCode::SessionExpired) {
+            self.expire();
+        }
+    }
+
+    /// How far the file of a message has got, or `None` if it is not on its way.
+    pub(crate) fn sending_progress(&self, local_id: i64) -> Option<(u64, u64)> {
+        let transfers = self.transfers();
+        transfers.get(&local_id).map(|t| (t.done, t.all))
+    }
+
+    /// Stops an upload. The message stays and can be sent again.
+    pub(crate) fn cancel_sending(&self, local_id: i64) {
+        if let Some(transfer) = self.transfers().get(&local_id) {
+            transfer.cancel.cancel();
+        }
+    }
+
+    fn transfers(&self) -> MutexGuard<'_, HashMap<i64, Transfer>> {
+        self.transfers
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     /// The server ended the session. Its tasks are cancelled; the history stays open.
@@ -519,7 +753,7 @@ impl Account {
         }
     }
 
-    fn session(&self) -> Result<Arc<AuthorizedSession>, ErrorCode> {
+    pub(crate) fn session(&self) -> Result<Arc<AuthorizedSession>, ErrorCode> {
         let state = self.lock();
         let missing = match state.status {
             AccountStatus::Expired | AccountStatus::Unavailable => ErrorCode::SessionExpired,
@@ -629,11 +863,40 @@ impl Account {
         }
     }
 
-    pub(crate) async fn mark_read(&self, id: &ConversationId) -> Result<(), ErrorCode> {
+    /// `tell` lets the others know that we have seen their messages.
+    pub(crate) async fn mark_read(&self, id: &ConversationId, tell: bool) -> Result<(), ErrorCode> {
         let store = self.store().ok_or(ErrorCode::Internal)?;
         store.mark_read(id).await.map_err(internal)?;
         self.reload().await;
+        if tell {
+            self.tell_seen(&store, id).await;
+        }
         Ok(())
+    }
+
+    /// Failing does no harm: the next message brings another chance.
+    async fn tell_seen(&self, store: &Store, id: &ConversationId) {
+        let Ok(session) = self.session() else { return };
+        let Ok(Some(latest)) = store.latest_incoming(id).await else {
+            return;
+        };
+        let Some(server_id) = latest.server_id.clone() else {
+            return;
+        };
+        let told = || self.told.lock().unwrap_or_else(PoisonError::into_inner);
+        if told().insert(id.clone(), server_id.clone()) == Some(server_id) {
+            return;
+        }
+        if im_chat::tell_seen(&self.http, &session, id, &latest)
+            .await
+            .is_err()
+        {
+            told().remove(id);
+        }
+    }
+
+    pub(crate) async fn tell_typing(&self, id: &ConversationId) -> Result<(), ErrorCode> {
+        im_chat::tell_typing(&self.http, &*self.session()?, id).await
     }
 
     /// Brings the open window up to date after sends were interrupted.
@@ -672,6 +935,14 @@ impl Account {
     fn lock(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
+}
+
+/// The file on this machine that has to be uploaded first, if there is one.
+fn local_file(content: &Content) -> Option<PathBuf> {
+    let url = Url::parse(&content.attachment.as_ref()?.url).ok()?;
+    (url.scheme() == "file")
+        .then(|| url.to_file_path().ok())
+        .flatten()
 }
 
 struct Me {

@@ -2,6 +2,7 @@
 #include "ConversationModel.h"
 #include "LoginController.h"
 #include "MessageModel.h"
+#include "Notifier.h"
 
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -65,6 +66,33 @@ private slots:
         QCOMPARE(world.login.codeImage(), QString());
         QTRY_COMPARE(world.accounts.name(), u"Minh Hà"_s);
         QCOMPARE(world.accounts.current().size(), 32);
+    }
+
+    void onlyWhatNobodySeesIsNews()
+    {
+        World world;
+        QVERIFY(world.open());
+        Notifier notifier(world.core.get());
+        QSignalSpy arrived(&notifier, &Notifier::arrived);
+        notifier.setInSight(world.accounts.current(), u"d:1000002"_s);
+        world.core->tellFakeServer(u"write"_s, u"đang nhìn"_s);
+        QTRY_COMPARE(world.messages.rowCount(), 2);
+        QTest::qWait(600);
+        QCOMPARE(arrived.size(), 0);
+
+        world.core->tellFakeServer(u"write"_s, u"1000003:một"_s);
+        world.core->tellFakeServer(u"write"_s, u"1000003:hai"_s);
+        world.core->tellFakeServer(u"write in group"_s, u"ba"_s);
+        QTRY_COMPARE(arrived.size(), 1);
+        QCOMPARE(arrived[0][1], u"g:9000001"_s);
+        QCOMPARE(arrived[0][3], u"Đỗ Ngọc Ánh: ba"_s);
+        QCOMPARE(arrived[0][4].toInt(), 1);
+        QVERIFY(notifier.unread() >= 3);
+
+        notifier.setInSight({}, {});
+        world.core->tellFakeServer(u"write"_s, u"không ai nhìn"_s);
+        QTRY_COMPARE(arrived.size(), 2);
+        QCOMPARE(arrived[1][3], u"không ai nhìn"_s);
     }
 
     void aWrongPasswordIsRefusedAndTheRightOneWorks()

@@ -25,9 +25,18 @@ pub fn parse_reactions(data: &Value, self_uid: &str) -> Vec<ReactionEvent> {
         let entries = data[name].as_array().into_iter().flatten();
         entries.flat_map(move |entry| parse(entry, kind, self_uid))
     };
-    list("reacts", ConversationKind::Direct)
+    let read: Vec<_> = list("reacts", ConversationKind::Direct)
         .chain(list("reactGroups", ConversationKind::Group))
-        .collect()
+        .collect();
+    if !read.is_empty() {
+        let taken_back = read.iter().filter(|event| event.icon.is_empty()).count();
+        let mine = read.iter().filter(|event| event.mine).count();
+        log::info!(
+            "{} reactions, {mine} of them ours, {taken_back} taken back",
+            read.len()
+        );
+    }
+    read
 }
 
 fn parse(entry: &Value, kind: ConversationKind, self_uid: &str) -> Vec<ReactionEvent> {

@@ -7,6 +7,7 @@ use std::time::Duration;
 use im_engine::{Engine, EngineConfig, FileSecrets, Waker};
 use im_model::ErrorCode;
 use im_testserver::TestServer;
+use serde_json::json;
 
 use crate::Core;
 
@@ -24,6 +25,16 @@ pub(crate) fn start(waker: Arc<dyn Waker>, data_dir: &Path) -> Result<Core, Erro
         ("1000004", "Võ Tường Vy"),
     ];
     server.add_user(ME, "Minh Hà", &friends);
+    server.add_group(
+        ME,
+        "9000001",
+        "Nhóm Dự án",
+        &[
+            (FRIEND, "Đỗ Ngọc Ánh"),
+            ("1000005", "Trần Quang"),
+            ("1000006", "Lê Phúc"),
+        ],
+    );
     server.set_password(ME, "0900000001", "đúng rồi");
     server.add_user(OTHER, "Shop Hoa Cúc", &friends);
     let (config, _) = EngineConfig::standard(data_dir, "semlz-test");
@@ -59,8 +70,43 @@ pub(crate) fn tell(server: &TestServer, action: &str, argument: &str) {
             let content = serde_json::from_str(content).expect("JSON");
             server.push_other(ME, FRIEND, kind, content);
         }
+        // `<name>:<path of a file on this machine>`; the address is <server>/files/<name>.
+        "offer file" => {
+            let (name, path) = argument.split_once(':').expect("a name");
+            server.put_file(name, std::fs::read(path).expect("a file"));
+        }
+        // `<name>[,<name>...]`: pictures that were sent together.
+        "send pictures" => {
+            let names: Vec<_> = argument.split(',').collect();
+            for (place, name) in names.iter().enumerate() {
+                let (name, size) = name.split_once('@').unwrap_or((name, "0x0"));
+                let (width, height) = size.split_once('x').expect("a size");
+                let url = server
+                    .url()
+                    .join(&format!("files/{name}"))
+                    .expect("an address");
+                let params = json!({"width": width, "height": height, "is_group_layout": 1,
+                    "group_layout_id": "77", "id_in_group": place, "total_item_in_group": names.len()});
+                server.push_other(
+                    ME,
+                    FRIEND,
+                    "chat.photo",
+                    json!({"href": url.as_str(), "params": params}),
+                );
+            }
+        }
+        // `<path of a file>`: from the next sign-in on, all friends have this picture.
+        "avatar" => {
+            let url = server.put_file("avatar", std::fs::read(argument).expect("a file"));
+            server.set_avatar(ME, &url);
+        }
+        "hold files" => server.hold_files(ME, argument == "yes"),
         "react" => server.react(ME, FRIEND, &server.last_message(), argument),
         "recall" => server.recall(ME, FRIEND, &server.last_message()),
+        // Someone writes in the group, whose id starts with a 9.
+        "write in group" => server.push_in_group(ME, "9000001", FRIEND, argument),
+        "see" => server.see(ME, FRIEND, &server.last_message()),
+        "write slowly" => server.write_slowly(ME, FRIEND),
         "expire" => server.expire(ME),
         "renew" => server.renew(ME),
         "refuse" => server.refuse_messages(ME, argument.parse().ok()),

@@ -18,7 +18,7 @@ class ContactModel : public RowModel
     Q_PROPERTY(int revision READ revision NOTIFY updated)
 
 public:
-    enum Role { KeyRole = Qt::UserRole, NameRole, GroupRole };
+    enum Role { KeyRole = Qt::UserRole, NameRole, GroupRole, AvatarRole };
 
     explicit ContactModel(CoreClient *core = nullptr, QObject *parent = nullptr);
 
@@ -29,6 +29,8 @@ public:
 
     // Empty if nobody has that key.
     Q_INVOKABLE QString nameOf(const QString &key) const;
+    // For an Avatar. Empty if there is no picture.
+    Q_INVOKABLE QString avatarOf(const QString &key) const;
 
     void setContacts(const QList<ContactRow> &contacts);
 

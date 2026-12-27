@@ -21,6 +21,9 @@ Một client Zalo viết mới hoàn toàn cho Windows, Linux và macOS: nhẹ, 
 - Đăng nhập bằng mã QR hoặc số điện thoại kèm mật khẩu, chọn ở thanh bên trái. Mật khẩu không bao giờ được lưu.
 - Khung chính gồm thanh dọc, danh sách hội thoại, khung chat và cột thông tin, theo các bản phác duyệt ngày 2026-12-26. Nút nào chưa hoạt động thì chưa hiện.
 - Xem lại được tin đã thu hồi (quyết định sau, thay cho mục 12.3). Tin hiện là đã thu hồi, bấm mới thấy nội dung. Chỉ có nội dung nếu tin đã tới máy này trước khi bị thu hồi.
+- Chừa chỗ cho các tùy chọn riêng tư thêm dần về sau, ví dụ ẩn "đã xem" một chiều (vẫn thấy người khác đã xem) và ẩn/hiện
+  tin đã thu hồi. Vì vậy: việc báo cho người khác luôn tách khỏi việc hiển thị trên máy mình, và mọi tùy chọn nằm ở một chỗ
+  (`Preferences`). Người dùng yêu cầu ngày 2026-12-27.
 - Tải dần (lazy loading) ở mọi chỗ có thể, và khung chờ (skeleton) khi dữ liệu chưa về.
 
 Mọi điểm khác trong tài liệu là đề xuất của người thiết kế. Những điểm đáng xem lại nhất nằm ở mục 12.

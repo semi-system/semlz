@@ -1,7 +1,7 @@
 use im_engine::{AccountInfo, AccountStatus, Change, LoginState};
 use im_model::{
     Attachment, Contact, ConversationId, ConversationKind, ConversationSummary, MessageKind,
-    MessageRow, MessageState, Quote,
+    MessageRow, MessageState, Quote, Reached,
 };
 
 use crate::ffi;
@@ -31,6 +31,7 @@ pub(crate) fn conversation_item(summary: &ConversationSummary) -> ffi::Conversat
     ffi::ConversationItem {
         key: key(&summary.id),
         title: summary.title.clone(),
+        avatar: summary.avatar.clone(),
         preview: summary.preview.clone(),
         preview_outgoing: summary.preview_outgoing,
         preview_sender: summary.preview_sender.clone(),
@@ -45,6 +46,7 @@ pub(crate) fn contact_item(contact: &Contact) -> ffi::ContactItem {
     ffi::ContactItem {
         key: key(&contact.id),
         name: contact.name.clone(),
+        avatar: contact.avatar.clone(),
     }
 }
 
@@ -115,12 +117,27 @@ pub(crate) fn message_item(row: &MessageRow) -> ffi::MessageItem {
         local_id: row.local_id,
         sender_id: row.sender_id.clone(),
         sender_name: row.sender_name.clone(),
+        sender_avatar: row.sender_avatar.clone(),
         body: row.body.clone(),
         ts_ms: row.ts_ms,
         outgoing: row.outgoing,
         kind: kind_item(row.kind),
         on_server: row.server_id.is_some(),
         answerable: row.server_id.is_some() && row.client_id.is_some(),
+        reached: match row.reached {
+            Reached::Server => ffi::Reached::Server,
+            Reached::Device => ffi::Reached::Device,
+            Reached::Eyes => ffi::Reached::Eyes,
+        },
+        mentions: row
+            .mentions
+            .iter()
+            .map(|mention| ffi::MentionItem {
+                user_id: mention.user_id.clone(),
+                start: mention.start,
+                length: mention.length,
+            })
+            .collect(),
         attachment: row
             .attachment
             .as_ref()
@@ -143,6 +160,18 @@ pub(crate) fn message_item(row: &MessageRow) -> ffi::MessageItem {
             MessageState::Failed => ffi::MessageState::Failed,
             MessageState::Uncertain => ffi::MessageState::Uncertain,
         },
+    }
+}
+
+pub(crate) fn hit_item((conversation, row): (ConversationId, MessageRow)) -> ffi::HitItem {
+    ffi::HitItem {
+        conversation: key(&conversation),
+        local_id: row.local_id,
+        sender_name: row.sender_name,
+        outgoing: row.outgoing,
+        kind: kind_item(row.kind),
+        body: row.body,
+        ts_ms: row.ts_ms,
     }
 }
 
@@ -177,7 +206,11 @@ fn attachment_item(attachment: &Attachment) -> ffi::AttachmentItem {
 fn quote_item(quote: Option<&Quote>) -> ffi::QuoteItem {
     let quote = quote.cloned().unwrap_or_default();
     ffi::QuoteItem {
-        id: quote.server_id,
+        id: if quote.server_id.is_empty() {
+            quote.client_id
+        } else {
+            quote.server_id
+        },
         kind: kind_item(quote.kind),
         sender_name: quote.sender_name,
         text: quote.text,
@@ -210,6 +243,19 @@ pub(crate) fn change_item(change: Change) -> ffi::ChangeItem {
             item.kind = ffi::ChangeKind::Messages;
             item.account = account.to_string();
             item.conversation = key(&conversation);
+        }
+        Change::Typing(account, conversation) => {
+            item.kind = ffi::ChangeKind::Typing;
+            item.account = account.to_string();
+            item.conversation = key(&conversation);
+        }
+        Change::Progress(request) => {
+            item.kind = ffi::ChangeKind::Progress;
+            item.request = request;
+        }
+        Change::Sending(account) => {
+            item.kind = ffi::ChangeKind::Sending;
+            item.account = account.to_string();
         }
         Change::CommandDone { request, result } => {
             item.kind = ffi::ChangeKind::CommandDone;

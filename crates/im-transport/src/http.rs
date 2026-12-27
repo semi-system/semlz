@@ -2,16 +2,21 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bytes::{Bytes, BytesMut};
-use reqwest::header::{COOKIE, HeaderMap, HeaderValue, ORIGIN, REFERER};
+use reqwest::header::{CONTENT_TYPE, COOKIE, HeaderMap, HeaderValue, LOCATION, ORIGIN, REFERER};
 use reqwest::{Client, RequestBuilder, redirect};
+use tokio::time::timeout;
 use url::Url;
 
-use crate::{Credentials, NetError, Socket, is_trusted};
+use crate::{Credentials, NetError, Socket, is_trusted, serves_files};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 const REPLY_TIMEOUT: Duration = Duration::from_secs(20);
 /// For questions that the server answers only once something has happened.
 const PATIENT_TIMEOUT: Duration = Duration::from_secs(65);
+/// Large files take as long as they take, as long as something arrives.
+const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(6 * 3600);
+const STALLED: Duration = Duration::from_secs(30);
+const MAX_REDIRECTS: usize = 4;
 
 /// Shared by all accounts. It has no cookie store of its own.
 #[derive(Clone)]
@@ -112,6 +117,89 @@ impl HttpClient {
         )
     }
 
+    /// Sends a piece of a file as a form with one field.
+    pub(crate) async fn post_piece(
+        &self,
+        url: Url,
+        file_name: &str,
+        piece: Bytes,
+        credentials: &Credentials,
+    ) -> Result<Reply, NetError> {
+        self.check(&url)?;
+        let name = name_of(&url);
+        let mut random = [0_u8; 16];
+        getrandom::fill(&mut random).map_err(|_| NetError::Offline)?;
+        let boundary: String = random.iter().map(|byte| format!("{byte:02x}")).collect();
+        // As browsers do it: a name must not be able to end the header it stands in.
+        let file_name = file_name
+            .replace('"', "%22")
+            .replace('\r', "%0D")
+            .replace('\n', "%0A");
+        let head = format!(
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"chunkContent\"; filename=\"{file_name}\"\r\n\
+             Content-Type: application/octet-stream\r\n\r\n"
+        );
+        let tail = format!("\r\n--{boundary}--\r\n");
+        let body = [head.as_bytes(), &piece, tail.as_bytes()].concat();
+        let request = self
+            .client
+            .post(url)
+            .timeout(self.patience * 2)
+            .header(
+                CONTENT_TYPE,
+                format!("multipart/form-data; boundary={boundary}"),
+            )
+            .body(body);
+        report(name, send(request, Some(credentials)).await)
+    }
+
+    /// Fetches a file that needs no credentials and hands it over piece by piece, with its whole
+    /// size if that is known. `sink` ends the download by returning false. Any status but 200 is
+    /// returned without a piece.
+    pub async fn download(
+        &self,
+        mut url: Url,
+        mut sink: impl FnMut(&[u8], Option<u64>) -> bool,
+    ) -> Result<u16, NetError> {
+        for _ in 0..=MAX_REDIRECTS {
+            if url.scheme() == "http" && !self.trusts(&url) {
+                let _ = url.set_scheme("https");
+            }
+            if !serves_files(&url) {
+                self.check(&url)?;
+            } else if self.allow_loopback {
+                return Err(NetError::Offline); // Tests never reach the real service.
+            }
+            // Only the server: the rest of the address can name people.
+            let name = url.host_str().unwrap_or_default().to_owned();
+            let request = self.client.get(url.clone()).timeout(DOWNLOAD_TIMEOUT);
+            let answer = timeout(STALLED.min(self.patience), request.send()).await;
+            let mut response = answer.map_err(|_| NetError::NoReply)?.map_err(cause)?;
+            log::info!("a file from {name}: {}", response.status().as_u16());
+            if let (true, Some(place)) = (
+                response.status().is_redirection(),
+                response.headers().get(LOCATION),
+            ) {
+                let place = place.to_str().ok().and_then(|place| url.join(place).ok());
+                url = place.ok_or(NetError::BlockedHost)?;
+                continue;
+            }
+            if response.status().as_u16() != 200 {
+                return Ok(response.status().as_u16());
+            }
+            let size = response.content_length();
+            loop {
+                let piece = timeout(STALLED.min(self.patience), response.chunk()).await;
+                match piece.map_err(|_| NetError::NoReply)?.map_err(cause)? {
+                    None => return Ok(200),
+                    Some(piece) if !sink(&piece, size) => return Err(NetError::TooLarge),
+                    Some(_) => {}
+                }
+            }
+        }
+        Err(NetError::BlockedHost)
+    }
+
     /// Whether this client would send credentials to the address.
     pub fn trusts(&self, url: &Url) -> bool {
         is_trusted(url) || (self.allow_loopback && url.host_str() == Some("127.0.0.1"))
@@ -127,6 +215,10 @@ impl HttpClient {
     }
 
     fn check(&self, url: &Url) -> Result<(), NetError> {
+        // Tests never reach the real service, not even by mistake.
+        if self.allow_loopback && self.trusts(url) && url.host_str() != Some("127.0.0.1") {
+            return Err(NetError::Offline);
+        }
         if self.trusts(url) {
             Ok(())
         } else {
@@ -148,6 +240,14 @@ fn report(name: String, result: Result<Reply, NetError>) -> Result<Reply, NetErr
     result
 }
 
+fn cause(error: reqwest::Error) -> NetError {
+    if error.is_connect() || error.is_builder() {
+        NetError::Offline
+    } else {
+        NetError::NoReply
+    }
+}
+
 async fn send(
     mut request: RequestBuilder,
     credentials: Option<&Credentials>,
@@ -160,13 +260,7 @@ async fn send(
         value.set_sensitive(true);
         request = request.header(COOKIE, value);
     }
-    let mut response = request.send().await.map_err(|error| {
-        if error.is_connect() || error.is_builder() {
-            NetError::Offline
-        } else {
-            NetError::NoReply
-        }
-    })?;
+    let mut response = request.send().await.map_err(cause)?;
 
     let mut body = BytesMut::new();
     while let Some(chunk) = response.chunk().await.map_err(|_| NetError::NoReply)? {

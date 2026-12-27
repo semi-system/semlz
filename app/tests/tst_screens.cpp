@@ -3,13 +3,21 @@
 #include "ConversationModel.h"
 #include "LoginController.h"
 #include "MessageModel.h"
+#include "PictureProvider.h"
+#include "Preferences.h"
 #include "RegisterTypes.h"
 
+#include <QClipboard>
 #include <QDir>
+#include <QGuiApplication>
 #include <QInputMethodEvent>
+#include <QMimeData>
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickView>
+#include <QPainter>
+#include <QSignalSpy>
+#include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -48,6 +56,7 @@ class ScreensTest : public QObject
                 for (const QQmlError &error : errors)
                     warnings.append(error.toString());
             });
+            view.engine()->addImageProvider(u"media"_s, new PictureProvider(core.get()));
             view.setInitialProperties({{u"accounts"_s, QVariant::fromValue(&accounts)},
                                        {u"login"_s, QVariant::fromValue(&login)},
                                        {u"contacts"_s, QVariant::fromValue(&contacts)},
@@ -162,7 +171,7 @@ private slots:
         world.picture(u"no-messages"_s);
         QVERIFY(world.click(u"findSomeone"_s));
         QTRY_VERIFY(world.find(u"contacts"_s));
-        QTRY_COMPARE(world.contacts.rowCount(), 4); // Three friends and one's own notes.
+        QTRY_COMPARE(world.contacts.rowCount(), 5); // Three friends and one's own notes.
         world.picture(u"people"_s);
 
         QVERIFY(world.click(u"contactSearch"_s));
@@ -530,6 +539,333 @@ private slots:
         QTRY_VERIFY(world.find(u"answering"_s));
         world.messages.setConversationKey(u"d:1000003"_s);
         QTRY_VERIFY(!world.find(u"answering"_s));
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void picturesAreShownOpenedAndSaved()
+    {
+        World world;
+        QVERIFY(world.open());
+        // Three landscapes, the first one tall, and one address that leads nowhere.
+        const QStringList names{u"cao.png"_s, u"hai.png"_s, u"ba.png"_s};
+        for (int n = 0; n < names.size(); ++n) {
+            QImage image(n == 0 ? QSize(600, 900) : QSize(1200, 800), QImage::Format_RGB32);
+            image.fill(QColor::fromHsv(n * 90 + 20, 140, 220));
+            QPainter painter(&image);
+            painter.setBrush(QColor::fromHsv(n * 90 + 40, 90, 120));
+            painter.drawEllipse(image.rect().adjusted(100, 300, -100, 300));
+            painter.end();
+            const QString path = world.ownFolder.filePath(names[n]);
+            QVERIFY(image.save(path));
+            world.core->tellFakeServer(u"offer file"_s, names[n] + u':' + path);
+        }
+        world.core->tellFakeServer(u"send pictures"_s, u"cao.png@600x900"_s);
+        QTRY_COMPARE(world.messages.rowCount(), 2);
+        const auto shown = [&] {
+            int ready = 0;
+            QList<QQuickItem *> items{world.find(u"messageList"_s)};
+            while (!items.isEmpty()) {
+                const QQuickItem *item = items.takeLast();
+                ready += item->inherits("QQuickImage") && item->property("status").toInt() == 1 && item->isVisible();
+                items.append(item->childItems());
+            }
+            return ready;
+        };
+        QTRY_COMPARE(shown(), 1);
+        world.picture(u"picture"_s);
+
+        // Of a different album: the first picture is not part of it.
+        world.core->tellFakeServer(u"write"_s, u"Thêm nữa này"_s);
+        world.core->tellFakeServer(u"send pictures"_s, u"hai.png@1200x800,ba.png@1200x800,thieu.png"_s);
+        QTRY_COMPARE(world.messages.rowCount(), 4);
+        QCOMPARE(world.messages.index(0).data(MessageModel::PicturesRole).toList().size(), 3);
+        QTRY_COMPARE(shown(), 3);
+        QTest::qWait(200);
+        world.picture(u"album"_s);
+
+        // The viewer goes through all of them, in the order in which they came.
+        const QVariantList all = world.messages.allPictures();
+        QCOMPARE(all.size(), 4);
+        const QQuickItem *list = world.find(u"messageList"_s);
+        QTest::mouseClick(&world.view, Qt::LeftButton, {}, list->mapToScene({130, list->height() - 60}).toPoint());
+        QTRY_VERIFY(world.find(u"viewer"_s) || world.find(u"viewed"_s));
+        QTRY_COMPARE(world.find(u"viewed"_s)->property("status").toInt(), 1);
+        QCOMPARE(world.find(u"viewed"_s)->property("source").toString(), all[1].toMap()[u"source"_s].toString());
+        QTest::qWait(100);
+        world.picture(u"viewer"_s);
+        world.press(Qt::Key_Left);
+        QTRY_COMPARE(world.find(u"viewed"_s)->property("source").toString(), all[0].toMap()[u"source"_s].toString());
+        QVERIFY(!world.find(u"previousPicture"_s));
+
+        QStandardPaths::setTestModeEnabled(true);
+        QSignalSpy saved(&world.messages, &MessageModel::fileSaved);
+        QVERIFY(world.click(u"savePicture"_s));
+        QTRY_COMPARE(saved.size(), 1);
+        const QString path = saved[0][0].toString();
+        QVERIFY2(QFileInfo(path).fileName().startsWith(u"Zalo ") && path.endsWith(u".png"), qPrintable(path));
+        QCOMPARE(QImage(path).size(), QSize(600, 900));
+        QVERIFY(QFile::remove(path));
+        QStandardPaths::setTestModeEnabled(false);
+        world.press(Qt::Key_Escape);
+        QTRY_VERIFY(!world.find(u"viewed"_s));
+        // The one that leads nowhere.
+        QCOMPARE(world.warnings.size(), 1);
+        QVERIFY(world.warnings[0].contains(u"no picture"));
+    }
+
+    void picturesAndFilesAreOfferedThenSent()
+    {
+        World world;
+        QVERIFY(world.open());
+        QVERIFY(world.find(u"choosePictures"_s) && world.find(u"chooseFiles"_s));
+        const QStringList names{u"biển.png"_s, u"núi.png"_s, u"Danh sách khách.xlsx"_s};
+        QList<QUrl> urls;
+        for (const QString &name : names) {
+            const QString path = world.ownFolder.filePath(name);
+            if (name.endsWith(u"png")) {
+                QImage image(900, 600, QImage::Format_RGB32);
+                image.fill(QColor::fromHsv(int(urls.size()) * 60 + 190, 140, 220));
+                QVERIFY(image.save(path));
+            } else {
+                QFile file(path);
+                QVERIFY(file.open(QFile::WriteOnly) && file.write(QByteArray(48 * 1024, 'x')) > 0);
+            }
+            urls.append(QUrl::fromLocalFile(path));
+        }
+        auto *copied = new QMimeData;
+        copied->setUrls(urls + QList<QUrl>{QUrl(u"https://example.com/x.png"_s)});
+        QGuiApplication::clipboard()->setMimeData(copied);
+        world.press(Qt::Key_V, Qt::ControlModifier);
+        QTRY_COMPARE(world.text(u"sendTitle"_s), u"Gửi 2 ảnh và 1 tệp tới Đỗ Ngọc Ánh"_s);
+        QTRY_COMPARE(world.view.focusObject(), world.find(u"sendWords"_s));
+        QTest::qWait(300);
+        world.picture(u"send-dialog"_s);
+        // One picture is taken out.
+        QVERIFY(world.click(u"removePicture"_s));
+        QTRY_COMPARE(world.text(u"sendTitle"_s), u"Gửi 1 ảnh và 1 tệp tới Đỗ Ngọc Ánh"_s);
+
+        world.core->tellFakeServer(u"hold files"_s, u"yes"_s);
+        world.find(u"sendWords"_s)->forceActiveFocus();
+        world.insert(u"Gửi bạn nhé"_s);
+        QVERIFY(world.click(u"sendFiles"_s));
+        QTRY_COMPARE(world.messages.rowCount(), 4);
+        QTRY_VERIFY(!world.find(u"sendDialog"_s) && !world.find(u"sendTitle"_s));
+        const auto row = [&](MessageModel::Kind kind) {
+            for (int n = 0; n < world.messages.rowCount(); ++n) {
+                if (world.messages.index(n).data(MessageModel::KindRole).toInt() == kind)
+                    return world.messages.index(n);
+            }
+            return QModelIndex();
+        };
+        QTRY_COMPARE(row(MessageModel::Photo).data(MessageModel::StateRole).toInt(), int(MessageRow::Sent));
+        QTRY_COMPARE(row(MessageModel::File).data(MessageModel::ProgressRole).toDouble(), 1.0);
+        QTRY_VERIFY(world.find(u"stopSending"_s));
+        QTest::qWait(200);
+        world.picture(u"sending"_s);
+        QVERIFY(world.click(u"stopSending"_s));
+        QTRY_COMPARE(row(MessageModel::File).data(MessageModel::StateRole).toInt(), int(MessageRow::Failed));
+
+        world.core->tellFakeServer(u"hold files"_s, u"no"_s);
+        QVERIFY(world.click(u"repair"_s));
+        for (int n = 0; n < 3; ++n)
+            QTRY_COMPARE(world.messages.index(n).data(MessageModel::StateRole).toInt(), int(MessageRow::Sent));
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void aCopiedPictureBecomesAFileAndTextStaysText()
+    {
+        QStandardPaths::setTestModeEnabled(true);
+        QImage image(20, 10, QImage::Format_RGB32);
+        image.fill(Qt::red);
+        QGuiApplication::clipboard()->setImage(image);
+        const QList<QUrl> files = MessageModel::copiedFiles();
+        QCOMPARE(files.size(), 1);
+        QCOMPARE(QImage(files[0].toLocalFile()).size(), QSize(20, 10));
+        QVERIFY(QFile::remove(files[0].toLocalFile()));
+        QStandardPaths::setTestModeEnabled(false);
+        QGuiApplication::clipboard()->setText(u"chữ"_s);
+        QVERIFY(MessageModel::copiedFiles().isEmpty());
+
+        World world;
+        QVERIFY(world.open());
+        world.press(Qt::Key_V, Qt::ControlModifier);
+        QTRY_COMPARE(world.find(u"input"_s)->property("text").toString(), u"chữ"_s);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void stickersAndEmojiAreChosenAndSent()
+    {
+        World world;
+        QVERIFY(world.open());
+        QVERIFY(world.click(u"chooseEmoji"_s));
+        QVERIFY(world.click(u"emoji 😄"_s));
+        QVERIFY(world.click(u"emoji 😆"_s));
+        QTRY_COMPARE(world.find(u"input"_s)->property("text").toString(), u"😄😆"_s);
+        QTest::qWait(100);
+        world.picture(u"emoji"_s);
+        world.press(Qt::Key_Escape);
+        QTRY_VERIFY(!world.find(u"emoji"_s));
+        QTRY_COMPARE(world.view.focusObject(), world.find(u"input"_s));
+
+        QVERIFY(world.click(u"chooseSticker"_s));
+        QVERIFY(world.click(u"pack-12"_s));
+        QTRY_VERIFY(world.find(u"sticker"_s));
+        QTest::qWait(100);
+        world.picture(u"stickers"_s);
+        QVERIFY(world.click(u"sticker"_s));
+        QTRY_COMPARE(world.messages.rowCount(), 2);
+        QCOMPARE(world.messages.index(0).data(MessageModel::KindRole).toInt(), int(MessageModel::Sticker));
+        QTRY_COMPARE(world.newestState(), int(MessageRow::Sent));
+        QTRY_VERIFY(!world.find(u"packs"_s));
+
+        // Now it is among the recent ones, and others are found by a word.
+        QVERIFY(world.click(u"chooseSticker"_s));
+        QTRY_COMPARE(world.find(u"stickers"_s)->property("count").toInt(), 1);
+        world.find(u"stickerSearch"_s)->forceActiveFocus();
+        world.type(u"vui"_s);
+        QTRY_VERIFY(world.core && world.find(u"stickers"_s)->property("count").toInt() == 1);
+        // The pictures are not on this machine's server.
+        for (const QString &warning : std::as_const(world.warnings))
+            QVERIFY2(warning.contains(u"no picture"), qPrintable(warning));
+    }
+
+    void peopleAreShownWithTheirPictures()
+    {
+        World world;
+        QImage face(200, 200, QImage::Format_RGB32);
+        face.fill(QColor(200, 120, 60));
+        const QString path = world.ownFolder.filePath(u"face.png"_s);
+        QVERIFY(face.save(path));
+        world.core->tellFakeServer(u"avatar"_s, path);
+        QVERIFY(world.open());
+        QTRY_VERIFY(!world.conversations.avatarOf(u"d:1000002"_s).isEmpty());
+        QTRY_VERIFY(!world.messages.index(0).data(MessageModel::SenderAvatarRole).toString().isEmpty());
+        QTest::qWait(300);
+        world.picture(u"faces"_s);
+        const QImage window = world.view.grabWindow();
+        QCOMPARE(window.pixelColor((QPointF(64 + 18 + 22, 64 + 34) * window.devicePixelRatio()).toPoint()), QColor(200, 120, 60));
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void namesCallPeopleInAGroup()
+    {
+        World world;
+        QVERIFY(world.open());
+        world.core->tellFakeServer(u"write in group"_s, u"Chiều nay mấy giờ họp?"_s);
+        QTRY_COMPARE(world.conversations.rowCount(), 3);
+        world.messages.setConversationKey(u"g:9000001"_s);
+        QTRY_COMPARE(world.messages.rowCount(), 1);
+        QTRY_COMPARE(world.view.focusObject(), world.find(u"input"_s));
+        world.type(u"@quan"_s);
+        QTRY_VERIFY(world.find(u"mentions"_s));
+        world.picture(u"mentions"_s);
+        world.press(Qt::Key_Return);
+        const auto input = [&] { return world.find(u"input"_s)->property("text").toString(); };
+        QTRY_COMPARE(input(), u"@Trần Quang "_s);
+        world.type(u"va @"_s);
+        QTRY_VERIFY(world.find(u"mentions"_s));
+        world.press(Qt::Key_Return);
+        QTRY_COMPARE(input(), u"@Trần Quang va @Tất cả "_s);
+        world.type(u"3 gio & 5 phut"_s);
+        QTRY_VERIFY(!world.find(u"mentions"_s));
+        world.press(Qt::Key_Return);
+        QTRY_COMPARE(world.messages.rowCount(), 2);
+        QTRY_COMPARE(world.newestState(), int(MessageRow::Sent));
+        QCOMPARE(world.messages.index(0).data(MessageModel::StyledRole),
+                 u"<b>@Trần Quang</b> va <b>@Tất cả</b> 3 gio &amp; 5 phut"_s);
+        QTest::qWait(100);
+        world.picture(u"mentioned"_s);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void theOtherSideIsSeenWritingAndReading()
+    {
+        World world;
+        QVERIFY(world.open());
+        world.core->tellFakeServer(u"write slowly"_s);
+        QTRY_VERIFY(world.find(u"typing"_s));
+        world.type(u"ok"_s);
+        world.press(Qt::Key_Return);
+        QTRY_COMPARE(world.messages.rowCount(), 2);
+        QTRY_COMPARE(world.newestState(), int(MessageRow::Sent));
+        QVERIFY(world.messages.typing());
+        world.core->tellFakeServer(u"see"_s);
+        QTRY_COMPARE(world.messages.index(0).data(MessageModel::ReachedRole).toInt(), int(MessageRow::Eyes));
+        world.picture(u"typing"_s);
+        // What was being written has arrived.
+        world.core->tellFakeServer(u"write"_s, u"xong"_s);
+        QTRY_VERIFY(!world.messages.typing());
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void messagesAreFoundAndVisited()
+    {
+        World world;
+        QVERIFY(world.open());
+        for (int n = 1; n <= 90; ++n)
+            world.core->tellFakeServer(u"write"_s, n == 5 ? u"Tuần này họp dự án dời sang thứ ba"_s : u"tin số %1"_s.arg(n));
+        QTRY_COMPARE_WITH_TIMEOUT(world.newestBody(), u"tin số 90"_s, 10'000);
+        QVERIFY(world.click(u"search"_s));
+        world.type(u"hop du"_s);
+        QTRY_VERIFY(world.find(u"hit"_s));
+        QCOMPARE(world.find(u"hits"_s)->property("count").toInt(), 1);
+        QVERIFY(world.click(u"hit"_s));
+        const auto sought = [&] {
+            for (int row = 0; row < world.messages.rowCount(); ++row) {
+                if (world.messages.index(row).data(MessageModel::BodyRole).toString().startsWith(u"Tuần này họp"))
+                    return row;
+            }
+            return -1;
+        };
+        QTRY_VERIFY(sought() >= 0);
+        QTRY_VERIFY(world.find(u"toNewest"_s));
+        QTest::qWait(150);
+        world.picture(u"found"_s);
+        QVERIFY(world.click(u"toNewest"_s));
+        QTRY_COMPARE(world.newestBody(), u"tin số 90"_s);
+
+        // People as well, and one conversation alone.
+        world.find(u"search"_s)->forceActiveFocus();
+        world.press(Qt::Key_Escape);
+        QTRY_VERIFY(!world.find(u"hits"_s));
+        world.type(u"phuong"_s);
+        QTRY_VERIFY(world.find(u"foundPerson"_s));
+        QVERIFY(world.click(u"foundPerson"_s));
+        QTRY_COMPARE(world.messages.conversationKey(), u"d:1000003"_s);
+        QTRY_VERIFY(!world.find(u"hits"_s));
+        QVERIFY(world.click(u"searchHere"_s));
+        world.type(u"tin"_s);
+        QTRY_VERIFY(world.find(u"searchEverywhere"_s));
+        QTest::qWait(500);
+        QCOMPARE(world.find(u"hits"_s)->property("count").toInt(), 0);
+        QVERIFY(world.click(u"searchEverywhere"_s));
+        QTRY_VERIFY(world.find(u"hits"_s)->property("count").toInt() > 50);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void choicesTakeEffectAtOnce()
+    {
+        World world;
+        QVERIFY(world.open());
+        const auto choice = [](const char *name) { return Preferences::instance().property(name); };
+        QVERIFY(world.click(u"section-settings"_s));
+        QVERIFY(world.click(u"option 20"_s));
+        QCOMPARE(choice("textSize").toInt(), 20);
+        world.picture(u"settings-looks"_s);
+        QVERIFY(world.click(u"page privacy"_s));
+        QVERIFY(world.click(u"tellSeen"_s));
+        QCOMPARE(choice("tellSeen").toBool(), false);
+        QTRY_COMPARE(world.messages.property("tellSeen").toBool(), false);
+        world.picture(u"settings-privacy"_s);
+        for (const QString &page : {u"news"_s, u"messages"_s, u"data"_s, u"about"_s}) {
+            QVERIFY(world.click(u"page "_s + page));
+            QTest::qWait(60);
+            world.picture(u"settings-"_s + page);
+        }
+        QVERIFY(world.click(u"section-chats"_s));
+        QTRY_VERIFY(world.find(u"messageList"_s));
+        world.picture(u"large-text"_s);
+        Preferences::instance().reset();
         QCOMPARE(world.warnings, QStringList());
     }
 

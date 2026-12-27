@@ -1,3 +1,4 @@
+use bytes::Bytes;
 use im_crypto::CryptoError;
 use serde_json::Value;
 
@@ -11,7 +12,8 @@ pub enum Method {
 
 impl HttpClient {
     /// A request of a signed-in account: see "Sau khi đăng nhập" in envelope.md. The next
-    /// address is tried only when the server cannot have acted on the request.
+    /// address is tried only when the server cannot have acted on the request. A body of null is sent
+    /// as an empty text.
     pub async fn call(
         &self,
         session: &AuthorizedSession,
@@ -20,7 +22,14 @@ impl HttpClient {
         path: &str,
         body: Option<&Value>,
     ) -> Result<Value, ServiceError> {
-        let sealed = body.map(|body| session.key.seal(body.to_string().as_bytes()));
+        let plain = body.map(|body| {
+            if body.is_null() {
+                String::new()
+            } else {
+                body.to_string()
+            }
+        });
+        let sealed = plain.map(|plain| session.key.seal(plain.as_bytes()));
         let open = |data: &str| -> Result<Vec<u8>, CryptoError> { session.key.open(data) };
         let mut last = ServiceError::Protocol;
         for host in session
@@ -55,5 +64,31 @@ impl HttpClient {
             };
         }
         Err(last)
+    }
+
+    /// Sends a piece of a file: see "Tải lên" in media.md. `kind` goes beside the sealed parameters.
+    pub async fn upload(
+        &self,
+        session: &AuthorizedSession,
+        path: &str,
+        kind: u32,
+        params: &Value,
+        file_name: &str,
+        piece: Bytes,
+    ) -> Result<Value, ServiceError> {
+        let hosts = session.endpoints.services.get(&Service::File);
+        let host = hosts.and_then(|hosts| hosts.first());
+        let mut url = host
+            .and_then(|host| host.join(path).ok())
+            .ok_or(ServiceError::Protocol)?;
+        url.query_pairs_mut()
+            .append_pair("type", &kind.to_string())
+            .append_pair("zpw_ver", &session.profile.api_version.to_string())
+            .append_pair("zpw_type", &session.profile.api_type.to_string())
+            .append_pair("params", &session.key.seal(params.to_string().as_bytes()));
+        let reply = self
+            .post_piece(url, file_name, piece, &session.credentials)
+            .await?;
+        open_reply(&reply, |data| session.key.open(data))
     }
 }

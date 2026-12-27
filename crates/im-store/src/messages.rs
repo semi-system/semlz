@@ -1,20 +1,28 @@
-use im_model::{Content, ConversationId, ConversationKind, MessageKind, MessageRow, MessageState};
+use im_model::{
+    Attachment, Content, ConversationId, ConversationKind, MessageKind, MessageRow, MessageState,
+    Reached,
+};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::content::{self, kind_from, kind_number, save_attachment, save_quote};
 use crate::conversations::{find, find_or_create};
 use crate::fold::fold;
 use crate::reactions;
+use crate::receipts;
 use crate::{IncomingMessage, Recalled, StoreError};
 
 const COLUMNS: &str =
     "m.id, m.server_id, m.client_id, m.sender_id, m.sender_name, m.body, m.kind, m.ts_ms,
-    m.outgoing, m.state, m.recalled";
+    m.outgoing, m.state, m.recalled, coalesce(p.avatar, ''),
+    iif(m.outgoing = 0 OR m.server_id IS NULL OR k.kind <> 0, 0,
+        (m.ts_ms <= k.seen_ms) + (m.ts_ms <= k.delivered_ms))";
 
 /// A query for whole messages, up to where conditions follow. `source` calls them `m`.
 fn select(source: &str) -> String {
     let (columns, joins) = (content::COLUMNS, content::JOINS);
-    format!("SELECT {COLUMNS}, {columns} FROM {source} {joins} ")
+    let sender = "LEFT JOIN conversations p ON p.kind = 0 AND p.remote_id = m.sender_id
+         JOIN conversations k ON k.id = m.conversation";
+    format!("SELECT {COLUMNS}, {columns} FROM {source} {joins} {sender} ")
 }
 
 pub(crate) fn state_number(state: MessageState) -> i64 {
@@ -128,6 +136,7 @@ fn recall(
                 kind: MessageKind::Text,
                 attachment: None,
                 quote: None,
+                mentions: Vec::new(),
                 ..event.clone()
             };
             let row = insert(db, conversation, &gap)?;
@@ -308,7 +317,8 @@ fn insert(
 
 fn save_extras(db: &Connection, row: i64, message: &IncomingMessage) -> Result<(), StoreError> {
     save_attachment(db, row, message.attachment.as_ref())?;
-    save_quote(db, row, message.quote.as_ref())
+    save_quote(db, row, message.quote.as_ref())?;
+    receipts::save_mentions(db, row, &message.mentions)
 }
 
 pub(crate) fn index_text(db: &Connection, row: i64, body: &str) -> Result<(), StoreError> {
@@ -397,6 +407,7 @@ pub(crate) fn insert_outgoing(
     index_text(db, row, &content.body)?;
     save_attachment(db, row, content.attachment.as_ref())?;
     save_quote(db, row, content.quote.as_ref())?;
+    receipts::save_mentions(db, row, &content.mentions)?;
     set_latest(db, conversation, row, ts_ms, &content.body)?;
     Ok(row)
 }
@@ -448,16 +459,17 @@ pub(crate) fn window(
     let rows = query.query_map(params![conversation, ts_ms, row, as_limit(limit)], read_row)?;
     let mut rows: Vec<_> = rows.collect::<Result<_, _>>()?;
     rows.reverse();
-    add_reactions(db, conversation, &mut rows)?;
+    add_details(db, conversation, &mut rows)?;
     Ok(rows)
 }
 
-fn add_reactions(
+fn add_details(
     db: &Connection,
     conversation: i64,
     rows: &mut [MessageRow],
 ) -> Result<(), StoreError> {
     for row in rows {
+        row.mentions = receipts::mentions_of(db, row.local_id)?;
         if let Some(server_id) = &row.server_id {
             row.reactions = reactions::of(db, conversation, server_id)?;
         }
@@ -475,9 +487,10 @@ pub(crate) fn one(
         .prepare_cached(&query)?
         .query_row([row], read_row)
         .optional()?;
-    let Some(message) = found else {
+    let Some(mut message) = found else {
         return Ok(None);
     };
+    message.mentions = receipts::mentions_of(db, row)?;
     Ok(Some((conversation_of(db, row)?, message)))
 }
 
@@ -493,6 +506,19 @@ pub(crate) fn by_server_id(
     let mut query = db.prepare_cached(&query)?;
     let found = query.query_row(params![conversation, server_id], read_row);
     Ok(found.optional()?)
+}
+
+pub(crate) fn latest_incoming(
+    db: &Connection,
+    id: &ConversationId,
+) -> Result<Option<MessageRow>, StoreError> {
+    let Some(conversation) = find(db, id)? else {
+        return Ok(None);
+    };
+    let query = select("messages m")
+        + "WHERE m.conversation = ?1 AND m.outgoing = 0 ORDER BY m.ts_ms DESC, m.id DESC LIMIT 1";
+    let mut query = db.prepare_cached(&query)?;
+    Ok(query.query_row([conversation], read_row).optional()?)
 }
 
 fn conversation_of(db: &Connection, row: i64) -> Result<ConversationId, StoreError> {
@@ -513,6 +539,15 @@ pub(crate) fn mark_recalled(db: &Connection, row: i64) -> Result<(), StoreError>
     db.prepare_cached("UPDATE messages SET recalled = 1 WHERE id = ?1")?
         .execute([row])?;
     Ok(())
+}
+
+/// Replaces the attachment of a message of ours, once the server has told its addresses.
+pub(crate) fn set_attachment(
+    db: &Connection,
+    row: i64,
+    attachment: &Attachment,
+) -> Result<(), StoreError> {
+    save_attachment(db, row, Some(attachment))
 }
 
 /// Removes a message here for good. Returns where it was, or `None` if there is no such message.
@@ -540,14 +575,44 @@ pub(crate) fn hide(db: &Connection, row: i64) -> Result<Option<ConversationId>, 
 pub(crate) fn search(
     db: &Connection,
     expression: &str,
+    within: Option<&ConversationId>,
     limit: usize,
-) -> Result<Vec<MessageRow>, StoreError> {
+) -> Result<Vec<(ConversationId, MessageRow)>, StoreError> {
+    let within = match within {
+        Some(id) => match find(db, id)? {
+            Some(conversation) => Some(conversation),
+            None => return Ok(Vec::new()),
+        },
+        None => None,
+    };
     let mut query = db.prepare_cached(
         &(select("messages_text t JOIN messages m ON m.id = t.rowid")
-            + "WHERE messages_text MATCH ?1 ORDER BY m.ts_ms DESC, m.id DESC LIMIT ?2"),
+            + "WHERE messages_text MATCH ?1 AND m.recalled = 0 AND (?2 IS NULL OR m.conversation = ?2)
+               ORDER BY m.ts_ms DESC, m.id DESC LIMIT ?3"),
     )?;
-    let rows = query.query_map(params![expression, as_limit(limit)], read_row)?;
-    Ok(rows.collect::<Result<_, _>>()?)
+    let rows = query.query_map(params![expression, within, as_limit(limit)], read_row)?;
+    let rows: Vec<MessageRow> = rows.collect::<Result<_, _>>()?;
+    rows.into_iter()
+        .map(|row| Ok((conversation_of(db, row.local_id)?, row)))
+        .collect()
+}
+
+pub(crate) fn window_around(
+    db: &Connection,
+    id: &ConversationId,
+    row: i64,
+    limit: usize,
+) -> Result<Vec<MessageRow>, StoreError> {
+    let ts_ms: Option<i64> = db
+        .prepare_cached("SELECT ts_ms FROM messages WHERE id = ?1")?
+        .query_row([row], |row| row.get(0))
+        .optional()?;
+    let Some(ts_ms) = ts_ms else {
+        return Ok(Vec::new());
+    };
+    let mut rows = window(db, id, Some((ts_ms, row)), limit / 2)?;
+    rows.extend(window_after(db, id, (ts_ms, row - 1), limit - limit / 2)?);
+    Ok(rows)
 }
 
 pub(crate) fn raw(db: &Connection, row: i64) -> Result<Option<String>, StoreError> {
@@ -567,8 +632,8 @@ fn read_row(row: &Row<'_>) -> rusqlite::Result<MessageRow> {
         sender_name: row.get(4)?,
         body: row.get(5)?,
         kind: kind_from(row.get(6)?),
-        attachment: content::read_attachment(row, 11)?,
-        quote: content::read_quote(row, 11)?,
+        attachment: content::read_attachment(row, 13)?,
+        quote: content::read_quote(row, 13)?,
         reactions: Vec::new(),
         ts_ms: row.get(7)?,
         outgoing: row.get(8)?,
@@ -579,6 +644,13 @@ fn read_row(row: &Row<'_>) -> rusqlite::Result<MessageRow> {
             _ => MessageState::Uncertain,
         },
         recalled: row.get(10)?,
+        sender_avatar: row.get(11)?,
+        reached: match row.get::<_, i64>(12)? {
+            0 => Reached::Server,
+            1 => Reached::Device,
+            _ => Reached::Eyes,
+        },
+        mentions: Vec::new(),
     })
 }
 
@@ -605,7 +677,7 @@ pub(crate) fn window_after(
         read_row,
     )?;
     let mut rows: Vec<_> = rows.collect::<Result<_, _>>()?;
-    add_reactions(db, conversation, &mut rows)?;
+    add_details(db, conversation, &mut rows)?;
     Ok(rows)
 }
 
@@ -636,20 +708,28 @@ pub(crate) fn retry(
             body: message.body,
             attachment: message.attachment,
             quote: message.quote,
+            mentions: message.mentions,
         };
         (id, content)
     }))
 }
 
-pub(crate) fn interrupt_sends(db: &Connection, in_flight: Option<u64>) -> Result<(), StoreError> {
+pub(crate) fn interrupt_sends(db: &Connection, in_flight: &[u64]) -> Result<(), StoreError> {
+    let [uncertain, failed, sending] = [
+        MessageState::Uncertain,
+        MessageState::Failed,
+        MessageState::Sending,
+    ]
+    .map(state_number);
+    for client_id in in_flight {
+        db.execute(
+            "UPDATE messages SET state = ?1 WHERE client_id = ?2 AND server_id IS NULL AND state = ?3",
+            params![uncertain, client_id.cast_signed(), sending],
+        )?;
+    }
     db.execute(
-        "UPDATE messages SET state = iif(client_id IS ?1, ?2, ?3) WHERE server_id IS NULL AND state = ?4",
-        params![
-            in_flight.map(u64::cast_signed),
-            state_number(MessageState::Uncertain),
-            state_number(MessageState::Failed),
-            state_number(MessageState::Sending),
-        ],
+        "UPDATE messages SET state = ?1 WHERE server_id IS NULL AND state = ?2",
+        [failed, sending],
     )?;
     Ok(())
 }

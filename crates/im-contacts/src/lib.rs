@@ -1,6 +1,6 @@
-//! Names of people and groups. For now only what the conversation list needs.
+//! Names of people and groups. For now only what the lists need.
 
-use im_model::{ConversationId, ConversationKind, ErrorCode};
+use im_model::{Contact, ConversationId, ConversationKind, ErrorCode};
 use im_transport::{AuthorizedSession, HttpClient, Method, Service, ServiceError, shape};
 use serde_json::{Map, Value, json};
 
@@ -12,7 +12,7 @@ const NOTES: &str = "Tài liệu của tôi";
 pub async fn fetch_directory(
     http: &HttpClient,
     session: &AuthorizedSession,
-) -> Result<Vec<(ConversationId, String)>, ErrorCode> {
+) -> Result<Vec<Contact>, ErrorCode> {
     let friends = friends(http, session).await.map_err(ErrorCode::from);
     let groups = groups(http, session).await.map_err(ErrorCode::from);
     match (friends, groups) {
@@ -24,12 +24,16 @@ pub async fn fetch_directory(
             let mut named: Vec<_> = [friends, groups].into_iter().flatten().flatten().collect();
             // The service lists the place for one's own notes under changing names, or not at all.
             if let Some(notes) = &session.notes_id {
-                named.retain(|(id, _)| id.remote_id != *notes);
+                named.retain(|contact| contact.id.remote_id != *notes);
                 let id = ConversationId {
                     kind: ConversationKind::Direct,
                     remote_id: notes.clone(),
                 };
-                named.push((id, NOTES.into()));
+                named.push(Contact {
+                    id,
+                    name: NOTES.into(),
+                    avatar: String::new(),
+                });
             }
             Ok(named)
         }
@@ -39,7 +43,7 @@ pub async fn fetch_directory(
 async fn friends(
     http: &HttpClient,
     session: &AuthorizedSession,
-) -> Result<Vec<(ConversationId, String)>, ServiceError> {
+) -> Result<Vec<Contact>, ServiceError> {
     let body = json!({
         "incInvalid": 1, "page": 1, "count": 20000, "avatar_size": 160, "actiontime": 0,
         "imei": session.identity.device_id,
@@ -53,7 +57,11 @@ async fn friends(
         let name = ["displayName", "zaloName"]
             .iter()
             .find_map(|key| text(&friend[key]))?;
-        Some((id(ConversationKind::Direct, &friend["userId"])?, name))
+        Some(Contact {
+            id: id(ConversationKind::Direct, &friend["userId"])?,
+            name,
+            avatar: text(&friend["avatar"]).unwrap_or_default(),
+        })
     });
     let named: Vec<_> = named.collect();
     log::info!("friends: {}, {} with names", shape(&data), named.len());
@@ -63,7 +71,7 @@ async fn friends(
 async fn groups(
     http: &HttpClient,
     session: &AuthorizedSession,
-) -> Result<Vec<(ConversationId, String)>, ServiceError> {
+) -> Result<Vec<Contact>, ServiceError> {
     let list = http
         .call(
             session,
@@ -98,7 +106,11 @@ async fn groups(
         for (group, info) in data["gridInfoMap"].as_object().into_iter().flatten() {
             let group = json!(group);
             if let (false, Some(name)) = (left.contains(&group), text(&info["name"])) {
-                named.extend(id(ConversationKind::Group, &group).map(|id| (id, name)));
+                named.extend(id(ConversationKind::Group, &group).map(|id| Contact {
+                    id,
+                    name,
+                    avatar: text(&info["avt"]).unwrap_or_default(),
+                }));
             }
         }
     }
@@ -116,4 +128,50 @@ fn id(kind: ConversationKind, value: &Value) -> Option<ConversationId> {
         value => text(value)?,
     };
     (remote_id != "0").then_some(ConversationId { kind, remote_id })
+}
+
+/// Everyone in a group, with the names under which they are known to us.
+pub async fn fetch_members(
+    http: &HttpClient,
+    session: &AuthorizedSession,
+    group: &str,
+) -> Result<Vec<Contact>, ErrorCode> {
+    let body = json!({
+        "gridVerMap": json!({group: 0}).to_string(), "imei": session.identity.device_id,
+    });
+    let path = "/api/group/getmg-v2";
+    let data = http
+        .call(session, Service::Group, Method::Post, path, Some(&body))
+        .await?;
+    // Entries are "<user>_<version of the profile>".
+    let entries = data["gridInfoMap"][group]["memVerList"].as_array();
+    let users: Vec<_> = entries
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| entry.as_str()?.split('_').next())
+        .filter(|user| !user.is_empty())
+        .collect();
+    let mut members = Vec::new();
+    for portion in users.chunks(GROUPS_PER_REQUEST) {
+        let versions: Vec<_> = portion.iter().map(|user| format!("{user}_0")).collect();
+        let body = json!({"friend_pversion_map": versions});
+        let path = "/api/social/group/members";
+        let data = http
+            .call(session, Service::Profile, Method::Post, path, Some(&body))
+            .await?;
+        for user in portion {
+            let profile = &data["profiles"][*user];
+            let names = ["displayName", "zaloName"];
+            let name = names.iter().find_map(|key| text(&profile[key]));
+            members.extend(name.map(|name| Contact {
+                id: ConversationId {
+                    kind: ConversationKind::Direct,
+                    remote_id: (*user).to_owned(),
+                },
+                name,
+                avatar: text(&profile["avatar"]).unwrap_or_default(),
+            }));
+        }
+    }
+    Ok(members)
 }

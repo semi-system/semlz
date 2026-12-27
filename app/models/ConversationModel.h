@@ -17,10 +17,11 @@ class ConversationModel : public RowModel
     Q_PROPERTY(int revision READ revision NOTIFY updated)
 
 public:
-    enum Role { KeyRole = Qt::UserRole, TitleRole, PreviewRole, TimestampRole, TimeRole, UnreadRole };
+    enum Role { KeyRole = Qt::UserRole, TitleRole, PreviewRole, TimestampRole, TimeRole, UnreadRole, AvatarRole };
 
     explicit ConversationModel(CoreClient *core = nullptr, QObject *parent = nullptr);
 
+    CoreClient *core() const { return m_core; }
     QString account() const { return m_account; }
     void setAccount(const QString &account);
 
@@ -28,6 +29,8 @@ public:
 
     // Empty for an unknown key as well as for a conversation without a name.
     Q_INVOKABLE QString titleOf(const QString &key) const;
+    // For an Avatar. Empty if there is no picture.
+    Q_INVOKABLE QString avatarOf(const QString &key) const;
 
     void setRows(const QList<ConversationRow> &rows);
 

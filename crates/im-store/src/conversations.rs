@@ -37,16 +37,20 @@ pub(crate) fn find_or_create(db: &Connection, id: &ConversationId) -> Result<i64
     Ok(db.last_insert_rowid())
 }
 
-pub(crate) fn upsert_titles(
-    db: &Connection,
-    titles: &[(ConversationId, String)],
-) -> Result<(), StoreError> {
+pub(crate) fn upsert_people(db: &Connection, people: &[Contact]) -> Result<(), StoreError> {
     let mut update = db.prepare_cached(
-        "INSERT INTO conversations (kind, remote_id, title) VALUES (?1, ?2, ?3)
-         ON CONFLICT DO UPDATE SET title = excluded.title WHERE title <> excluded.title",
+        "INSERT INTO conversations (kind, remote_id, title, avatar) VALUES (?1, ?2, ?3, ?4)
+         ON CONFLICT DO UPDATE SET title = excluded.title, avatar = excluded.avatar
+         WHERE title <> excluded.title OR avatar <> excluded.avatar",
     )?;
-    for (id, title) in titles {
-        update.execute(params![kind_number(id.kind), id.remote_id, title])?;
+    for person in people {
+        let kind = kind_number(person.id.kind);
+        update.execute(params![
+            kind,
+            person.id.remote_id,
+            person.name,
+            person.avatar
+        ])?;
     }
     Ok(())
 }
@@ -58,7 +62,7 @@ pub(crate) fn mark_read(db: &Connection, id: &ConversationId) -> Result<(), Stor
 pub(crate) fn list(db: &Connection) -> Result<Vec<ConversationSummary>, StoreError> {
     let mut query = db.prepare_cached(
         "SELECT c.kind, c.remote_id, iif(c.title <> '', c.title, c.peer_name), c.preview, c.last_ts_ms,
-                c.unread, m.outgoing, m.sender_name, m.recalled, m.kind
+                c.unread, m.outgoing, m.sender_name, m.recalled, m.kind, c.avatar
          FROM conversations c JOIN messages m ON m.id = c.last_message
          ORDER BY c.last_ts_ms DESC, c.id DESC",
     )?;
@@ -77,14 +81,16 @@ pub(crate) fn list(db: &Connection) -> Result<Vec<ConversationSummary>, StoreErr
             preview_sender: row.get(7)?,
             preview_recalled: row.get(8)?,
             preview_kind: crate::content::kind_from(row.get(9)?),
+            avatar: row.get(10)?,
         })
     })?;
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
 pub(crate) fn contacts(db: &Connection) -> Result<Vec<Contact>, StoreError> {
-    let mut query =
-        db.prepare_cached("SELECT kind, remote_id, title FROM conversations WHERE title <> ''")?;
+    let mut query = db.prepare_cached(
+        "SELECT kind, remote_id, title, avatar FROM conversations WHERE title <> ''",
+    )?;
     let rows = query.query_map([], |row| {
         Ok(Contact {
             id: ConversationId {
@@ -92,6 +98,7 @@ pub(crate) fn contacts(db: &Connection) -> Result<Vec<Contact>, StoreError> {
                 remote_id: row.get(1)?,
             },
             name: row.get(2)?,
+            avatar: row.get(3)?,
         })
     })?;
     let mut contacts: Vec<_> = rows.collect::<Result<_, _>>()?;

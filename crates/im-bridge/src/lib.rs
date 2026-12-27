@@ -9,11 +9,15 @@ use std::path::Path;
 use std::sync::{Arc, Once};
 
 use cxx::UniquePtr;
-use im_engine::{Engine, EngineConfig, LoginId, PhoneLogin, RequestId, Waker, keep_log};
-use im_model::{AccountId, ConversationId, ErrorCode};
+use im_engine::{
+    Engine, EngineConfig, Frame, LoginId, PhoneLogin, RequestId, StickerChoice, Waker, keep_log,
+    sticker_url,
+};
+use im_model::{AccountId, ConversationId, ErrorCode, Mention, StickerId};
 
 use convert::{
-    account_item, change_item, contact_item, conversation_item, login_item, message_item, parse_key,
+    account_item, change_item, contact_item, conversation_item, hit_item, login_item, message_item,
+    parse_key,
 };
 
 #[cxx::bridge(namespace = "im::ffi")]
@@ -21,6 +25,8 @@ mod ffi {
     struct ConversationItem {
         key: String,
         title: String,
+        /// The address of a picture, or empty. So for all others.
+        avatar: String,
         preview: String,
         preview_outgoing: bool,
         preview_sender: String,
@@ -33,12 +39,14 @@ mod ffi {
     struct ContactItem {
         key: String,
         name: String,
+        avatar: String,
     }
 
     struct MessageItem {
         local_id: i64,
         sender_id: String,
         sender_name: String,
+        sender_avatar: String,
         body: String,
         ts_ms: i64,
         outgoing: bool,
@@ -49,10 +57,26 @@ mod ffi {
         on_server: bool,
         /// Whether an answer can name it.
         answerable: bool,
+        reached: Reached,
+        mentions: Vec<MentionItem>,
         attachment: AttachmentItem,
         /// `id` is empty if nothing is quoted.
         quote: QuoteItem,
         reactions: Vec<ReactionItem>,
+    }
+
+    enum Reached {
+        Server,
+        Device,
+        Eyes,
+    }
+
+    /// Positions count UTF-16 units, as Qt does.
+    struct MentionItem {
+        /// Empty for everyone.
+        user_id: String,
+        start: u32,
+        length: u32,
     }
 
     enum MessageKind {
@@ -150,10 +174,16 @@ mod ffi {
         Conversations,
         Contacts,
         Messages,
+        /// Someone is writing in the conversation.
+        Typing,
+        /// A transfer has moved on.
+        Progress,
+        /// Files on their way out have moved on.
+        Sending,
         CommandDone,
     }
 
-    /// Fields that do not apply to `kind` are empty. `request` also numbers logins. `error` is 0
+    /// Fields that do not apply to `kind` are empty. `request` also numbers logins and transfers. `error` is 0
     /// on success.
     struct ChangeItem {
         kind: ChangeKind,
@@ -161,6 +191,59 @@ mod ffi {
         conversation: String,
         request: u64,
         error: u8,
+    }
+
+    /// Rows from top to bottom, four bytes per pixel, colours multiplied by opacity.
+    /// `width` is 0 if there is no picture.
+    struct PictureItem {
+        width: u32,
+        height: u32,
+        pixels: Vec<u8>,
+    }
+
+    struct StickerPackItem {
+        id: u32,
+        name: String,
+        icon: String,
+    }
+
+    struct StickerItem {
+        id: u32,
+        category: u32,
+        style: u32,
+        /// Of its picture.
+        url: String,
+    }
+
+    struct HitItem {
+        conversation: String,
+        local_id: i64,
+        sender_name: String,
+        outgoing: bool,
+        kind: MessageKind,
+        body: String,
+        ts_ms: i64,
+    }
+
+    /// Which stickers to load.
+    enum StickerSource {
+        Recent,
+        Pack,
+        Words,
+    }
+
+    /// In pixels. 0 does not limit.
+    struct FrameItem {
+        width: u32,
+        height: u32,
+        fill: bool,
+        radius: u32,
+    }
+
+    struct TransferItem {
+        done: u64,
+        /// 0 if nobody knows.
+        all: u64,
     }
 
     enum TestHook {
@@ -202,13 +285,48 @@ mod ffi {
             conversation: &str,
             text: &str,
             reply_to: i64,
+            mentions: Vec<MentionItem>,
         ) -> u64;
+        /// `paths` are files on this machine. All of them or none.
+        fn send_files(
+            self: &Core,
+            account: &str,
+            conversation: &str,
+            paths: Vec<String>,
+            words: &str,
+        ) -> u64;
+        /// How far the file of a message has got. `all` is 0 if it is not on its way.
+        fn sending_progress(self: &Core, account: &str, local_id: i64) -> TransferItem;
+        fn cancel_sending(self: &Core, account: &str, local_id: i64);
+        fn send_sticker(
+            self: &Core,
+            account: &str,
+            conversation: &str,
+            id: u32,
+            category: u32,
+            style: u32,
+        ) -> u64;
+        fn load_sticker_packs(self: &Core, account: &str) -> u64;
+        fn take_sticker_packs(self: &Core, request: u64) -> Vec<StickerPackItem>;
+        /// `pack` and `words` are used if `source` says so.
+        fn load_stickers(
+            self: &Core,
+            account: &str,
+            source: StickerSource,
+            pack: u32,
+            words: &str,
+        ) -> u64;
+        fn take_stickers(self: &Core, request: u64) -> Vec<StickerItem>;
         /// An empty `icon` takes back all of our reactions.
         fn react(self: &Core, account: &str, local_id: i64, icon: &str) -> u64;
         fn recall(self: &Core, account: &str, local_id: i64) -> u64;
         fn hide(self: &Core, account: &str, local_id: i64) -> u64;
         fn retry_send(self: &Core, account: &str, local_id: i64) -> u64;
-        fn mark_read(self: &Core, account: &str, conversation: &str) -> u64;
+        /// `tell` lets the others know that we have seen their messages.
+        fn mark_read(self: &Core, account: &str, conversation: &str, tell: bool) -> u64;
+        fn tell_typing(self: &Core, account: &str, conversation: &str) -> u64;
+        fn load_members(self: &Core, account: &str, group: &str) -> u64;
+        fn take_members(self: &Core, request: u64) -> Vec<ContactItem>;
         fn sign_out(self: &Core, account: &str) -> u64;
         fn reopen(self: &Core, account: &str) -> u64;
         fn delete_data(self: &Core, account: &str) -> u64;
@@ -217,7 +335,22 @@ mod ffi {
         fn contacts(self: &Core, account: &str) -> Vec<ContactItem>;
         fn message_window(self: &Core, account: &str, conversation: &str) -> Vec<MessageItem>;
         fn take_changes(self: &Core) -> Vec<ChangeItem>;
+        fn load_picture(self: &Core, account: &str, url: &str, frame: FrameItem) -> u64;
+        fn take_picture(self: &Core, request: u64) -> PictureItem;
+        fn save_file(self: &Core, account: &str, url: &str, folder: &str, name: &str) -> u64;
+        /// Empty if there is none.
+        fn take_path(self: &Core, request: u64) -> String;
+        fn progress(self: &Core, request: u64) -> TransferItem;
+        fn cancel(self: &Core, request: u64);
         fn open_conversation(self: &Core, account: &str, conversation: &str) -> u64;
+        /// Like `open_conversation`, but at a certain message.
+        fn open_at(self: &Core, account: &str, conversation: &str, local_id: i64) -> u64;
+        /// `within` is a conversation, or empty for all.
+        fn search(self: &Core, account: &str, words: &str, within: &str) -> u64;
+        fn take_hits(self: &Core, request: u64) -> Vec<HitItem>;
+        fn measure_pictures(self: &Core, account: &str) -> u64;
+        fn take_size(self: &Core, request: u64) -> u64;
+        fn clear_pictures(self: &Core, account: &str) -> u64;
         fn load_older(self: &Core, account: &str, conversation: &str) -> u64;
         fn load_newer(self: &Core, account: &str, conversation: &str) -> u64;
         fn run_test_hook(self: &Core, hook: TestHook) -> u64;
@@ -342,11 +475,118 @@ impl Core {
         guard(|| self.engine.cancel_login(id));
     }
 
-    fn send_text(&self, account: &str, conversation: &str, text: &str, reply_to: i64) -> RequestId {
+    fn send_text(
+        &self,
+        account: &str,
+        conversation: &str,
+        text: &str,
+        reply_to: i64,
+        mentions: Vec<ffi::MentionItem>,
+    ) -> RequestId {
+        let mentions = mentions.into_iter().map(|mention| Mention {
+            user_id: mention.user_id,
+            start: mention.start,
+            length: mention.length,
+        });
+        let mentions = mentions.collect();
         let reply_to = Some(reply_to).filter(|id| *id != 0);
         self.command(account, conversation, |engine, account, id| {
-            engine.send_text(account, id, text.to_owned(), reply_to)
+            engine.send_text(account, id, text.to_owned(), reply_to, mentions)
         })
+    }
+
+    fn send_files(
+        &self,
+        account: &str,
+        conversation: &str,
+        paths: Vec<String>,
+        words: &str,
+    ) -> RequestId {
+        self.command(account, conversation, |engine, account, id| {
+            let paths = paths.into_iter().map(Into::into).collect();
+            engine.send_files(account, id, paths, words.to_owned())
+        })
+    }
+
+    fn sending_progress(&self, account: &str, local_id: i64) -> ffi::TransferItem {
+        let progress = guard(|| {
+            self.engine
+                .sending_progress(&account.parse().ok()?, local_id)
+        });
+        let (done, all) = progress.flatten().unwrap_or_default();
+        ffi::TransferItem { done, all }
+    }
+
+    fn cancel_sending(&self, account: &str, local_id: i64) {
+        guard(|| {
+            if let Ok(account) = account.parse() {
+                self.engine.cancel_sending(&account, local_id);
+            }
+        });
+    }
+
+    fn send_sticker(
+        &self,
+        account: &str,
+        conversation: &str,
+        id: u32,
+        category: u32,
+        style: u32,
+    ) -> RequestId {
+        let sticker = StickerId {
+            id,
+            category,
+            style,
+        };
+        self.command(account, conversation, |engine, account, to| {
+            engine.send_sticker(account, to, sticker)
+        })
+    }
+
+    fn load_sticker_packs(&self, account: &str) -> RequestId {
+        self.account_command(account, Engine::load_sticker_packs)
+    }
+
+    fn take_sticker_packs(&self, request: RequestId) -> Vec<ffi::StickerPackItem> {
+        let packs = guard(|| self.engine.take_sticker_packs(request)).flatten();
+        let packs = packs.unwrap_or_default().into_iter();
+        packs
+            .map(|pack| ffi::StickerPackItem {
+                id: pack.id,
+                name: pack.name,
+                icon: pack.icon,
+            })
+            .collect()
+    }
+
+    fn load_stickers(
+        &self,
+        account: &str,
+        source: ffi::StickerSource,
+        pack: u32,
+        words: &str,
+    ) -> RequestId {
+        let choice = match source {
+            ffi::StickerSource::Pack => StickerChoice::Pack(pack),
+            ffi::StickerSource::Words => StickerChoice::Words(words.to_owned()),
+            _ => StickerChoice::Recent,
+        };
+        self.account_command(account, |engine, account| {
+            engine.load_stickers(account, choice)
+        })
+    }
+
+    fn take_stickers(&self, request: RequestId) -> Vec<ffi::StickerItem> {
+        let stickers = guard(|| self.engine.take_stickers(request)).flatten();
+        let stickers = stickers.unwrap_or_default().into_iter();
+        stickers
+            .map(|sticker| ffi::StickerItem {
+                id: sticker.id,
+                category: sticker.category,
+                style: sticker.style,
+                url: sticker_url(sticker.id),
+            })
+            .collect()
     }
 
     fn react(&self, account: &str, local_id: i64, icon: &str) -> RequestId {
@@ -369,8 +609,29 @@ impl Core {
         })
     }
 
-    fn mark_read(&self, account: &str, conversation: &str) -> RequestId {
-        self.command(account, conversation, Engine::mark_read)
+    fn mark_read(&self, account: &str, conversation: &str, tell: bool) -> RequestId {
+        self.command(account, conversation, |engine, account, id| {
+            engine.mark_read(account, id, tell)
+        })
+    }
+
+    fn tell_typing(&self, account: &str, conversation: &str) -> RequestId {
+        self.command(account, conversation, Engine::tell_typing)
+    }
+
+    fn load_members(&self, account: &str, group: &str) -> RequestId {
+        self.account_command(account, |engine, account| {
+            engine.load_members(account, group)
+        })
+    }
+
+    fn take_members(&self, request: RequestId) -> Vec<ffi::ContactItem> {
+        let members = guard(|| self.engine.take_members(request)).flatten();
+        members
+            .unwrap_or_default()
+            .iter()
+            .map(contact_item)
+            .collect()
     }
 
     fn sign_out(&self, account: &str) -> RequestId {
@@ -440,6 +701,51 @@ impl Core {
         .unwrap_or_default()
     }
 
+    fn load_picture(&self, account: &str, url: &str, frame: ffi::FrameItem) -> RequestId {
+        let frame = Frame {
+            width: frame.width,
+            height: frame.height,
+            fill: frame.fill,
+            radius: frame.radius,
+        };
+        self.account_command(account, |engine, account| {
+            engine.load_picture(account, url, frame)
+        })
+    }
+
+    fn take_picture(&self, request: RequestId) -> ffi::PictureItem {
+        let picture = guard(|| self.engine.take_picture(request)).flatten();
+        let (width, height, pixels) =
+            picture.map_or_else(Default::default, |p| (p.width, p.height, p.pixels));
+        ffi::PictureItem {
+            width,
+            height,
+            pixels,
+        }
+    }
+
+    fn save_file(&self, account: &str, url: &str, folder: &str, name: &str) -> RequestId {
+        self.account_command(account, |engine, account| {
+            engine.save_file(account, url, Path::new(folder), name)
+        })
+    }
+
+    fn take_path(&self, request: RequestId) -> String {
+        let path = guard(|| self.engine.take_path(request)).flatten();
+        path.map(|path| path.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    }
+
+    fn progress(&self, request: RequestId) -> ffi::TransferItem {
+        let progress = guard(|| self.engine.progress(request)).flatten();
+        let (done, all) = progress.unwrap_or_default();
+        ffi::TransferItem { done, all }
+    }
+
+    fn cancel(&self, request: RequestId) {
+        guard(|| self.engine.cancel(request));
+    }
+
     fn take_changes(&self) -> Vec<ffi::ChangeItem> {
         guard(|| {
             self.engine
@@ -453,6 +759,37 @@ impl Core {
 
     fn open_conversation(&self, account: &str, conversation: &str) -> RequestId {
         self.command(account, conversation, Engine::open_conversation)
+    }
+
+    fn open_at(&self, account: &str, conversation: &str, local_id: i64) -> RequestId {
+        self.command(account, conversation, |engine, account, id| {
+            engine.open_at(account, id, local_id)
+        })
+    }
+
+    fn search(&self, account: &str, words: &str, within: &str) -> RequestId {
+        self.account_command(account, |engine, account| {
+            engine.search(account, words, parse_key(within).as_ref())
+        })
+    }
+
+    fn take_hits(&self, request: RequestId) -> Vec<ffi::HitItem> {
+        let hits = guard(|| self.engine.take_hits(request)).flatten();
+        let hits = hits.unwrap_or_default().into_iter();
+        hits.map(hit_item).collect()
+    }
+
+    fn measure_pictures(&self, account: &str) -> RequestId {
+        self.account_command(account, Engine::measure_pictures)
+    }
+
+    fn take_size(&self, request: RequestId) -> u64 {
+        let size = guard(|| self.engine.take_size(request)).flatten();
+        size.unwrap_or_default()
+    }
+
+    fn clear_pictures(&self, account: &str) -> RequestId {
+        self.account_command(account, Engine::clear_pictures)
     }
 
     fn load_older(&self, account: &str, conversation: &str) -> RequestId {

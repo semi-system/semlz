@@ -1,0 +1,139 @@
+import QtQuick
+
+// One picture in its own proportions, or several side by side.
+Item {
+    id: grid
+
+    // As from MessageModel: `localId`, `source`, `width` and `height`.
+    property var pictures: []
+    property real room
+    property bool sticker
+    property bool video
+    property string duration
+    // While the pictures are being sent, otherwise negative.
+    property real progress: -1
+    signal stopChosen()
+    signal opened(var localId)
+    signal menuAsked(var localId, real x, real y)
+
+    readonly property int gap: 4
+    readonly property int columns: pictures.length === 1 ? 1 : pictures.length === 2 || pictures.length === 4 ? 2 : 3
+    readonly property real tile: Math.min(columns === 2 ? 170 : 130, (room - gap * (columns - 1)) / columns)
+    // The place is taken before the picture is there, so that nothing moves when it arrives.
+    readonly property size single: {
+        const picture = pictures[0];
+        if (sticker)
+            return Qt.size(130, 130);
+        if (!picture?.width || !picture.height)
+            return Qt.size(240, 240);
+        const scale = Math.min(1, Math.min(room, 340) / picture.width, 360 / picture.height);
+        return Qt.size(Math.max(110, Math.round(picture.width * scale)), Math.max(80, Math.round(picture.height * scale)));
+    }
+
+    implicitWidth: columns === 1 ? single.width : columns * tile + (columns - 1) * gap
+    implicitHeight: columns === 1 ? single.height : Math.ceil(pictures.length / columns) * (tile + gap) - gap
+
+    Repeater {
+        model: grid.pictures
+
+        Item {
+            id: place
+            required property var modelData
+            required property int index
+
+            x: (index % grid.columns) * (grid.tile + grid.gap)
+            y: Math.floor(index / grid.columns) * (grid.tile + grid.gap)
+            width: grid.columns === 1 ? grid.single.width : grid.tile
+            height: grid.columns === 1 ? grid.single.height : grid.tile
+
+            Rectangle {
+                anchors.fill: parent
+                visible: !grid.sticker && picture.status !== Image.Ready
+                radius: 12
+                color: Theme.field
+            }
+            Image {
+                id: picture
+
+                readonly property real sharp: Screen.devicePixelRatio
+                property int attempt: 0
+
+                anchors.fill: parent
+                source: place.modelData.source
+                        ? place.modelData.source + (grid.sticker ? "?" : "?fill&radius=" + Math.round(12 * sharp)) + (attempt ? "&again=" + attempt : "")
+                        : ""
+                sourceSize: Qt.size(Math.round(width * sharp), Math.round(height * sharp))
+                fillMode: grid.sticker ? Image.PreserveAspectFit : Image.Stretch
+                opacity: status === Image.Ready ? 1 : 0
+                Behavior on opacity { NumberAnimation { duration: 120 } }
+            }
+            Text {
+                anchors.centerIn: parent
+                width: parent.width - 16
+                visible: picture.status === Image.Error
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
+                text: "Không tải được ảnh. Bấm để thử lại."
+                color: Theme.dim
+                font.pixelSize: 12
+            }
+            Rectangle {
+                visible: grid.video
+                anchors.centerIn: parent
+                width: 48
+                height: 48
+                radius: 24
+                color: "#99000000"
+
+                Icon {
+                    anchors.centerIn: parent
+                    anchors.horizontalCenterOffset: 1
+                    name: "play"
+                    color: "#ffffff"
+                }
+            }
+            Rectangle {
+                visible: grid.video && grid.duration !== ""
+                anchors { right: parent.right; bottom: parent.bottom; margins: 8 }
+                width: length.implicitWidth + 12
+                height: 20
+                radius: 10
+                color: "#99000000"
+
+                Text {
+                    id: length
+                    anchors.centerIn: parent
+                    text: grid.duration
+                    color: "#ffffff"
+                    font.pixelSize: 12
+                }
+            }
+            HoverHandler {
+                enabled: !grid.sticker
+                cursorShape: Qt.PointingHandCursor
+            }
+            TapHandler {
+                enabled: !grid.sticker
+                onTapped: {
+                    if (picture.status === Image.Error)
+                        ++picture.attempt;
+                    else
+                        grid.opened(place.modelData.localId);
+                }
+            }
+            TapHandler {
+                acceptedButtons: Qt.RightButton
+                onTapped: point => grid.menuAsked(place.modelData.localId, place.x + point.position.x, place.y + point.position.y)
+            }
+        }
+    }
+
+    Loader {
+        active: grid.progress >= 0
+        anchors.centerIn: parent
+        sourceComponent: SendingRing {
+            progress: grid.progress
+            onClicked: grid.stopChosen()
+        }
+    }
+}

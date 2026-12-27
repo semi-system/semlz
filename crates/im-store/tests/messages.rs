@@ -1,6 +1,6 @@
 mod common;
 
-use common::{direct, echo, fixture, group, message, text};
+use common::{direct, echo, fixture, group, message, person, text};
 use im_model::{MessageKind, MessageState};
 use im_store::{Cursor, IncomingMessage, Recalled};
 
@@ -239,9 +239,9 @@ async fn conversations_show_the_latest_message_first() {
     ];
     f.store.apply(batch, None).await.unwrap();
     f.store
-        .upsert_titles(vec![
-            (group("9"), "Nhóm Thử".into()),
-            (direct("8"), "Chưa nhắn".into()),
+        .upsert_people(vec![
+            person(group("9"), "Nhóm Thử"),
+            person(direct("8"), "Chưa nhắn"),
         ])
         .await
         .unwrap();
@@ -420,12 +420,12 @@ async fn search_ignores_accents_and_case() {
     ];
     f.store.apply(batch, None).await.unwrap();
     let found = |query: &'static str| {
-        let rows = f.store.search(query, 10);
+        let rows = f.store.search(query, None, 10);
         async move {
             rows.await
                 .unwrap()
                 .into_iter()
-                .map(|r| r.server_id.unwrap())
+                .map(|r| r.1.server_id.unwrap())
                 .collect::<Vec<_>>()
         }
     };
@@ -457,11 +457,11 @@ async fn search_survives_any_input() {
         "👍",
     ] {
         f.store
-            .search(query, 10)
+            .search(query, None, 10)
             .await
             .unwrap_or_else(|e| panic!("{query:?}: {e}"));
     }
-    assert_eq!(f.store.search("a or", 10).await.unwrap().len(), 1);
+    assert_eq!(f.store.search("a or", None, 10).await.unwrap().len(), 1);
 }
 
 #[tokio::test]
@@ -531,7 +531,7 @@ async fn interrupted_sends_can_be_marked_while_open() {
         .insert_outgoing(&a, 1, &text("Chào"), 5)
         .await
         .unwrap();
-    f.store.interrupt_sends(Some(1)).await.unwrap();
+    f.store.interrupt_sends(vec![1]).await.unwrap();
     assert_eq!(
         f.store.window(&a, None, 1).await.unwrap()[0].state,
         MessageState::Uncertain
@@ -770,7 +770,7 @@ async fn what_never_left_this_computer_has_failed() {
             .await
             .unwrap();
     }
-    f.store.interrupt_sends(Some(2)).await.unwrap();
+    f.store.interrupt_sends(vec![2]).await.unwrap();
     let rows = f.store.window(&a, None, 10).await.unwrap();
     assert_eq!(
         rows.iter().map(|r| r.state).collect::<Vec<_>>(),
@@ -791,8 +791,8 @@ async fn contacts_are_sorted_by_given_name() {
         ("3", "đức"),
         ("4", "Lê An"),
     ];
-    let titles = names.map(|(id, name)| (direct(id), name.to_owned()));
-    f.store.upsert_titles(titles.into()).await.unwrap();
+    let titles = names.map(|(id, name)| person(direct(id), name));
+    f.store.upsert_people(titles.into()).await.unwrap();
     let contacts = f.store.contacts().await.unwrap();
     let order: Vec<_> = contacts.iter().map(|c| &*c.name).collect();
     assert_eq!(order, ["Lê An", "Đỗ Ngọc Ánh", "đức", "Trần Thị Yến"]);

@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import QtQuick.Dialogs
 
 Rectangle {
     id: view
@@ -15,7 +16,14 @@ Rectangle {
         const key = messages.conversationKey;
         return conversations.titleOf(key) || contacts.nameOf(key) || Theme.unnamed;
     }
+    readonly property string face: {
+        conversations.revision;
+        contacts.revision;
+        const key = messages.conversationKey;
+        return contacts.avatarOf(key) || conversations.avatarOf(key);
+    }
     readonly property bool atPeople: rail.section === "people"
+    readonly property bool atSettings: rail.section === "settings"
     readonly property bool chosen: messages.conversationKey !== ""
     readonly property bool signedOut: accounts.status === AccountController.Expired
     readonly property bool ended: signedOut || accounts.status === AccountController.Unavailable
@@ -24,12 +32,42 @@ Rectangle {
     // The person ended the session and does not want to see the messages now.
     signal signedOutHere()
 
+    // Shows what is about to be sent to the open conversation.
+    function offerFiles(urls) {
+        const files = messages.describeFiles(urls);
+        if (files.length === 0 || !composer.ready)
+            return;
+        if (sending.active)
+            sending.item.files = sending.item.files.concat(files.filter(file => !sending.item.files.some(known => known.path === file.path)));
+        else
+            sending.setSource("SendDialog.qml", { files: files, to: title, visible: true });
+        sending.active = true;
+    }
+    readonly property bool finding: !atPeople && (search.text.trim() !== "" || search.within !== "")
+    function endSearch() {
+        search.clear();
+        search.within = "";
+        contacts.filter = "";
+    }
+    // The list of people has a filter of its own.
+    onAtPeopleChanged: endSearch()
+    function chooseFiles(picturesOnly) {
+        chooser.picturesOnly = picturesOnly;
+        chooser.active = true;
+        chooser.item.open();
+    }
+
     color: Theme.window
 
     Binding {
+        view.messages.tellSeen: Preferences.tellSeen
+        view.messages.tellTyping: Preferences.tellTyping
+        view.messages.recalledStyle: Preferences.recalled
+    }
+    Binding {
         target: view.messages
         property: "reading"
-        value: view.chosen && view.Window.active
+        value: view.chosen && !view.atSettings && view.Window.active
     }
     Rail {
         id: rail
@@ -44,24 +82,62 @@ Rectangle {
 
     Rectangle {
         id: sidebar
+        visible: !view.atSettings
         x: rail.width
         width: Math.min(320, (parent.width - rail.width) * 0.42)
         height: parent.height
         color: Theme.sidebar
 
-        Text {
+        Item {
             id: heading
-            x: 20
+            width: parent.width
             height: 64
-            verticalAlignment: Text.AlignVCenter
-            text: view.atPeople ? "Bạn bè" : "Tin nhắn"
-            color: Theme.text
-            font { pixelSize: 20; weight: Font.DemiBold }
+
+            TextInputField {
+                id: search
+                objectName: "search"
+                visible: !view.atPeople
+                anchors { left: parent.left; right: parent.right; leftMargin: 12; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                implicitHeight: 38
+                placeholderText: "Tìm kiếm"
+                Accessible.name: placeholderText
+                // The conversation to look in, or empty for all.
+                property string within
+                onTextEdited: view.contacts.filter = text
+                Keys.onEscapePressed: view.endSearch()
+            }
+            Text {
+                visible: view.atPeople
+                x: 20
+                height: parent.height
+                verticalAlignment: Text.AlignVCenter
+                text: "Bạn bè"
+                color: Theme.text
+                font { pixelSize: 20; weight: Font.DemiBold }
+            }
+        }
+        Loader {
+            id: results
+            anchors.fill: conversationList
+            active: view.finding
+            sourceComponent: SearchResults {
+                contacts: view.contacts
+                conversations: view.conversations
+                words: search.text
+                within: search.within
+                withinName: view.title
+                onChosen: key => {
+                    view.endSearch();
+                    view.messages.conversationKey = key;
+                }
+                onMessageChosen: (key, localId) => view.messages.openAt(key, localId)
+                onEverywhereChosen: search.within = ""
+            }
         }
         ConversationList {
             id: conversationList
             objectName: "conversations"
-            visible: !view.atPeople
+            visible: !view.atPeople && !view.finding
             anchors { left: parent.left; right: parent.right; top: heading.bottom; bottom: parent.bottom }
             model: view.conversations
             currentKey: view.messages.conversationKey
@@ -81,7 +157,7 @@ Rectangle {
             anchors.centerIn: parent
             width: parent.width - 40
             spacing: 14
-            visible: !view.atPeople && conversationList.count === 0 && view.accounts.complete
+            visible: conversationList.visible && conversationList.count === 0 && view.accounts.complete
 
             Text {
                 width: parent.width
@@ -101,7 +177,7 @@ Rectangle {
         }
         Skeleton {
             anchors.fill: conversationList
-            waiting: !view.atPeople && conversationList.count === 0 && !view.accounts.complete && !view.ended
+            waiting: conversationList.visible && conversationList.count === 0 && !view.accounts.complete && !view.ended
         }
         Rectangle {
             anchors.right: parent.right
@@ -111,7 +187,16 @@ Rectangle {
         }
     }
 
+    Loader {
+        anchors { left: rail.right; right: parent.right; top: parent.top; bottom: parent.bottom }
+        active: view.atSettings
+        sourceComponent: SettingsView {
+            accounts: view.accounts
+            messages: view.messages
+        }
+    }
     Item {
+        visible: !view.atSettings
         anchors { left: sidebar.right; right: parent.right; top: parent.top; bottom: parent.bottom }
 
         StatusBanner {
@@ -145,14 +230,36 @@ Rectangle {
                     width: 42
                     height: 42
                     name: view.title
+                    source: view.face
                 }
                 Text {
-                    anchors { left: parent.left; leftMargin: 72; right: parent.right; rightMargin: 20; verticalCenter: parent.verticalCenter }
+                    id: name
+                    anchors { left: parent.left; leftMargin: 72; right: seek.left; rightMargin: 12; verticalCenter: parent.verticalCenter; verticalCenterOffset: view.messages.typing ? -9 : 0 }
                     text: view.title
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
                     color: Theme.text
                     font { pixelSize: 17; weight: Font.DemiBold }
+                }
+                Text {
+                    objectName: "typing"
+                    visible: view.messages.typing
+                    anchors { left: name.left; top: name.bottom }
+                    text: "Đang nhập…"
+                    color: Theme.dim
+                    font.pixelSize: 13
+                }
+                IconButton {
+                    id: seek
+                    objectName: "searchHere"
+                    anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
+                    drawing: "search"
+                    text: "Tìm trong cuộc trò chuyện này"
+                    onClicked: {
+                        rail.section = "chats";
+                        search.within = view.messages.conversationKey;
+                        search.forceActiveFocus();
+                    }
                 }
                 Rectangle {
                     anchors.bottom: parent.bottom
@@ -178,6 +285,13 @@ Rectangle {
                     hideQuestion.item.open();
                 }
                 onLinkChosen: url => Qt.openUrlExternally(url)
+                onPictureChosen: localId => {
+                    viewer.pictures = view.messages.allPictures();
+                    viewer.start = viewer.pictures.findIndex(picture => picture.localId === localId);
+                    viewer.active = viewer.start >= 0;
+                }
+                onFileChosen: localId => view.messages.saveFile(localId)
+                onStopChosen: localId => view.messages.stopSending(localId)
                 onCheckChosen: localId => {
                     checkQuestion.localId = localId;
                     checkQuestion.active = true;
@@ -196,6 +310,31 @@ Rectangle {
                 messages: true
                 waiting: list.count === 0 && view.messages.loading
             }
+            DropArea {
+                id: drop
+                anchors.fill: parent
+                enabled: composer.ready
+                keys: ["text/uri-list"]
+                onDropped: drop => view.offerFiles(drop.urls)
+            }
+            Loader {
+                active: drop.containsDrag
+                anchors { fill: parent; margins: 12 }
+                z: 5
+                sourceComponent: Rectangle {
+                    radius: 16
+                    color: Theme.dark ? "#e0232a33" : "#e0eef5fd"
+                    border { width: 2; color: Theme.accent }
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: "Thả vào đây để gửi tới " + view.title
+                        textFormat: Text.PlainText
+                        color: Theme.accent
+                        font { pixelSize: 17; weight: Font.DemiBold }
+                    }
+                }
+            }
             Composer {
                 id: composer
                 objectName: "composer"
@@ -204,8 +343,11 @@ Rectangle {
                 conversation: view.messages.draftName
                 ready: !view.ended
                 placeholder: ready ? "Nhập tin nhắn tới " + view.title : "Đăng nhập lại để gửi tin"
-                onSubmitted: text => {
-                    view.messages.send(text, composer.answering?.localId ?? 0);
+                onPicturesWanted: view.chooseFiles(true)
+                onFilesWanted: view.chooseFiles(false)
+                onFilesPasted: urls => view.offerFiles(urls)
+                onSubmitted: (text, people) => {
+                    view.messages.send(text, composer.answering?.localId ?? 0, people);
                     list.jumpToNewest();
                 }
             }
@@ -237,6 +379,53 @@ Rectangle {
                     }
                 }
             ]
+        }
+    }
+    Loader {
+        id: viewer
+        property var pictures: []
+        property int start
+        active: false
+        sourceComponent: PictureViewer {
+            pictures: viewer.pictures
+            current: viewer.start
+            visible: true
+            onClosed: viewer.active = false
+            onSaveChosen: localId => view.messages.saveFile(localId)
+        }
+    }
+    Loader {
+        id: sending
+        active: false
+    }
+    Connections {
+        target: sending.item
+        ignoreUnknownSignals: true
+        function onClosed() { sending.active = false; }
+        function onMoreChosen() { view.chooseFiles(false); }
+        function onSubmitted(paths, words) {
+            view.messages.sendFiles(paths, words);
+            list.jumpToNewest();
+        }
+    }
+    // What was chosen for one conversation must not go to another.
+    Connections {
+        target: view.messages
+        function onConversationKeyChanged() { sending.active = false; }
+    }
+    Loader {
+        id: chooser
+        property bool picturesOnly
+        active: false
+        sourceComponent: FileDialog {
+            title: chooser.picturesOnly ? "Chọn ảnh" : "Chọn tệp"
+            fileMode: FileDialog.OpenFiles
+            nameFilters: chooser.picturesOnly ? ["Ảnh (*.jpg *.jpeg *.png *.webp)"] : []
+            onAccepted: {
+                view.offerFiles(selectedFiles);
+                chooser.active = false;
+            }
+            onRejected: chooser.active = false
         }
     }
     Loader {

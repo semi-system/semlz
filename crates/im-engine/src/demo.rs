@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use im_model::{
     AccountId, Contact, ConversationId, ConversationKind, ConversationSummary, ErrorCode,
-    MessageKind, MessageRow, MessageState,
+    MessageKind, MessageRow, MessageState, Reached,
 };
 
 use crate::{Change, ChangeSet, PAGE_SIZE, Paging, WINDOW_MAX};
@@ -76,6 +76,7 @@ impl DemoSource {
         let contacts = named.map(|summary| Contact {
             id: summary.id.clone(),
             name: summary.title.clone(),
+            avatar: summary.avatar.clone(),
         });
         Arc::new(contacts.collect())
     }
@@ -107,7 +108,7 @@ impl DemoSource {
         let open = windows.get(id).map(|w| w.range.clone());
         let range = match (paging, open.clone()) {
             (Paging::Newest, _) => last.saturating_sub(PAGE_SIZE)..last,
-            (_, None) => return Err(ErrorCode::NotFound),
+            (_, None) | (Paging::Around(_), _) => return Err(ErrorCode::NotFound),
             (Paging::Older, Some(Range { start, end })) => {
                 let start = start.saturating_sub(PAGE_SIZE);
                 start..end.min(start + WINDOW_MAX)
@@ -174,6 +175,7 @@ impl Demo {
                 ConversationSummary {
                     id: conversation_id(index),
                     title: title(index),
+                    avatar: String::new(),
                     preview_outgoing: outgoing,
                     preview_sender: sender.into(),
                     preview_recalled: false,
@@ -211,6 +213,7 @@ impl Demo {
             } else {
                 name(sender).into()
             },
+            sender_avatar: String::new(),
             body: phrase(index, n).into(),
             kind: MessageKind::Text,
             attachment: None,
@@ -220,6 +223,8 @@ impl Demo {
             outgoing,
             state: MessageState::Sent,
             recalled: false,
+            reached: Reached::Server,
+            mentions: Vec::new(),
         }
     }
 }

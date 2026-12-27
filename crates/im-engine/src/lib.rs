@@ -5,7 +5,9 @@ mod changes;
 mod demo;
 mod live;
 mod logbook;
+mod media;
 mod registry;
+mod stickers;
 mod view;
 
 use std::path::{Path, PathBuf};
@@ -13,8 +15,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use im_auth::{SecretStore, best_secret_store};
+pub use im_chat::sticker_url;
 use im_model::{
-    AccountId, Contact, Content, ConversationId, ConversationSummary, ErrorCode, MessageRow,
+    AccountId, Attachment, Contact, Content, ConversationId, ConversationSummary, ErrorCode,
+    Mention, MessageKind, MessageRow, StickerId, StickerPack,
 };
 use im_transport::{HttpClient, SessionProfile};
 use url::Url;
@@ -23,8 +27,10 @@ pub use account::{AccountInfo, AccountStatus};
 pub use changes::{Change, ChangeSet, LoginId, RequestId, Waker};
 use demo::DemoSource;
 pub use im_auth::{FileSecrets, LoginState, PhoneLogin};
-use live::{Live, Method};
+pub use im_media::{Frame, Picture};
+use live::{Fetched, Live, Method};
 pub use logbook::keep_log;
+pub use stickers::StickerChoice;
 
 /// Messages added by one load.
 pub const PAGE_SIZE: usize = 50;
@@ -81,6 +87,8 @@ enum Source {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Paging {
     Newest,
+    /// The message with this local id, and its neighbours.
+    Around(i64),
     Older,
     Newer,
 }
@@ -155,6 +163,29 @@ impl Engine {
         self.page(account, id, Paging::Newer)
     }
 
+    /// Like [`Self::open_conversation`], but at a certain message.
+    pub fn open_at(&self, account: &AccountId, id: &ConversationId, local_id: i64) -> RequestId {
+        self.page(account, id, Paging::Around(local_id))
+    }
+
+    /// Looks for messages with these words, in one conversation or in all. Collect them with
+    /// [`Self::take_hits`].
+    pub fn search(
+        &self,
+        account: &AccountId,
+        words: &str,
+        within: Option<&ConversationId>,
+    ) -> RequestId {
+        self.command(|live, request| live.search(request, account, words, within))
+    }
+
+    pub fn take_hits(&self, request: RequestId) -> Option<Vec<(ConversationId, MessageRow)>> {
+        match self.live()?.take_result(request)? {
+            Fetched::Hits(hits) => Some(hits),
+            _ => None,
+        }
+    }
+
     /// Oldest first. Empty unless this is an open conversation.
     pub fn message_window(&self, account: &AccountId, id: &ConversationId) -> Arc<Vec<MessageRow>> {
         match &self.source {
@@ -201,15 +232,85 @@ impl Engine {
         to: &ConversationId,
         text: String,
         reply_to: Option<i64>,
+        mentions: Vec<Mention>,
     ) -> RequestId {
         if text.trim().is_empty() {
             return self.reject(ErrorCode::Rejected);
         }
         let content = Content {
             body: text,
+            mentions,
             ..Content::default()
         };
         self.command(|live, request| live.send(request, account, to, content, reply_to))
+    }
+
+    /// Sends files from this machine, pictures among them as pictures, together with some words if
+    /// there are any. Refused as a whole if one of them cannot be sent. Answers once all are in the
+    /// conversation.
+    pub fn send_files(
+        &self,
+        account: &AccountId,
+        to: &ConversationId,
+        paths: Vec<PathBuf>,
+        words: String,
+    ) -> RequestId {
+        self.command(|live, request| live.send_files(request, account, to, paths, words))
+    }
+
+    /// How much of a message's file has been handed over, and how much there is.
+    pub fn sending_progress(&self, account: &AccountId, local_id: i64) -> Option<(u64, u64)> {
+        self.live()?.sending_progress(account, local_id)
+    }
+
+    /// Stops handing over a message's file. The message stays, as one that was not sent.
+    pub fn cancel_sending(&self, account: &AccountId, local_id: i64) {
+        if let Some(live) = self.live() {
+            live.cancel_sending(account, local_id);
+        }
+    }
+
+    /// Loads the names of all sticker packs, to be collected with [`Self::take_sticker_packs`].
+    pub fn load_sticker_packs(&self, account: &AccountId) -> RequestId {
+        self.command(|live, request| live.load_sticker_packs(request, account))
+    }
+
+    pub fn take_sticker_packs(&self, request: RequestId) -> Option<Vec<StickerPack>> {
+        match self.live()?.take_result(request)? {
+            Fetched::Packs(packs) => Some(packs),
+            _ => None,
+        }
+    }
+
+    /// Loads a choice of stickers, to be collected with [`Self::take_stickers`].
+    pub fn load_stickers(&self, account: &AccountId, choice: StickerChoice) -> RequestId {
+        self.command(|live, request| live.load_stickers(request, account, choice))
+    }
+
+    pub fn take_stickers(&self, request: RequestId) -> Option<Vec<StickerId>> {
+        match self.live()?.take_result(request)? {
+            Fetched::Stickers(stickers) => Some(stickers),
+            _ => None,
+        }
+    }
+
+    /// Answers like [`Self::send_text`].
+    pub fn send_sticker(
+        &self,
+        account: &AccountId,
+        to: &ConversationId,
+        sticker: StickerId,
+    ) -> RequestId {
+        let content = Content {
+            kind: MessageKind::Sticker,
+            attachment: Some(Attachment {
+                url: sticker_url(sticker.id),
+                sticker: Some(sticker),
+                ..Attachment::default()
+            }),
+            ..Content::default()
+        };
+        self.command(|live, request| live.send(request, account, to, content, None))
     }
 
     /// Reacts to a message with one of the server's icons, or takes back all of our reactions to
@@ -233,8 +334,26 @@ impl Engine {
         self.command(|live, request| live.retry_send(request, account, local_id))
     }
 
-    pub fn mark_read(&self, account: &AccountId, id: &ConversationId) -> RequestId {
-        self.command(|live, request| live.mark_read(request, account, id))
+    /// `tell` lets the others know that we have seen their messages.
+    pub fn mark_read(&self, account: &AccountId, id: &ConversationId, tell: bool) -> RequestId {
+        self.command(|live, request| live.mark_read(request, account, id, tell))
+    }
+
+    /// Lets the others know that we are writing. Not to be called at every letter.
+    pub fn tell_typing(&self, account: &AccountId, id: &ConversationId) -> RequestId {
+        self.command(|live, request| live.tell_typing(request, account, id))
+    }
+
+    /// Loads everyone in a group, to be collected with [`Self::take_members`].
+    pub fn load_members(&self, account: &AccountId, group: &str) -> RequestId {
+        self.command(|live, request| live.load_members(request, account, group))
+    }
+
+    pub fn take_members(&self, request: RequestId) -> Option<Vec<Contact>> {
+        match self.live()?.take_result(request)? {
+            Fetched::Members(members) => Some(members),
+            _ => None,
+        }
     }
 
     /// Tries again to open an account that was unavailable.
@@ -257,6 +376,68 @@ impl Engine {
     /// signed out.
     pub fn delete_data(&self, account: &AccountId) -> RequestId {
         self.command(|live, request| live.delete_data(request, account))
+    }
+
+    /// Loads a picture and decodes it for the frame in which it will be shown. Collect it with
+    /// [`Self::take_picture`] once the request is answered.
+    pub fn load_picture(&self, account: &AccountId, url: &str, frame: Frame) -> RequestId {
+        self.command(|live, request| live.load_picture(request, account, url, frame))
+    }
+
+    pub fn take_picture(&self, request: RequestId) -> Option<Picture> {
+        match self.live()?.take_result(request)? {
+            Fetched::Picture(picture) => Some(picture),
+            _ => None,
+        }
+    }
+
+    /// Saves what is at the address into a folder. The name is made safe, and nothing is
+    /// overwritten. [`Self::take_path`] tells where it is once the request is answered.
+    pub fn save_file(
+        &self,
+        account: &AccountId,
+        url: &str,
+        folder: &Path,
+        name: &str,
+    ) -> RequestId {
+        self.command(|live, request| live.save_file(request, account, url, folder, name))
+    }
+
+    pub fn take_path(&self, request: RequestId) -> Option<PathBuf> {
+        match self.live()?.take_result(request)? {
+            Fetched::Path(path) => Some(path),
+            _ => None,
+        }
+    }
+
+    /// Finds out how much space the pictures on this machine take. Collect the bytes with
+    /// [`Self::take_size`].
+    pub fn measure_pictures(&self, account: &AccountId) -> RequestId {
+        self.command(|live, request| live.measure_pictures(request, account))
+    }
+
+    pub fn take_size(&self, request: RequestId) -> Option<u64> {
+        match self.live()?.take_result(request)? {
+            Fetched::Size(size) => Some(size),
+            _ => None,
+        }
+    }
+
+    /// Removes the pictures from this machine. They are fetched again when needed.
+    pub fn clear_pictures(&self, account: &AccountId) -> RequestId {
+        self.command(|live, request| live.clear_pictures(request, account))
+    }
+
+    /// How much of a transfer is done, and how much there is in all, or 0 if nobody knows.
+    pub fn progress(&self, request: RequestId) -> Option<(u64, u64)> {
+        self.live()?.progress(request)
+    }
+
+    /// Gives up on a picture or a transfer. It will not be answered.
+    pub fn cancel(&self, request: RequestId) {
+        if let Some(live) = self.live() {
+            live.cancel(request);
+        }
     }
 
     /// Answers a command that could not be carried out.

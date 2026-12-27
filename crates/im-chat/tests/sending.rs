@@ -10,7 +10,7 @@ use im_chat::{
 };
 use im_model::{
     Attachment, Content, ConversationId, ConversationKind, ErrorCode, MessageKind, MessageRow,
-    MessageState, Quote, StickerId,
+    MessageState, Quote, StickerId, Upload,
 };
 use im_transport::{AuthorizedSession, HttpClient};
 use serde_json::{Value, json};
@@ -46,6 +46,7 @@ async fn send_text(
         client_id,
         content,
         quoted: None,
+        upload: None,
     };
     send(http, session, &message).await
 }
@@ -209,6 +210,7 @@ fn original() -> MessageRow {
         client_id: Some(6000),
         sender_id: "1000002".into(),
         sender_name: "Ánh".into(),
+        sender_avatar: String::new(),
         body: "Biển".into(),
         kind: MessageKind::Photo,
         attachment: Some(Attachment {
@@ -219,11 +221,13 @@ fn original() -> MessageRow {
             ..Attachment::default()
         }),
         quote: None,
+        mentions: vec![],
         reactions: vec![],
         ts_ms: 1_766_700_000_001,
         outgoing: false,
         state: MessageState::Sent,
         recalled: false,
+        reached: Default::default(),
     }
 }
 
@@ -255,6 +259,7 @@ async fn a_reply_names_the_original() {
             client_id: 99,
             content: &content,
             quoted: Some(&original),
+            upload: None,
         };
         let sent = send(&client(), &session, &message).await;
         assert!(matches!(sent, SendOutcome::Accepted { .. }));
@@ -293,6 +298,7 @@ async fn a_reply_to_something_gone_still_names_it() {
         client_id: 99,
         content: &content,
         quoted: None,
+        upload: None,
     };
     send(&client(), &session, &message).await;
     let body = &fake.bodies("/api/message/quote")[0];
@@ -326,6 +332,7 @@ async fn a_sticker_has_its_own_endpoint() {
             client_id: 99,
             content: &content,
             quoted: None,
+            upload: None,
         };
         let sent = send(&client(), &session, &message).await;
         assert!(matches!(sent, SendOutcome::Accepted { .. }));
@@ -467,4 +474,103 @@ fn reads_reactions_of_people_and_groups() {
         ]
     );
     assert_eq!(read[3].conversation.kind, ConversationKind::Group);
+}
+
+#[tokio::test]
+async fn an_uploaded_picture_or_file_becomes_a_message() {
+    let (fake, session) = start().await;
+    let paths = [
+        "/api/message/photo_original/send",
+        "/api/group/photo_original/send",
+        "/api/message/asyncfile/msg",
+    ];
+    for path in paths {
+        fake.answer(path, Answer::Data(json!({"msgId": "9"})));
+    }
+    let upload = Upload {
+        id: "77".into(),
+        client_id: None,
+        url: "https://f.zdn.vn/n".into(),
+        best: "https://f.zdn.vn/h".into(),
+        thumb: "https://f.zdn.vn/t".into(),
+        checksum: "abc".into(),
+    };
+    let photo = |count| Content {
+        kind: MessageKind::Photo,
+        body: "Biển".into(),
+        attachment: Some(Attachment {
+            width: 12,
+            height: 8,
+            size: 4000,
+            album: "55".into(),
+            album_place: 1,
+            album_count: count,
+            ..Attachment::default()
+        }),
+        quote: None,
+        mentions: vec![],
+    };
+    let send_it = async |kind, content: &Content| {
+        let message = Outgoing {
+            to: &to(kind),
+            client_id: 99,
+            content,
+            quoted: None,
+            upload: Some(&upload),
+        };
+        send(&client(), &session, &message).await
+    };
+    assert!(matches!(
+        send_it(ConversationKind::Direct, &photo(1)).await,
+        SendOutcome::Accepted { .. }
+    ));
+    assert_eq!(
+        fake.bodies(paths[0]),
+        [
+            json!({"toid": "7", "clientId": "99", "imei": "device-0001", "photoId": 77, "desc": "Biển", "width": 12,
+            "height": 8, "rawUrl": "https://f.zdn.vn/n", "normalUrl": "https://f.zdn.vn/n", "hdUrl": "https://f.zdn.vn/h",
+            "thumbUrl": "https://f.zdn.vn/t", "hdSize": "4000", "zsource": -1, "ttl": 0,
+            "jcp": "{\"convertible\":\"jxl\"}"})
+        ]
+    );
+    send_it(ConversationKind::Group, &photo(3)).await;
+    let body = &fake.bodies(paths[1])[0];
+    assert_eq!(
+        (&body["desc"], &body["grid"], &body["oriUrl"]),
+        (&json!(""), &json!("7"), &json!("https://f.zdn.vn/n"))
+    );
+    assert_eq!(
+        (
+            &body["groupLayoutId"],
+            &body["isGroupLayout"],
+            &body["idInGroup"],
+            &body["totalItemInGroup"]
+        ),
+        (&json!("55"), &json!(1), &json!(1), &json!(3))
+    );
+    assert_eq!(
+        body["extMsgProp"],
+        "{\"groupMediaMsg\":{\"groupLayoutId\":\"55\"}}"
+    );
+
+    let file = Content {
+        kind: MessageKind::File,
+        body: "Kế hoạch.PDF".into(),
+        attachment: Some(Attachment {
+            name: "Kế hoạch.PDF".into(),
+            size: 4000,
+            ..Attachment::default()
+        }),
+        quote: None,
+        mentions: vec![],
+    };
+    send_it(ConversationKind::Direct, &file).await;
+    assert_eq!(
+        fake.bodies(paths[2]),
+        [
+            json!({"toid": "7", "clientId": 99, "imei": "device-0001", "fileId": "77", "checksum": "abc", "checksumSha": "",
+            "extention": "pdf", "fileExt": "pdf", "totalSize": 4000, "fileSize": "4000", "fileName": "Kế hoạch.PDF",
+            "fType": 1, "fileCount": 0, "fdata": "{}", "fileUrl": "https://f.zdn.vn/n", "zsource": -1, "ttl": 0})
+        ]
+    );
 }

@@ -48,6 +48,7 @@ pub fn message(
         kind: MessageKind::Text,
         attachment: None,
         quote: None,
+        mentions: vec![],
         ts_ms,
         outgoing: false,
         raw: None,
@@ -75,5 +76,13 @@ pub fn text(body: &str) -> im_model::Content {
     im_model::Content {
         body: body.into(),
         ..Default::default()
+    }
+}
+
+pub fn person(id: ConversationId, name: &str) -> im_model::Contact {
+    im_model::Contact {
+        avatar: format!("https://a.zdn.vn/{}", id.remote_id),
+        id,
+        name: name.into(),
     }
 }

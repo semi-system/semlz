@@ -55,6 +55,7 @@ fn parse(
         body: content.body,
         attachment: content.attachment,
         quote: content.quote,
+        mentions: content.mentions,
         ts_ms: number(&entry["ts"])?,
         outgoing,
         live,

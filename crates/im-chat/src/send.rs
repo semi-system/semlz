@@ -2,12 +2,13 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use im_model::{
-    Content, ConversationId, ConversationKind, ErrorCode, MessageKind, MessageRow, Quote,
+    Attachment, Content, ConversationId, ConversationKind, ErrorCode, MessageKind, MessageRow,
+    Quote, Upload,
 };
 use im_transport::{AuthorizedSession, HttpClient, Method, NetError, Service, ServiceError};
 use serde_json::{Value, json};
 
-use crate::content::kind_number;
+use crate::content::{EVERYONE, kind_number};
 use crate::parse::id;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -29,6 +30,8 @@ pub struct Outgoing<'a> {
     pub content: &'a Content,
     /// The message named by the quote, if it is still here.
     pub quoted: Option<&'a MessageRow>,
+    /// Where the server put the picture or file that belongs to it.
+    pub upload: Option<&'a Upload>,
 }
 
 /// Sends once. Files have to be uploaded first.
@@ -94,8 +97,23 @@ fn request(
             } else {
                 body["visibility"] = json!(0);
             }
+            if !direct && !content.mentions.is_empty() {
+                let list = content.mentions.iter().map(|mention| {
+                    let everyone = mention.user_id.is_empty();
+                    let user = if everyone { EVERYONE } else { &mention.user_id };
+                    json!({"pos": mention.start, "uid": user, "len": mention.length, "type": u8::from(everyone)})
+                });
+                body["mentionInfo"] = json!(Value::from_iter(list).to_string());
+            }
             match quote {
-                None => ["/api/message/sms", "/api/group/sendmsg"],
+                None if content.mentions.is_empty() || direct => {
+                    ["/api/message/sms", "/api/group/sendmsg"]
+                }
+                None => {
+                    body["language"] = json!("vi");
+                    body["ttl"] = json!(0);
+                    ["/api/message/sms", "/api/group/mention"]
+                }
                 Some(quote) => {
                     if !direct {
                         body["language"] = json!("vi");
@@ -114,14 +132,86 @@ fn request(
             body["zsource"] = json!(-1);
             ["/api/message/sticker", "/api/group/sticker"]
         }
+        (MessageKind::Photo, _) => {
+            let photo = content.attachment.as_ref()?;
+            add_photo(
+                &mut body,
+                message.client_id,
+                content,
+                photo,
+                message.upload?,
+                direct,
+            );
+            [
+                "/api/message/photo_original/send",
+                "/api/group/photo_original/send",
+            ]
+        }
+        (MessageKind::File, _) => {
+            add_file(
+                &mut body,
+                message.client_id,
+                content.attachment.as_ref()?,
+                message.upload?,
+            );
+            ["/api/message/asyncfile/msg", "/api/group/asyncfile/msg"]
+        }
         _ => return None,
     };
     body[if direct { "toid" } else { "grid" }] = json!(to.remote_id);
-    Some(if direct {
-        (Service::Chat, paths[0], body)
-    } else {
-        (Service::Group, paths[1], body)
-    })
+    let service = match (message.upload, direct) {
+        (Some(_), _) => Service::File,
+        (None, true) => Service::Chat,
+        (None, false) => Service::Group,
+    };
+    Some((service, paths[usize::from(!direct)], body))
+}
+
+/// See "Tải lên" in docs/protocol/media.md.
+fn add_photo(
+    body: &mut Value,
+    client_id: u64,
+    content: &Content,
+    photo: &Attachment,
+    upload: &Upload,
+    direct: bool,
+) {
+    let together = photo.album_count > 1;
+    let fields = json!({
+        "clientId": client_id.to_string(), "photoId": wire_id(&upload.id), "width": photo.width, "height": photo.height,
+        "rawUrl": upload.url, "hdUrl": upload.best, "thumbUrl": upload.thumb, "hdSize": photo.size.to_string(),
+        // Words that belong to several pictures are a message of their own.
+        "desc": if together { "" } else { &content.body },
+        "zsource": -1, "ttl": 0, "jcp": "{\"convertible\":\"jxl\"}",
+    });
+    add(body, fields);
+    body[if direct { "normalUrl" } else { "oriUrl" }] = json!(upload.url);
+    if together {
+        let group = json!({"groupMediaMsg": {"groupLayoutId": photo.album}});
+        let fields = json!({
+            "groupLayoutId": photo.album, "isGroupLayout": 1, "idInGroup": photo.album_place,
+            "totalItemInGroup": photo.album_count, "extMsgProp": group.to_string(),
+        });
+        add(body, fields);
+    }
+}
+
+fn add_file(body: &mut Value, client_id: u64, file: &Attachment, upload: &Upload) {
+    let ending = file.name.rsplit_once('.').map_or("", |(_, ending)| ending);
+    let ending = ending.to_lowercase();
+    let fields = json!({
+        "clientId": upload.client_id.unwrap_or(client_id), "fileId": upload.id, "checksum": upload.checksum,
+        "checksumSha": "", "extention": ending, "fileExt": ending, "totalSize": file.size,
+        "fileSize": file.size.to_string(), "fileName": file.name, "fType": 1, "fileCount": 0, "fdata": "{}",
+        "fileUrl": upload.url, "zsource": -1, "ttl": 0,
+    });
+    add(body, fields);
+}
+
+fn add(body: &mut Value, fields: Value) {
+    if let (Value::Object(body), Value::Object(fields)) = (body, fields) {
+        body.extend(fields);
+    }
 }
 
 fn name_original(body: &mut Value, quote: &Quote, original: Option<&MessageRow>) {

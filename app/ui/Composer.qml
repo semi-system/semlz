@@ -12,12 +12,17 @@ Item {
     required property MessageModel drafts
     // What is being answered, as from MessageModel.quoted, or null.
     property var answering: null
-    signal submitted(string text)
+    // `people` are those whose names were chosen after an @.
+    signal submitted(string text, var people)
+    signal picturesWanted()
+    signal filesWanted()
+    // Something other than text is to be pasted.
+    signal filesPasted(var urls)
 
     property string shown
 
     readonly property real fieldHeight: Math.max(44, Math.min(160, input.implicitHeight))
-    implicitHeight: fieldHeight + 24 + (answering ? 60 : 0)
+    implicitHeight: fieldHeight + 24 + (answering ? 60 : 0) + (tools.visible ? 40 : 0)
 
     onConversationChanged: {
         answering = null;
@@ -44,6 +49,16 @@ Item {
         if (ready && conversation !== "")
             input.forceActiveFocus();
     }
+    function call(person) {
+        const at = input.callStart;
+        input.remove(at, input.cursorPosition);
+        input.insert(at, "@" + person.name + " ");
+        input.people = input.people.concat([person]);
+    }
+    function openPanel(section) {
+        panel.section = section;
+        panel.active = true;
+    }
     function submit() {
         if (!ready)
             return;
@@ -55,14 +70,76 @@ Item {
             return;
         Qt.inputMethod.reset();
         input.clear();
-        submitted(text);
+        submitted(text, input.people);
+        input.people = [];
         answering = null;
     }
 
     Loader {
+        id: names
+        active: input.callStart >= 0 && composer.drafts.members.length > 0
+        x: 16
+        y: -height - 4
+        sourceComponent: MentionList {
+            visible: found.length > 0
+            members: composer.drafts.members
+            wanted: input.text.slice(input.callStart + 1, input.cursorPosition)
+            onChosen: person => {
+                composer.call(person);
+                composer.focusInput();
+            }
+        }
+    }
+    // Created when opened and gone when closed.
+    Loader {
+        id: panel
+        property string section
+        active: false
+        sourceComponent: StickerPanel {
+            messages: composer.drafts
+            section: panel.section
+            x: 12
+            y: -height - 6
+            visible: true
+            onClosed: {
+                panel.active = false;
+                composer.focusInput();
+            }
+            onEmojiChosen: emoji => input.insert(input.cursorPosition, emoji)
+        }
+    }
+    Row {
+        id: tools
+        visible: composer.ready
+        x: 14
+        y: 8
+        spacing: 4
+
+        IconButton {
+            id: stickerButton
+            objectName: "chooseSticker"
+            drawing: "sticker"
+            text: "Nhãn dán"
+            ink: panel.active && panel.section === "stickers" ? Theme.accent : Theme.dim
+            onClicked: composer.openPanel("stickers")
+        }
+        IconButton {
+            objectName: "choosePictures"
+            drawing: "image"
+            text: "Gửi ảnh"
+            onClicked: composer.picturesWanted()
+        }
+        IconButton {
+            objectName: "chooseFiles"
+            drawing: "clip"
+            text: "Gửi tệp"
+            onClicked: composer.filesWanted()
+        }
+    }
+    Loader {
         active: composer.answering !== null
         anchors { left: parent.left; right: parent.right; leftMargin: 16; rightMargin: 16 }
-        y: 8
+        y: tools.visible ? 48 : 8
         sourceComponent: Rectangle {
             height: 52
             radius: 10
@@ -121,8 +198,17 @@ Item {
         radius: 22
         color: Theme.field
 
+        IconButton {
+            id: faceButton
+            objectName: "chooseEmoji"
+            visible: composer.ready
+            anchors { right: parent.right; rightMargin: 6; bottom: parent.bottom; bottomMargin: 5 }
+            drawing: "face"
+            text: "Emoji"
+            onClicked: composer.openPanel("emoji")
+        }
         ScrollView {
-            anchors { fill: parent; leftMargin: 8; rightMargin: 8 }
+            anchors { fill: parent; leftMargin: 8; rightMargin: 42 }
 
             TextArea {
                 id: input
@@ -139,13 +225,46 @@ Item {
                 topPadding: 12
                 bottomPadding: 12
                 background: null
+
+                property var people: []
+                // Where the @ stands that a name is being written after, or -1.
+                readonly property int callStart: {
+                    if (composer.drafts.conversationKey[0] !== "g")
+                        return -1;
+                    const before = text.slice(0, cursorPosition);
+                    const at = before.lastIndexOf("@");
+                    const fresh = at === 0 || /\s/.test(before[at - 1] ?? "");
+                    return at >= 0 && fresh && !/\n/.test(before.slice(at)) && before.length - at < 30 ? at : -1;
+                }
+                onCallStartChanged: if (callStart >= 0) composer.drafts.loadMembers()
+                onTextChanged: if (text !== "") composer.drafts.wrote()
                 Keys.onPressed: event => {
+                    if (names.active && names.item.found.length > 0) {
+                        const step = event.key === Qt.Key_Down ? 1 : event.key === Qt.Key_Up ? -1 : 0;
+                        if (step !== 0)
+                            names.item.current = Math.max(0, Math.min(names.item.found.length - 1, names.item.current + step));
+                        else if ([Qt.Key_Return, Qt.Key_Enter, Qt.Key_Tab].includes(event.key) && !inputMethodComposing)
+                            composer.call(names.item.found[Math.max(0, names.item.current)]);
+                        if (step !== 0 || ([Qt.Key_Return, Qt.Key_Enter, Qt.Key_Tab].includes(event.key) && !inputMethodComposing)) {
+                            event.accepted = true;
+                            return;
+                        }
+                    }
+                    if (event.matches(StandardKey.Paste)) {
+                        const files = composer.drafts.copiedFiles();
+                        if (files.length > 0) {
+                            event.accepted = true;
+                            composer.filesPasted(files);
+                        }
+                        return;
+                    }
                     if (event.key === Qt.Key_Escape && composer.answering) {
                         composer.answering = null;
                         event.accepted = true;
                         return;
                     }
-                    if ((event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter) || event.modifiers & Qt.ShiftModifier)
+                    const wanted = Preferences.enterSends ? !(event.modifiers & Qt.ShiftModifier) : event.modifiers & Qt.ControlModifier;
+                    if ((event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter) || !wanted)
                         return;
                     event.accepted = true;
                     // While an input method is composing, Enter belongs to the word.

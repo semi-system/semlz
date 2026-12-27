@@ -14,8 +14,10 @@ use tokio::sync::mpsc;
 use tokio::time::{Instant, MissedTickBehavior, interval, sleep, sleep_until};
 use tokio_util::sync::CancellationToken;
 
+use crate::content::unfold;
 use crate::parse::{id, number, parse_messages};
 use crate::reactions::parse_reactions;
+use crate::receipts::{parse_receipts, parse_typing};
 
 const GREETING: u16 = 1;
 const OLD_REACTIONS: [u16; 2] = [610, 611];
@@ -47,6 +49,13 @@ pub enum RealtimeEvent {
     Link(LinkState),
     /// These conversations changed in the store.
     Stored(Vec<ConversationId>),
+    /// An uploaded file has got its address.
+    FileReady {
+        file_id: String,
+        url: String,
+    },
+    /// Someone is writing: where, and who.
+    Typing(Vec<(ConversationId, String)>),
 }
 
 pub trait Clock: Send + Sync {
@@ -269,6 +278,17 @@ impl Link {
         if frame.cmd == GREETING {
             return self.greet(connection, data).await;
         }
+        for (file_id, url) in parse_ready_files(data) {
+            let _ = self
+                .events
+                .send(RealtimeEvent::FileReady { file_id, url })
+                .await;
+        }
+        let typing = parse_typing(data, &self.session.remote_uid);
+        if !typing.is_empty() {
+            let _ = self.events.send(RealtimeEvent::Typing(typing)).await;
+        }
+        let receipts = parse_receipts(frame.cmd, frame.sub, data, &self.session.remote_uid);
         let queue = (frame.cmd, frame.sub);
         let pull = connection.pulls.get_mut(&queue);
         let live = pull.as_ref().is_none_or(|pull| !pull.history);
@@ -289,7 +309,8 @@ impl Link {
         // The end of the first reading is worth saving even if the last page was empty.
         let finished = pull.is_some() && !history && self.unfinished.contains(&queue);
         let moved = moved.or_else(|| self.cursors.get(&queue).filter(|_| finished).cloned());
-        if !(messages.is_empty() && reactions.is_empty()) || moved.is_some() {
+        if !(messages.is_empty() && reactions.is_empty() && receipts.is_empty()) || moved.is_some()
+        {
             let cursor = moved.clone().map(|last_id| Cursor {
                 cmd: queue.0,
                 sub: queue.1,
@@ -298,7 +319,9 @@ impl Link {
             });
             // The cursor goes with whatever is saved last, so that nothing before it can be lost.
             let mut changed = self.store.apply(messages, None).await?;
-            for conversation in self.store.apply_reactions(reactions, cursor).await? {
+            let mut others = self.store.apply_receipts(receipts).await?;
+            others.extend(self.store.apply_reactions(reactions, cursor).await?);
+            for conversation in others {
                 if !changed.contains(&conversation) {
                     changed.push(conversation);
                 }
@@ -380,6 +403,21 @@ impl Link {
     fn now_ms(&self) -> i64 {
         i64::try_from(self.settings.clock.wall().as_millis()).unwrap_or(i64::MAX)
     }
+}
+
+/// See "Tải lên" in docs/protocol/media.md.
+fn parse_ready_files(data: &Value) -> Vec<(String, String)> {
+    let controls = data["controls"].as_array().into_iter().flatten();
+    let contents = controls.map(|control| unfold(&control["content"]));
+    let ready = contents.filter(|content| content["act_type"] == "file_done");
+    ready
+        .filter_map(|content| {
+            let data = unfold(&content["data"]);
+            let file_id = id(&content["fileId"]).or_else(|| id(&data["fileId"]))?;
+            let url = data["url"].as_str().or_else(|| data["fileUrl"].as_str())?;
+            Some((file_id, url.to_owned()))
+        })
+        .collect()
 }
 
 /// `more` comes as a boolean, a number or text.
