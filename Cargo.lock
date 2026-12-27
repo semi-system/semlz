@@ -1499,6 +1499,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "im-call"
+version = "0.1.0"
+
+[[package]]
 name = "im-chat"
 version = "0.1.0"
 dependencies = [

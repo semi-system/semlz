@@ -18,6 +18,7 @@ im-auth = { path = "crates/im-auth" }
 im-chat = { path = "crates/im-chat" }
 im-contacts = { path = "crates/im-contacts" }
 im-update = { path = "crates/im-update" }
+im-call = { path = "crates/im-call" }
 im-codec = { path = "crates/im-codec" }
 im-media = { path = "crates/im-media" }
 im-testserver = { path = "crates/im-testserver" }
