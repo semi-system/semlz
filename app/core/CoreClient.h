@@ -158,6 +158,12 @@ public:
     // `replyTo` is the local id of the message that is answered, or 0.
     quint64 sendText(const QString &account, const QString &conversationKey, const QString &text,
                      qint64 replyTo = 0);
+    // Files on this machine, all of them or none. Pictures among them are sent as pictures.
+    quint64 sendFiles(const QString &account, const QString &conversationKey, const QStringList &paths,
+                      const QString &words);
+    // Between 0 and 1 while the file of a message is on its way, otherwise negative.
+    double sendingProgress(const QString &account, qint64 localId) const;
+    void cancelSending(const QString &account, qint64 localId);
     // An empty icon takes back all of our reactions to the message.
     quint64 react(const QString &account, qint64 localId, const QString &icon);
     quint64 recall(const QString &account, qint64 localId);
@@ -196,6 +202,8 @@ signals:
     void contactsChanged(const QString &account);
     void messagesChanged(const QString &account, const QString &conversationKey);
     void progressed(quint64 request);
+    // Files on their way out have moved on.
+    void sendingChanged(const QString &account);
     void commandDone(quint64 request, int errorCode); // 0 is success
 
 private:

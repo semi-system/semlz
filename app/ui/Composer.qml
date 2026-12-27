@@ -13,11 +13,15 @@ Item {
     // What is being answered, as from MessageModel.quoted, or null.
     property var answering: null
     signal submitted(string text)
+    signal picturesWanted()
+    signal filesWanted()
+    // Something other than text is to be pasted.
+    signal filesPasted(var urls)
 
     property string shown
 
     readonly property real fieldHeight: Math.max(44, Math.min(160, input.implicitHeight))
-    implicitHeight: fieldHeight + 24 + (answering ? 60 : 0)
+    implicitHeight: fieldHeight + 24 + (answering ? 60 : 0) + (tools.visible ? 40 : 0)
 
     onConversationChanged: {
         answering = null;
@@ -59,10 +63,30 @@ Item {
         answering = null;
     }
 
+    Row {
+        id: tools
+        visible: composer.ready
+        x: 14
+        y: 8
+        spacing: 4
+
+        IconButton {
+            objectName: "choosePictures"
+            drawing: "image"
+            text: "Gửi ảnh"
+            onClicked: composer.picturesWanted()
+        }
+        IconButton {
+            objectName: "chooseFiles"
+            drawing: "clip"
+            text: "Gửi tệp"
+            onClicked: composer.filesWanted()
+        }
+    }
     Loader {
         active: composer.answering !== null
         anchors { left: parent.left; right: parent.right; leftMargin: 16; rightMargin: 16 }
-        y: 8
+        y: tools.visible ? 48 : 8
         sourceComponent: Rectangle {
             height: 52
             radius: 10
@@ -140,6 +164,14 @@ Item {
                 bottomPadding: 12
                 background: null
                 Keys.onPressed: event => {
+                    if (event.matches(StandardKey.Paste)) {
+                        const files = composer.drafts.copiedFiles();
+                        if (files.length > 0) {
+                            event.accepted = true;
+                            composer.filesPasted(files);
+                        }
+                        return;
+                    }
                     if (event.key === Qt.Key_Escape && composer.answering) {
                         composer.answering = null;
                         event.accepted = true;

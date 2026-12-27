@@ -229,6 +229,17 @@ mod ffi {
             text: &str,
             reply_to: i64,
         ) -> u64;
+        /// `paths` are files on this machine. All of them or none.
+        fn send_files(
+            self: &Core,
+            account: &str,
+            conversation: &str,
+            paths: Vec<String>,
+            words: &str,
+        ) -> u64;
+        /// How far the file of a message has got. `all` is 0 if it is not on its way.
+        fn sending_progress(self: &Core, account: &str, local_id: i64) -> TransferItem;
+        fn cancel_sending(self: &Core, account: &str, local_id: i64);
         /// An empty `icon` takes back all of our reactions.
         fn react(self: &Core, account: &str, local_id: i64, icon: &str) -> u64;
         fn recall(self: &Core, account: &str, local_id: i64) -> u64;
@@ -380,6 +391,36 @@ impl Core {
         self.command(account, conversation, |engine, account, id| {
             engine.send_text(account, id, text.to_owned(), reply_to)
         })
+    }
+
+    fn send_files(
+        &self,
+        account: &str,
+        conversation: &str,
+        paths: Vec<String>,
+        words: &str,
+    ) -> RequestId {
+        self.command(account, conversation, |engine, account, id| {
+            let paths = paths.into_iter().map(Into::into).collect();
+            engine.send_files(account, id, paths, words.to_owned())
+        })
+    }
+
+    fn sending_progress(&self, account: &str, local_id: i64) -> ffi::TransferItem {
+        let progress = guard(|| {
+            self.engine
+                .sending_progress(&account.parse().ok()?, local_id)
+        });
+        let (done, all) = progress.flatten().unwrap_or_default();
+        ffi::TransferItem { done, all }
+    }
+
+    fn cancel_sending(&self, account: &str, local_id: i64) {
+        guard(|| {
+            if let Ok(account) = account.parse() {
+                self.engine.cancel_sending(&account, local_id);
+            }
+        });
     }
 
     fn react(&self, account: &str, local_id: i64, icon: &str) -> RequestId {

@@ -85,6 +85,7 @@ pub(crate) fn tell(server: &TestServer, action: &str, argument: &str) {
                 );
             }
         }
+        "hold files" => server.hold_files(ME, argument == "yes"),
         "react" => server.react(ME, FRIEND, &server.last_message(), argument),
         "recall" => server.recall(ME, FRIEND, &server.last_message()),
         "expire" => server.expire(ME),

@@ -70,8 +70,8 @@ target_link_libraries(app_models PUBLIC app_core Qt6::Gui Qt6::Qml Qt6::Quick)
 
 set_source_files_properties(app/ui/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set(qml_files)
-foreach(file ActionButton Avatar Badge ChatView Composer ContactList ConversationList FileCard Icon Login Main
-             MessageList MessageMenu Notice PictureGrid PictureViewer Question Rail ReactionPill Root Skeleton StatusBanner TextInputField
+foreach(file ActionButton Avatar Badge ChatView Composer ContactList ConversationList FileCard Icon IconButton Login Main
+             MessageList MessageMenu Notice PictureGrid PictureViewer Question Rail ReactionPill Root SendDialog SendingRing Skeleton StatusBanner TextInputField
              Theme TickBox Toast)
   set_source_files_properties(app/ui/${file}.qml PROPERTIES QT_RESOURCE_ALIAS ${file}.qml)
   list(APPEND qml_files app/ui/${file}.qml)

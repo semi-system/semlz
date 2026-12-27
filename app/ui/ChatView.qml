@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import QtQuick.Dialogs
 
 Rectangle {
     id: view
@@ -23,6 +24,23 @@ Rectangle {
     signal newAccountChosen()
     // The person ended the session and does not want to see the messages now.
     signal signedOutHere()
+
+    // Shows what is about to be sent to the open conversation.
+    function offerFiles(urls) {
+        const files = messages.describeFiles(urls);
+        if (files.length === 0 || !composer.ready)
+            return;
+        if (sending.active)
+            sending.item.files = sending.item.files.concat(files.filter(file => !sending.item.files.some(known => known.path === file.path)));
+        else
+            sending.setSource("SendDialog.qml", { files: files, to: title, visible: true });
+        sending.active = true;
+    }
+    function chooseFiles(picturesOnly) {
+        chooser.picturesOnly = picturesOnly;
+        chooser.active = true;
+        chooser.item.open();
+    }
 
     color: Theme.window
 
@@ -184,6 +202,7 @@ Rectangle {
                     viewer.active = viewer.start >= 0;
                 }
                 onFileChosen: localId => view.messages.saveFile(localId)
+                onStopChosen: localId => view.messages.stopSending(localId)
                 onCheckChosen: localId => {
                     checkQuestion.localId = localId;
                     checkQuestion.active = true;
@@ -202,6 +221,31 @@ Rectangle {
                 messages: true
                 waiting: list.count === 0 && view.messages.loading
             }
+            DropArea {
+                id: drop
+                anchors.fill: parent
+                enabled: composer.ready
+                keys: ["text/uri-list"]
+                onDropped: drop => view.offerFiles(drop.urls)
+            }
+            Loader {
+                active: drop.containsDrag
+                anchors { fill: parent; margins: 12 }
+                z: 5
+                sourceComponent: Rectangle {
+                    radius: 16
+                    color: Theme.dark ? "#e0232a33" : "#e0eef5fd"
+                    border { width: 2; color: Theme.accent }
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: "Thả vào đây để gửi tới " + view.title
+                        textFormat: Text.PlainText
+                        color: Theme.accent
+                        font { pixelSize: 17; weight: Font.DemiBold }
+                    }
+                }
+            }
             Composer {
                 id: composer
                 objectName: "composer"
@@ -210,6 +254,9 @@ Rectangle {
                 conversation: view.messages.draftName
                 ready: !view.ended
                 placeholder: ready ? "Nhập tin nhắn tới " + view.title : "Đăng nhập lại để gửi tin"
+                onPicturesWanted: view.chooseFiles(true)
+                onFilesWanted: view.chooseFiles(false)
+                onFilesPasted: urls => view.offerFiles(urls)
                 onSubmitted: text => {
                     view.messages.send(text, composer.answering?.localId ?? 0);
                     list.jumpToNewest();
@@ -256,6 +303,40 @@ Rectangle {
             visible: true
             onClosed: viewer.active = false
             onSaveChosen: localId => view.messages.saveFile(localId)
+        }
+    }
+    Loader {
+        id: sending
+        active: false
+    }
+    Connections {
+        target: sending.item
+        ignoreUnknownSignals: true
+        function onClosed() { sending.active = false; }
+        function onMoreChosen() { view.chooseFiles(false); }
+        function onSubmitted(paths, words) {
+            view.messages.sendFiles(paths, words);
+            list.jumpToNewest();
+        }
+    }
+    // What was chosen for one conversation must not go to another.
+    Connections {
+        target: view.messages
+        function onConversationKeyChanged() { sending.active = false; }
+    }
+    Loader {
+        id: chooser
+        property bool picturesOnly
+        active: false
+        sourceComponent: FileDialog {
+            title: chooser.picturesOnly ? "Chọn ảnh" : "Chọn tệp"
+            fileMode: FileDialog.OpenFiles
+            nameFilters: chooser.picturesOnly ? ["Ảnh (*.jpg *.jpeg *.png *.webp)"] : []
+            onAccepted: {
+                view.offerFiles(selectedFiles);
+                chooser.active = false;
+            }
+            onRejected: chooser.active = false
         }
     }
     Loader {

@@ -10,6 +10,9 @@ Item {
     property bool sticker
     property bool video
     property string duration
+    // While the pictures are being sent, otherwise negative.
+    property real progress: -1
+    signal stopChosen()
     signal opened(var localId)
     signal menuAsked(var localId, real x, real y)
 
@@ -122,6 +125,15 @@ Item {
                 acceptedButtons: Qt.RightButton
                 onTapped: point => grid.menuAsked(place.modelData.localId, place.x + point.position.x, place.y + point.position.y)
             }
+        }
+    }
+
+    Loader {
+        active: grid.progress >= 0
+        anchors.centerIn: parent
+        sourceComponent: SendingRing {
+            progress: grid.progress
+            onClicked: grid.stopChosen()
         }
     }
 }

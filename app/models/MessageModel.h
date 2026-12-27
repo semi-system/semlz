@@ -6,6 +6,7 @@
 #include <QHash>
 #include <QPointer>
 #include <QSet>
+#include <QUrl>
 #include <QtQmlIntegration/qqmlintegration.h>
 
 // The loaded part of one conversation, newest first: row 0 is the bottom of the screen.
@@ -25,11 +26,11 @@ public:
     enum Role { LocalIdRole = Qt::UserRole, BodyRole, SenderNameRole, TimestampRole, TimeRole,
                 OutgoingRole, StateRole, SupportedRole, FirstInGroupRole, LastInGroupRole, DayRole,
                 RecalledRole, RevealedRole, RevealableRole, KindRole, NameRole, DetailRole, UrlRole,
-                QuoteNameRole, QuoteTextRole, PicturesRole, ReactionsRole, OnServerRole, AnswerableRole };
+                QuoteNameRole, QuoteTextRole, PicturesRole, ReactionsRole, ProgressRole, OnServerRole, AnswerableRole };
     // The same order as MessageKind.
     enum Kind { Text, Unsupported, Photo, Sticker, File, Voice, Video, Gif, Link };
     Q_ENUM(Kind)
-    enum Action { Reacting, Recalling, Hiding, Saving };
+    enum Action { Reacting, Recalling, Hiding, Saving, SendingFiles };
     Q_ENUM(Action)
 
     explicit MessageModel(CoreClient *core = nullptr, QObject *parent = nullptr);
@@ -45,6 +46,13 @@ public:
     // Spaces around the text are dropped, and nothing is sent if nothing is left.
     // `replyTo` is the message that is answered, or 0.
     Q_INVOKABLE void send(const QString &text, qint64 replyTo = 0);
+    Q_INVOKABLE void sendFiles(const QStringList &paths, const QString &words);
+    // Files to choose from, by address: `path`, `name`, `detail`, `picture` and `source`. What is not a file
+    // on this machine is left out.
+    Q_INVOKABLE QVariantList describeFiles(const QList<QUrl> &urls) const;
+    // The files that were copied somewhere, or a picture that was copied, as a file.
+    Q_INVOKABLE static QList<QUrl> copiedFiles();
+    Q_INVOKABLE void stopSending(qint64 localId);
     Q_INVOKABLE void retry(qint64 localId);
     // Adds our reaction with this icon, or takes back all of ours if it is one of them.
     Q_INVOKABLE void react(qint64 localId, const QString &icon);

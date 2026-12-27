@@ -328,6 +328,26 @@ quint64 CoreClient::sendText(const QString &account, const QString &conversation
     return (*d->core)->send_text(Utf8(account), Utf8(conversationKey), Utf8(text), replyTo);
 }
 
+quint64 CoreClient::sendFiles(const QString &account, const QString &conversationKey,
+                              const QStringList &paths, const QString &words)
+{
+    rust::Vec<rust::String> list;
+    for (const QString &path : paths)
+        list.push_back(rust::String(reinterpret_cast<const char16_t *>(path.utf16()), size_t(path.size())));
+    return (*d->core)->send_files(Utf8(account), Utf8(conversationKey), std::move(list), Utf8(words));
+}
+
+double CoreClient::sendingProgress(const QString &account, qint64 localId) const
+{
+    const ffi::TransferItem item = (*d->core)->sending_progress(Utf8(account), localId);
+    return item.all > 0 ? qMin(1.0, double(item.done) / double(item.all)) : -1;
+}
+
+void CoreClient::cancelSending(const QString &account, qint64 localId)
+{
+    (*d->core)->cancel_sending(Utf8(account), localId);
+}
+
 quint64 CoreClient::react(const QString &account, qint64 localId, const QString &icon)
 {
     return (*d->core)->react(Utf8(account), localId, Utf8(icon));
@@ -435,6 +455,9 @@ void CoreClient::deliverChanges()
             break;
         case ffi::ChangeKind::Progress:
             emit progressed(change.request);
+            break;
+        case ffi::ChangeKind::Sending:
+            emit sendingChanged(toQt(change.account));
             break;
         case ffi::ChangeKind::CommandDone:
             emit commandDone(change.request, change.error);

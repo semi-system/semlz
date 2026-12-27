@@ -21,6 +21,7 @@ ListView {
     signal linkChosen(string url)
     signal pictureChosen(var localId)
     signal fileChosen(var localId)
+    signal stopChosen(var localId)
 
     readonly property real toOldest: contentY - originY
     readonly property real toNewest: originY + contentHeight - contentY - height
@@ -109,6 +110,7 @@ ListView {
         required property string quoteText
         required property var pictures
         required property var reactions
+        required property real progress
         required property bool onServer
         required property bool answerable
         readonly property bool hidden: recalled && !revealed
@@ -190,7 +192,7 @@ ListView {
             radius: 16
             color: row.hidden || row.bare ? "transparent" : row.outgoing ? Theme.outgoing : Theme.incoming
             border { width: (row.recalled && !row.bare) || menuFor ? 1 : 0; color: menuFor ? Theme.accent : Theme.line }
-            opacity: row.messageState === MessageList.Sending ? 0.65 : 1
+            opacity: row.messageState === MessageList.Sending && row.progress < 0 ? 0.65 : 1
 
             Loader {
                 id: quote
@@ -242,6 +244,8 @@ ListView {
                     sticker: row.kind === MessageModel.Sticker
                     video: row.kind === MessageModel.Video || row.kind === MessageModel.Gif
                     duration: row.attachmentDetail
+                    progress: row.progress
+                    onStopChosen: row.pictures.forEach(picture => list.stopChosen(picture.localId))
                     onOpened: localId => row.kind === MessageModel.Photo ? list.pictureChosen(localId) : list.fileChosen(localId)
                     onMenuAsked: (localId, x, y) => row.openMenu(bubble.x + picture.x + x, bubble.y + picture.y + y, localId)
                 }
@@ -259,7 +263,11 @@ ListView {
                     room: bubble.room
                     width: bubble.width - 28
 
+                    progress: row.progress
+                    onStopChosen: list.stopChosen(row.localId)
+
                     TapHandler {
+                        enabled: row.progress < 0
                         onTapped: row.kind === MessageModel.Link ? list.linkChosen(row.url) : list.fileChosen(row.localId)
                     }
                     HoverHandler { cursorShape: Qt.PointingHandCursor }
@@ -329,7 +337,7 @@ ListView {
                 visible: !row.troubled
                 x: row.outgoing ? foot.width - width - 24 : 66
                 text: row.revealed ? row.time + "  Đã thu hồi" : row.recalled ? row.time
-                      : row.messageState === MessageList.Sending ? "Đang gửi…" : row.outgoing ? row.time + "  ✓ Đã gửi" : row.time
+                      : row.messageState === MessageList.Sending ? row.progress >= 0 ? "Đang gửi " + Math.round(row.progress * 100) + "%" : "Đang gửi…" : row.outgoing ? row.time + "  ✓ Đã gửi" : row.time
                 textFormat: Text.PlainText
                 color: Theme.dim
                 font.pixelSize: 12

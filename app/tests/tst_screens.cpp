@@ -6,8 +6,11 @@
 #include "PictureProvider.h"
 #include "RegisterTypes.h"
 
+#include <QClipboard>
 #include <QDir>
+#include <QGuiApplication>
 #include <QInputMethodEvent>
+#include <QMimeData>
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickView>
@@ -607,6 +610,86 @@ private slots:
         // The one that leads nowhere.
         QCOMPARE(world.warnings.size(), 1);
         QVERIFY(world.warnings[0].contains(u"no picture"));
+    }
+
+    void picturesAndFilesAreOfferedThenSent()
+    {
+        World world;
+        QVERIFY(world.open());
+        QVERIFY(world.find(u"choosePictures"_s) && world.find(u"chooseFiles"_s));
+        const QStringList names{u"biển.png"_s, u"núi.png"_s, u"Danh sách khách.xlsx"_s};
+        QList<QUrl> urls;
+        for (const QString &name : names) {
+            const QString path = world.ownFolder.filePath(name);
+            if (name.endsWith(u"png")) {
+                QImage image(900, 600, QImage::Format_RGB32);
+                image.fill(QColor::fromHsv(int(urls.size()) * 60 + 190, 140, 220));
+                QVERIFY(image.save(path));
+            } else {
+                QFile file(path);
+                QVERIFY(file.open(QFile::WriteOnly) && file.write(QByteArray(48 * 1024, 'x')) > 0);
+            }
+            urls.append(QUrl::fromLocalFile(path));
+        }
+        auto *copied = new QMimeData;
+        copied->setUrls(urls + QList<QUrl>{QUrl(u"https://example.com/x.png"_s)});
+        QGuiApplication::clipboard()->setMimeData(copied);
+        world.press(Qt::Key_V, Qt::ControlModifier);
+        QTRY_COMPARE(world.text(u"sendTitle"_s), u"Gửi 2 ảnh và 1 tệp tới Đỗ Ngọc Ánh"_s);
+        QTRY_COMPARE(world.view.focusObject(), world.find(u"sendWords"_s));
+        QTest::qWait(300);
+        world.picture(u"send-dialog"_s);
+        // One picture is taken out.
+        QVERIFY(world.click(u"removePicture"_s));
+        QTRY_COMPARE(world.text(u"sendTitle"_s), u"Gửi 1 ảnh và 1 tệp tới Đỗ Ngọc Ánh"_s);
+
+        world.core->tellFakeServer(u"hold files"_s, u"yes"_s);
+        world.find(u"sendWords"_s)->forceActiveFocus();
+        world.insert(u"Gửi bạn nhé"_s);
+        QVERIFY(world.click(u"sendFiles"_s));
+        QTRY_COMPARE(world.messages.rowCount(), 4);
+        QTRY_VERIFY(!world.find(u"sendDialog"_s) && !world.find(u"sendTitle"_s));
+        const auto row = [&](MessageModel::Kind kind) {
+            for (int n = 0; n < world.messages.rowCount(); ++n) {
+                if (world.messages.index(n).data(MessageModel::KindRole).toInt() == kind)
+                    return world.messages.index(n);
+            }
+            return QModelIndex();
+        };
+        QTRY_COMPARE(row(MessageModel::Photo).data(MessageModel::StateRole).toInt(), int(MessageRow::Sent));
+        QTRY_COMPARE(row(MessageModel::File).data(MessageModel::ProgressRole).toDouble(), 1.0);
+        QTRY_VERIFY(world.find(u"stopSending"_s));
+        QTest::qWait(200);
+        world.picture(u"sending"_s);
+        QVERIFY(world.click(u"stopSending"_s));
+        QTRY_COMPARE(row(MessageModel::File).data(MessageModel::StateRole).toInt(), int(MessageRow::Failed));
+
+        world.core->tellFakeServer(u"hold files"_s, u"no"_s);
+        QVERIFY(world.click(u"repair"_s));
+        for (int n = 0; n < 3; ++n)
+            QTRY_COMPARE(world.messages.index(n).data(MessageModel::StateRole).toInt(), int(MessageRow::Sent));
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void aCopiedPictureBecomesAFileAndTextStaysText()
+    {
+        QStandardPaths::setTestModeEnabled(true);
+        QImage image(20, 10, QImage::Format_RGB32);
+        image.fill(Qt::red);
+        QGuiApplication::clipboard()->setImage(image);
+        const QList<QUrl> files = MessageModel::copiedFiles();
+        QCOMPARE(files.size(), 1);
+        QCOMPARE(QImage(files[0].toLocalFile()).size(), QSize(20, 10));
+        QVERIFY(QFile::remove(files[0].toLocalFile()));
+        QStandardPaths::setTestModeEnabled(false);
+        QGuiApplication::clipboard()->setText(u"chữ"_s);
+        QVERIFY(MessageModel::copiedFiles().isEmpty());
+
+        World world;
+        QVERIFY(world.open());
+        world.press(Qt::Key_V, Qt::ControlModifier);
+        QTRY_COMPARE(world.find(u"input"_s)->property("text").toString(), u"chữ"_s);
+        QCOMPARE(world.warnings, QStringList());
     }
 
     void anUnclearMessageAsksBeforeSendingAgain()

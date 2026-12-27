@@ -7,7 +7,10 @@
 #include <QClipboard>
 #include <QDesktopServices>
 #include <QFileInfo>
+#include <QDir>
 #include <QGuiApplication>
+#include <QImage>
+#include <QMimeData>
 #include <QStandardPaths>
 #include <QUrl>
 
@@ -29,6 +32,14 @@ MessageModel::MessageModel(CoreClient *core, QObject *parent) : RowModel(parent)
                 setRows(m_core->messageWindow(account, key));
                 markRead();
             });
+    connect(core, &CoreClient::sendingChanged, this, [this](const QString &account) {
+        if (account != m_account)
+            return;
+        for (qsizetype row = 0; row < m_rows.size(); ++row) {
+            if (m_rows[row].state == MessageRow::Sending && m_rows[row].kind != MessageKind::Text)
+                emit dataChanged(index(int(row)), index(int(row)), {ProgressRole});
+        }
+    });
     connect(core, &CoreClient::commandDone, this, [this](quint64 request, int errorCode) {
         if (const auto action = m_actions.constFind(request); action != m_actions.constEnd()) {
             const Action what = *action;
@@ -132,6 +143,61 @@ void MessageModel::retry(qint64 localId)
 {
     if (m_core)
         m_core->retrySend(m_account, localId);
+}
+
+void MessageModel::sendFiles(const QStringList &paths, const QString &words)
+{
+    if (m_core && !m_conversationKey.isEmpty() && !paths.isEmpty())
+        m_actions.insert(m_core->sendFiles(m_account, m_conversationKey, paths, words), SendingFiles);
+}
+
+QVariantList MessageModel::describeFiles(const QList<QUrl> &urls) const
+{
+    static const QSet<QString> pictures{u"jpg"_s, u"jpeg"_s, u"png"_s, u"webp"_s};
+    QVariantList files;
+    for (const QUrl &url : urls) {
+        const QFileInfo file(url.toLocalFile());
+        if (!url.isLocalFile() || !file.isFile())
+            continue;
+        files.append(QVariantMap{{u"path"_s, file.absoluteFilePath()},
+                                 {u"name"_s, file.fileName()},
+                                 {u"detail"_s, fileDetail(file.fileName(), quint64(file.size()))},
+                                 {u"picture"_s, pictures.contains(file.suffix().toLower())},
+                                 {u"source"_s, PictureProvider::source(m_account, url.toString(QUrl::FullyEncoded))}});
+    }
+    return files;
+}
+
+QList<QUrl> MessageModel::copiedFiles()
+{
+    const QMimeData *copied = QGuiApplication::clipboard()->mimeData();
+    if (!copied)
+        return {};
+    if (copied->hasUrls()) {
+        QList<QUrl> urls = copied->urls();
+        urls.removeIf([](const QUrl &url) { return !url.isLocalFile(); });
+        return urls;
+    }
+    // Text comes first: some programs add a picture of it.
+    if (!copied->hasImage() || copied->hasText())
+        return {};
+    const auto image = qvariant_cast<QImage>(copied->imageData());
+    // Kept for a while, because sending may have to be tried again.
+    const QDir folder(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + u"/copied"_s);
+    folder.mkpath(u"."_s);
+    const QDateTime now = QDateTime::currentDateTime();
+    for (const QFileInfo &old : folder.entryInfoList(QDir::Files)) {
+        if (old.lastModified().daysTo(now) > 7)
+            QFile::remove(old.filePath());
+    }
+    const QString path = folder.filePath(now.toString(u"'Ảnh' yyyy-MM-dd HH-mm-ss-zzz'.png'"_s));
+    return !image.isNull() && image.save(path) ? QList<QUrl>{QUrl::fromLocalFile(path)} : QList<QUrl>{};
+}
+
+void MessageModel::stopSending(qint64 localId)
+{
+    if (m_core)
+        m_core->cancelSending(m_account, localId);
 }
 
 void MessageModel::react(qint64 localId, const QString &icon)
@@ -302,7 +368,7 @@ QList<MessageModel::Shown> MessageModel::joined(const QList<MessageRow> &oldestF
     QList<Shown> rows;
     rows.reserve(oldestFirst.size());
     for (const MessageRow &row : oldestFirst) {
-        const bool more = !rows.isEmpty() && fits(row) && fits(rows.last()) && rows.last().state == row.state
+        const bool more = !rows.isEmpty() && fits(row) && fits(rows.last())
             && rows.last().attachment.album == row.attachment.album && rows.last().senderId == row.senderId
             && rows.last().outgoing == row.outgoing;
         if (!more) {
@@ -315,6 +381,8 @@ QList<MessageModel::Shown> MessageModel::joined(const QList<MessageRow> &oldestF
         album.append(row);
         // The newest one stands for all, but everything said and done about any of them is shown.
         Shown whole{row, album};
+        if (rows.last().state == MessageRow::Sending)
+            whole.state = MessageRow::Sending;
         if (whole.body.isEmpty())
             whole.body = rows.last().body;
         for (const Reaction &reaction : std::as_const(rows.last().reactions)) {
@@ -485,6 +553,16 @@ QVariant MessageModel::data(const QModelIndex &index, int role) const
                                     {u"mine"_s, reaction.mine}});
         return list;
     }
+    case ProgressRole: {
+        if (!m_core || row->state != MessageRow::Sending || row->kind == MessageKind::Text)
+            return -1.0;
+        // Of an album, the one that is on its way or still waiting.
+        for (const MessageRow &part : row->album) {
+            if (const double progress = m_core->sendingProgress(m_account, part.localId); progress >= 0)
+                return progress;
+        }
+        return m_core->sendingProgress(m_account, row->localId);
+    }
     case OnServerRole:
         return row->onServer;
     case AnswerableRole:
@@ -509,7 +587,7 @@ QHash<int, QByteArray> MessageModel::roleNames() const
             {RecalledRole, "recalled"}, {RevealedRole, "revealed"}, {RevealableRole, "revealable"},
             {KindRole, "kind"},         {NameRole, "attachmentName"}, {DetailRole, "attachmentDetail"},
             {UrlRole, "url"},           {QuoteNameRole, "quoteName"}, {QuoteTextRole, "quoteText"},
-            {PicturesRole, "pictures"},   {ReactionsRole, "reactions"}, {OnServerRole, "onServer"}, {AnswerableRole, "answerable"}};
+            {PicturesRole, "pictures"},   {ReactionsRole, "reactions"}, {ProgressRole, "progress"}, {OnServerRole, "onServer"}, {AnswerableRole, "answerable"}};
 }
 
 void MessageModel::openFile(const QString &path)
