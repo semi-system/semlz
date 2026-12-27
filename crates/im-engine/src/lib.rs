@@ -2,6 +2,8 @@
 
 mod account;
 mod backup;
+mod bell;
+mod calls;
 mod changes;
 mod demo;
 mod door;
@@ -11,6 +13,7 @@ mod live;
 mod logbook;
 mod media;
 mod registry;
+mod sight;
 mod stickers;
 mod view;
 
@@ -29,6 +32,7 @@ use im_transport::{HttpClient, SessionProfile};
 use url::Url;
 
 pub use account::{AccountInfo, AccountStatus};
+pub use calls::{CallEnd, CallState, CallStep};
 pub use changes::{Change, ChangeSet, LoginId, RequestId, Waker};
 use demo::DemoSource;
 pub use im_auth::{AccountSettings, FileSecrets, LoginState, PhoneLogin};
@@ -67,6 +71,8 @@ pub struct EngineConfig {
     pub sound: Output,
     /// Where newer versions are.
     pub updates: Updates,
+    /// For tests: where every packet of a call goes, whatever relay it is meant for.
+    pub relay: Option<std::net::SocketAddr>,
 }
 
 impl EngineConfig {
@@ -88,6 +94,7 @@ impl EngineConfig {
             secrets,
             sound: Output::Loudspeaker,
             updates: Updates::new(service),
+            relay: None,
         };
         (config, in_file)
     }
@@ -858,6 +865,50 @@ impl Engine {
         match self.live()?.take_result(request)? {
             Fetched::Quick(messages) => Some(messages),
             _ => None,
+        }
+    }
+
+    /// Calls a friend. Done as soon as it has begun; [`Self::call_state`] tells how it goes on, and
+    /// [`Change::Call`] when. Fails with `Rejected` if there is a call already.
+    pub fn call(&self, account: &AccountId, person: &str) -> RequestId {
+        self.command(|live, request| live.call(request, account, person))
+    }
+
+    /// The call that is going on or rings, or how the last one has ended.
+    pub fn call_state(&self) -> Option<CallState> {
+        self.live()?.calls().state()
+    }
+
+    /// The picture of the other side to be seen now, or none if it is still the last one. How large it is and
+    /// whether there is any tells [`CallState::sight`].
+    pub fn take_call_picture(&self) -> Option<FilmPicture> {
+        self.live()?.calls().take_picture()
+    }
+
+    /// Picks up. Nothing happens if nobody is calling.
+    pub fn accept_call(&self) {
+        if let Some(live) = self.live() {
+            let _ = live.calls().accept();
+        }
+    }
+
+    /// Hangs up, gives up or declines, whatever there is to end.
+    pub fn hang_up_call(&self) {
+        if let Some(live) = self.live() {
+            let _ = live.calls().hang_up();
+        }
+    }
+
+    pub fn mute_call(&self, muted: bool) {
+        if let Some(live) = self.live() {
+            let _ = live.calls().mute(muted);
+        }
+    }
+
+    /// Forgets a call that is over.
+    pub fn dismiss_call(&self) {
+        if let Some(live) = self.live() {
+            live.calls().dismiss();
         }
     }
 

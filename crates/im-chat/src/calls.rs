@@ -119,7 +119,7 @@ pub async fn invite(
     let body = json!({
         "calleeId": person, "callId": meeting.call, "codec": CODEC, "session": meeting.session,
         "rtpAddress": relay.sound.to_string(), "rtcpAddress": relay.reports.to_string(),
-        "extendData": abilities(&meeting.relays, Some(reached)), "subCommand": 3,
+        "extendData": abilities(&meeting.relays, Some(reached), false), "subCommand": 3,
         "imei": session.identity.device_id,
     });
     ask(http, session, "/api/voicecall/request", &body).await?;
@@ -150,7 +150,7 @@ pub async fn accept_call(
     let body = json!({
         "callerId": invitation.caller, "callId": meeting.call, "status": ACCEPTED, "codec": CODEC,
         "rtpAddress": relay.sound.to_string(), "rtcpAddress": relay.reports.to_string(),
-        "session_id": meeting.session, "extendData": abilities(&[relay], None), "subCommand": 3,
+        "session_id": meeting.session, "extendData": abilities(&[relay], None, invitation.is_video), "subCommand": 3,
         "imei": session.identity.device_id,
     });
     ask(http, session, "/api/voicecall/answer", &body).await?;
@@ -238,7 +238,7 @@ async fn ask(
 
 /// What we can do. The official client also tells its own addresses here, for a direct connection.
 /// Ours stay with the relay.
-fn abilities(relays: &[Relay], reached: Option<&[Reach]>) -> String {
+fn abilities(relays: &[Relay], reached: Option<&[Reach]>, is_video: bool) -> String {
     let address = |relay: &Relay| {
         json!({
             "rtp": relay.sound.to_string(), "rtcp": relay.reports.to_string(), "rtpIPv6": "",
@@ -246,7 +246,7 @@ fn abilities(relays: &[Relay], reached: Option<&[Reach]>) -> String {
         })
     };
     let mut abilities = json!({
-        "callType": 0, "fecTP": 0, "gccAudio": 1, "gccEarlyCall": 0, "gccMode": 1, "gccSVLR": 1,
+        "callType": i32::from(is_video), "fecTP": 0, "gccAudio": 1, "gccEarlyCall": 0, "gccMode": 1, "gccSVLR": 1,
         "maxFT": 60, "newZrtc": 1, "numServers": reached.map_or(0, <[_]>::len), "p2p": [],
         "packetMode": 2, "platform": 2, "sP2P": 0, "spTcp": 0, "srtcp": 0, "srtpMode": 0,
         "supportCallBusy": 1, "supportHevcDecode": 0, "tpType": 0,

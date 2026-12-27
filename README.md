@@ -20,9 +20,10 @@ The project is under development, and nothing has been released yet.
 - Friends and groups: finding, asking, approving, roles, settings and links; polls and notes
 - Older messages from the phone, after someone agrees there; the history in one file that opens with a password
 - Search that ignores accents; labels, two boxes, pinned and silenced conversations; messages pinned for everyone
+- Calls with one person, with sound and the picture of the other side
 - Staying in the system tray; light and dark
 
-Not yet: calls, end-to-end encrypted conversations.
+Not yet: showing oneself in calls, calls in groups, end-to-end encrypted conversations.
 
 ## Privacy
 

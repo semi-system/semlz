@@ -5,6 +5,7 @@ use std::time::Instant;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, Sample, SampleFormat, SizedSample, Stream, StreamConfig};
 
+use crate::player::{Gone, notice};
 use crate::{Output, Unavailable};
 
 /// Nobody listens to more, and it is held in memory.
@@ -123,11 +124,23 @@ impl Recorder {
     pub fn start(&self) -> Result<(), Unavailable> {
         self.cancel();
         let device = match self.source {
+            Output::Deaf => return Err(Unavailable),
             Output::Nowhere => {
                 lock(&self.taken).rate = TEST_RATE;
                 Device::Clock(Instant::now())
             }
-            Output::Loudspeaker => Device::Stream(open(&self.taken)?),
+            Output::Loudspeaker => {
+                let taken = self.taken.clone();
+                Device::Stream(open_input(Gone::default(), move |rate| {
+                    lock(&taken).rate = rate;
+                    move |heard: &[f32]| {
+                        let mut taken = lock(&taken);
+                        for sample in heard {
+                            taken.take((sample * f32::from(i16::MAX)) as i16);
+                        }
+                    }
+                })?)
+            }
         };
         *lock(&self.device) = Some(device);
         Ok(())
@@ -177,7 +190,24 @@ fn milliseconds(samples: usize, rate: u32) -> u32 {
     u32::try_from(samples as u64 * 1000 / u64::from(rate.max(1))).unwrap_or(u32::MAX)
 }
 
-fn open(taken: &Arc<Mutex<Taken>>) -> Result<Stream, Unavailable> {
+/// Whether there is one at all. It may still refuse to be opened.
+pub fn has_microphone(output: Output) -> bool {
+    match output {
+        Output::Loudspeaker => cpal::default_host().default_input_device().is_some(),
+        Output::Nowhere => true,
+        Output::Deaf => false,
+    }
+}
+
+/// Opens the microphone. `listener` gets its rate and returns what is to be done with every piece of sound, which
+/// is one channel. It ends when the stream is dropped.
+pub(crate) fn open_input<F>(
+    gone: Gone,
+    listener: impl FnOnce(u32) -> F,
+) -> Result<Stream, Unavailable>
+where
+    F: FnMut(&[f32]) + Send + 'static,
+{
     let unavailable = |error: cpal::Error| {
         log::info!("no microphone: {error}");
         Unavailable
@@ -188,14 +218,13 @@ fn open(taken: &Arc<Mutex<Taken>>) -> Result<Stream, Unavailable> {
     let config = device.default_input_config().map_err(unavailable)?;
     let format = config.sample_format();
     let config = StreamConfig::from(config);
-    lock(taken).rate = config.sample_rate;
-    let taken = taken.clone();
+    let hear = listener(config.sample_rate);
     let stream = match format {
-        SampleFormat::F32 => stream::<f32>(&device, config, taken),
-        SampleFormat::I16 => stream::<i16>(&device, config, taken),
-        SampleFormat::I32 => stream::<i32>(&device, config, taken),
-        SampleFormat::U16 => stream::<u16>(&device, config, taken),
-        SampleFormat::U8 => stream::<u8>(&device, config, taken),
+        SampleFormat::F32 => stream::<f32>(&device, config, gone, hear),
+        SampleFormat::I16 => stream::<i16>(&device, config, gone, hear),
+        SampleFormat::I32 => stream::<i32>(&device, config, gone, hear),
+        SampleFormat::U16 => stream::<u16>(&device, config, gone, hear),
+        SampleFormat::U8 => stream::<u8>(&device, config, gone, hear),
         other => {
             log::info!("no microphone: the device gives {other}");
             return Err(Unavailable);
@@ -209,22 +238,28 @@ fn open(taken: &Arc<Mutex<Taken>>) -> Result<Stream, Unavailable> {
 fn stream<T: SizedSample>(
     device: &cpal::Device,
     config: StreamConfig,
-    taken: Arc<Mutex<Taken>>,
+    gone: Gone,
+    mut hear: impl FnMut(&[f32]) + Send + 'static,
 ) -> Result<Stream, cpal::Error>
 where
     f32: FromSample<T>,
 {
     let channels = usize::from(config.channels.max(1));
+    let mut mixed: Vec<f32> = Vec::new();
     device.build_input_stream(
         config,
         move |heard: &[T], _: &cpal::InputCallbackInfo| {
-            let mut taken = lock(&taken);
-            for frame in heard.chunks_exact(channels) {
+            mixed.clear();
+            mixed.extend(heard.chunks_exact(channels).map(|frame| {
                 let sum: f32 = frame.iter().map(|s| f32::from_sample(*s)).sum();
-                taken.take((sum / channels as f32 * f32::from(i16::MAX)) as i16);
-            }
+                sum / channels as f32
+            }));
+            hear(&mixed);
         },
-        |error| log::info!("microphone: {error}"),
+        move |error| {
+            log::info!("microphone: {error}");
+            notice(&gone, &error);
+        },
         None,
     )
 }

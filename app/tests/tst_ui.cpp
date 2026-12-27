@@ -1,5 +1,6 @@
 #include "AccountController.h"
 #include "AppLock.h"
+#include "CallController.h"
 #include "ContactModel.h"
 #include "ConversationModel.h"
 #include "MessageModel.h"
@@ -313,13 +314,15 @@ private slots:
         ContactModel contacts(core.get());
         ConversationModel conversations(core.get());
         MessageModel messages(core.get());
+        CallController call;
         conversations.setAccount(core->accounts().first().id);
         messages.setAccount(core->accounts().first().id);
         messages.setConversationKey(u"g:3"_s);
         const auto view = show(u"ChatView"_s, {{u"appLock"_s, QVariant::fromValue(&appLock)}, {u"accounts"_s, QVariant::fromValue(&accounts)},
                                                {u"contacts"_s, QVariant::fromValue(&contacts)},
                                                {u"conversations"_s, QVariant::fromValue(&conversations)},
-                                               {u"messages"_s, QVariant::fromValue(&messages)}});
+                                               {u"messages"_s, QVariant::fromValue(&messages)},
+                                               {u"call"_s, QVariant::fromValue(&call)}});
         QVERIFY(view);
         QCOMPARE(view->rootObject()->property("title"), u"Nhóm 1 · Lê Hoàng Phượng"_s);
 
@@ -345,10 +348,12 @@ private slots:
         ContactModel contacts;
         ConversationModel conversations;
         MessageModel messages;
+        CallController call;
         const auto view = show(u"ChatView"_s, {{u"appLock"_s, QVariant::fromValue(&appLock)}, {u"accounts"_s, QVariant::fromValue(&accounts)},
                                                {u"contacts"_s, QVariant::fromValue(&contacts)},
                                                {u"conversations"_s, QVariant::fromValue(&conversations)},
-                                               {u"messages"_s, QVariant::fromValue(&messages)}});
+                                               {u"messages"_s, QVariant::fromValue(&messages)},
+                                               {u"call"_s, QVariant::fromValue(&call)}});
         QVERIFY(view);
         auto *theme = view->engine()->singletonInstance<QObject *>("App", "Theme");
         QVERIFY(theme);
@@ -368,12 +373,14 @@ private slots:
         ContactModel contacts(core.get());
         ConversationModel conversations(core.get());
         MessageModel messages(core.get());
+        CallController call;
         conversations.setAccount(core->accounts().first().id);
         messages.setAccount(core->accounts().first().id);
         const auto view = show(u"ChatView"_s, {{u"appLock"_s, QVariant::fromValue(&appLock)}, {u"accounts"_s, QVariant::fromValue(&accounts)},
                                                {u"contacts"_s, QVariant::fromValue(&contacts)},
                                                {u"conversations"_s, QVariant::fromValue(&conversations)},
-                                               {u"messages"_s, QVariant::fromValue(&messages)}});
+                                               {u"messages"_s, QVariant::fromValue(&messages)},
+                                               {u"call"_s, QVariant::fromValue(&call)}});
         QVERIFY(view);
         QCOMPARE(messages.conversationKey(), QString());
 

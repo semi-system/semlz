@@ -1,4 +1,6 @@
-use im_engine::{AccountInfo, AccountStatus, Change, LoginState};
+use im_engine::{
+    AccountInfo, AccountStatus, CallEnd, CallState, CallStep, Change, FilmPicture, LoginState,
+};
 use im_model::{
     Attachment, BoardItem, Contact, ConversationId, ConversationKind, ConversationSummary, Gender,
     GroupInfo, GroupSetting, Label, Member, MessageKind, MessageRow, MessageState, Note, Person,
@@ -348,6 +350,66 @@ pub(crate) fn quote_item(quote: Option<&Quote>) -> ffi::QuoteItem {
     }
 }
 
+/// Empty if there is none.
+pub(crate) fn picture_item(picture: Option<FilmPicture>) -> ffi::PictureItem {
+    let (width, height, pixels) =
+        picture.map_or_else(Default::default, |p| (p.width, p.height, p.pixels));
+    ffi::PictureItem {
+        width,
+        height,
+        pixels,
+    }
+}
+
+pub(crate) fn call_item(call: Option<CallState>) -> ffi::CallItem {
+    let Some(call) = call else {
+        return ffi::CallItem {
+            account: String::new(),
+            person: String::new(),
+            incoming: false,
+            video: false,
+            width: 0,
+            height: 0,
+            step: ffi::CallStep::None,
+            talked_ms: 0,
+            muted: false,
+            deaf: false,
+            weak: false,
+            level: 0,
+        };
+    };
+    let (width, height) = call.sight.unwrap_or_default();
+    ffi::CallItem {
+        account: call.account.to_string(),
+        person: call.person,
+        incoming: call.incoming,
+        video: call.is_video,
+        width,
+        height,
+        step: match call.step {
+            CallStep::Calling => ffi::CallStep::Calling,
+            CallStep::Ringing => ffi::CallStep::Ringing,
+            CallStep::Connecting => ffi::CallStep::Connecting,
+            CallStep::Talking => ffi::CallStep::Talking,
+            CallStep::Over(end) => match end {
+                CallEnd::HungUp => ffi::CallStep::HungUp,
+                CallEnd::GivenUp => ffi::CallStep::GivenUp,
+                CallEnd::Declined => ffi::CallStep::Declined,
+                CallEnd::NoAnswer => ffi::CallStep::NoAnswer,
+                CallEnd::Elsewhere => ffi::CallStep::Elsewhere,
+                CallEnd::Refused => ffi::CallStep::Refused,
+                CallEnd::Lost => ffi::CallStep::Lost,
+                CallEnd::NoDevice => ffi::CallStep::NoDevice,
+            },
+        },
+        talked_ms: i64::try_from(call.talked.as_millis()).unwrap_or(i64::MAX),
+        muted: call.muted,
+        deaf: call.deaf,
+        weak: call.weak,
+        level: call.level,
+    }
+}
+
 pub(crate) fn change_item(change: Change) -> ffi::ChangeItem {
     let mut item = ffi::ChangeItem {
         kind: ffi::ChangeKind::Accounts,
@@ -396,6 +458,7 @@ pub(crate) fn change_item(change: Change) -> ffi::ChangeItem {
             item.kind = ffi::ChangeKind::Sending;
             item.account = account.to_string();
         }
+        Change::Call => item.kind = ffi::ChangeKind::Call,
         Change::CommandDone { request, result } => {
             item.kind = ffi::ChangeKind::CommandDone;
             item.request = request;

@@ -1,6 +1,7 @@
 #include "AccountController.h"
 #include "AppIcon.h"
 #include "AppLock.h"
+#include "CallController.h"
 #include "AutoStart.h"
 #include "Bench.h"
 #include "ContactModel.h"
@@ -177,6 +178,26 @@ int main(int argc, char *argv[])
         return engine ? qobject_cast<QQuickWindow *>(engine->rootObjects().value(0)) : nullptr;
     };
     // The interface exists only while it is seen. Out of sight, only the engine goes on.
+    CallController call(core.get());
+    std::unique_ptr<QQmlApplicationEngine> callEngine;
+    const auto showCall = [&] {
+        if (!call.active()) {
+            // Not from inside a signal of the window itself.
+            return QTimer::singleShot(0, &app, [&] {
+                if (!call.active())
+                    callEngine.reset();
+            });
+        }
+        call.setDiscreet(!appLock.known() || appLock.locked() || (call.incoming() && !choices.notifyContent()));
+        if (callEngine)
+            return;
+        callEngine = std::make_unique<QQmlApplicationEngine>();
+        callEngine->addImageProvider(u"media"_s, new PictureProvider(core.get()));
+        callEngine->setInitialProperties({{u"call"_s, QVariant::fromValue(&call)}, {u"theme"_s, parser.value(theme)}});
+        callEngine->loadFromModule("App", "CallWindow");
+    };
+    QObject::connect(&call, &CallController::changed, &app, showCall);
+
     const auto show = [&] {
         if (QQuickWindow *shown = window()) {
             shown->show();
@@ -192,6 +213,7 @@ int main(int argc, char *argv[])
                                      {u"contacts"_s, QVariant::fromValue(&contacts)},
                                      {u"conversations"_s, QVariant::fromValue(&conversations)},
                                      {u"messages"_s, QVariant::fromValue(&messages)},
+                                     {u"call"_s, QVariant::fromValue(&call)},
                                      {u"theme"_s, parser.value(theme)},
                                      {u"passive"_s, passive}});
         engine->loadFromModule("App", "Main");

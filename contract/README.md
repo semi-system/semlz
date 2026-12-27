@@ -262,13 +262,13 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 
 | Sample | What for | Seen for real | Code |
 |---|---|---|---|
-| [GET /api/voicecall/answer](http/voice_call/voicecall.answer.json) | Picks up, or declines | no | [calls.rs](../crates/im-chat/src/calls.rs) |
-| [GET /api/voicecall/answerack](http/voice_call/voicecall.answerack.json) | Tells whoever picked up that we know | no | [calls.rs](../crates/im-chat/src/calls.rs) |
+| [GET /api/voicecall/answer](http/voice_call/voicecall.answer.json) | Picks up, or declines | 2026-12-28 | [calls.rs](../crates/im-chat/src/calls.rs) |
+| [GET /api/voicecall/answerack](http/voice_call/voicecall.answerack.json) | Tells whoever picked up that we know | 2026-12-28 | [calls.rs](../crates/im-chat/src/calls.rs) |
 | [GET /api/voicecall/cancel](http/voice_call/voicecall.cancel.json) | Gives up before anybody has picked up | no | [calls.rs](../crates/im-chat/src/calls.rs) |
-| [GET /api/voicecall/endcall](http/voice_call/voicecall.endcall.json) | Hangs up | no | [calls.rs](../crates/im-chat/src/calls.rs) |
-| [GET /api/voicecall/request](http/voice_call/voicecall.request.json) | Lets the call ring | no | [calls.rs](../crates/im-chat/src/calls.rs) |
-| [GET /api/voicecall/requestcall](http/voice_call/voicecall.requestcall.json) | Asks for a call, without letting it ring | no | [calls.rs](../crates/im-chat/src/calls.rs) |
-| [GET /api/voicecall/ringring](http/voice_call/voicecall.ringring.json) | Tells the caller that it rings | no | [calls.rs](../crates/im-chat/src/calls.rs) |
+| [GET /api/voicecall/endcall](http/voice_call/voicecall.endcall.json) | Hangs up | 2026-12-28 | [calls.rs](../crates/im-chat/src/calls.rs) |
+| [GET /api/voicecall/request](http/voice_call/voicecall.request.json) | Lets the call ring | 2026-12-28 | [calls.rs](../crates/im-chat/src/calls.rs) |
+| [GET /api/voicecall/requestcall](http/voice_call/voicecall.requestcall.json) | Asks for a call, without letting it ring | 2026-12-28 | [calls.rs](../crates/im-chat/src/calls.rs) |
+| [GET /api/voicecall/ringring](http/voice_call/voicecall.ringring.json) | Tells the caller that it rings | 2026-12-28 | [calls.rs](../crates/im-chat/src/calls.rs) |
 
 ### HTTP, service `zwid`
 

@@ -244,3 +244,23 @@ fn no_packet_of_a_stranger_does_any_harm() {
         }
     }
 }
+
+#[test]
+fn pictures_are_asked_for_again() {
+    let again = rtcp::ask_again(1, 2, &[65_535, 7]);
+    assert_eq!(rtcp::read(&again, 2).wanted, [65_535, 7]);
+    assert_eq!(rtcp::read(&again, 3).wanted, []);
+    let whole = rtcp::ask_for_whole(1, 2);
+    assert_eq!(whole, [0x81, 206, 0, 2, 0, 0, 0, 1, 0, 0, 0, 2]);
+    let mut received = rtcp::Received::with_clock(90_000);
+    assert_eq!(received.source(), None);
+    let now = rtcp::Moment::from_unix_ms(0);
+    assert_eq!(rtcp::receipt(1, &mut received, now).len(), 8);
+    received.note(2, 10, 0, 0);
+    // Exactly in time, so there is nothing uneven about it.
+    received.note(2, 12, 9000, 100);
+    let receipt = rtcp::receipt(1, &mut received, now);
+    assert_eq!((receipt[1], receipt.len()), (201, 32));
+    assert_eq!(rtcp::read(&receipt, 2).lost, Some(85), "one of three");
+    assert_eq!(receipt[20..24], [0; 4]);
+}

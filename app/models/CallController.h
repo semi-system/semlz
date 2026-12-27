@@ -1,0 +1,93 @@
+#pragma once
+
+#include "CoreClient.h"
+
+#include <QPointer>
+#include <QTimer>
+#include <QtQmlIntegration/qqmlintegration.h>
+
+// The call that is going on or rings, of whatever account, or how the last one has ended.
+class CallController : public QObject
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Created in main.cpp")
+    Q_PROPERTY(Step step READ step NOTIFY changed)
+    // Whether there is something to show, which is also so for a moment after the end.
+    Q_PROPERTY(bool active READ active NOTIFY changed)
+    // Whether it goes on, so that no other can begin.
+    Q_PROPERTY(bool busy READ busy NOTIFY changed)
+    Q_PROPERTY(bool incoming READ incoming NOTIFY changed)
+    // Whoever calls wants to be seen as well.
+    Q_PROPERTY(bool video READ video NOTIFY changed)
+    // Of the picture of the other side. Empty if there is none, or nobody may see it.
+    Q_PROPERTY(QSize sight READ sight NOTIFY changed)
+    // Empty as long as nobody knows, or if nobody may see it.
+    Q_PROPERTY(QString name READ name NOTIFY changed)
+    Q_PROPERTY(QString avatar READ avatar NOTIFY changed)
+    // What is happening, in words, or how long they have been talking.
+    Q_PROPERTY(QString status READ status NOTIFY changed)
+    Q_PROPERTY(bool muted READ muted NOTIFY changed)
+    // Nobody hears us, because there is no microphone.
+    Q_PROPERTY(bool deaf READ deaf NOTIFY changed)
+    Q_PROPERTY(bool weak READ weak NOTIFY changed)
+    // How loud it is here, from 0 to 1.
+    Q_PROPERTY(qreal level READ level NOTIFY levelChanged)
+    // Who calls is nobody's business while the application is locked.
+    Q_PROPERTY(bool discreet READ discreet WRITE setDiscreet NOTIFY changed)
+
+public:
+    // The same order as in the core. From HungUp on it is over.
+    enum Step { None, Calling, Ringing, Connecting, Talking, HungUp, GivenUp, Declined, NoAnswer, Elsewhere, Refused, Lost, NoDevice };
+    Q_ENUM(Step)
+
+    explicit CallController(CoreClient *core = nullptr, QObject *parent = nullptr);
+
+    Step step() const { return Step(m_call.step); }
+    bool active() const { return step() != None; }
+    bool busy() const { return active() && step() < HungUp; }
+    bool incoming() const { return m_call.incoming; }
+    bool video() const { return m_call.video; }
+    QSize sight() const { return m_discreet ? QSize() : m_call.sight; }
+    // The one to be seen now, or none if it is still the last one.
+    QImage takePicture() { return m_core ? m_core->takeCallPicture() : QImage(); }
+    QString name() const { return m_discreet ? QString() : m_name; }
+    QString avatar() const { return m_discreet ? QString() : m_avatar; }
+    QString status() const;
+    bool muted() const { return m_call.muted; }
+    bool deaf() const { return m_call.deaf; }
+    bool weak() const { return m_call.weak; }
+    qreal level() const { return m_call.level / 255.0; }
+    bool discreet() const { return m_discreet; }
+    void setDiscreet(bool discreet);
+
+    // Whether this is a conversation with one other person.
+    Q_INVOKABLE static bool canCall(const QString &conversationKey, const QString &notesKey);
+    Q_INVOKABLE void call(const QString &account, const QString &conversationKey);
+    Q_INVOKABLE void accept();
+    // Also gives up or declines.
+    Q_INVOKABLE void hangUp();
+    Q_INVOKABLE void setMuted(bool muted);
+    // Takes the end away.
+    Q_INVOKABLE void dismiss();
+
+signals:
+    void changed();
+    void levelChanged();
+    // It never began, for example because there is no connection.
+    void failed();
+
+private:
+    void refresh();
+    void findName();
+
+    QPointer<CoreClient> m_core;
+    CallRow m_call;
+    QString m_name;
+    QString m_avatar;
+    bool m_discreet = false;
+    quint64 m_request = 0;
+    quint64 m_person = 0;
+    QTimer m_clock;
+    QTimer m_end;
+};

@@ -4,14 +4,19 @@
 mod film;
 mod player;
 mod recorder;
+mod resample;
+mod sight;
 mod sound;
 mod speech;
+mod talk;
 
 pub use film::{Film, FilmFacts, FilmPicture, FilmState};
 pub use player::{Output, Player, PlayerState, Unavailable};
-pub use recorder::{NotEncoded, Recorder, RecorderState, Recording};
+pub use recorder::{NotEncoded, Recorder, RecorderState, Recording, has_microphone};
+pub use sight::{Sight, Unreadable};
 pub use sound::{NotASound, Sound};
 pub use speech::{
     NoSpeech, SPEECH_FRAME, SPEECH_RATE, Speech, SpeechCleaner, SpeechDecoder, SpeechEncoder,
     SpeechFrame,
 };
+pub use talk::{Found, Talk};

@@ -1,6 +1,6 @@
 {
   "what": "Asks for a call, without letting it ring",
-  "seen": null,
+  "seen": "2026-12-28",
   "request": {
     "service": "voice_call",
     "method": "GET",

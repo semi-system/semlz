@@ -19,8 +19,9 @@ use im_model::{
 };
 
 use convert::{
-    account_item, board_entry, change_item, contact_item, conversation_item, group_item, hit_item,
-    key, label_item, login_item, message_item, parse_key, person_item, poll_item,
+    account_item, board_entry, call_item, change_item, contact_item, conversation_item, group_item,
+    hit_item, key, label_item, login_item, message_item, parse_key, person_item, picture_item,
+    poll_item,
 };
 
 #[cxx::bridge(namespace = "im::ffi")]
@@ -232,6 +233,42 @@ mod ffi {
         creator: String,
         ours: bool,
         created_ms: i64,
+    }
+
+    /// From `HungUp` on it is over.
+    enum CallStep {
+        None,
+        Calling,
+        Ringing,
+        Connecting,
+        Talking,
+        HungUp,
+        GivenUp,
+        Declined,
+        NoAnswer,
+        Elsewhere,
+        Refused,
+        Lost,
+        NoDevice,
+    }
+
+    /// Empty with the step `None`.
+    struct CallItem {
+        account: String,
+        person: String,
+        incoming: bool,
+        /// Whoever calls wants to be seen as well.
+        video: bool,
+        /// Of the picture of the other side, or 0 if there is none.
+        width: u32,
+        height: u32,
+        step: CallStep,
+        talked_ms: i64,
+        muted: bool,
+        /// Nobody hears us, because there is no microphone.
+        deaf: bool,
+        weak: bool,
+        level: u8,
     }
 
     /// A prepared text.
@@ -467,6 +504,8 @@ mod ffi {
         Progress,
         /// Files on their way out have moved on.
         Sending,
+        /// The call has moved on, or there is a new one.
+        Call,
         CommandDone,
     }
 
@@ -778,6 +817,17 @@ mod ffi {
         ) -> u64;
         fn remove_reminder(self: &Core, account: &str, conversation: &str, id: &str) -> u64;
         fn take_reminders(self: &Core, request: u64) -> Vec<ReminderItem>;
+        /// Done as soon as it has begun. `call_state` tells how it goes on.
+        fn start_call(self: &Core, account: &str, person: &str) -> u64;
+        fn call_state(self: &Core) -> CallItem;
+        /// The picture of the other side to be seen now, or none if it is still the last one.
+        fn take_call_picture(self: &Core) -> PictureItem;
+        fn accept_call(self: &Core);
+        /// Also gives up or declines.
+        fn hang_up_call(self: &Core);
+        fn mute_call(self: &Core, muted: bool);
+        /// Forgets one that is over.
+        fn dismiss_call(self: &Core);
         /// All three are collected with `take_pins`.
         fn load_pins(self: &Core, account: &str, conversation: &str) -> u64;
         /// `words` are read above the conversation.
@@ -1515,14 +1565,7 @@ impl Core {
     }
 
     fn take_film_picture(&self, film: RequestId) -> ffi::PictureItem {
-        let picture = guard(|| self.engine.film(film)?.take_picture()).flatten();
-        let (width, height, pixels) =
-            picture.map_or_else(Default::default, |p| (p.width, p.height, p.pixels));
-        ffi::PictureItem {
-            width,
-            height,
-            pixels,
-        }
+        picture_item(guard(|| self.engine.film(film)?.take_picture()).flatten())
     }
 
     fn play_film(&self, film: RequestId) {
@@ -1739,6 +1782,34 @@ impl Core {
 
     fn remove_note(&self, account: &str, group: &str, note: &str) -> RequestId {
         self.board_act(account, group, BoardAct::RemoveNote(note.into()))
+    }
+
+    fn start_call(&self, account: &str, person: &str) -> RequestId {
+        self.account_command(account, |engine, account| engine.call(account, person))
+    }
+
+    fn call_state(&self) -> ffi::CallItem {
+        call_item(guard(|| self.engine.call_state()).flatten())
+    }
+
+    fn take_call_picture(&self) -> ffi::PictureItem {
+        picture_item(guard(|| self.engine.take_call_picture()).flatten())
+    }
+
+    fn accept_call(&self) {
+        guard(|| self.engine.accept_call());
+    }
+
+    fn hang_up_call(&self) {
+        guard(|| self.engine.hang_up_call());
+    }
+
+    fn mute_call(&self, muted: bool) {
+        guard(|| self.engine.mute_call(muted));
+    }
+
+    fn dismiss_call(&self) {
+        guard(|| self.engine.dismiss_call());
     }
 
     fn load_quick_messages(&self, account: &str) -> RequestId {

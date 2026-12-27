@@ -15,6 +15,7 @@ doctest = false
 axum = { workspace = true, features = ["ws"] }
 base64.workspace = true
 ed25519-dalek.workspace = true
+im-call.workspace = true
 im-crypto = { workspace = true, features = ["test-support"] }
 im-store = { workspace = true, features = ["test-support"] }
 im-update.workspace = true

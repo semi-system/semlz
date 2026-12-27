@@ -43,8 +43,12 @@ pub(crate) fn start(waker: Arc<dyn Waker>, data_dir: &Path) -> Result<Core, Erro
         password_url: server.url(),
         http: server.client(),
         secrets: Arc::new(FileSecrets::new(data_dir)),
-        sound: im_engine::Output::Nowhere,
+        sound: match std::env::var_os("SEMLZ_TEST_DEAF") {
+            None => im_engine::Output::Nowhere,
+            Some(_) => im_engine::Output::Deaf,
+        },
         updates: server.updates(),
+        relay: server.relay_address(),
         ..config
     };
     let mut core = Core::new(Engine::new(config, waker)?, false);
@@ -94,6 +98,35 @@ pub(crate) fn tell(server: &TestServer, action: &str, argument: &str) {
             let (part, name) = argument.split_once(':').expect("a name");
             let link = format!("https://zalo.me/g/{part}");
             server.offer_group(ME, &link, "9000007", name, part.starts_with("wait"));
+        }
+        // Somebody calls: `<id of a friend>`, and what happens to the call: `<act>:<number>:<status>`.
+        "call" => server.call(ME, argument, 9),
+        // The same, and they show themselves.
+        "video call" => {
+            let film = include_bytes!("../../im-codec/tests/data/camera.h264");
+            let begins = |at: &usize| film[*at..].starts_with(&[0, 0, 0, 1, 9]);
+            let mut starts: Vec<_> = (0..film.len()).filter(begins).collect();
+            starts.push(film.len());
+            let pictures = starts.windows(2).map(|two| film[two[0]..two[1]].to_vec());
+            *server.relay().camera.lock().unwrap() = pictures.collect();
+            server.call_with_picture(ME, argument, 9);
+        }
+        "camera off" => server.relay().camera.lock().unwrap().clear(),
+        "call act" => {
+            let mut parts = argument.split(':');
+            let act = parts.next().expect("an act");
+            let mut number = || {
+                parts
+                    .next()
+                    .and_then(|part| part.parse::<i64>().ok())
+                    .unwrap_or(0)
+            };
+            let (call, status) = (number(), number());
+            server.tell_of_call(
+                ME,
+                act,
+                &serde_json::json!({"callId": call, "status": status}),
+            );
         }
         // `<version>`, with something that calls itself an installer
         "publish" => {

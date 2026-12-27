@@ -1,0 +1,163 @@
+#include "CallController.h"
+
+#include "ContentText.h"
+#include "Language.h"
+#include "PictureProvider.h"
+
+#include <algorithm>
+
+using namespace Qt::StringLiterals;
+
+CallController::CallController(CoreClient *core, QObject *parent) : QObject(parent), m_core(core)
+{
+    connect(&Language::instance(), &Language::changed, this, &CallController::changed);
+    m_clock.setInterval(100);
+    connect(&m_clock, &QTimer::timeout, this, &CallController::refresh);
+    // How it ended can be read for a while.
+    m_end.setSingleShot(true);
+    m_end.setInterval(4000);
+    connect(&m_end, &QTimer::timeout, this, &CallController::dismiss);
+    if (!core)
+        return;
+    connect(core, &CoreClient::callChanged, this, &CallController::refresh);
+    connect(core, &CoreClient::commandDone, this, [this](quint64 request, int errorCode) {
+        if (request == m_request) {
+            m_request = 0;
+            if (errorCode)
+                emit failed();
+        } else if (request == m_person) {
+            m_person = 0;
+            if (errorCode)
+                return;
+            const Person person = m_core->takePerson(request);
+            if (person.id != m_call.person)
+                return;
+            m_name = nameText(person.name);
+            m_avatar = PictureProvider::source(m_call.account, person.avatar);
+            emit changed();
+        }
+    });
+    refresh();
+}
+
+void CallController::refresh()
+{
+    const CallRow before = std::exchange(m_call, m_core->call());
+    if (m_call.person != before.person || m_call.account != before.account)
+        findName();
+    if (m_call.level != before.level)
+        emit levelChanged();
+    if (step() == Talking)
+        m_clock.start();
+    else
+        m_clock.stop();
+    if (!active() || busy())
+        m_end.stop();
+    else if (!m_end.isActive())
+        m_end.start();
+    // The clock ticks ten times a second, but what it shows is a second.
+    CallRow same = before;
+    same.level = m_call.level;
+    if (same.talked / 1000 == m_call.talked / 1000)
+        same.talked = m_call.talked;
+    if (!(same == m_call))
+        emit changed();
+}
+
+void CallController::findName()
+{
+    m_name.clear();
+    m_avatar.clear();
+    m_person = 0;
+    if (!active())
+        return;
+    const QList<ContactRow> contacts = m_core->contacts(m_call.account);
+    const auto known = std::ranges::find(contacts, u"d:"_s + m_call.person, &ContactRow::key);
+    if (known == contacts.end()) {
+        m_person = m_core->loadPerson(m_call.account, m_call.person);
+        return;
+    }
+    m_name = nameText(known->name);
+    m_avatar = PictureProvider::source(m_call.account, known->avatar);
+}
+
+void CallController::setDiscreet(bool discreet)
+{
+    if (discreet == m_discreet)
+        return;
+    m_discreet = discreet;
+    emit changed();
+}
+
+QString CallController::status() const
+{
+    const auto time = [this] {
+        const qint64 seconds = m_call.talked / 1000;
+        const QString rest = u"%1:%2"_s.arg(seconds / 60 % 60, 2, 10, u'0').arg(seconds % 60, 2, 10, u'0');
+        return seconds < 3600 ? rest : u"%1:%2"_s.arg(seconds / 3600).arg(rest);
+    };
+    switch (step()) {
+    case None:
+        return {};
+    case Calling:
+        return words(u"call.calling"_s);
+    case Ringing:
+        return words(!incoming() ? u"call.ringing"_s : video() ? u"call.incomingVideo"_s : u"call.incoming"_s);
+    case Connecting:
+        return words(u"call.connecting"_s);
+    case Talking:
+        return time();
+    case HungUp:
+        return words(u"call.ended"_s, {{u"time"_s, time()}});
+    case GivenUp:
+        return words(incoming() ? u"call.missed"_s : u"call.givenUp"_s);
+    case Declined:
+        return words(incoming() ? u"call.declinedHere"_s : u"call.declined"_s);
+    case NoAnswer:
+        return words(incoming() ? u"call.missed"_s : u"call.noAnswer"_s);
+    case Elsewhere:
+        return words(u"call.elsewhere"_s);
+    case Refused:
+        return words(u"call.refused"_s);
+    case Lost:
+        return words(u"call.lost"_s);
+    case NoDevice:
+        return words(u"call.noDevice"_s);
+    }
+    return {};
+}
+
+bool CallController::canCall(const QString &conversationKey, const QString &notesKey)
+{
+    return conversationKey.startsWith(u"d:") && conversationKey != notesKey;
+}
+
+void CallController::call(const QString &account, const QString &conversationKey)
+{
+    if (m_core && !busy() && conversationKey.startsWith(u"d:"))
+        m_request = m_core->startCall(account, conversationKey.sliced(2));
+}
+
+void CallController::accept()
+{
+    if (m_core)
+        m_core->acceptCall();
+}
+
+void CallController::hangUp()
+{
+    if (m_core)
+        m_core->hangUpCall();
+}
+
+void CallController::setMuted(bool muted)
+{
+    if (m_core)
+        m_core->muteCall(muted);
+}
+
+void CallController::dismiss()
+{
+    if (m_core)
+        m_core->dismissCall();
+}

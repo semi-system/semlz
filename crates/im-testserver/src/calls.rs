@@ -1,0 +1,207 @@
+//! Calls, with a relay and somebody at the other end who says back whatever is said.
+
+use std::net::SocketAddr;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
+
+use im_call::{picture, rtp};
+use serde_json::{Value, json};
+use tokio::net::UdpSocket;
+
+use crate::{TestServer, User};
+
+const TOKEN: u32 = 0x5EC2_E700;
+const SESSION: &str = "a session that both show to the relay";
+/// Addresses of nobody. The engine is told where the relay really is.
+const RELAYS: [&str; 2] = ["203.0.113.1:4200", "203.0.113.2:4200"];
+
+/// What the relay has seen, and how it behaves.
+#[derive(Default)]
+pub struct FakeRelay {
+    address: Mutex<Option<SocketAddr>>,
+    /// Lets nobody in.
+    pub refuses: AtomicBool,
+    /// Nobody speaks at the other end, as if their connection were gone.
+    pub is_silent: AtomicBool,
+    pub registered: AtomicU32,
+    pub sounds: AtomicU32,
+    pub reports: AtomicU32,
+    pub left: AtomicU32,
+    /// What the camera at the other end shows, again and again. The first of them stands by itself.
+    pub camera: Mutex<Vec<Vec<u8>>>,
+    /// The next packet of a picture gets lost.
+    pub loses: AtomicBool,
+    /// How often a whole picture was asked for, and reports about pictures.
+    pub wholes: AtomicU32,
+    pub picture_reports: AtomicU32,
+    film: Mutex<Option<Roll>>,
+}
+
+/// How far the camera has got.
+struct Roll {
+    counter: rtp::Sender,
+    sender: picture::Sender,
+    next: usize,
+    time: u32,
+}
+
+impl FakeRelay {
+    pub(crate) async fn run(self: Arc<Self>, socket: UdpSocket) {
+        *self.address.lock().unwrap() = socket.local_addr().ok();
+        let mut buffer = [0; 2048];
+        while let Ok((length, from)) = socket.recv_from(&mut buffer).await {
+            let answer = self.answer(&buffer[..length]);
+            let is_sound = answer.as_ref().is_some_and(|answer| answer[0] == 4);
+            let pictures = if is_sound { self.film() } else { Vec::new() };
+            for packet in answer.into_iter().chain(pictures) {
+                let _ = socket.send_to(&packet, from).await;
+            }
+        }
+    }
+
+    /// A picture with every third packet of sound.
+    fn film(&self) -> Vec<Vec<u8>> {
+        let camera = self.camera.lock().unwrap();
+        if camera.is_empty() || !self.sounds.load(Ordering::SeqCst).is_multiple_of(3) {
+            return Vec::new();
+        }
+        let mut film = self.film.lock().unwrap();
+        let roll = film.get_or_insert_with(|| Roll {
+            counter: rtp::Sender::new(5, 0, 0),
+            sender: picture::Sender::new(6, 65_530),
+            next: 0,
+            time: 0,
+        });
+        let is_whole = roll.next == 0;
+        let picture = &camera[roll.next];
+        roll.next = (roll.next + 1) % camera.len();
+        roll.time += 5400;
+        let packets = roll
+            .sender
+            .next(&mut roll.counter, picture, is_whole, roll.time);
+        let kept = packets
+            .into_iter()
+            .filter(|_| !self.loses.swap(false, Ordering::SeqCst));
+        kept.map(|packet| [&[0x0E][..], &packet].concat()).collect()
+    }
+
+    fn answer(&self, packet: &[u8]) -> Option<Vec<u8>> {
+        let count = |counter: &AtomicU32| counter.fetch_add(1, Ordering::SeqCst);
+        match packet {
+            [1, 0x7E, ..] => {
+                assert!(packet.ends_with(SESSION.as_bytes()), "without the session");
+                count(&self.registered);
+                let refuses = self.refuses.load(Ordering::SeqCst);
+                let mut answer = [&[2, 0x7E][..], &packet[2..21]].concat();
+                answer.extend((if refuses { -106_i32 } else { 0 }).to_le_bytes());
+                answer.extend(&packet[21..25]);
+                answer.extend(TOKEN.to_le_bytes());
+                answer.extend([14, 0]);
+                answer.extend(b"198.51.100.7|9");
+                Some(answer)
+            }
+            [1, 1, ..] if packet[18] == 5 => Some(packet.to_vec()),
+            [1, 1, ..] => {
+                if packet[18] == 32 {
+                    count(&self.left);
+                }
+                None
+            }
+            [0x0F, _, _, _, _, _, kind, ..] => {
+                count(&self.picture_reports);
+                if *kind == 206 {
+                    count(&self.wholes);
+                    if let Some(roll) = &mut *self.film.lock().unwrap() {
+                        roll.next = 0;
+                    }
+                }
+                None
+            }
+            [kind @ (3 | 5), a, b, c, d, inner @ ..] => {
+                assert_eq!(
+                    u32::from_le_bytes([*a, *b, *c, *d]),
+                    TOKEN,
+                    "with the token of the relay"
+                );
+                count(if *kind == 3 {
+                    &self.sounds
+                } else {
+                    &self.reports
+                });
+                let is_silent = self.is_silent.load(Ordering::SeqCst);
+                (*kind == 3 && !is_silent).then(|| [&[4][..], inner].concat())
+            }
+            _ => None,
+        }
+    }
+}
+
+pub(crate) fn answer(user: &mut User, path: &str, body: &Value) -> Option<Value> {
+    let data = match path {
+        "/api/voicecall/requestcall" => {
+            let servers =
+                RELAYS.map(|address| json!({"rtpaddr": address, "rtcpaddr": address, "tpType": 0}));
+            json!({"status": if user.refuses_calls { 4 } else { 0 }, "id": 4711, "fromId": 11, "toId": 22,
+                "sessId": SESSION, "servers": servers})
+        }
+        "/api/voicecall/request" => {
+            user.tell_of_call("ring_ring", &json!({"callId": body["callId"]}));
+            json!({"status": 0})
+        }
+        path if path.starts_with("/api/voicecall/") => json!({}),
+        _ => return None,
+    };
+    Some(json!({"error_code": 0, "data": data}))
+}
+
+impl User {
+    fn tell_of_call(&mut self, act: &str, data: &Value) {
+        let content = json!({"act_type": "voip", "act": act, "data": data.to_string()});
+        self.tell(601, &json!({"controls": [{"content": content}]}));
+    }
+}
+
+impl TestServer {
+    pub fn relay(&self) -> &FakeRelay {
+        &self.shared.relay
+    }
+
+    /// Where the relay really is.
+    pub fn relay_address(&self) -> Option<SocketAddr> {
+        *self.shared.relay.address.lock().unwrap()
+    }
+
+    /// The service does not let this user call anybody.
+    pub fn refuse_calls(&self, uid: &str) {
+        self.shared.lock().users.get_mut(uid).unwrap().refuses_calls = true;
+    }
+
+    /// Somebody calls the user.
+    pub fn call(&self, uid: &str, from: &str, call: u32) {
+        self.let_call(uid, from, call, false);
+    }
+
+    /// Somebody calls the user and shows their picture.
+    pub fn call_with_picture(&self, uid: &str, from: &str, call: u32) {
+        self.let_call(uid, from, call, true);
+    }
+
+    fn let_call(&self, uid: &str, from: &str, call: u32, is_video: bool) {
+        let params = json!({"sessId": SESSION, "rtpIP": RELAYS[1], "rtcpIP": RELAYS[1],
+            "extendData": json!({"serverAddr": [{"rtp": RELAYS[0], "rtcp": RELAYS[0]}], "callType": i32::from(is_video)}).to_string()});
+        let now = std::time::UNIX_EPOCH.elapsed().unwrap().as_millis();
+        let data = json!({"callId": call, "uidN": from, "uidFrom": 22, "uidTo": 11,
+            "ts": u64::try_from(now).unwrap(), "params": params.to_string()});
+        self.tell_of_call(uid, "request", &data);
+    }
+
+    /// What the other side does, or another device of the user: as `act` of a call.
+    pub fn tell_of_call(&self, uid: &str, act: &str, data: &Value) {
+        self.shared
+            .lock()
+            .users
+            .get_mut(uid)
+            .unwrap()
+            .tell_of_call(act, data);
+    }
+}

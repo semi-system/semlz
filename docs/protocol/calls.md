@@ -1,6 +1,8 @@
 # Calls
 
-**Not confirmed by us yet.** Everything here comes from the notes of other projects about version 26 of the official client. What a call of our own shows gets marked as such.
+Written after the notes of other projects about version 26 of the official client. **[live, 2026-12-28]** A phone has called us, once with sound and once with its picture as well, and both worked as it is written here:
+registering at the relay, sound in both directions of the packets, reports, answering, pictures with payload types 97 and 98, and asking for a whole picture. Calls that we make were followed until the other side had
+picked up. Not seen by us yet: HEVC, packets asked for again, and what our own sound is like at the other end, because there was no microphone.
 
 ## Packets to and from the relay
 
@@ -32,6 +34,14 @@ call or role. An echo comes back unchanged.
 RTP version 2, payload type 112, Opus with 16 kHz, one channel and 20 ms, so the time goes up by 320. An extension `BE DE 00 01 51 xx xx 00` counts all packets that we send. Going out, `03` and the token stand
 before it, coming in only `04`. Reports (RTCP) have `05` and the token. `0D`, `0E` and `0F` are the same for pictures. Which reports come in with a token is not certain, so we look for the place where a
 report begins that is as long as it says.
+
+## Pictures
+
+RTP as well, with a time that goes up by 90,000 a second, and numbers of their own beside those of the sound. Only the number in the extension is shared by both. Payload type 97 is H.264 that says what
+has changed, 98 a whole picture together with what is needed to read it; 122 and 121 are the same for HEVC. The content has the form of Annex B. Up to 1140 bytes go into one packet as they are. More are cut
+up, and two bytes stand before each piece: `1C 80` the first, `1C 00` those between, `1C 40` the last. The packet that ends a picture is marked, but not by everybody.
+
+## Reports
 
 The other side expects a sender report every few seconds; without one it shows a bad connection. It asks for lost packets with type 205, format 1.
 

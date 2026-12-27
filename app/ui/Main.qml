@@ -9,6 +9,7 @@ Window {
     required property ContactModel contacts
     required property ConversationModel conversations
     required property MessageModel messages
+    required property CallController call
     property string theme
     // Measurements run beside other work, so their window leaves the keyboard alone.
     property bool passive
@@ -36,5 +37,6 @@ Window {
         contacts: window.contacts
         conversations: window.conversations
         messages: window.messages
+        call: window.call
     }
 }

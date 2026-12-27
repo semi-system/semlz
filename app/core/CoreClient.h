@@ -70,6 +70,24 @@ struct VoiceState
     quint32 duration = 0;
 };
 
+// The same steps as in CallController. None if there is no call.
+struct CallRow
+{
+    QString account;
+    QString person;
+    bool incoming = false;
+    bool video = false; // Whoever calls wants to be seen as well.
+    QSize sight; // of the picture of the other side, or empty if there is none
+    int step = 0;
+    qint64 talked = 0; // in ms
+    bool muted = false;
+    bool deaf = false; // Nobody hears us, because there is no microphone.
+    bool weak = false;
+    int level = 0; // from 0 to 255
+
+    bool operator==(const CallRow &) const = default;
+};
+
 // A prepared text, and the word that finds it.
 struct QuickMessage
 {
@@ -474,6 +492,17 @@ public:
     quint64 setLabel(const QString &account, const QString &conversationKey, qint64 label);
     // Lets the others know that we are writing. Not to be called at every letter.
     quint64 tellTyping(const QString &account, const QString &conversationKey);
+    // Done as soon as it has begun. `call` tells how it goes on, and `callChanged` when.
+    quint64 startCall(const QString &account, const QString &person);
+    CallRow call() const;
+    // The picture of the other side to be seen now, or none if it is still the last one.
+    QImage takeCallPicture();
+    void acceptCall();
+    // Also gives up or declines.
+    void hangUpCall();
+    void muteCall(bool muted);
+    // Forgets one that is over.
+    void dismissCall();
     // All three are collected with takeQuickMessages. A new one if `id` is 0.
     quint64 loadQuickMessages(const QString &account);
     quint64 saveQuickMessage(const QString &account, const QuickMessage &message);
@@ -663,6 +692,8 @@ signals:
     void progressed(quint64 request);
     // Files on their way out have moved on.
     void sendingChanged(const QString &account);
+    // The call has moved on, or there is a new one.
+    void callChanged();
     void commandDone(quint64 request, int errorCode); // 0 is success
 
 private:

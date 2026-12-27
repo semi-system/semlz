@@ -28,6 +28,7 @@ use url::Url;
 use zeroize::Zeroizing;
 
 use crate::account::{Account, AccountInfo, AccountStatus, Outgoing, Tools};
+use crate::calls::Calls;
 use crate::door::Door;
 use crate::eyes::{self, Eyes};
 use crate::media::{Gates, RECORDING};
@@ -72,6 +73,7 @@ struct Shared {
     recorder: Recorder,
     /// Those that are being watched, by the request that opened them.
     films: Mutex<HashMap<RequestId, Arc<Film>>>,
+    calls: Arc<Calls>,
     eyes: Eyes,
 }
 
@@ -205,6 +207,12 @@ impl Live {
         let entries = registry.entries().to_vec();
         let player = Player::new(config.sound);
         let recorder = Recorder::new(config.sound);
+        let calls = Calls::new(
+            changes.clone(),
+            config.sound,
+            config.relay,
+            runtime.handle().clone(),
+        );
         let shared = Arc::new(Shared {
             config,
             changes,
@@ -221,6 +229,7 @@ impl Live {
             player,
             recorder,
             films: Mutex::default(),
+            calls: Arc::new(calls),
             eyes: Eyes::default(),
         });
         for entry in entries {
@@ -1005,6 +1014,17 @@ impl Live {
         });
     }
 
+    pub(crate) fn calls(&self) -> &Arc<Calls> {
+        &self.shared.calls
+    }
+
+    pub(crate) fn call(&self, request: RequestId, account: &AccountId, person: &str) {
+        let person = person.to_owned();
+        self.with_account(request, account, async move |shared, account| {
+            shared.calls.start(&account, &person)
+        });
+    }
+
     pub(crate) fn look_for_update(&self, request: RequestId, current: &str) {
         let current = current.to_owned();
         self.start_common_job(request, async move |shared| {
@@ -1514,6 +1534,7 @@ impl Drop for Live {
             .for_each(|(_, login)| login.cancel.cancel());
         let accounts = std::mem::take(&mut *lock(&self.shared.accounts));
         runtime.block_on(async {
+            self.shared.calls.end_for(None).await;
             let _guard = self.shared.changing.lock().await;
             let stopping: Vec<_> = accounts
                 .into_iter()
@@ -1561,6 +1582,7 @@ impl Shared {
             changes: self.changes.clone(),
             view: self.view.clone(),
             gates: self.gates.clone(),
+            calls: self.calls.clone(),
         };
         Account::new(id, folder, name, vault, tools)
     }

@@ -10,6 +10,7 @@ Item {
     required property ContactModel contacts
     required property ConversationModel conversations
     required property MessageModel messages
+    required property CallController call
 
     // Set while someone with an account on this machine is at the login screen.
     property bool wantsLogin
@@ -69,6 +70,12 @@ Item {
             toast.show(Words.of("chats.lifetimeRefused"));
         }
     }
+    Connections {
+        target: root.call
+        function onFailed() {
+            toast.show(Words.of("call.failed"));
+        }
+    }
     Loader {
         anchors.fill: parent
         active: root.isOpen && !root.atLogin
@@ -78,6 +85,7 @@ Item {
             contacts: root.contacts
             conversations: root.conversations
             messages: root.messages
+            call: root.call
             onLoginChosen: root.askToLogIn(root.accounts.current)
             onNewAccountChosen: root.askToLogIn("")
             onVoiceTroubled: trouble => toast.show(trouble === VoicePlayer.NoLoudspeaker ? Words.of("voice.none")

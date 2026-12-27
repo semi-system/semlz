@@ -6,7 +6,13 @@ use std::path::{Path, PathBuf};
 
 const LIBRARIES: [&str; 5] = ["avformat", "avcodec", "swresample", "swscale", "avutil"];
 
-const SOURCES: [&str; 4] = ["src/source.c", "src/sound.c", "src/voice.c", "src/film.c"];
+const SOURCES: [&str; 5] = [
+    "src/source.c",
+    "src/sound.c",
+    "src/voice.c",
+    "src/film.c",
+    "src/sight.c",
+];
 
 fn main() {
     let target = env::var("TARGET").expect("set by cargo");

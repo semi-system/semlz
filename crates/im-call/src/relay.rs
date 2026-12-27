@@ -25,6 +25,7 @@ const ECHO_TOKEN: u32 = 0x012F_833C;
 
 const SOUND_OUT: u8 = 0x03;
 const REPORT_OUT: u8 = 0x05;
+const PICTURE_REPORT_OUT: u8 = 0x0F;
 
 /// Who takes part in a call, as the relay knows them.
 #[derive(Clone, Copy)]
@@ -95,6 +96,11 @@ pub fn sound(token: u32, rtp: &[u8]) -> Vec<u8> {
 
 pub fn report(token: u32, rtcp: &[u8]) -> Vec<u8> {
     wrap(REPORT_OUT, token, rtcp)
+}
+
+/// About the pictures.
+pub fn picture_report(token: u32, rtcp: &[u8]) -> Vec<u8> {
+    wrap(PICTURE_REPORT_OUT, token, rtcp)
 }
 
 fn wrap(kind: u8, token: u32, inner: &[u8]) -> Vec<u8> {

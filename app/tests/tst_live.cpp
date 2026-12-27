@@ -230,7 +230,7 @@ private slots:
         World world;
         QVERIFY(world.open());
         const auto unread = [&] { return world.accounts.unread(); };
-        QCOMPARE(unread(), 1);
+        QTRY_COMPARE(unread(), 1);
 
         world.messages.setReading(true);
         QTRY_COMPARE(unread(), 0);

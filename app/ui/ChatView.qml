@@ -10,6 +10,7 @@ Rectangle {
     required property ContactModel contacts
     required property ConversationModel conversations
     required property MessageModel messages
+    required property CallController call
     readonly property string title: {
         // Names can change while a conversation is open.
         conversations.revision;
@@ -376,7 +377,7 @@ Rectangle {
                 }
                 Text {
                     id: name
-                    anchors { left: parent.left; leftMargin: 72; right: details.left; rightMargin: 12; verticalCenter: parent.verticalCenter; verticalCenterOffset: view.messages.typing || lifetime.visible ? -9 : 0 }
+                    anchors { left: parent.left; leftMargin: 72; right: ring.left; rightMargin: 12; verticalCenter: parent.verticalCenter; verticalCenterOffset: view.messages.typing || lifetime.visible ? -9 : 0 }
                     text: view.title
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
@@ -403,6 +404,19 @@ Rectangle {
                     text: Words.of("chat.lifetime", { count: days })
                     color: Theme.dim
                     font.pixelSize: 13
+                }
+                IconButton {
+                    id: ring
+                    objectName: "startCall"
+                    visible: {
+                        view.contacts.revision;
+                        return view.call.canCall(view.messages.conversationKey, view.contacts.notesKey);
+                    }
+                    enabled: !view.ended && !view.call.busy
+                    anchors { right: details.left; rightMargin: 4; verticalCenter: parent.verticalCenter }
+                    drawing: "call"
+                    text: Words.of("call.start")
+                    onClicked: view.call.call(view.accounts.current, view.messages.conversationKey)
                 }
                 IconButton {
                     id: details
