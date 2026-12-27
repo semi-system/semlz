@@ -3,6 +3,7 @@ import QtQuick
 Window {
     id: window
 
+    required property AppLock appLock
     required property AccountController accounts
     required property LoginController login
     required property ContactModel contacts
@@ -29,6 +30,7 @@ Window {
 
     Root {
         anchors.fill: parent
+        appLock: window.appLock
         accounts: window.accounts
         login: window.login
         contacts: window.contacts

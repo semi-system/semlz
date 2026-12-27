@@ -3,6 +3,7 @@
 mod account;
 mod changes;
 mod demo;
+mod door;
 mod live;
 mod logbook;
 mod media;
@@ -13,6 +14,7 @@ mod view;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 use im_auth::{SecretStore, best_secret_store};
 pub use im_chat::sticker_url;
@@ -32,7 +34,7 @@ pub use im_codec::{Film, FilmPicture, FilmState, Output, PlayerState, RecorderSt
 pub use im_contacts::LabelChange;
 pub use im_media::{Frame, Picture};
 pub use im_model::{Reminder, Repeat};
-use live::{Fetched, Live, Method, Reminding};
+use live::{Fetched, Knock, Live, Method, Reminding};
 pub use logbook::keep_log;
 pub use stickers::StickerChoice;
 
@@ -425,6 +427,38 @@ impl Engine {
     /// keep theirs.
     pub fn clear_conversation(&self, account: &AccountId, id: &ConversationId) -> RequestId {
         self.command(|live, request| live.clear_conversation(request, account, id))
+    }
+
+    /// Succeeds if a code is needed to open the interface, and fails with `NotFound` if not.
+    pub fn has_passcode(&self) -> RequestId {
+        self.command(|live, request| live.passcode(request, Knock::Look))
+    }
+
+    /// Fails with `Rejected` if it is the wrong one, and with `RateLimited` for as long as
+    /// [`Self::passcode_wait`] says.
+    pub fn check_passcode(&self, code: &str) -> RequestId {
+        self.command(|live, request| live.passcode(request, Knock::Open(code.to_owned().into())))
+    }
+
+    /// Replaces the code, or takes it away if `fresh` is empty. Fails like
+    /// [`Self::check_passcode`] if `old` is wrong.
+    pub fn change_passcode(&self, old: &str, fresh: &str) -> RequestId {
+        self.command(|live, request| {
+            live.passcode(
+                request,
+                Knock::Change(old.to_owned().into(), fresh.to_owned().into()),
+            );
+        })
+    }
+
+    /// For someone who has forgotten the code: deletes the data of every account and then the
+    /// code.
+    pub fn forget_passcode(&self) -> RequestId {
+        self.command(Live::forget_passcode)
+    }
+
+    pub fn passcode_wait(&self) -> Duration {
+        self.live().map(Live::passcode_wait).unwrap_or_default()
     }
 
     /// Lets the others know that we are writing. Not to be called at every letter.

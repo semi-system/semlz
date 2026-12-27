@@ -1,4 +1,5 @@
 #include "AccountController.h"
+#include "AppLock.h"
 #include "ContactModel.h"
 #include "ConversationModel.h"
 #include "LoginController.h"
@@ -33,6 +34,7 @@ class ScreensTest : public QObject
     {
         QTemporaryDir ownFolder;
         std::unique_ptr<CoreClient> core;
+        AppLock appLock;
         AccountController accounts;
         LoginController login;
         ContactModel contacts;
@@ -42,7 +44,7 @@ class ScreensTest : public QObject
         QStringList warnings;
 
         explicit World(const QString &folder = {})
-            : core(CoreClient::fake(folder.isEmpty() ? ownFolder.path() : folder)), accounts(core.get()),
+            : core(CoreClient::fake(folder.isEmpty() ? ownFolder.path() : folder)), appLock(core.get()), accounts(core.get()),
               login(core.get()), contacts(core.get()), conversations(core.get()), messages(core.get())
         {
             const auto showCurrent = [this] {
@@ -57,7 +59,8 @@ class ScreensTest : public QObject
                     warnings.append(error.toString());
             });
             view.engine()->addImageProvider(u"media"_s, new PictureProvider(core.get()));
-            view.setInitialProperties({{u"accounts"_s, QVariant::fromValue(&accounts)},
+            view.setInitialProperties({{u"appLock"_s, QVariant::fromValue(&appLock)},
+                                       {u"accounts"_s, QVariant::fromValue(&accounts)},
                                        {u"login"_s, QVariant::fromValue(&login)},
                                        {u"contacts"_s, QVariant::fromValue(&contacts)},
                                        {u"conversations"_s, QVariant::fromValue(&conversations)},
@@ -1222,6 +1225,66 @@ private slots:
         // What was being written is still there.
         QCOMPARE(world.find(u"input"_s)->property("text").toString(), u"còn dở"_s);
         QCOMPARE(world.warnings, QStringList());
+    }
+
+    void aCodeKeepsOthersOut()
+    {
+        QTemporaryDir folder;
+        {
+            World world(folder.path());
+            QTRY_VERIFY(world.appLock.known());
+            QVERIFY(!world.appLock.locked());
+            QVERIFY(world.open());
+            QVERIFY(world.click(u"section-settings"_s));
+            QVERIFY(world.click(u"page privacy"_s));
+            QVERIFY(world.click(u"setPasscode"_s));
+            QTRY_COMPARE(world.view.focusObject(), world.find(u"newPasscode"_s));
+            world.insert(u"123"_s);
+            QVERIFY(world.click(u"samePasscode"_s));
+            world.insert(u"123"_s);
+            QVERIFY(!world.find(u"savePasscode"_s)->isEnabled());
+            world.find(u"newPasscode"_s)->setProperty("text", u"mèo 12"_s);
+            world.find(u"samePasscode"_s)->setProperty("text", u"mèo 12"_s);
+            world.picture(u"passcode-set"_s);
+            QVERIFY(world.click(u"savePasscode"_s));
+            QTRY_VERIFY(world.appLock.enabled());
+            QTRY_VERIFY(!world.find(u"savePasscode"_s));
+            world.picture(u"settings-lock"_s);
+
+            world.press(Qt::Key_L, Qt::ControlModifier);
+            QTRY_VERIFY(world.find(u"passcode"_s));
+            QVERIFY(!world.find(u"messageList"_s) && !world.find(u"conversations"_s));
+            QVERIFY(!world.messages.reading());
+            world.picture(u"locked"_s);
+            world.insert(u"sai rồi"_s);
+            world.press(Qt::Key_Return);
+            QTRY_COMPARE(world.text(u"lockProblem"_s), u"Mã không đúng."_s);
+            QVERIFY(world.appLock.locked());
+            world.insert(u"mèo 12"_s);
+            world.press(Qt::Key_Return);
+            QTRY_VERIFY(!world.appLock.locked());
+            QTRY_VERIFY(world.find(u"section-settings"_s));
+            QCOMPARE(world.warnings, QStringList());
+        }
+        {
+            // Also after a start.
+            World world(folder.path());
+            QTRY_VERIFY(world.appLock.known());
+            QVERIFY(world.appLock.locked() && !world.find(u"conversations"_s));
+            // Guessing gets slow.
+            for (int n = 0; n < 5; ++n) {
+                QTRY_VERIFY(!world.appLock.busy());
+                world.appLock.unlock(u"0000"_s);
+            }
+            QTRY_VERIFY(world.appLock.wait() > 20);
+            QTRY_VERIFY(!world.find(u"passcode"_s)->isEnabled());
+            QVERIFY(world.click(u"forgotPasscode"_s));
+            QVERIFY(world.click(u"deleteEverything"_s));
+            QTRY_VERIFY(!world.appLock.locked() && !world.appLock.enabled());
+            QTRY_COMPARE(world.accounts.current(), QString());
+            QTRY_VERIFY(world.find(u"code"_s));
+            QCOMPARE(world.warnings, QStringList());
+        }
     }
 
     void theLanguageCanBeChangedAtAnyTime()

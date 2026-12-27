@@ -95,6 +95,7 @@ target_link_libraries(app_core PUBLIC Qt6::Core Qt6::Gui PRIVATE im_bridge_cxx)
 target_compile_definitions(app_core PRIVATE APP_ID="${APP_ID}")
 
 qt_add_library(app_models STATIC
+  app/models/AppLock.cpp app/models/AppLock.h
   app/models/AccountController.cpp app/models/AccountController.h
   app/models/ContactModel.cpp app/models/ContactModel.h
   app/models/ContentText.cpp app/models/ContentText.h
@@ -120,7 +121,7 @@ target_link_libraries(app_models PUBLIC app_core Qt6::Gui Qt6::Qml Qt6::Quick)
 
 set_source_files_properties(app/ui/Theme.qml app/ui/Words.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set(qml_files)
-foreach(file ActionButton Avatar Badge BankCard ChatView Composer ContactList ConversationList ConversationMenu FileCard FilmViewer Icon LabelsDialog LanguageButton ListTabs IconButton Login Main MentionList MenuList
+foreach(file ActionButton Avatar Badge BankCard ChatView Composer ContactList ConversationList ConversationMenu FileCard FilmViewer Icon LabelsDialog LanguageButton ListTabs LockScreen PasscodeDialog IconButton Login Main MentionList MenuList
              MessageList MessageMenu Notice PictureGrid PictureViewer PopupMenu Question Rail RecipientDialog ReactionPill ReminderCard ReminderDialog ReminderStrip Root SearchResults Segmented SendDialog SendingRing SettingRow SettingsView Skeleton StatusBanner SureButton StickerPanel TextInputField
              RecordingBar OverlayButton Theme TickBox Toast ToggleSwitch VoiceCard Words)
   set_source_files_properties(app/ui/${file}.qml PROPERTIES QT_RESOURCE_ALIAS ${file}.qml)

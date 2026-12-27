@@ -1,5 +1,6 @@
 #include "AccountController.h"
 #include "AppIcon.h"
+#include "AppLock.h"
 #include "AutoStart.h"
 #include "Bench.h"
 #include "ContactModel.h"
@@ -102,6 +103,7 @@ int main(int argc, char *argv[])
         return showNotice(app, words(u"start.unreadable"_s), parser.value(theme));
 
     AccountController accounts(core.get(), settings);
+    AppLock appLock(core.get());
     LoginController login(core.get());
     ContactModel contacts(core.get());
     ConversationModel conversations(core.get());
@@ -134,7 +136,8 @@ int main(int argc, char *argv[])
         }
         engine = std::make_unique<QQmlApplicationEngine>();
         engine->addImageProvider(u"media"_s, new PictureProvider(core.get()));
-        engine->setInitialProperties({{u"accounts"_s, QVariant::fromValue(&accounts)},
+        engine->setInitialProperties({{u"appLock"_s, QVariant::fromValue(&appLock)},
+                                     {u"accounts"_s, QVariant::fromValue(&accounts)},
                                      {u"login"_s, QVariant::fromValue(&login)},
                                      {u"contacts"_s, QVariant::fromValue(&contacts)},
                                      {u"conversations"_s, QVariant::fromValue(&conversations)},
@@ -157,6 +160,7 @@ int main(int argc, char *argv[])
                 return;
             if (!choices.stayInTray() || !tray->available())
                 return app.quit();
+            appLock.lock();
             // Not from inside the window's own signal.
             QTimer::singleShot(0, &app, [&] { engine.reset(); });
         });
@@ -196,7 +200,7 @@ int main(int argc, char *argv[])
                              if (!choices.notify())
                                  return;
                              const QString more = others > 0 ? u'\n' + words(u"news.more"_s, {{u"count"_s, others}}) : QString();
-                             if (choices.notifyContent())
+                             if (choices.notifyContent() && appLock.known() && !appLock.locked())
                                  tray->notify(title.isEmpty() ? app.applicationDisplayName() : title, text + more);
                              else
                                  tray->notify(app.applicationDisplayName(), words(u"news.hidden"_s));

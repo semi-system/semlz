@@ -311,6 +311,8 @@ public:
     // Collect them with the same request number. Works once.
     quint64 loadAccountSettings(const QString &account);
     // Those codes of `commandDone` that somebody has to tell apart. The same as in the engine.
+    static constexpr int RateLimitedError = 5;
+    static constexpr int RejectedError = 6;
     static constexpr int NotFoundError = 7;
     static constexpr int UnavailableError = 9;
 
@@ -342,6 +344,15 @@ public:
     void seekFilm(quint64 film, quint32 position);
     // Also gives up fetching it.
     void closeFilm(quint64 film);
+    // Succeeds if a code is needed to open the interface.
+    quint64 hasPasscode();
+    // Rejected if it is wrong, and rate limited for so many seconds after too many wrong ones.
+    quint64 checkPasscode(const QString &code);
+    int passcodeWait() const;
+    // Takes the code away if `fresh` is empty.
+    quint64 changePasscode(const QString &old, const QString &fresh);
+    // Deletes the data of all accounts, and then the code.
+    quint64 forgetPasscode();
     // Opens the microphone, of which there is one for all accounts.
     quint64 startRecording();
     // To be asked for several times a second meanwhile.

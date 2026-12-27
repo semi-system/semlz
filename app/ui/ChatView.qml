@@ -5,6 +5,7 @@ import QtQuick.Dialogs
 Rectangle {
     id: view
 
+    required property AppLock appLock
     required property AccountController accounts
     required property ContactModel contacts
     required property ConversationModel conversations
@@ -212,6 +213,7 @@ Rectangle {
         anchors { left: rail.right; right: parent.right; top: parent.top; bottom: parent.bottom }
         active: view.atSettings
         sourceComponent: SettingsView {
+            appLock: view.appLock
             accounts: view.accounts
             messages: view.messages
         }

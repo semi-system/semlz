@@ -433,6 +433,15 @@ mod ffi {
         fn pause_film(self: &Core, film: u64);
         fn seek_film(self: &Core, film: u64, position_ms: u32);
         fn close_film(self: &Core, film: u64);
+        /// Succeeds if a code is needed to open the interface.
+        fn has_passcode(self: &Core) -> u64;
+        fn check_passcode(self: &Core, code: &str) -> u64;
+        /// Takes the code away if `fresh` is empty.
+        fn change_passcode(self: &Core, old: &str, fresh: &str) -> u64;
+        /// Deletes the data of all accounts, and then the code.
+        fn forget_passcode(self: &Core) -> u64;
+        /// Seconds until another code may be tried.
+        fn passcode_wait(self: &Core) -> u32;
         fn start_recording(self: &Core) -> u64;
         fn recording_state(self: &Core) -> RecorderItem;
         fn cancel_recording(self: &Core);
@@ -913,6 +922,27 @@ impl Core {
 
     fn close_film(&self, film: RequestId) {
         guard(|| self.engine.close_film(film));
+    }
+
+    fn has_passcode(&self) -> RequestId {
+        guard(|| self.engine.has_passcode()).unwrap_or_default()
+    }
+
+    fn check_passcode(&self, code: &str) -> RequestId {
+        guard(|| self.engine.check_passcode(code)).unwrap_or_default()
+    }
+
+    fn change_passcode(&self, old: &str, fresh: &str) -> RequestId {
+        guard(|| self.engine.change_passcode(old, fresh)).unwrap_or_default()
+    }
+
+    fn forget_passcode(&self) -> RequestId {
+        guard(|| self.engine.forget_passcode()).unwrap_or_default()
+    }
+
+    fn passcode_wait(&self) -> u32 {
+        let wait = guard(|| self.engine.passcode_wait()).unwrap_or_default();
+        u32::try_from(wait.as_millis().div_ceil(1000)).unwrap_or(u32::MAX)
     }
 
     fn start_recording(&self) -> RequestId {

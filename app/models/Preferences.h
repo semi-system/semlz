@@ -35,6 +35,9 @@ class Preferences : public QObject
     // Whether Enter sends, or only together with Ctrl.
     Q_PROPERTY(bool enterSends MEMBER m_enterSends NOTIFY changed)
 
+    // Minutes without a touch until a set code is asked for again, or 0 for never.
+    Q_PROPERTY(int lockAfter MEMBER m_lockAfter NOTIFY changed)
+
     // What others learn of us. What we see of them never depends on it.
     Q_PROPERTY(bool tellSeen MEMBER m_tellSeen NOTIFY changed)
     Q_PROPERTY(bool tellTyping MEMBER m_tellTyping NOTIFY changed)
@@ -58,6 +61,7 @@ public:
     bool startWithSystem() const { return m_startWithSystem; }
     bool stayInTray() const { return m_stayInTray; }
     bool notify() const { return m_notify; }
+    int lockAfter() const { return m_lockAfter; }
     bool notifyContent() const { return m_notifyContent; }
 
 signals:
@@ -77,6 +81,7 @@ private:
     bool m_notify = true;
     bool m_notifyContent = true;
     bool m_enterSends = true;
+    int m_lockAfter = 15;
     bool m_tellSeen = true;
     bool m_tellTyping = true;
     QString m_recalled = QStringLiteral("ask");

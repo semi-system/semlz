@@ -5,6 +5,7 @@ import QtQuick.Controls.Basic
 Item {
     id: settings
 
+    required property AppLock appLock
     required property AccountController accounts
     required property MessageModel messages
     property string page: "looks"
@@ -287,6 +288,50 @@ Item {
                 }
             }
             Heading { text: Words.of("settings.ofComputer") }
+            SettingRow {
+                title: Words.of("lock.setting")
+                detail: Words.of(settings.appLock.enabled ? "lock.setting.on" : "lock.setting.off")
+                Row {
+                    spacing: 8
+                    ActionButton {
+                        objectName: "removePasscode"
+                        visible: settings.appLock.enabled
+                        text: Words.of("lock.remove")
+                        onClicked: passcode.ask(true)
+                    }
+                    ActionButton {
+                        objectName: "setPasscode"
+                        text: Words.of(settings.appLock.enabled ? "lock.change" : "lock.set")
+                        onClicked: passcode.ask(false)
+                    }
+                }
+            }
+            Loader {
+                id: passcode
+                property bool removing
+                function ask(removes) {
+                    removing = removes;
+                    active = true;
+                }
+                visible: false
+                active: false
+                sourceComponent: PasscodeDialog {
+                    appLock: settings.appLock
+                    removing: passcode.removing
+                    visible: true
+                    onClosed: passcode.active = false
+                }
+            }
+            SettingRow {
+                visible: settings.appLock.enabled
+                title: Words.of("lock.after")
+                Segmented {
+                    options: [1, 5, 15, 60].map(minutes => ({ value: minutes, text: Words.of("lock.minutes", { count: minutes }) }))
+                             .concat([{ value: 0, text: Words.of("lock.never") }])
+                    value: Preferences.lockAfter
+                    onChosen: value => Preferences.lockAfter = value
+                }
+            }
             SettingRow {
                 title: Words.of("settings.tellSeen")
                 detail: Words.of("settings.tellSeen.detail")

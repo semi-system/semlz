@@ -3,6 +3,7 @@
 
 mod identity;
 mod info;
+mod passcode;
 mod password;
 mod picture;
 mod qr;
@@ -12,6 +13,7 @@ mod vault;
 
 pub use identity::new_identity;
 pub use info::refresh;
+pub use passcode::Passcode;
 pub use password::{PhoneLogin, login_with_password};
 pub use picture::draw_code;
 pub use qr::{LoginState, login_with_qr};

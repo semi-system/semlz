@@ -616,6 +616,31 @@ void CoreClient::closeFilm(quint64 film)
     (*d->core)->close_film(film);
 }
 
+quint64 CoreClient::hasPasscode()
+{
+    return (*d->core)->has_passcode();
+}
+
+quint64 CoreClient::checkPasscode(const QString &code)
+{
+    return (*d->core)->check_passcode(Utf8(code));
+}
+
+int CoreClient::passcodeWait() const
+{
+    return int((*d->core)->passcode_wait());
+}
+
+quint64 CoreClient::changePasscode(const QString &old, const QString &fresh)
+{
+    return (*d->core)->change_passcode(Utf8(old), Utf8(fresh));
+}
+
+quint64 CoreClient::forgetPasscode()
+{
+    return (*d->core)->forget_passcode();
+}
+
 quint64 CoreClient::startRecording()
 {
     return (*d->core)->start_recording();

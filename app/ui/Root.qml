@@ -4,6 +4,7 @@ import QtQuick
 Item {
     id: root
 
+    required property AppLock appLock
     required property AccountController accounts
     required property LoginController login
     required property ContactModel contacts
@@ -13,6 +14,7 @@ Item {
     // Set while someone with an account on this machine is at the login screen.
     property bool wantsLogin
     property string renew
+    readonly property bool isOpen: appLock.known && !appLock.locked
     readonly property bool atLogin: accounts.current === "" || wantsLogin
 
     function askToLogIn(account) {
@@ -65,8 +67,9 @@ Item {
     }
     Loader {
         anchors.fill: parent
-        active: !root.atLogin
+        active: root.isOpen && !root.atLogin
         sourceComponent: ChatView {
+            appLock: root.appLock
             accounts: root.accounts
             contacts: root.contacts
             conversations: root.conversations
@@ -85,7 +88,7 @@ Item {
     }
     Loader {
         anchors.fill: parent
-        active: root.atLogin
+        active: root.isOpen && root.atLogin
         sourceComponent: Login {
             login: root.login
             renew: root.accounts.current === "" ? "" : root.renew
@@ -94,6 +97,19 @@ Item {
             keysInFile: root.accounts.keysInFile
             onBack: root.wantsLogin = false
         }
+    }
+    Loader {
+        anchors.fill: parent
+        focus: active
+        active: root.appLock.known && root.appLock.locked
+        sourceComponent: LockScreen {
+            appLock: root.appLock
+        }
+    }
+    Shortcut {
+        enabled: root.appLock.enabled && !root.appLock.locked
+        sequence: "Ctrl+L"
+        onActivated: root.appLock.lock()
     }
     Toast {
         id: toast
