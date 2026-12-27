@@ -157,7 +157,7 @@ async fn send_piece(
     loop {
         tries += 1;
         // The number of the piece makes repeating it harmless.
-        let sent = http.upload(session, path, kind, params, name, bytes.clone());
+        let sent = http.upload(session, path, Some(kind), params, name, bytes.clone());
         match sent.await {
             Ok(answer) => return Ok(answer),
             Err(

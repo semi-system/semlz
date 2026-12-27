@@ -118,7 +118,7 @@ fn main() {
             let path = text("path");
             let answer = if let Some(file) = question["file"].as_str() {
                 let bytes = std::fs::read(file).expect("the file");
-                let kind = question["type"].as_u64().unwrap_or(2) as u32;
+                let kind = question["type"].as_u64().map(|kind| kind as u32);
                 let sent = http.upload(&session, &path, kind, &params, "voice.aac", bytes.into());
                 sent.await
             } else {

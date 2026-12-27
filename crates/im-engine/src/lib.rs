@@ -31,9 +31,11 @@ use demo::DemoSource;
 pub use im_auth::{AccountSettings, FileSecrets, LoginState, PhoneLogin};
 pub use im_chat::BankCard;
 pub use im_codec::{Film, FilmPicture, FilmState, Output, PlayerState, RecorderState};
-pub use im_contacts::{FriendAct, LabelChange};
+pub use im_contacts::{FriendAct, GroupAct, LabelChange};
 pub use im_media::{Frame, Picture};
-pub use im_model::{FriendRequest, FriendRequests, Person, Reminder, Repeat};
+pub use im_model::{
+    FriendRequest, FriendRequests, GroupInfo, GroupSetting, Member, Person, Reminder, Repeat, Role,
+};
 use live::{Fetched, Knock, Live, Method, Reminding};
 pub use logbook::keep_log;
 pub use stickers::StickerChoice;
@@ -445,6 +447,45 @@ impl Engine {
     /// Asks someone to become a friend, answers their request, and so on.
     pub fn befriend(&self, account: &AccountId, person: &str, act: FriendAct) -> RequestId {
         self.command(|live, request| live.befriend(request, account, person, act))
+    }
+
+    /// Who is in a group, and how it is set. `Change::Contacts` tells when it is time to ask again.
+    pub fn load_group(&self, account: &AccountId, group: &str) -> RequestId {
+        self.command(|live, request| live.load_group(request, account, group))
+    }
+
+    /// The group that a link leads to, to be collected with [`Self::take_group`].
+    pub fn look_at_link(&self, account: &AccountId, link: &str) -> RequestId {
+        self.command(|live, request| live.look_at_link(request, account, link))
+    }
+
+    pub fn take_group(&self, request: RequestId) -> Option<GroupInfo> {
+        match self.live()?.take_result(request)? {
+            Fetched::Group(group) => Some(*group),
+            _ => None,
+        }
+    }
+
+    /// `Partly` tells that some people were left out.
+    pub fn group_act(&self, account: &AccountId, group: &str, act: GroupAct) -> RequestId {
+        self.command(|live, request| live.group_act(request, account, group, act))
+    }
+
+    /// With friends of ours. [`Self::take_created`] tells its id.
+    pub fn create_group(&self, account: &AccountId, name: &str, people: &[String]) -> RequestId {
+        self.command(|live, request| live.create_group(request, account, name, people))
+    }
+
+    pub fn take_created(&self, request: RequestId) -> Option<ConversationId> {
+        match self.live()?.take_result(request)? {
+            Fetched::Created(id) => Some(id),
+            _ => None,
+        }
+    }
+
+    /// `Waiting` tells that someone in the group has to agree first.
+    pub fn join_group(&self, account: &AccountId, link: &str) -> RequestId {
+        self.command(|live, request| live.join_group(request, account, link))
     }
 
     /// Creates, changes or removes a label, on every device. Fails with `Rejected` if its name is

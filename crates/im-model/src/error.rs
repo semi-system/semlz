@@ -13,4 +13,8 @@ pub enum ErrorCode {
     WrongAccount = 8,
     /// Files or a key on this machine cannot be opened. Nothing was changed.
     Unavailable = 9,
+    /// It was done for some of the people, but not for all.
+    Partly = 10,
+    /// Someone else has to agree first.
+    Waiting = 11,
 }

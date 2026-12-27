@@ -1,6 +1,7 @@
 //! Names of people and groups, and how the user has arranged the conversations with them.
 
 mod arrangement;
+mod groups;
 mod people;
 
 use std::collections::HashMap;
@@ -14,6 +15,9 @@ pub use arrangement::{
     set_pinned,
 };
 
+pub use groups::{
+    GroupAct, act as group_act, create as create_group, join, load_group, look_at_link,
+};
 pub use people::{FriendAct, act as befriend, find_by_phone, profile, requests as friend_requests};
 
 const GROUPS_PER_REQUEST: usize = 50;
@@ -179,21 +183,14 @@ pub async fn code_of(
     Ok(text(&codes[person]).unwrap_or_default())
 }
 
-/// Everyone in a group, with the names under which they are known to us.
-pub async fn fetch_members(
+/// Everyone in a group that the server tells `about`, with the names under which they are known to us.
+async fn members(
     http: &HttpClient,
     session: &AuthorizedSession,
-    group: &str,
+    about: &Value,
 ) -> Result<Vec<Contact>, ErrorCode> {
-    let body = json!({
-        "gridVerMap": json!({group: 0}).to_string(), "imei": session.identity.device_id,
-    });
-    let path = "/api/group/getmg-v2";
-    let data = http
-        .call(session, Service::Group, Method::Post, path, Some(&body))
-        .await?;
     // Entries are "<user>_<version of the profile>".
-    let entries = data["gridInfoMap"][group]["memVerList"].as_array();
+    let entries = about["memVerList"].as_array();
     let users: Vec<_> = entries
         .into_iter()
         .flatten()
@@ -223,4 +220,13 @@ pub async fn fetch_members(
         }
     }
     Ok(members)
+}
+
+/// The same for a group of which only the id is known.
+pub async fn fetch_members(
+    http: &HttpClient,
+    session: &AuthorizedSession,
+    group: &str,
+) -> Result<Vec<Contact>, ErrorCode> {
+    members(http, session, &groups::fetch(http, session, group).await?).await
 }

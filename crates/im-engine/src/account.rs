@@ -14,7 +14,7 @@ use im_contacts::{
 use im_media::LocalFile;
 use im_model::{
     AccountId, Attachment, Contact, Content, ConversationId, ConversationKind, ConversationSummary,
-    ErrorCode, Label, MessageKind, MessageRow, MessageState, Quote, Upload,
+    ErrorCode, GroupInfo, Label, MessageKind, MessageRow, MessageState, OWN_NOTES, Quote, Upload,
 };
 use im_store::{ReactionEvent, Store, StoreError};
 use im_transport::{AuthorizedSession, HttpClient};
@@ -296,17 +296,45 @@ impl Account {
     pub(crate) async fn befriend(&self, person: &str, act: FriendAct) -> Result<(), ErrorCode> {
         let session = self.session()?;
         im_contacts::befriend(&self.http, &session, person, &act).await?;
-        let store = self.store().ok_or(ErrorCode::Internal)?;
-        // The list has to be right the moment this is answered.
-        if !matches!(
+        if matches!(
             act,
             FriendAct::Ask(_) | FriendAct::TakeBack | FriendAct::Reject
-        ) && let Ok(directory) = fetch_directory(&self.http, &session).await
-        {
+        ) {
+            self.changes.mark(Change::Contacts(self.id));
+            return Ok(());
+        }
+        self.reload_directory(&session).await
+    }
+
+    /// The list has to be right the moment something is answered that changes it.
+    pub(crate) async fn reload_directory(
+        &self,
+        session: &AuthorizedSession,
+    ) -> Result<(), ErrorCode> {
+        let store = self.store().ok_or(ErrorCode::Internal)?;
+        if let Ok(directory) = fetch_directory(&self.http, session).await {
             self.keep_directory(&store, directory).await;
         }
         self.changes.mark(Change::Contacts(self.id));
         Ok(())
+    }
+
+    /// Members under the names that we gave them.
+    pub(crate) fn with_own_names(&self, mut group: GroupInfo) -> GroupInfo {
+        let contacts = self.contacts();
+        let known: HashMap<_, _> = contacts
+            .iter()
+            .filter(|contact| {
+                contact.id.kind == ConversationKind::Direct && contact.name != OWN_NOTES
+            })
+            .map(|contact| (&*contact.id.remote_id, &contact.name))
+            .collect();
+        for member in &mut group.members {
+            if let Some(name) = known.get(&*member.id) {
+                member.name.clone_from(name);
+            }
+        }
+        group
     }
 
     /// Removes what is on this machine.

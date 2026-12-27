@@ -3,6 +3,7 @@
 mod account;
 mod conversation;
 mod error;
+mod group;
 mod message;
 mod name;
 mod person;
@@ -11,6 +12,7 @@ mod reminder;
 pub use account::{AccountId, ParseAccountIdError};
 pub use conversation::{Contact, ConversationId, ConversationKind, ConversationSummary, Label};
 pub use error::ErrorCode;
+pub use group::{GroupInfo, GroupSetting, Member, Role};
 pub use message::{
     Attachment, Content, END_TO_END, Mention, MessageKind, MessageRow, MessageState, Quote,
     Reached, Reaction, StickerId, StickerPack, Style, Upload,

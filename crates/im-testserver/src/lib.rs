@@ -58,6 +58,13 @@ struct Group {
     name: String,
     /// Ids and names.
     members: Vec<(String, String)>,
+    owner: String,
+    deputies: Vec<String>,
+    settings: Value,
+    link: String,
+    /// Those who want to join: ids and names.
+    waiting: Vec<(String, String)>,
+    avatar: String,
 }
 
 #[derive(Default)]
@@ -67,6 +74,8 @@ struct User {
     /// Of all friends, or empty.
     avatar: String,
     groups: Vec<Group>,
+    /// Groups that someone else has a link to, and whether joining needs a yes.
+    offered: Vec<(Group, bool)>,
     /// Phone number and password.
     password: Option<(String, String)>,
     sockets: Vec<mpsc::UnboundedSender<Message>>,
@@ -214,21 +223,44 @@ impl TestServer {
     }
 
     pub fn add_group(&self, uid: &str, group: &str, name: &str, members: &[(&str, &str)]) {
-        let members = members
-            .iter()
-            .map(|(uid, name)| ((*uid).into(), (*name).into()));
-        let entry = Group {
-            id: group.into(),
-            name: name.into(),
-            members: members.collect(),
-        };
-        self.shared
-            .lock()
-            .users
-            .get_mut(uid)
-            .unwrap()
-            .groups
-            .push(entry);
+        let mut state = self.shared.lock();
+        let user = state.users.get_mut(uid).unwrap();
+        let ourselves = (uid.to_owned(), user.name.clone());
+        let entry = new_group(group, name, uid, ourselves, members);
+        user.groups.push(entry);
+    }
+
+    /// Makes someone else the owner of a group, and says who helps them.
+    pub fn set_owner(&self, uid: &str, group: &str, owner: &str, deputies: &[&str]) {
+        self.change_group(uid, group, |group| {
+            group.owner = owner.into();
+            group.deputies = deputies.iter().map(|id| (*id).into()).collect();
+        });
+    }
+
+    /// Someone wants to join a group.
+    pub fn knock(&self, uid: &str, group: &str, id: &str, name: &str) {
+        self.change_group(uid, group, |group| {
+            group.waiting.push((id.into(), name.into()));
+        });
+    }
+
+    fn change_group(&self, uid: &str, id: &str, change: impl FnOnce(&mut Group)) {
+        let mut state = self.shared.lock();
+        let user = state.users.get_mut(uid).unwrap();
+        change(user.groups.iter_mut().find(|group| group.id == id).unwrap());
+        tell_of_group(user, id, "update");
+    }
+
+    /// A group that the user can join with this link.
+    pub fn offer_group(&self, uid: &str, link: &str, group: &str, name: &str, approval: bool) {
+        let owner = ("7".to_owned(), "Hoa".to_owned());
+        let mut entry = new_group(group, name, "7", owner, &[]);
+        entry.link = link.into();
+        entry.settings["joinAppr"] = json!(u8::from(approval));
+        let mut state = self.shared.lock();
+        let user = state.users.get_mut(uid).unwrap();
+        user.offered.push((entry, approval));
     }
 
     /// Someone the user can find by a phone number.
@@ -948,6 +980,196 @@ fn arrange(user: &mut User, path: &str, body: &Value) -> Option<Value> {
     })
 }
 
+fn new_group(
+    id: &str,
+    name: &str,
+    owner: &str,
+    first: (String, String),
+    others: &[(&str, &str)],
+) -> Group {
+    let others = others
+        .iter()
+        .map(|(id, name)| ((*id).into(), (*name).into()));
+    Group {
+        id: id.into(),
+        name: name.into(),
+        members: std::iter::once(first).chain(others).collect(),
+        owner: owner.into(),
+        deputies: vec![],
+        settings: json!({"signAdminMsg": 1, "enableMsgHistory": 1}),
+        link: String::new(),
+        waiting: vec![],
+        avatar: String::new(),
+    }
+}
+
+fn tell_of_group(user: &mut User, group: &str, act: &str) {
+    let data = json!({"groupId": group}).to_string();
+    let control = json!({"content": {"act_type": "group", "act": act, "data": data}});
+    user.tell(601, &json!({"controls": [control]}));
+}
+
+/// Members, settings and links of groups. See `contract/http/group`.
+fn gather(user: &mut User, uid: &str, path: &str, body: &Value) -> Option<Value> {
+    let path = path.strip_prefix("/api/group/")?;
+    let text = |name: &str| body[name].as_str().unwrap_or_default().to_owned();
+    let people: Vec<String> = body["members"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|id| id.as_str().map(Into::into))
+        .collect();
+    let friends = user.friends.clone();
+    let friend = |id: &String| friends.iter().find(|(friend, _)| friend == id).cloned();
+    // Only friends can be added.
+    let left_out: Vec<_> = people.iter().filter(|id| friend(id).is_none()).collect();
+    let added: Vec<_> = people.iter().filter_map(friend).collect();
+    let left_out = json!({"errorMembers": left_out, "error_data": {}});
+    let sent = |data: Value| Some(json!({"error_code": 0, "data": data}));
+    let link = text("link");
+    match path {
+        "create/v2" => {
+            let id = format!("9{}", body["clientId"]);
+            let ourselves = (uid.to_owned(), user.name.clone());
+            let mut group = new_group(&id, &text("gname"), uid, ourselves, &[]);
+            group.members.extend(added);
+            user.groups.push(group);
+            let mut answer = left_out;
+            answer["groupId"] = json!(id);
+            return sent(answer);
+        }
+        "link/ginfo" | "link/join" => {
+            let place = user
+                .offered
+                .iter()
+                .position(|(group, _)| group.link == link);
+            let Some(place) = place else {
+                return Some(json!({"error_code": 227}));
+            };
+            let (group, approval) = &user.offered[place];
+            if path == "link/ginfo" {
+                let members = group.members.iter();
+                let members =
+                    members.map(|(id, name)| json!({"id": id, "dName": name, "avatar": ""}));
+                let mut about = about_group(group);
+                about["groupId"] = json!(group.id);
+                about["currentMems"] = members.collect();
+                return sent(about);
+            }
+            if *approval {
+                return Some(json!({"error_code": 240}));
+            }
+            let (mut group, _) = user.offered.remove(place);
+            group.members.push((uid.into(), user.name.clone()));
+            user.groups.push(group);
+            return sent(json!(""));
+        }
+        _ => {}
+    }
+    let id = body["grids"][0]
+        .as_str()
+        .or_else(|| body["grid"].as_str())?;
+    let place = user.groups.iter().position(|group| group.id == id)?;
+    let group = &mut user.groups[place];
+    let manages = group.owner == uid || group.deputies.iter().any(|one| one == uid);
+    let refused = Some(json!({"error_code": 166}));
+    let mut answer = json!("");
+    let act = match path {
+        "invite/v2" => {
+            group.members.extend(added);
+            answer = left_out;
+            "join"
+        }
+        "link/detail" if group.link.is_empty() => return sent(json!({"enabled": 0})),
+        "link/detail" => return sent(json!({"enabled": 1, "link": group.link})),
+        "leave" => {
+            user.groups.remove(place);
+            "leave"
+        }
+        "updateinfo" if manages || group.settings["blockName"] != 1 => {
+            group.name = text("gname");
+            "update"
+        }
+        // What follows is for those who manage the group.
+        "kickout"
+        | "admins/add"
+        | "admins/remove"
+        | "change-owner"
+        | "disperse"
+        | "link/new"
+        | "link/disable"
+        | "setting/update"
+        | "updateinfo"
+        | "pending-mems/list"
+        | "pending-mems/review"
+            if !manages =>
+        {
+            return refused;
+        }
+        "pending-mems/list" => {
+            let users = group.waiting.iter();
+            let users = users.map(|(id, name)| json!({"uid": id, "dpn": name, "avatar": ""}));
+            return sent(json!({"time": 1, "users": Value::from_iter(users)}));
+        }
+        "pending-mems/review" => {
+            let (these, others) = std::mem::take(&mut group.waiting)
+                .into_iter()
+                .partition::<Vec<_>, _>(|(id, _)| people.contains(id));
+            group.waiting = others;
+            if body["isApprove"] == 1 {
+                group.members.extend(these);
+            }
+            answer = json!({&people[0]: 0});
+            "join"
+        }
+        "kickout" => {
+            group.members.retain(|(id, _)| !people.contains(id));
+            answer = json!({"errorMembers": []});
+            "remove_member"
+        }
+        "admins/add" => {
+            group.deputies.extend(people);
+            "add_admin"
+        }
+        "admins/remove" => {
+            group.deputies.retain(|id| !people.contains(id));
+            "remove_admin"
+        }
+        "change-owner" => {
+            group.owner = text("newAdminId");
+            "add_admin"
+        }
+        "disperse" => {
+            user.groups.remove(place);
+            "leave"
+        }
+        "link/new" => {
+            group.link = format!("https://zalo.me/g/test{id}");
+            answer = json!({"enabled": 1, "link": group.link});
+            "new_link"
+        }
+        "link/disable" => {
+            group.link.clear();
+            "new_link"
+        }
+        "setting/update" => {
+            group.settings = body.clone();
+            "update_setting"
+        }
+        _ => return None,
+    };
+    tell_of_group(user, id, act);
+    sent(answer)
+}
+
+fn about_group(group: &Group) -> Value {
+    let versions = group.members.iter().map(|(uid, _)| format!("{uid}_1"));
+    json!({
+        "name": group.name, "avt": group.avatar, "desc": "", "creatorId": group.owner, "adminIds": group.deputies,
+        "memVerList": Vec::from_iter(versions), "totalMember": group.members.len(), "setting": group.settings,
+    })
+}
+
 /// Friends and requests. See `contract/http/friend`.
 fn acquaint(user: &mut User, path: &str, body: &Value) -> Option<Value> {
     let id = body["fid"].as_str().or_else(|| body["toid"].as_str());
@@ -1077,7 +1299,8 @@ async fn service(
         let user = state.users.get_mut(&uid).unwrap();
         let reminded = listen(user, &path, &body)
             .or_else(|| remind(user, &path, &body))
-            .or_else(|| acquaint(user, &path, &body));
+            .or_else(|| acquaint(user, &path, &body))
+            .or_else(|| gather(user, &uid, &path, &body));
         let user = &state.users[&uid];
         let (delay, mut lose) = (user.delay, false);
         let answer = if user.expired {
@@ -1127,17 +1350,7 @@ async fn service(
                     let info: serde_json::Map<_, _> = user
                         .groups
                         .iter()
-                        .map(|group| {
-                            let members: Vec<_> = group
-                                .members
-                                .iter()
-                                .map(|(uid, _)| format!("{uid}_1"))
-                                .collect();
-                            (
-                                group.id.clone(),
-                                json!({"name": group.name, "avt": "", "memVerList": members}),
-                            )
-                        })
+                        .map(|group| (group.id.clone(), about_group(group)))
                         .collect();
                     json!({"gridInfoMap": info, "removedsGroup": []})
                 }
@@ -1164,6 +1377,20 @@ async fn service(
                     }
                     if swallow {
                         json!({})
+                    } else if path == "/api/group/upavatar" {
+                        // The picture is between the first empty line and the last boundary.
+                        let start =
+                            raw.windows(4).position(|four| four == b"\r\n\r\n").unwrap() + 4;
+                        let end = raw.windows(4).rposition(|four| four == b"\r\n--").unwrap();
+                        let url = shared.at("files/group-picture");
+                        let picture = raw[start..end].to_vec();
+                        state.files.insert("group-picture".into(), picture);
+                        let user = state.users.get_mut(&uid).unwrap();
+                        let group = user.groups.iter_mut();
+                        for group in group.filter(|group| body["grid"] == group.id) {
+                            group.avatar = url.to_string();
+                        }
+                        json!("")
                     } else if path.ends_with("/upload") {
                         state.take_piece(&uid, path, &body, &raw, &shared.url)
                     } else {
