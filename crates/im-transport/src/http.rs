@@ -7,7 +7,7 @@ use reqwest::{Client, RequestBuilder, redirect};
 use tokio::time::timeout;
 use url::Url;
 
-use crate::{Credentials, NetError, Socket, is_trusted};
+use crate::{Credentials, NetError, Socket, is_trusted, serves_files};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 const REPLY_TIMEOUT: Duration = Duration::from_secs(20);
@@ -165,7 +165,11 @@ impl HttpClient {
             if url.scheme() == "http" && !self.trusts(&url) {
                 let _ = url.set_scheme("https");
             }
-            self.check(&url)?;
+            if !serves_files(&url) {
+                self.check(&url)?;
+            } else if self.allow_loopback {
+                return Err(NetError::Offline); // Tests never reach the real service.
+            }
             // Only the server: the rest of the address can name people.
             let name = url.host_str().unwrap_or_default().to_owned();
             let request = self.client.get(url.clone()).timeout(DOWNLOAD_TIMEOUT);

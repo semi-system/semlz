@@ -42,7 +42,8 @@ Nhãn dán: `content` là `{"id": n, "catId": n, "type": n}`. Ảnh tĩnh ở
 
 ## Tải về
 
-GET thẳng địa chỉ trong tin, chỉ khi là HTTPS tới tên miền tin cậy. Không gửi cookie. Chạy được với cả ảnh lẫn tệp. **[thật, 2026-12-27]**
+GET thẳng địa chỉ trong tin, chỉ khi là HTTPS tới tên miền tin cậy hoặc `dlfl.vn`, nơi giữ tệp người khác gửi
+**[thật, 2026-12-27]**. Không gửi cookie. Chạy được với cả ảnh lẫn tệp. **[thật, 2026-12-27]**
 
 ## Tải lên
 

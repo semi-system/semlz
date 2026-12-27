@@ -1,4 +1,4 @@
-use im_transport::is_trusted;
+use im_transport::{is_trusted, serves_files};
 use url::Url;
 
 #[test]
@@ -28,5 +28,21 @@ fn only_encrypted_links_to_the_service_are_trusted() {
         "file:///zalo.me",
     ] {
         assert!(!is_trusted(&Url::parse(bad).unwrap()), "{bad}");
+    }
+}
+
+#[test]
+fn files_come_from_more_places_than_credentials_go_to() {
+    let url = |text: &str| Url::parse(text).unwrap();
+    let files = url("https://file-stal-13.dlfl.vn/a/b");
+    assert!(serves_files(&files) && !is_trusted(&files));
+    assert!(serves_files(&url("https://f1-zpcloud.zdn.vn/a.jpg")));
+    for bad in [
+        "http://file.dlfl.vn/a",
+        "https://dlfl.vn.example.com/a",
+        "https://evildlfl.vn/a",
+        "https://a:b@x.dlfl.vn/",
+    ] {
+        assert!(!serves_files(&url(bad)), "{bad}");
     }
 }

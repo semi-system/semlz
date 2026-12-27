@@ -168,6 +168,17 @@ fn reads_a_quote_as_object_and_as_text() {
             ("6001", "Minh", "Mấy giờ?")
         );
     }
+    // The service often knows the original only by the number its sender gave it.
+    let mut entry = entry("webchat", json!({"title": "3 giờ"}));
+    entry["quote"] = json!({"ownerId": "1000001", "cliMsgId": "6000", "globalMsgId": "0", "fromD": "Minh", "msg": "Mấy giờ?"});
+    let quote = parse_messages(&json!({"msgs": [entry]}), "1000001", true)
+        .remove(0)
+        .quote;
+    let quote = quote.expect("a quote");
+    assert_eq!(
+        (&*quote.server_id, &*quote.client_id, &*quote.text),
+        ("", "6000", "Mấy giờ?")
+    );
     assert!(read("webchat", json!("không trích dẫn")).quote.is_none());
 }
 

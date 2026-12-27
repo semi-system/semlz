@@ -81,6 +81,7 @@ Như tin chữ, thêm `qmsgOwner` (mã người viết tin gốc), `qmsgId`, `qm
 lời tin có đủ hai mã.
 
 Tin đến mang trường `quote`, là đối tượng hoặc chuỗi JSON: `globalMsgId, cliMsgId, ownerId, fromD` (tên), `msg`, `ts, attach`.
+`globalMsgId` có thể là `0`; khi đó chỉ còn `cliMsgId`. **[thật, 2026-12-27]**
 
 ## Nhắc tên trong nhóm
 

@@ -572,10 +572,15 @@ void MessageModel::saveFile(qint64 localId)
     if (!m_core || !row || row->attachment.url.isEmpty())
         return;
     QString name = row->attachment.name;
-    if (row->kind == MessageKind::Photo) {
-        const QString ending = QUrl(row->attachment.url).fileName().section(u'.', -1);
+    if (row->kind != MessageKind::File) {
+        // These have no names of their own.
+        const QString usual = row->kind == MessageKind::Voice   ? u"aac"_s
+                              : row->kind == MessageKind::Video ? u"mp4"_s
+                              : row->kind == MessageKind::Gif   ? u"gif"_s
+                                                                : u"jpg"_s;
+        const QString ending = QFileInfo(QUrl(row->attachment.url).fileName()).suffix();
         name = QDateTime::fromMSecsSinceEpoch(row->timestamp).toString(u"'Zalo' yyyy-MM-dd HH-mm-ss"_s) + u'.'
-            + (ending.size() > 2 && ending.size() < 5 ? ending : u"jpg"_s);
+            + (ending.size() > 2 && ending.size() < 5 ? ending : usual);
     }
     const QString folder = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
     m_actions.insert(m_core->saveFile(m_account, row->attachment.url, folder, name), Saving);

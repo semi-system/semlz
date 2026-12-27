@@ -1,4 +1,5 @@
 use im_model::{Attachment, Content, Mention, MessageKind, Quote, StickerId};
+use im_transport::shape;
 use serde_json::Value;
 use url::Url;
 
@@ -12,7 +13,11 @@ pub(crate) const STICKER_STYLE: u32 = 7;
 
 /// Reads what an entry of `msgs` says: see docs/protocol/media.md.
 pub(crate) fn read(entry: &Value) -> Content {
-    let quote = quote(&entry["quote"]);
+    let quoted = &entry["quote"];
+    let quote = quote(quoted);
+    if quote.is_none() && !matches!(quoted, Value::Null) {
+        log::info!("an answer names nothing: {}", shape(&unfold(quoted)));
+    }
     let mentions = mentions(&entry["mentions"]);
     if number(&entry["isE2EE"]).unwrap_or(0) != 0 {
         return Content {
@@ -161,10 +166,15 @@ pub fn sticker_url(id: u32) -> String {
 fn quote(value: &Value) -> Option<Quote> {
     let quote = unfold(value);
     let text = |name: &str| quote[name].as_str().unwrap_or_default().to_owned();
+    let (server_id, client_id) = (id(&quote["globalMsgId"]), id(&quote["cliMsgId"]));
+    // One of the two is enough, and often only the second is there.
+    if server_id.is_none() && client_id.is_none() {
+        return None;
+    }
     Some(Quote {
         kind: kind_from(small(&quote["cliMsgType"])),
-        server_id: id(&quote["globalMsgId"])?,
-        client_id: id(&quote["cliMsgId"]).unwrap_or_default(),
+        server_id: server_id.unwrap_or_default(),
+        client_id: client_id.unwrap_or_default(),
         sender_id: id(&quote["ownerId"]).unwrap_or_default(),
         sender_name: text("fromD"),
         text: text("msg"),

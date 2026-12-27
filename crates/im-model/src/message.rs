@@ -72,6 +72,7 @@ pub struct StickerPack {
 pub struct Quote {
     /// Of the original.
     pub kind: MessageKind,
+    /// Either of the two may be empty, but not both.
     pub server_id: String,
     pub client_id: String,
     pub sender_id: String,
