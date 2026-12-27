@@ -15,8 +15,10 @@ use tokio::time::{Instant, MissedTickBehavior, interval, sleep, sleep_until};
 use tokio_util::sync::CancellationToken;
 
 use crate::parse::{id, number, parse_messages};
+use crate::reactions::parse_reactions;
 
 const GREETING: u16 = 1;
+const OLD_REACTIONS: [u16; 2] = [610, 611];
 const HEARTBEAT: (u16, u8) = (2, 1);
 const HEARTBEAT_S: i64 = 90;
 const CHECK_EVERY: Duration = Duration::from_secs(5);
@@ -271,6 +273,7 @@ impl Link {
         let pull = connection.pulls.get_mut(&queue);
         let live = pull.as_ref().is_none_or(|pull| !pull.history);
         let messages = parse_messages(data, &self.session.remote_uid, live);
+        let reactions = parse_reactions(data, &self.session.remote_uid);
 
         // Only answers to our own requests move a cursor. An empty queue is remembered as well.
         let known = self.cursors.contains_key(&queue);
@@ -286,14 +289,20 @@ impl Link {
         // The end of the first reading is worth saving even if the last page was empty.
         let finished = pull.is_some() && !history && self.unfinished.contains(&queue);
         let moved = moved.or_else(|| self.cursors.get(&queue).filter(|_| finished).cloned());
-        if !messages.is_empty() || moved.is_some() {
+        if !(messages.is_empty() && reactions.is_empty()) || moved.is_some() {
             let cursor = moved.clone().map(|last_id| Cursor {
                 cmd: queue.0,
                 sub: queue.1,
                 last_id,
                 history,
             });
-            let changed = self.store.apply(messages, cursor).await?;
+            // The cursor goes with whatever is saved last, so that nothing before it can be lost.
+            let mut changed = self.store.apply(messages, None).await?;
+            for conversation in self.store.apply_reactions(reactions, cursor).await? {
+                if !changed.contains(&conversation) {
+                    changed.push(conversation);
+                }
+            }
             if !changed.is_empty() {
                 let _ = self.events.send(RealtimeEvent::Stored(changed)).await;
             }
@@ -348,10 +357,16 @@ impl Link {
     /// Asks for what follows the queue's cursor, or for its beginning if there is none.
     async fn pull(&mut self, connection: &mut Connection, queue: (u16, u8)) -> Result<(), End> {
         let cursor = self.cursors.get(&queue).filter(|last_id| *last_id != EMPTY);
+        // Queues of reactions have a beginning of their own.
+        let start = if OLD_REACTIONS.contains(&queue.0) {
+            Value::Null
+        } else {
+            json!(1)
+        };
         let body = json!({
             "first": cursor.is_none(),
             "reqId": format!("req_{}", self.requests),
-            "lastId": cursor.map_or(json!(1), |last_id| json!(last_id)),
+            "lastId": cursor.map_or(start, |last_id| json!(last_id)),
             "preIds": [],
         });
         self.requests += 1;

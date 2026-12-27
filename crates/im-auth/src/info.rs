@@ -12,7 +12,7 @@ use url::Url;
 use crate::identity::now_ms;
 
 /// Name in the server's list, and the address to use when the list has none we trust.
-const SERVICES: [(Service, &str, &str); 4] = [
+const SERVICES: [(Service, &str, &str); 7] = [
     (
         Service::Profile,
         "profile",
@@ -25,7 +25,24 @@ const SERVICES: [(Service, &str, &str); 4] = [
     ),
     (Service::Chat, "chat", "https://tt-chat3-wpa.chat.zalo.me"),
     (Service::Group, "group", "https://tt-group-wpa.chat.zalo.me"),
+    (Service::File, "file", "https://tt-files-wpa.chat.zalo.me"),
+    (
+        Service::Sticker,
+        "sticker",
+        "https://tt-sticker-wpa.chat.zalo.me",
+    ),
+    (
+        Service::Reaction,
+        "reaction",
+        "https://reaction.chat.zalo.me",
+    ),
 ];
+
+pub(crate) fn fallback(service: Service) -> Url {
+    let entry = SERVICES.iter().find(|(other, ..)| *other == service);
+    let (_, _, url) = entry.expect("every service is listed");
+    Url::parse(url).expect("a constant address")
+}
 
 /// Asks the server for the session's current addresses and key.
 pub async fn refresh(http: &HttpClient, session: &mut AuthorizedSession) -> Result<(), ErrorCode> {
@@ -161,10 +178,10 @@ pub(crate) fn authorize(
         return Err(ErrorCode::Rejected);
     };
 
-    let services = SERVICES.into_iter().map(|(service, name, fallback)| {
+    let services = SERVICES.into_iter().map(|(service, name, _)| {
         let mut urls = trusted(&info["zpw_service_map_v3"][name]);
         if urls.is_empty() {
-            urls.push(Url::parse(fallback).expect("a constant address"));
+            urls.push(fallback(service));
         }
         (service, urls)
     });

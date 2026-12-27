@@ -1,6 +1,6 @@
 mod common;
 
-use common::{direct, echo, fixture, group, message};
+use common::{direct, echo, fixture, group, message, text};
 use im_model::{MessageKind, MessageState};
 use im_store::{Cursor, IncomingMessage, Recalled};
 
@@ -69,7 +69,11 @@ async fn same_server_id_in_two_conversations_are_two_rows() {
 async fn sending_goes_through_its_states() {
     let f = fixture();
     let a = direct("7");
-    let local_id = f.store.insert_outgoing(&a, 99, "Chào", 500).await.unwrap();
+    let local_id = f
+        .store
+        .insert_outgoing(&a, 99, &text("Chào"), 500)
+        .await
+        .unwrap();
     let row = f.store.window(&a, None, 10).await.unwrap().remove(0);
     assert_eq!(
         (row.local_id, row.client_id, row.state),
@@ -93,7 +97,11 @@ async fn echo_merges_whether_it_comes_before_or_after_the_reply() {
     for echo_first in [true, false] {
         let f = fixture();
         let a = direct("7");
-        let local_id = f.store.insert_outgoing(&a, 99, "Chào", 500).await.unwrap();
+        let local_id = f
+            .store
+            .insert_outgoing(&a, 99, &text("Chào"), 500)
+            .await
+            .unwrap();
         for step in 0..2 {
             if (step == 0) == echo_first {
                 f.store
@@ -121,7 +129,10 @@ async fn echo_merges_whether_it_comes_before_or_after_the_reply() {
 async fn a_late_failure_does_not_undo_a_confirmed_message() {
     let f = fixture();
     let a = direct("7");
-    f.store.insert_outgoing(&a, 99, "Chào", 500).await.unwrap();
+    f.store
+        .insert_outgoing(&a, 99, &text("Chào"), 500)
+        .await
+        .unwrap();
     f.store
         .apply(vec![echo(&a, "5001", 99, "Chào")], None)
         .await
@@ -140,7 +151,10 @@ async fn a_late_failure_does_not_undo_a_confirmed_message() {
 async fn someone_elses_client_id_never_merges_with_ours() {
     let f = fixture();
     let a = direct("7");
-    f.store.insert_outgoing(&a, 99, "Chào", 500).await.unwrap();
+    f.store
+        .insert_outgoing(&a, 99, &text("Chào"), 500)
+        .await
+        .unwrap();
     let theirs = IncomingMessage {
         client_id: Some(99),
         ..message(&a, "5002", 501, "Chào")
@@ -157,7 +171,10 @@ async fn someone_elses_client_id_never_merges_with_ours() {
 async fn interrupted_sends_become_uncertain_when_reopened() {
     let f = fixture();
     let a = direct("7");
-    f.store.insert_outgoing(&a, 99, "Chào", 500).await.unwrap();
+    f.store
+        .insert_outgoing(&a, 99, &text("Chào"), 500)
+        .await
+        .unwrap();
     f.store.close().await.unwrap();
     let store = im_store::Store::open(&f.folder.path().join("store.db"), &f.key).unwrap();
     assert_eq!(
@@ -243,7 +260,7 @@ async fn conversations_show_the_latest_message_first() {
     assert!(!list[1].preview_outgoing && !list[1].preview_sender.is_empty());
 
     f.store
-        .insert_outgoing(&group("9"), 77, "của ta", 40)
+        .insert_outgoing(&group("9"), 77, &text("của ta"), 40)
         .await
         .unwrap();
     let list = f.store.conversations().await.unwrap();
@@ -472,7 +489,11 @@ async fn window_after_continues_towards_the_newest() {
 async fn only_unsent_messages_can_be_retried() {
     let f = fixture();
     let a = direct("7");
-    let id = f.store.insert_outgoing(&a, 1, "Chào", 5).await.unwrap();
+    let id = f
+        .store
+        .insert_outgoing(&a, 1, &text("Chào"), 5)
+        .await
+        .unwrap();
     assert_eq!(
         f.store.retry(id, 2).await.unwrap(),
         None,
@@ -484,7 +505,7 @@ async fn only_unsent_messages_can_be_retried() {
         .unwrap();
     assert_eq!(
         f.store.retry(id, 2).await.unwrap(),
-        Some((a.clone(), "Chào".into()))
+        Some((a.clone(), text("Chào")))
     );
     let row = f.store.window(&a, None, 1).await.unwrap().remove(0);
     assert_eq!((row.client_id, row.state), (Some(2), MessageState::Sending));
@@ -506,7 +527,10 @@ async fn only_unsent_messages_can_be_retried() {
 async fn interrupted_sends_can_be_marked_while_open() {
     let f = fixture();
     let a = direct("7");
-    f.store.insert_outgoing(&a, 1, "Chào", 5).await.unwrap();
+    f.store
+        .insert_outgoing(&a, 1, &text("Chào"), 5)
+        .await
+        .unwrap();
     f.store.interrupt_sends(Some(1)).await.unwrap();
     assert_eq!(
         f.store.window(&a, None, 1).await.unwrap()[0].state,
@@ -521,7 +545,7 @@ async fn confirmed_messages_take_the_servers_time() {
         let f = fixture();
         let a = direct("7");
         f.store
-            .insert_outgoing(&a, 99, "của ta", 9_000)
+            .insert_outgoing(&a, 99, &text("của ta"), 9_000)
             .await
             .unwrap(); // Our clock is ahead.
         let steps = async |echo_now: bool| {
@@ -569,7 +593,7 @@ async fn a_message_that_moves_back_gives_way_to_a_newer_one() {
     let f = fixture();
     let a = direct("7");
     f.store
-        .insert_outgoing(&a, 99, "của ta", 9_000)
+        .insert_outgoing(&a, 99, &text("của ta"), 9_000)
         .await
         .unwrap();
     f.store
@@ -592,7 +616,10 @@ async fn a_new_message_goes_to_the_bottom_even_if_our_clock_is_behind() {
         .apply(vec![message(&a, "1", 9_000, "của họ")], None)
         .await
         .unwrap();
-    f.store.insert_outgoing(&a, 99, "của ta", 5).await.unwrap();
+    f.store
+        .insert_outgoing(&a, 99, &text("của ta"), 5)
+        .await
+        .unwrap();
     let rows = f.store.window(&a, None, 10).await.unwrap();
     assert_eq!(rows.last().unwrap().body, "của ta");
     assert_eq!(f.store.conversations().await.unwrap()[0].preview, "của ta");
@@ -738,7 +765,10 @@ async fn what_never_left_this_computer_has_failed() {
     let f = fixture();
     let a = direct("7");
     for id in 1..=3 {
-        f.store.insert_outgoing(&a, id, "x", 5).await.unwrap();
+        f.store
+            .insert_outgoing(&a, id, &text("x"), 5)
+            .await
+            .unwrap();
     }
     f.store.interrupt_sends(Some(2)).await.unwrap();
     let rows = f.store.window(&a, None, 10).await.unwrap();

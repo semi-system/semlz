@@ -5,10 +5,13 @@ use std::time::Duration;
 
 use im_auth::{Vault, refresh};
 use im_chat::realtime::{self, LinkState, RealtimeEvent, Settings};
-use im_chat::{ClientIds, SendOutcome, preload, send_text};
+use im_chat::{ClientIds, SendOutcome, parse_stored, preload, send};
 use im_contacts::fetch_directory;
-use im_model::{AccountId, Contact, ConversationId, ConversationSummary, ErrorCode, MessageState};
-use im_store::{Store, StoreError};
+use im_model::{
+    AccountId, Contact, Content, ConversationId, ConversationSummary, ErrorCode, MessageRow,
+    MessageState, Quote,
+};
+use im_store::{ReactionEvent, Store, StoreError};
 use im_transport::{AuthorizedSession, HttpClient};
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use tokio::task::spawn_blocking;
@@ -20,6 +23,8 @@ use crate::view::View;
 use crate::{Change, ChangeSet, RequestId};
 
 const STOP_WITHIN: Duration = Duration::from_secs(5);
+/// To be raised whenever messages can be shown that an earlier version could not.
+const READER: u32 = 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AccountStatus {
@@ -64,6 +69,8 @@ struct State {
     conversations: Arc<Vec<ConversationSummary>>,
     contacts: Arc<Vec<Contact>>,
     running: Option<Running>,
+    /// Present while the server can be asked for something.
+    session: Option<Arc<AuthorizedSession>>,
     /// A session that has ended but may still be tidying up.
     ending: Option<Running>,
 }
@@ -80,7 +87,9 @@ pub(crate) enum Outgoing {
     New {
         request: RequestId,
         to: ConversationId,
-        text: String,
+        content: Box<Content>,
+        /// The local id of the message that is answered.
+        reply_to: Option<i64>,
     },
     Retry {
         request: RequestId,
@@ -91,7 +100,7 @@ pub(crate) enum Outgoing {
 struct Delivery {
     to: ConversationId,
     client_id: u64,
-    text: String,
+    content: Content,
 }
 
 impl Account {
@@ -112,6 +121,7 @@ impl Account {
             conversations: Arc::default(),
             contacts: Arc::default(),
             running: None,
+            session: None,
             ending: None,
         };
         let client_ids = ClientIds::default();
@@ -193,6 +203,7 @@ impl Account {
         });
         let store = opened.await.ok().flatten();
         let store = store.ok_or(ErrorCode::Unavailable)?;
+        let _ = store.reparse(READER, parse_stored).await;
         self.lock().store = Some(store);
         self.reload().await;
         self.reload_contacts().await;
@@ -246,9 +257,13 @@ impl Account {
         running: &Running,
     ) {
         let (deliveries, to_deliver) = mpsc::unbounded_channel();
+        let me = Me {
+            uid: session.remote_uid.clone(),
+            name: session.display_name.clone(),
+        };
         // What is typed appears at once, even if connecting takes long.
         tokio::join!(
-            self.accept(orders, deliveries, store),
+            self.accept(orders, deliveries, store, &me),
             self.connect(session, stored, store, to_deliver, running),
         );
     }
@@ -269,6 +284,7 @@ impl Account {
             }
         }
         let session = Arc::new(session);
+        self.lock().session = Some(session.clone());
         let (events, news) = mpsc::channel(64);
         let link = realtime::run(
             self.http.clone(),
@@ -289,6 +305,7 @@ impl Account {
     /// Leaves nothing half done: what was not sent says so, and what was typed too late to be
     /// kept goes back to the person.
     async fn wind_down(&self, store: &Store, orders: &mut UnboundedReceiver<Outgoing>) {
+        self.lock().session = None;
         orders.close();
         while let Ok(order) = orders.try_recv() {
             let (Outgoing::New { request, .. } | Outgoing::Retry { request, .. }) = order;
@@ -375,26 +392,41 @@ impl Account {
         orders: &mut UnboundedReceiver<Outgoing>,
         deliveries: UnboundedSender<Delivery>,
         store: &Store,
+        me: &Me,
     ) {
         while let Some(order) = orders.recv().await {
             let client_id = self.client_ids.next();
             let (request, delivery) = match order {
-                Outgoing::New { request, to, text } => {
+                Outgoing::New {
+                    request,
+                    to,
+                    mut content,
+                    reply_to,
+                } => {
+                    if let Some(original) = reply_to {
+                        content.quote = quote(store, &to, original, me).await;
+                        if content.quote.is_none() {
+                            self.view.answer(request, Err(ErrorCode::NotFound));
+                            continue;
+                        }
+                    }
                     let now_ms = i64::try_from(client_id).unwrap_or(i64::MAX);
-                    let inserted = store.insert_outgoing(&to, client_id, &text, now_ms).await;
-                    (request, inserted.map(|_| Some((to, text))))
+                    let inserted = store
+                        .insert_outgoing(&to, client_id, &content, now_ms)
+                        .await;
+                    (request, inserted.map(|_| Some((to, *content))))
                 }
                 Outgoing::Retry { request, local_id } => {
                     (request, store.retry(local_id, client_id).await)
                 }
             };
             let result = match delivery {
-                Ok(Some((to, text))) => {
+                Ok(Some((to, content))) => {
                     self.refresh_views(vec![to.clone()]).await;
                     let _ = deliveries.send(Delivery {
                         to,
                         client_id,
-                        text,
+                        content,
                     });
                     Ok(())
                 }
@@ -415,11 +447,21 @@ impl Account {
         while let Some(Delivery {
             to,
             client_id,
-            text,
+            content,
         }) = waiting.recv().await
         {
             self.in_flight.store(client_id, Ordering::SeqCst);
-            let outcome = send_text(&self.http, session, &to, client_id, &text).await;
+            let quoted = match &content.quote {
+                Some(quote) => store.find(&to, &quote.server_id).await.ok().flatten(),
+                None => None,
+            };
+            let message = im_chat::Outgoing {
+                to: &to,
+                client_id,
+                content: &content,
+                quoted: quoted.as_ref(),
+            };
+            let outcome = send(&self.http, session, &message).await;
             let (state, server_id) = match &outcome {
                 SendOutcome::Accepted { server_id } => (MessageState::Sent, server_id.as_deref()),
                 SendOutcome::Rejected(_) => (MessageState::Failed, None),
@@ -438,6 +480,7 @@ impl Account {
     fn expire(&self) {
         {
             let mut state = self.lock();
+            state.session = None;
             if let Some(running) = state.running.take() {
                 running.cancel.cancel();
                 state.ending = Some(running);
@@ -460,6 +503,7 @@ impl Account {
     pub(crate) async fn stop(&self) {
         let ending: Vec<_> = {
             let mut state = self.lock();
+            state.session = None;
             [state.running.take(), state.ending.take()]
                 .into_iter()
                 .flatten()
@@ -475,6 +519,109 @@ impl Account {
         }
     }
 
+    fn session(&self) -> Result<Arc<AuthorizedSession>, ErrorCode> {
+        let state = self.lock();
+        let missing = match state.status {
+            AccountStatus::Expired | AccountStatus::Unavailable => ErrorCode::SessionExpired,
+            _ => ErrorCode::Network,
+        };
+        state.session.clone().ok_or(missing)
+    }
+
+    async fn message(
+        &self,
+        local_id: i64,
+    ) -> Result<(Store, ConversationId, MessageRow), ErrorCode> {
+        let store = self.store().ok_or(ErrorCode::Internal)?;
+        let found = store.message(local_id).await.map_err(internal)?;
+        let (conversation, row) = found.ok_or(ErrorCode::NotFound)?;
+        Ok((store, conversation, row))
+    }
+
+    /// Reacts with an icon, or takes back all reactions if it is empty.
+    pub(crate) async fn react(&self, local_id: i64, icon: String) -> Result<(), ErrorCode> {
+        let session = self.session()?;
+        let (store, conversation, row) = self.message(local_id).await?;
+        let server_id = row.server_id.ok_or(ErrorCode::Rejected)?;
+        im_chat::send_reaction(
+            &self.http,
+            &session,
+            &conversation,
+            self.client_ids.next(),
+            &server_id,
+            row.client_id.unwrap_or(0),
+            &icon,
+        )
+        .await?;
+        let event = ReactionEvent {
+            conversation: conversation.clone(),
+            server_id,
+            user_id: session.remote_uid.clone(),
+            icon,
+            mine: true,
+            ts_ms: None,
+        };
+        store
+            .apply_reactions(vec![event], None)
+            .await
+            .map_err(internal)?;
+        self.refresh_views(vec![conversation]).await;
+        Ok(())
+    }
+
+    /// Takes back one of our own messages for everyone.
+    pub(crate) async fn recall(&self, local_id: i64) -> Result<(), ErrorCode> {
+        let session = self.session()?;
+        let (store, conversation, row) = self.message(local_id).await?;
+        let (true, Some(server_id), Some(client_id)) = (row.outgoing, row.server_id, row.client_id)
+        else {
+            return Err(ErrorCode::Rejected);
+        };
+        let request_id = self.client_ids.next();
+        im_chat::recall(
+            &self.http,
+            &session,
+            &conversation,
+            request_id,
+            &server_id,
+            client_id,
+        )
+        .await?;
+        store.mark_recalled(local_id).await.map_err(internal)?;
+        self.refresh_views(vec![conversation]).await;
+        Ok(())
+    }
+
+    /// Removes a message from this account, but not from others.
+    pub(crate) async fn hide(&self, local_id: i64) -> Result<(), ErrorCode> {
+        let (store, conversation, row) = self.message(local_id).await?;
+        if row.state == MessageState::Sending {
+            return Err(ErrorCode::Rejected);
+        }
+        // What never reached the server is only here.
+        if let Some(server_id) = row.server_id {
+            let session = self.session()?;
+            let owner = if row.outgoing {
+                &session.remote_uid
+            } else {
+                &row.sender_id
+            };
+            im_chat::hide(
+                &self.http,
+                &session,
+                &conversation,
+                self.client_ids.next(),
+                &server_id,
+                row.client_id.unwrap_or(0),
+                owner,
+            )
+            .await?;
+        }
+        store.hide(local_id).await.map_err(internal)?;
+        self.refresh_views(vec![conversation]).await;
+        Ok(())
+    }
+
     pub(crate) async fn close_store(&self) {
         let store = self.lock().store.take();
         if let Some(store) = store {
@@ -484,10 +631,7 @@ impl Account {
 
     pub(crate) async fn mark_read(&self, id: &ConversationId) -> Result<(), ErrorCode> {
         let store = self.store().ok_or(ErrorCode::Internal)?;
-        store
-            .mark_read(id)
-            .await
-            .map_err(|_: StoreError| ErrorCode::Internal)?;
+        store.mark_read(id).await.map_err(internal)?;
         self.reload().await;
         Ok(())
     }
@@ -528,6 +672,36 @@ impl Account {
     fn lock(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
+}
+
+struct Me {
+    uid: String,
+    name: String,
+}
+
+fn internal(_: StoreError) -> ErrorCode {
+    ErrorCode::Internal
+}
+
+/// Only a message that others can find by both of its ids can be answered.
+async fn quote(store: &Store, to: &ConversationId, original: i64, me: &Me) -> Option<Quote> {
+    let (conversation, row) = store.message(original).await.ok()??;
+    if conversation != *to {
+        return None;
+    }
+    let (sender_id, sender_name) = if row.outgoing {
+        (me.uid.clone(), me.name.clone())
+    } else {
+        (row.sender_id, row.sender_name)
+    };
+    Some(Quote {
+        kind: row.kind,
+        server_id: row.server_id?,
+        client_id: row.client_id?.to_string(),
+        sender_id,
+        sender_name,
+        text: row.body,
+    })
 }
 
 fn unread(conversations: &[ConversationSummary]) -> u32 {

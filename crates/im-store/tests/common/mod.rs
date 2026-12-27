@@ -46,6 +46,8 @@ pub fn message(
         sender_name: "Đỗ Ngọc Ánh".into(),
         body: body.into(),
         kind: MessageKind::Text,
+        attachment: None,
+        quote: None,
         ts_ms,
         outgoing: false,
         raw: None,
@@ -66,5 +68,12 @@ pub fn echo(
         sender_id: "1000001".into(),
         outgoing: true,
         ..message(conversation, server_id, 500, body)
+    }
+}
+
+pub fn text(body: &str) -> im_model::Content {
+    im_model::Content {
+        body: body.into(),
+        ..Default::default()
     }
 }

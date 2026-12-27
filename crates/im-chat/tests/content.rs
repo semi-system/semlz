@@ -1,0 +1,179 @@
+//! What messages of each type turn into: see docs/protocol/media.md.
+
+use im_chat::{parse_messages, parse_stored};
+use im_model::{MessageKind, StickerId};
+use im_store::IncomingMessage;
+use serde_json::{Value, json};
+
+fn read(kind: &str, content: Value) -> IncomingMessage {
+    let entry = entry(kind, content);
+    parse_messages(&json!({"msgs": [entry]}), "1000001", true).remove(0)
+}
+
+fn entry(kind: &str, content: Value) -> Value {
+    json!({"msgId": "7001", "cliMsgId": "7000", "uidFrom": "1000002", "idTo": "0",
+        "dName": "Ánh", "ts": "1766700000001", "msgType": kind, "content": content})
+}
+
+#[test]
+fn reads_a_photo() {
+    let message = read(
+        "chat.photo",
+        json!({"title": "Đà Lạt", "href": "https://p.zdn.vn/a.jpg", "thumb": "https://p.zdn.vn/t.jpg",
+            "params": "{\"width\":\"1200\",\"height\":800,\"hd\":\"https://p.zdn.vn/hd.jpg\"}"}),
+    );
+    let photo = message.attachment.unwrap();
+    assert_eq!(
+        (message.kind, &*message.body),
+        (MessageKind::Photo, "Đà Lạt")
+    );
+    assert_eq!(
+        (&*photo.url, &*photo.thumb),
+        ("https://p.zdn.vn/hd.jpg", "https://p.zdn.vn/t.jpg")
+    );
+    assert_eq!((photo.width, photo.height), (1200, 800));
+    assert!(message.raw.is_none());
+}
+
+#[test]
+fn a_photo_named_like_its_file_has_no_caption() {
+    let content = json!({"title": "a1b2.jpg", "href": "https://p.zdn.vn/x/a1b2.jpg", "thumb": ""});
+    assert_eq!(read("chat.photo", content).body, "");
+}
+
+#[test]
+fn reads_an_album_member() {
+    let content = json!({"href": "https://p.zdn.vn/a.jpg",
+        "params": {"group_layout_id": 1766700000000_i64, "id_in_group": 1, "total_item_in_group": 3}});
+    let photo = read("chat.photo", content).attachment.unwrap();
+    assert_eq!((&*photo.album, photo.album_place), ("1766700000000", 1));
+}
+
+#[test]
+fn reads_a_file_and_completes_its_name() {
+    let message = read(
+        "share.file",
+        json!({"title": "Báo cáo", "href": "https://f.zdn.vn/1", "params": "{\"fileSize\":\"880640\",\"fileExt\":\"pdf\"}"}),
+    );
+    let file = message.attachment.unwrap();
+    assert_eq!(
+        (message.kind, &*message.body),
+        (MessageKind::File, "Báo cáo.pdf")
+    );
+    assert_eq!((&*file.name, file.size), ("Báo cáo.pdf", 880_640));
+    let whole = read(
+        "chat.file",
+        json!({"title": "a.PDF", "href": "https://f.zdn.vn/1", "params": {"fileExt": "pdf"}}),
+    );
+    assert_eq!(whole.body, "a.PDF");
+}
+
+#[test]
+fn reads_a_sticker() {
+    let message = read(
+        "chat.sticker",
+        json!("{\"id\": 26236, \"catId\": 10134, \"type\": 7}"),
+    );
+    let sticker = message.attachment.unwrap();
+    assert_eq!(message.kind, MessageKind::Sticker);
+    assert_eq!(
+        sticker.sticker,
+        Some(StickerId {
+            id: 26236,
+            category: 10134,
+            style: 7
+        })
+    );
+    assert_eq!(
+        sticker.url,
+        "https://zalo-api.zadn.vn/api/emoticon/sticker/webpc?eid=26236&size=130"
+    );
+}
+
+#[test]
+fn reads_sound_video_and_moving_pictures() {
+    let voice = read(
+        "chat.voice",
+        json!({"href": "https://v.zdn.vn/a.amr", "params": {"m4a": "https://v.zdn.vn/a.aac", "duration": 3000}}),
+    );
+    let sound = voice.attachment.unwrap();
+    assert_eq!(
+        (voice.kind, &*sound.url, sound.duration_ms),
+        (MessageKind::Voice, "https://v.zdn.vn/a.aac", 3000)
+    );
+    let video = read(
+        "chat.video.msg",
+        json!({"href": "https://v.zdn.vn/a.mp4", "thumb": "https://v.zdn.vn/t.jpg", "params": "{\"duration\":65000}"}),
+    );
+    assert_eq!(
+        (video.kind, video.attachment.unwrap().duration_ms),
+        (MessageKind::Video, 65_000)
+    );
+    assert_eq!(
+        read("chat.gif", json!({"href": "https://g.zdn.vn/a.gif"})).kind,
+        MessageKind::Gif
+    );
+}
+
+#[test]
+fn a_call_notice_or_a_card_is_not_a_link() {
+    let link = json!({"action": "recommened.link", "title": "xem https://vi.du/1", "href": "https://vi.du/1",
+        "thumb": "https://vi.du/t.png", "params": "{\"mediaTitle\":\"Ví dụ\",\"src\":\"vi.du\"}"});
+    let message = read("chat.recommended", link);
+    assert_eq!(
+        (message.kind, &*message.body),
+        (MessageKind::Link, "xem https://vi.du/1")
+    );
+    assert_eq!(message.attachment.unwrap().name, "Ví dụ");
+    for action in [
+        "recommened.groupcall",
+        "recommened.misscall",
+        "recommened.user",
+    ] {
+        let other = json!({"action": action, "title": "x", "href": "https://vi.du"});
+        let message = read("chat.recommended", other);
+        assert_eq!(message.kind, MessageKind::Unsupported, "{action}");
+        assert!(message.raw.is_some() && message.attachment.is_none());
+    }
+}
+
+#[test]
+fn content_without_what_it_needs_is_kept_for_later() {
+    for (kind, content) in [
+        ("chat.photo", json!({"title": "không có địa chỉ"})),
+        ("chat.photo", json!({"href": "javascript:alert(1)"})),
+        ("chat.sticker", json!({"id": 0})),
+        ("share.file", json!("không phải JSON")),
+    ] {
+        let message = read(kind, content);
+        assert_eq!(message.kind, MessageKind::Unsupported, "{kind}");
+        assert!(message.raw.is_some());
+    }
+}
+
+#[test]
+fn reads_a_quote_as_object_and_as_text() {
+    let quote = json!({"ownerId": 1000001, "cliMsgId": 6000, "globalMsgId": 6001, "fromD": "Minh", "msg": "Mấy giờ?", "cliMsgType": 32, "ts": 1});
+    for quote in [quote.clone(), json!(quote.to_string())] {
+        let mut entry = entry("webchat", json!({"title": "3 giờ"}));
+        entry["quote"] = quote;
+        let message = parse_messages(&json!({"msgs": [entry]}), "1000001", true).remove(0);
+        let quote = message.quote.unwrap();
+        assert_eq!((message.kind, &*message.body), (MessageKind::Text, "3 giờ"));
+        assert_eq!(
+            (&*quote.server_id, &*quote.sender_name, &*quote.text),
+            ("6001", "Minh", "Mấy giờ?")
+        );
+    }
+    assert!(read("webchat", json!("không trích dẫn")).quote.is_none());
+}
+
+#[test]
+fn a_stored_original_is_read_again() {
+    let photo = entry("chat.photo", json!({"href": "https://p.zdn.vn/a.jpg"}));
+    let content = parse_stored(&photo.to_string()).unwrap();
+    assert_eq!(content.kind, MessageKind::Photo);
+    assert_eq!(content.attachment.unwrap().url, "https://p.zdn.vn/a.jpg");
+    assert!(parse_stored(&entry("chat.unknown", json!({})).to_string()).is_none());
+    assert!(parse_stored("hỏng").is_none());
+}

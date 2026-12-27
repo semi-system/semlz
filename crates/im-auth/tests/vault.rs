@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use im_auth::{SecretError, SecretStore, Vault, VaultError, new_identity};
 use im_crypto::SessionKey;
 use im_model::AccountId;
-use im_transport::{AuthorizedSession, Credentials, Endpoints, SessionProfile};
+use im_transport::{AuthorizedSession, Credentials, Endpoints, Service, SessionProfile};
 use url::Url;
 
 #[derive(Default)]
@@ -240,4 +240,15 @@ fn signing_out_forgets_the_session_but_not_the_database_key() {
     assert_eq!(*vault.db_key().unwrap().to_bytes(), *key);
     vault.delete_keys().unwrap();
     assert!(secrets.secrets.lock().unwrap().is_empty());
+}
+
+#[test]
+fn services_that_an_older_version_did_not_know_get_their_usual_address() {
+    let folder = tempfile::tempdir().unwrap();
+    let vault = vault(folder.path(), AccountId::random(), &Arc::default());
+    vault.save(&session("1000001")).unwrap();
+    let services = vault.load().unwrap().unwrap().endpoints.services;
+    let reactions = &services[&Service::Reaction];
+    assert_eq!(reactions[0].host_str(), Some("reaction.chat.zalo.me"));
+    assert_eq!(services.len(), 7);
 }

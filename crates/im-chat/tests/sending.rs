@@ -4,8 +4,15 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use common::{Answer, client, session, start};
-use im_chat::{ClientIds, SendOutcome, group_history, preload, send_text};
-use im_model::{ConversationId, ConversationKind, ErrorCode};
+use im_chat::{
+    ClientIds, Outgoing, SendOutcome, group_history, hide, parse_reactions, preload, recall, send,
+    send_reaction,
+};
+use im_model::{
+    Attachment, Content, ConversationId, ConversationKind, ErrorCode, MessageKind, MessageRow,
+    MessageState, Quote, StickerId,
+};
+use im_transport::{AuthorizedSession, HttpClient};
 use serde_json::{Value, json};
 use url::Url;
 
@@ -17,6 +24,30 @@ fn to(kind: ConversationKind) -> ConversationId {
         kind,
         remote_id: "7".into(),
     }
+}
+
+fn text(body: &str) -> Content {
+    Content {
+        body: body.into(),
+        ..Content::default()
+    }
+}
+
+async fn send_text(
+    http: &HttpClient,
+    session: &AuthorizedSession,
+    to: &ConversationId,
+    client_id: u64,
+    body: &str,
+) -> SendOutcome {
+    let content = &text(body);
+    let message = Outgoing {
+        to,
+        client_id,
+        content,
+        quoted: None,
+    };
+    send(http, session, &message).await
 }
 
 #[tokio::test]
@@ -169,4 +200,271 @@ fn client_ids_strictly_increase() {
         all.iter().all(|id| *id > 1_700_000_000_000),
         "they look like the current time"
     );
+}
+
+fn original() -> MessageRow {
+    MessageRow {
+        local_id: 1,
+        server_id: Some("6001".into()),
+        client_id: Some(6000),
+        sender_id: "1000002".into(),
+        sender_name: "Ánh".into(),
+        body: "Biển".into(),
+        kind: MessageKind::Photo,
+        attachment: Some(Attachment {
+            url: "https://p.zdn.vn/a.jpg".into(),
+            thumb: "https://p.zdn.vn/t.jpg".into(),
+            width: 12,
+            height: 8,
+            ..Attachment::default()
+        }),
+        quote: None,
+        reactions: vec![],
+        ts_ms: 1_766_700_000_001,
+        outgoing: false,
+        state: MessageState::Sent,
+        recalled: false,
+    }
+}
+
+fn reply() -> Content {
+    let quote = Quote {
+        kind: MessageKind::Photo,
+        server_id: "6001".into(),
+        client_id: "6000".into(),
+        sender_id: "1000002".into(),
+        sender_name: "Ánh".into(),
+        text: "Biển".into(),
+    };
+    Content {
+        quote: Some(quote),
+        ..text("Đẹp quá")
+    }
+}
+
+#[tokio::test]
+async fn a_reply_names_the_original() {
+    let (fake, session) = start().await;
+    let answer = Answer::Data(json!({"msgId": "1"}));
+    fake.answer("/api/message/quote", answer.clone());
+    fake.answer("/api/group/quote", answer);
+    let (original, content) = (original(), reply());
+    for kind in [ConversationKind::Direct, ConversationKind::Group] {
+        let message = Outgoing {
+            to: &to(kind),
+            client_id: 99,
+            content: &content,
+            quoted: Some(&original),
+        };
+        let sent = send(&client(), &session, &message).await;
+        assert!(matches!(sent, SendOutcome::Accepted { .. }));
+    }
+    let direct = &fake.bodies("/api/message/quote")[0];
+    let attach: Value = serde_json::from_str(direct["qmsgAttach"].as_str().unwrap()).unwrap();
+    assert_eq!(attach["href"], "https://p.zdn.vn/a.jpg");
+    assert_eq!(attach["thumb"], "https://p.zdn.vn/t.jpg");
+    let mut plain = direct.clone();
+    plain.as_object_mut().unwrap().remove("qmsgAttach");
+    assert_eq!(
+        plain,
+        json!({"toid": "7", "message": "Đẹp quá", "clientId": 99, "imei": "device-0001", "ttl": 0,
+            "qmsgOwner": 1000002, "qmsgId": 6001, "qmsgCliId": 6000, "qmsgType": 32,
+            "qmsgTs": 1_766_700_000_001_i64, "qmsg": "Biển"})
+    );
+    let group = &fake.bodies("/api/group/quote")[0];
+    assert_eq!(
+        (
+            &group["grid"],
+            &group["language"],
+            &group["visibility"],
+            &group["qmsgId"]
+        ),
+        (&json!("7"), &json!("vi"), &json!(0), &json!(6001))
+    );
+}
+
+#[tokio::test]
+async fn a_reply_to_something_gone_still_names_it() {
+    let (fake, session) = start().await;
+    fake.answer("/api/message/quote", Answer::Data(json!({"msgId": "1"})));
+    let content = reply();
+    let message = Outgoing {
+        to: &to(ConversationKind::Direct),
+        client_id: 99,
+        content: &content,
+        quoted: None,
+    };
+    send(&client(), &session, &message).await;
+    let body = &fake.bodies("/api/message/quote")[0];
+    assert_eq!(
+        (&body["qmsgType"], &body["qmsg"]),
+        (&json!(32), &json!("Biển"))
+    );
+    assert!(body.get("qmsgAttach").is_none());
+}
+
+#[tokio::test]
+async fn a_sticker_has_its_own_endpoint() {
+    let (fake, session) = start().await;
+    fake.answer("/api/message/sticker", Answer::Data(json!({"msgId": "1"})));
+    fake.answer("/api/group/sticker", Answer::Data(json!({"msgId": "2"})));
+    let content = Content {
+        kind: MessageKind::Sticker,
+        attachment: Some(Attachment {
+            sticker: Some(StickerId {
+                id: 26236,
+                category: 10134,
+                style: 3,
+            }),
+            ..Attachment::default()
+        }),
+        ..Content::default()
+    };
+    for kind in [ConversationKind::Direct, ConversationKind::Group] {
+        let message = Outgoing {
+            to: &to(kind),
+            client_id: 99,
+            content: &content,
+            quoted: None,
+        };
+        let sent = send(&client(), &session, &message).await;
+        assert!(matches!(sent, SendOutcome::Accepted { .. }));
+    }
+    let common = json!({"stickerId": 26236, "cateId": 10134, "type": 3, "clientId": 99,
+        "imei": "device-0001", "ttl": 0, "zsource": -1});
+    for (path, field) in [
+        ("/api/message/sticker", "toid"),
+        ("/api/group/sticker", "grid"),
+    ] {
+        let mut wanted = common.clone();
+        wanted[field] = json!("7");
+        assert_eq!(fake.bodies(path), [wanted]);
+    }
+}
+
+#[tokio::test]
+async fn reactions_name_the_message_and_the_icon() {
+    let (fake, session) = start().await;
+    fake.answer("/api/message/reaction", Answer::Data(json!({})));
+    fake.answer("/api/group/reaction", Answer::Data(json!({})));
+    let (direct, group) = (to(ConversationKind::Direct), to(ConversationKind::Group));
+    send_reaction(&client(), &session, &direct, 5, "6001", 6000, "/-heart")
+        .await
+        .unwrap();
+    send_reaction(&client(), &session, &group, 6, "6001", 6000, "")
+        .await
+        .unwrap();
+    let body = &fake.bodies("/api/message/reaction")[0];
+    assert_eq!(
+        (&body["toid"], &body["react_list"][0]["clientId"]),
+        (&json!("7"), &json!(5))
+    );
+    let inner = |body: &Value| -> Value {
+        serde_json::from_str(body["react_list"][0]["message"].as_str().unwrap()).unwrap()
+    };
+    assert_eq!(
+        inner(body),
+        json!({"rMsg": [{"gMsgID": 6001, "cMsgID": 6000, "msgType": 1}], "rIcon": "/-heart", "rType": 5, "source": 6})
+    );
+    let body = &fake.bodies("/api/group/reaction")[0];
+    assert_eq!(
+        (&body["grid"], &body["imei"]),
+        (&json!("7"), &json!("device-0001"))
+    );
+    assert_eq!(
+        (&inner(body)["rIcon"], &inner(body)["rType"]),
+        (&json!(""), &json!(-1))
+    );
+    let unknown = send_reaction(&client(), &session, &direct, 7, "6001", 6000, "lạ").await;
+    assert_eq!(unknown, Err(ErrorCode::Rejected));
+}
+
+#[tokio::test]
+async fn recalling_and_hiding_name_the_message() {
+    let (fake, session) = start().await;
+    for path in [
+        "/api/message/undo",
+        "/api/group/undomsg",
+        "/api/message/delete",
+        "/api/group/deletemsg",
+    ] {
+        fake.answer(path, Answer::Data(json!({})));
+    }
+    let (direct, group) = (to(ConversationKind::Direct), to(ConversationKind::Group));
+    recall(&client(), &session, &direct, 5, "6001", 6000)
+        .await
+        .unwrap();
+    recall(&client(), &session, &group, 6, "6001", 6000)
+        .await
+        .unwrap();
+    assert_eq!(
+        fake.bodies("/api/message/undo"),
+        [json!({"toid": "7", "msgId": "6001", "clientId": 5, "cliMsgIdUndo": "6000"})]
+    );
+    assert_eq!(
+        fake.bodies("/api/group/undomsg"),
+        [
+            json!({"grid": "7", "msgId": "6001", "clientId": 6, "cliMsgIdUndo": "6000", "visibility": 0, "imei": "device-0001"})
+        ]
+    );
+    hide(&client(), &session, &direct, 5, "6001", 6000, "1000002")
+        .await
+        .unwrap();
+    hide(&client(), &session, &group, 6, "6001", 6000, "1000002")
+        .await
+        .unwrap();
+    let msgs =
+        json!([{"cliMsgId": 6000, "globalMsgId": 6001, "ownerId": "1000002", "destId": "7"}]);
+    assert_eq!(
+        fake.bodies("/api/message/delete"),
+        [json!({"toid": "7", "cliMsgId": 5, "msgs": msgs, "onlyMe": 1, "imei": "device-0001"})]
+    );
+    assert_eq!(
+        fake.bodies("/api/group/deletemsg"),
+        [json!({"grid": "7", "cliMsgId": 6, "msgs": msgs, "onlyMe": 1})]
+    );
+}
+
+#[test]
+fn reads_reactions_of_people_and_groups() {
+    let icon = |icon: &str, kind: i64| {
+        json!({"rMsg": [{"gMsgID": 6001, "cMsgID": 6000}], "rIcon": icon, "rType": kind})
+            .to_string()
+    };
+    let data = json!({
+        "reacts": [
+            {"uidFrom": "1000002", "idTo": "1000001", "msgId": "1", "ts": "10", "content": icon("/-heart", 5)},
+            {"uidFrom": "0", "idTo": "1000002", "msgId": "2", "ts": 11, "content": icon("", 0)},
+            {"uidFrom": "1000002", "idTo": "1000001", "msgId": "3", "ts": 12, "content": icon("", -1)},
+            {"uidFrom": "1000002", "idTo": "1000001", "msgId": "4", "ts": 13, "content": icon("", 999)},
+            {"uidFrom": "1000002", "ts": 14, "content": "hỏng"},
+        ],
+        "reactGroups": [{"uidFrom": "1000003", "idTo": "2000001", "ts": 15,
+            "content": {"rMsg": [{"gMsgID": "6002"}, {"gMsgID": "6003"}], "rIcon": ":o", "rType": 32}}],
+    });
+    let read = parse_reactions(&data, "1000001");
+    let short: Vec<_> = read
+        .iter()
+        .map(|r| {
+            (
+                &*r.conversation.remote_id,
+                &*r.server_id,
+                &*r.user_id,
+                &*r.icon,
+                r.mine,
+                r.ts_ms,
+            )
+        })
+        .collect();
+    assert_eq!(
+        short,
+        [
+            ("1000002", "6001", "1000002", "/-heart", false, Some(10)),
+            ("1000002", "6001", "1000001", ":>", true, Some(11)),
+            ("1000002", "6001", "1000002", "", false, Some(12)),
+            ("2000001", "6002", "1000003", ":o", false, Some(15)),
+            ("2000001", "6003", "1000003", ":o", false, Some(15)),
+        ]
+    );
+    assert_eq!(read[3].conversation.kind, ConversationKind::Group);
 }

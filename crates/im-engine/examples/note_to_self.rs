@@ -59,7 +59,7 @@ fn main() {
     });
     let Some(notes) = notes else { return };
     engine.open_conversation(&account, &notes);
-    engine.send_text(&account, &notes, text.clone());
+    engine.send_text(&account, &notes, text.clone(), None);
     let newest = || {
         let rows = engine.message_window(&account, &notes);
         rows.last().map(|row| (row.state, row.server_id.is_some()))

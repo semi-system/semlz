@@ -101,7 +101,7 @@ Chuỗi JSON: `{"rMsg": [{"gMsgID": <msgId>, "cMsgID": <cliMsgId>, "msgType": 1}
 | 👍 | `/-strong` | 3 |
 | 😆 | `:>` | 0 |
 | 😮 | `:o` | 32 |
-| 😭 | `:-((` | 2 |
+| 😭 | `:-(( `, có dấu cách cuối | 2 |
 | 😡 | `:-h` | 20 |
 | Gỡ | trống | -1 |
 

@@ -1,0 +1,398 @@
+mod common;
+
+use common::{direct, echo, fixture, group, message};
+use im_model::{
+    Attachment, Content, ConversationId, MessageKind, MessageRow, MessageState, Quote, Reaction,
+    StickerId,
+};
+use im_store::{IncomingMessage, ReactionEvent, Store};
+
+fn photo() -> Attachment {
+    Attachment {
+        url: "https://p.zdn.vn/a.jpg".into(),
+        thumb: "https://p.zdn.vn/t.jpg".into(),
+        name: "a.jpg".into(),
+        size: 5_000_000_000,
+        width: 1200,
+        height: 800,
+        duration_ms: 7,
+        album: "99".into(),
+        album_place: 2,
+        sticker: Some(StickerId {
+            id: 1,
+            category: 2,
+            style: 3,
+        }),
+    }
+}
+
+fn quote() -> Quote {
+    Quote {
+        kind: MessageKind::Photo,
+        server_id: "5".into(),
+        client_id: "6".into(),
+        sender_id: "1000001".into(),
+        sender_name: "Minh".into(),
+        text: "Mấy giờ?".into(),
+    }
+}
+
+fn reaction(server_id: &str, user: &str, icon: &str, ts_ms: i64) -> ReactionEvent {
+    ReactionEvent {
+        conversation: direct("7"),
+        server_id: server_id.into(),
+        user_id: user.into(),
+        icon: icon.into(),
+        mine: user == "1000001",
+        ts_ms: Some(ts_ms),
+    }
+}
+
+async fn rows(store: &Store, id: &ConversationId) -> Vec<MessageRow> {
+    store.window(id, None, 50).await.unwrap()
+}
+
+#[tokio::test]
+async fn content_survives_the_store() {
+    let f = fixture();
+    let a = direct("7");
+    let picture = IncomingMessage {
+        kind: MessageKind::Photo,
+        attachment: Some(photo()),
+        quote: Some(quote()),
+        ..message(&a, "1", 1, "")
+    };
+    f.store
+        .apply(vec![picture, message(&a, "2", 2, "chữ")], None)
+        .await
+        .unwrap();
+    let rows = rows(&f.store, &a).await;
+    assert_eq!(
+        (rows[0].kind, &rows[0].attachment, &rows[0].quote),
+        (MessageKind::Photo, &Some(photo()), &Some(quote()))
+    );
+    assert_eq!(
+        (rows[1].kind, &rows[1].attachment, &rows[1].quote),
+        (MessageKind::Text, &None, &None)
+    );
+}
+
+#[tokio::test]
+async fn every_kind_survives_and_the_list_names_it() {
+    let f = fixture();
+    let a = direct("7");
+    use MessageKind::*;
+    for (n, kind) in [
+        Text,
+        Unsupported,
+        Photo,
+        Sticker,
+        File,
+        Voice,
+        Video,
+        Gif,
+        Link,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let n = i64::try_from(n).unwrap() + 1;
+        let next = IncomingMessage {
+            kind,
+            ..message(&a, &n.to_string(), n, "")
+        };
+        f.store.apply(vec![next], None).await.unwrap();
+        assert_eq!(rows(&f.store, &a).await.last().unwrap().kind, kind);
+        assert_eq!(f.store.conversations().await.unwrap()[0].preview_kind, kind);
+    }
+}
+
+#[tokio::test]
+async fn a_picture_that_was_taken_back_early_is_filled_in() {
+    let f = fixture();
+    let a = direct("7");
+    let undo = IncomingMessage {
+        recalls: Some(im_store::Recalled {
+            server_id: Some("1".into()),
+            client_id: None,
+        }),
+        ..message(&a, "2", 2, "")
+    };
+    let late = IncomingMessage {
+        kind: MessageKind::Photo,
+        attachment: Some(photo()),
+        ..message(&a, "1", 1, "")
+    };
+    f.store.apply(vec![undo, late.clone()], None).await.unwrap();
+    let row = rows(&f.store, &a).await.remove(0);
+    assert_eq!(
+        (row.recalled, row.kind, row.attachment),
+        (true, MessageKind::Photo, Some(photo()))
+    );
+    assert!(
+        f.store.apply(vec![late], None).await.unwrap().is_empty(),
+        "only once"
+    );
+}
+
+#[tokio::test]
+async fn names_of_files_can_be_searched() {
+    let f = fixture();
+    let file = IncomingMessage {
+        kind: MessageKind::File,
+        attachment: Some(photo()),
+        ..message(&direct("7"), "1", 1, "Kế hoạch quý 1.pdf")
+    };
+    f.store.apply(vec![file], None).await.unwrap();
+    assert_eq!(f.store.search("ke hoach", 5).await.unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn old_unsupported_messages_get_their_content() {
+    let f = fixture();
+    let a = direct("7");
+    let old = |id: &str, ts, raw: &str| IncomingMessage {
+        kind: MessageKind::Unsupported,
+        raw: Some(raw.into()),
+        ..message(&a, id, ts, "chưa hỗ trợ")
+    };
+    f.store
+        .apply(vec![old("1", 1, "lạ"), old("2", 2, "ảnh")], None)
+        .await
+        .unwrap();
+    let parse = |raw: &str| {
+        (raw == "ảnh").then(|| Content {
+            kind: MessageKind::Photo,
+            body: "Biển".into(),
+            attachment: Some(photo()),
+            quote: None,
+        })
+    };
+    assert!(f.store.reparse(1, parse).await.unwrap());
+    let rows = rows(&f.store, &a).await;
+    assert_eq!(
+        (rows[0].kind, rows[1].kind, &*rows[1].body),
+        (MessageKind::Unsupported, MessageKind::Photo, "Biển")
+    );
+    assert_eq!(rows[1].attachment, Some(photo()));
+    assert_eq!(f.store.conversations().await.unwrap()[0].preview, "Biển");
+    assert_eq!(f.store.search("bien", 5).await.unwrap().len(), 1);
+    assert_eq!(f.store.raw(rows[1].local_id).await.unwrap(), None);
+    // The same reader has nothing new to say; a later one may.
+    assert!(!f.store.reparse(1, |_| panic!("not again")).await.unwrap());
+    assert!(!f.store.reparse(2, |_| None).await.unwrap());
+}
+
+#[tokio::test]
+async fn upgrades_from_version_2() {
+    let f = fixture();
+    let a = direct("7");
+    f.store
+        .apply(vec![message(&a, "1", 1, "cũ")], None)
+        .await
+        .unwrap();
+    let path = f.folder.path().join("store.db");
+    f.store.close().await.unwrap();
+    im_store::testing::back_to_version_2(&path, &f.key);
+    let store = Store::open(&path, &f.key).unwrap();
+    assert_eq!(&*rows(&store, &a).await[0].body, "cũ");
+    store
+        .apply_reactions(vec![reaction("1", "2", "/-heart", 5)], None)
+        .await
+        .unwrap();
+    assert_eq!(rows(&store, &a).await[0].reactions.len(), 1);
+}
+
+#[tokio::test]
+async fn a_reaction_may_come_before_its_message() {
+    let f = fixture();
+    let a = direct("7");
+    f.store
+        .apply_reactions(vec![reaction("1", "2", "/-heart", 5)], None)
+        .await
+        .unwrap();
+    f.store
+        .apply(vec![message(&a, "1", 1, "a")], None)
+        .await
+        .unwrap();
+    let heart = Reaction {
+        icon: "/-heart".into(),
+        count: 1,
+        mine: false,
+    };
+    assert_eq!(rows(&f.store, &a).await[0].reactions, [heart]);
+}
+
+#[tokio::test]
+async fn reactions_are_counted_per_person_and_icon() {
+    let f = fixture();
+    let a = direct("7");
+    f.store
+        .apply(
+            vec![message(&a, "1", 1, "a"), message(&a, "2", 2, "b")],
+            None,
+        )
+        .await
+        .unwrap();
+    let batch = vec![
+        reaction("1", "2", "/-heart", 5),
+        reaction("1", "2", "/-heart", 5),
+        reaction("1", "1000001", "/-heart", 6),
+        reaction("1", "3", ":>", 7),
+        reaction("1", "4", "/-heart", 8),
+    ];
+    let changed = f.store.apply_reactions(batch.clone(), None).await.unwrap();
+    assert_eq!(changed, std::slice::from_ref(&a));
+    let expected = [
+        Reaction {
+            icon: "/-heart".into(),
+            count: 3,
+            mine: true,
+        },
+        Reaction {
+            icon: ":>".into(),
+            count: 1,
+            mine: false,
+        },
+    ];
+    let shown = rows(&f.store, &a).await;
+    assert_eq!(shown[0].reactions, expected, "most frequent first");
+    assert!(shown[1].reactions.is_empty());
+    assert!(
+        f.store
+            .apply_reactions(batch, None)
+            .await
+            .unwrap()
+            .is_empty(),
+        "nothing new"
+    );
+}
+
+#[tokio::test]
+async fn a_removal_wins_over_older_additions() {
+    let f = fixture();
+    let a = direct("7");
+    f.store
+        .apply(vec![message(&a, "1", 1, "a")], None)
+        .await
+        .unwrap();
+    let count = async || rows(&f.store, &a).await[0].reactions.len();
+    for (event, expected, why) in [
+        (reaction("1", "2", "/-heart", 5), 1, "added"),
+        (reaction("1", "2", ":>", 6), 2, "a second icon"),
+        (reaction("1", "2", "", 10), 0, "all removed"),
+        (reaction("1", "2", "/-heart", 5), 0, "an old one again"),
+        (reaction("1", "2", "/-heart", 11), 1, "added anew"),
+        (reaction("1", "2", "", 10), 1, "an old removal again"),
+    ] {
+        f.store.apply_reactions(vec![event], None).await.unwrap();
+        assert_eq!(count().await, expected, "{why}");
+    }
+}
+
+#[tokio::test]
+async fn reactions_do_not_cross_conversations() {
+    let f = fixture();
+    let (a, b) = (direct("7"), group("7"));
+    f.store
+        .apply(
+            vec![message(&a, "1", 1, "a"), message(&b, "1", 1, "b")],
+            None,
+        )
+        .await
+        .unwrap();
+    f.store
+        .apply_reactions(vec![reaction("1", "2", "/-heart", 5)], None)
+        .await
+        .unwrap();
+    assert!(rows(&f.store, &b).await[0].reactions.is_empty());
+}
+
+#[tokio::test]
+async fn a_hidden_message_does_not_come_back() {
+    let f = fixture();
+    let a = direct("7");
+    let both = vec![message(&a, "1", 1, "còn"), message(&a, "2", 2, "xóa")];
+    f.store.apply(both.clone(), None).await.unwrap();
+    let id = rows(&f.store, &a).await[1].local_id;
+    assert_eq!(f.store.hide(id).await.unwrap(), Some(a.clone()));
+    assert!(f.store.apply(both, None).await.unwrap().is_empty());
+    let left = rows(&f.store, &a).await;
+    assert_eq!((left.len(), &*left[0].body), (1, "còn"));
+    assert_eq!(f.store.conversations().await.unwrap()[0].preview, "còn");
+    assert!(f.store.search("xoa", 5).await.unwrap().is_empty());
+    assert_eq!(f.store.hide(id).await.unwrap(), None);
+}
+
+#[tokio::test]
+async fn a_conversation_without_messages_leaves_the_list() {
+    let f = fixture();
+    let a = direct("7");
+    f.store
+        .apply(vec![message(&a, "1", 1, "một")], None)
+        .await
+        .unwrap();
+    f.store
+        .hide(rows(&f.store, &a).await[0].local_id)
+        .await
+        .unwrap();
+    assert!(f.store.conversations().await.unwrap().is_empty());
+    f.store
+        .apply(vec![message(&a, "2", 2, "hai")], None)
+        .await
+        .unwrap();
+    assert_eq!(f.store.conversations().await.unwrap()[0].preview, "hai");
+}
+
+#[tokio::test]
+async fn what_we_send_is_stored_whole_and_can_be_retried_whole() {
+    let f = fixture();
+    let a = direct("7");
+    let content = Content {
+        kind: MessageKind::Photo,
+        body: "lời kèm".into(),
+        attachment: Some(photo()),
+        quote: Some(quote()),
+    };
+    let id = f.store.insert_outgoing(&a, 10, &content, 1).await.unwrap();
+    f.store
+        .set_outgoing_state(10, MessageState::Failed, None)
+        .await
+        .unwrap();
+    assert_eq!(
+        f.store.retry(id, 11).await.unwrap(),
+        Some((a.clone(), content.clone()))
+    );
+    // The server's copy knows the addresses that ours did not have yet.
+    let served = Attachment {
+        url: "https://p.zdn.vn/new.jpg".into(),
+        ..photo()
+    };
+    let copy = IncomingMessage {
+        kind: MessageKind::Photo,
+        attachment: Some(served.clone()),
+        ..echo(&a, "50", 11, "lời kèm")
+    };
+    f.store.apply(vec![copy], None).await.unwrap();
+    let rows = rows(&f.store, &a).await;
+    assert_eq!(
+        (rows.len(), &rows[0].attachment, &rows[0].quote),
+        (1, &Some(served), &Some(quote()))
+    );
+}
+
+#[tokio::test]
+async fn a_message_is_found_by_its_local_id() {
+    let f = fixture();
+    let a = direct("7");
+    f.store
+        .apply(vec![message(&a, "1", 1, "a")], None)
+        .await
+        .unwrap();
+    let id = rows(&f.store, &a).await[0].local_id;
+    let (conversation, row) = f.store.message(id).await.unwrap().unwrap();
+    assert_eq!((conversation, &*row.body), (a.clone(), "a"));
+    assert!(f.store.message(id + 1).await.unwrap().is_none());
+    f.store.mark_recalled(id).await.unwrap();
+    assert!(f.store.message(id).await.unwrap().unwrap().1.recalled);
+}

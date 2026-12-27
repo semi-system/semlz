@@ -70,12 +70,16 @@ fn text_with_mentions_or_quotes_is_still_text() {
 
 #[test]
 fn what_we_cannot_show_is_replaced_and_kept() {
-    let photo = by_id("5004");
+    let mut place = fixture();
+    let entry = place["msgs"].as_array_mut().unwrap();
+    entry.retain(|entry| entry["msgId"] == "5004");
+    entry[0]["msgType"] = json!("chat.location.new");
+    let place = parse_messages(&place, ME, true).remove(0);
     assert_eq!(
-        (photo.kind, &*photo.body),
+        (place.kind, &*place.body),
         (MessageKind::Unsupported, "Tin nhắn chưa được hỗ trợ")
     );
-    let raw: Value = serde_json::from_str(photo.raw.as_deref().unwrap()).unwrap();
+    let raw: Value = serde_json::from_str(place.raw.as_deref().unwrap()).unwrap();
     assert_eq!(raw["content"]["href"], "https://photo.zdn.vn/gia.jpg");
 
     let secret = by_id("5005");

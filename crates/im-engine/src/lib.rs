@@ -13,7 +13,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use im_auth::{SecretStore, best_secret_store};
-use im_model::{AccountId, Contact, ConversationId, ConversationSummary, ErrorCode, MessageRow};
+use im_model::{
+    AccountId, Contact, Content, ConversationId, ConversationSummary, ErrorCode, MessageRow,
+};
 use im_transport::{HttpClient, SessionProfile};
 use url::Url;
 
@@ -192,8 +194,38 @@ impl Engine {
     }
 
     /// Answers once the message is in the conversation. Its state then tells how sending went.
-    pub fn send_text(&self, account: &AccountId, to: &ConversationId, text: String) -> RequestId {
-        self.command(|live, request| live.send_text(request, account, to, text))
+    /// `reply_to` is the local id of a message in the same conversation.
+    pub fn send_text(
+        &self,
+        account: &AccountId,
+        to: &ConversationId,
+        text: String,
+        reply_to: Option<i64>,
+    ) -> RequestId {
+        if text.trim().is_empty() {
+            return self.reject(ErrorCode::Rejected);
+        }
+        let content = Content {
+            body: text,
+            ..Content::default()
+        };
+        self.command(|live, request| live.send(request, account, to, content, reply_to))
+    }
+
+    /// Reacts to a message with one of the server's icons, or takes back all of our reactions to
+    /// it if `icon` is empty.
+    pub fn react(&self, account: &AccountId, local_id: i64, icon: &str) -> RequestId {
+        self.command(|live, request| live.react(request, account, local_id, icon.into()))
+    }
+
+    /// Takes back one of our own messages for everyone. What it said stays here.
+    pub fn recall(&self, account: &AccountId, local_id: i64) -> RequestId {
+        self.command(|live, request| live.recall(request, account, local_id))
+    }
+
+    /// Removes a message from this account's devices. Others keep it.
+    pub fn hide(&self, account: &AccountId, local_id: i64) -> RequestId {
+        self.command(|live, request| live.hide(request, account, local_id))
     }
 
     /// Sends a message again that failed or whose result is unclear.

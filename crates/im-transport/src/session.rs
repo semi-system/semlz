@@ -42,6 +42,10 @@ pub enum Service {
     Conversation,
     Chat,
     Group,
+    /// Uploads.
+    File,
+    Sticker,
+    Reaction,
 }
 
 #[derive(Clone, Debug)]

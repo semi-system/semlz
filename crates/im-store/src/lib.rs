@@ -1,10 +1,12 @@
 //! One encrypted database per account. Everything here is local; nothing knows the network.
 
+mod content;
 mod conversations;
 mod cursors;
 mod fold;
 mod key;
 mod messages;
+mod reactions;
 mod schema;
 mod workers;
 
@@ -16,7 +18,8 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use im_model::{
-    Contact, ConversationId, ConversationSummary, MessageKind, MessageRow, MessageState,
+    Attachment, Contact, Content, ConversationId, ConversationSummary, MessageKind, MessageRow,
+    MessageState, Quote,
 };
 use rusqlite::{Connection, ErrorCode};
 
@@ -38,6 +41,8 @@ pub struct IncomingMessage {
     pub sender_name: String,
     pub body: String,
     pub kind: MessageKind,
+    pub attachment: Option<Attachment>,
+    pub quote: Option<Quote>,
     pub ts_ms: i64,
     pub outgoing: bool,
     /// The original, kept for messages this version cannot show.
@@ -53,6 +58,20 @@ pub struct IncomingMessage {
 pub struct Recalled {
     pub server_id: Option<String>,
     pub client_id: Option<u64>,
+}
+
+/// Someone reacted to a message, or took back all of their reactions to it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReactionEvent {
+    pub conversation: ConversationId,
+    /// Of the message.
+    pub server_id: String,
+    pub user_id: String,
+    /// The server's code, or empty for taking back.
+    pub icon: String,
+    pub mine: bool,
+    /// `None` if it was just made here and the server has not told its time.
+    pub ts_ms: Option<i64>,
 }
 
 /// How far one of the server's queues has been read.
@@ -135,14 +154,14 @@ impl Store {
         &self,
         conversation: &ConversationId,
         client_id: u64,
-        body: &str,
+        content: &Content,
         ts_ms: i64,
     ) -> Result<i64, StoreError> {
-        let (conversation, body) = (conversation.clone(), body.to_owned());
+        let (conversation, content) = (conversation.clone(), content.clone());
         self.write(move |db| {
             let transaction = db.transaction()?;
             let id =
-                messages::insert_outgoing(&transaction, &conversation, client_id, &body, ts_ms)?;
+                messages::insert_outgoing(&transaction, &conversation, client_id, &content, ts_ms)?;
             transaction.commit()?;
             Ok(id)
         })
@@ -196,9 +215,79 @@ impl Store {
         &self,
         local_id: i64,
         client_id: u64,
-    ) -> Result<Option<(ConversationId, String)>, StoreError> {
+    ) -> Result<Option<(ConversationId, Content)>, StoreError> {
         self.write(move |db| messages::retry(db, local_id, client_id))
             .await
+    }
+
+    /// One message by its local id, and where it is.
+    pub async fn message(
+        &self,
+        local_id: i64,
+    ) -> Result<Option<(ConversationId, MessageRow)>, StoreError> {
+        self.read(move |db| messages::one(db, local_id)).await
+    }
+
+    pub async fn find(
+        &self,
+        conversation: &ConversationId,
+        server_id: &str,
+    ) -> Result<Option<MessageRow>, StoreError> {
+        let (conversation, server_id) = (conversation.clone(), server_id.to_owned());
+        self.read(move |db| messages::by_server_id(db, &conversation, &server_id))
+            .await
+    }
+
+    /// Marks a message as taken back and keeps what it said.
+    pub async fn mark_recalled(&self, local_id: i64) -> Result<(), StoreError> {
+        self.write(move |db| messages::mark_recalled(db, local_id))
+            .await
+    }
+
+    /// Removes a message here for good, even if the server sends it again. Returns where it was.
+    pub async fn hide(&self, local_id: i64) -> Result<Option<ConversationId>, StoreError> {
+        self.write(move |db| {
+            let transaction = db.transaction()?;
+            let conversation = messages::hide(&transaction, local_id)?;
+            transaction.commit()?;
+            Ok(conversation)
+        })
+        .await
+    }
+
+    /// Saves reactions and the cursor that follows them, all or nothing. Returns the conversations
+    /// that changed. The messages need not be here yet.
+    pub async fn apply_reactions(
+        &self,
+        batch: Vec<ReactionEvent>,
+        cursor: Option<Cursor>,
+    ) -> Result<Vec<ConversationId>, StoreError> {
+        self.write(move |db| {
+            let transaction = db.transaction()?;
+            let changed = reactions::apply(&transaction, batch)?;
+            if let Some(cursor) = cursor {
+                cursors::save(&transaction, &cursor)?;
+            }
+            transaction.commit()?;
+            Ok(changed)
+        })
+        .await
+    }
+
+    /// Offers the originals of messages that could not be shown to `parse`, once for each version
+    /// of the `reader`. Whether any of them can be shown now.
+    pub async fn reparse(
+        &self,
+        reader: u32,
+        parse: impl Fn(&str) -> Option<Content> + Send + 'static,
+    ) -> Result<bool, StoreError> {
+        self.write(move |db| {
+            let transaction = db.transaction()?;
+            let changed = content::reparse(&transaction, reader, parse)?;
+            transaction.commit()?;
+            Ok(changed)
+        })
+        .await
     }
 
     /// Whatever was being sent may or may not arrive: nobody is waiting for the answer now.
