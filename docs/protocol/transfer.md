@@ -1,13 +1,15 @@
 # Messages from the phone
 
-The server keeps no history for desktop clients. The official one asks the phone, which encrypts what it has, uploads it in batches, and tells their addresses. Nothing of this is
-implemented yet; it was put together from two other clients on 2026-12-27 and has never been called by Semlz.
+The server keeps no history for desktop clients. The official one asks the phone, which encrypts what it has, uploads it in batches, and tells their addresses. Put
+together from two other clients on 2026-12-27. The phone was reached that day and asked its owner; what comes after a yes has not been seen by Semlz yet.
 
 ## Asking
 
 All over the socket. `syncId` is 32 random letters and digits and names one request; answers are controls (`601`) with `act_type: "transfer_sync2"` whose `data.syncId` is the same.
 
-| Frame | Body |
+Each body is wrapped once more: `{data: …, reqId: "req_…"}` with a name of our choice. Without it the server says nothing at all.
+
+| Frame | `data` |
 |---|---|
 | `590-0` asks | `{syncId, syncType: 0, ek, ik, toDevice: 0, tempKey: "", deviceName, req: {type, priority, queries: [{partition, from, to, limit}], batchSize: 2000}, ver: 1, ussidx}` |
 | `591-0` ends it, always | `{syncId, toDevice: 0, reason}`: 0 given up, 1 done, 2 failed |

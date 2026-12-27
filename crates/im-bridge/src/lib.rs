@@ -11,8 +11,8 @@ use std::sync::{Arc, Once};
 use cxx::UniquePtr;
 use im_engine::{
     BoardAct, Engine, EngineConfig, Frame, FriendAct, FriendRequest, GroupAct, GroupSetting,
-    LabelChange, LoginId, PhoneLogin, PollRules, Repeat, RequestId, Shared, StickerChoice, Waker,
-    keep_log, sticker_url,
+    LabelChange, LoginId, PhoneLogin, PollRules, Repeat, RequestId, Shared, StickerChoice,
+    TransferStep, Waker, keep_log, sticker_url,
 };
 use im_model::{AccountId, ConversationId, ErrorCode, Label, Mention, StickerId, Style};
 
@@ -159,6 +159,23 @@ mod ffi {
         level: u8,
         /// Nothing more is taken in.
         full: bool,
+    }
+
+    enum HistoryStep {
+        /// Nothing is being brought in.
+        Idle,
+        Calling,
+        /// Somebody has to agree on the phone.
+        Asking,
+        Receiving,
+    }
+
+    struct HistoryItem {
+        step: HistoryStep,
+        /// Conversations.
+        done: u32,
+        all: u32,
+        messages: u32,
     }
 
     struct PollOptionItem {
@@ -621,6 +638,11 @@ mod ffi {
         fn recording_state(self: &Core) -> RecorderItem;
         fn cancel_recording(self: &Core);
         fn send_recording(self: &Core, account: &str, conversation: &str) -> u64;
+        /// Brings in what the phone has since then. `Progress` with this request tells that `history_step`
+        /// has moved on.
+        fn bring_history(self: &Core, account: &str, from_ms: i64) -> u64;
+        fn history_step(self: &Core, account: &str) -> HistoryItem;
+        fn cancel_history(self: &Core, account: &str);
         fn load_board(self: &Core, account: &str, group: &str) -> u64;
         fn take_board(self: &Core, request: u64) -> Vec<BoardEntry>;
         fn load_poll(self: &Core, account: &str, poll: i64) -> u64;
@@ -1320,6 +1342,40 @@ impl Core {
         self.account_command(account, |engine, account| {
             engine.read_voice(account, local_id)
         })
+    }
+
+    fn bring_history(&self, account: &str, from_ms: i64) -> RequestId {
+        self.account_command(account, |engine, account| {
+            engine.bring_history(account, from_ms)
+        })
+    }
+
+    fn history_step(&self, account: &str) -> ffi::HistoryItem {
+        let step = guard(|| self.engine.history_step(&account.parse().ok()?)).flatten();
+        let (step, done, all, messages) = match step {
+            None => (ffi::HistoryStep::Idle, 0, 0, 0),
+            Some(TransferStep::Calling) => (ffi::HistoryStep::Calling, 0, 0, 0),
+            Some(TransferStep::Asking) => (ffi::HistoryStep::Asking, 0, 0, 0),
+            Some(TransferStep::Receiving {
+                done,
+                all,
+                messages,
+            }) => (ffi::HistoryStep::Receiving, done, all, messages),
+        };
+        ffi::HistoryItem {
+            step,
+            done,
+            all,
+            messages,
+        }
+    }
+
+    fn cancel_history(&self, account: &str) {
+        let _ = guard(|| {
+            if let Ok(account) = account.parse() {
+                self.engine.cancel_history(&account);
+            }
+        });
     }
 
     fn load_board(&self, account: &str, group: &str) -> RequestId {

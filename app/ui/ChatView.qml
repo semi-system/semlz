@@ -50,6 +50,8 @@ Rectangle {
             sending.setSource("SendDialog.qml", { files: files, to: title, visible: true });
         sending.active = true;
     }
+    // The one that was open last.
+    property string settingsPage: "looks"
     readonly property bool finding: !atPeople && (search.text.trim() !== "" || search.within !== "")
     function endSearch() {
         search.clear();
@@ -273,6 +275,8 @@ Rectangle {
         anchors { left: rail.right; right: parent.right; top: parent.top; bottom: parent.bottom }
         active: view.atSettings
         sourceComponent: SettingsView {
+            page: view.settingsPage
+            onPageChanged: view.settingsPage = page
             appLock: view.appLock
             accounts: view.accounts
             messages: view.messages
@@ -296,6 +300,18 @@ Rectangle {
             textFormat: Text.PlainText
             color: Theme.dim
             font.pixelSize: 15
+
+            ActionButton {
+                objectName: "wantHistory"
+                visible: !view.ended
+                anchors { top: parent.bottom; topMargin: 10; horizontalCenter: parent.horizontalCenter }
+                kind: "link"
+                text: Words.of("history.offer")
+                onClicked: {
+                    view.settingsPage = "data";
+                    rail.section = "settings";
+                }
+            }
         }
 
         Item {

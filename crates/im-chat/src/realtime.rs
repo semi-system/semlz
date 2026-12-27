@@ -10,7 +10,7 @@ use im_transport::{
     AuthorizedSession, Backoff, Frame, HttpClient, NetError, Socket, SocketEvent, shape,
 };
 use serde_json::{Value, json};
-use tokio::sync::mpsc;
+use tokio::sync::{Mutex, mpsc};
 use tokio::time::{Instant, MissedTickBehavior, interval, sleep, sleep_until};
 use tokio_util::sync::CancellationToken;
 
@@ -18,12 +18,14 @@ use crate::content::unfold;
 use crate::parse::{id, number, parse_messages};
 use crate::reactions::parse_reactions;
 use crate::receipts::{parse_receipts, parse_typing};
+use crate::transfer::PhoneNews;
 use crate::voice::{self, Heard};
 
 const GREETING: u16 = 1;
 const OPENED_ELSEWHERE: u16 = 3000;
 const PUSHED_ASIDE: Duration = Duration::from_secs(60);
 const OLD_REACTIONS: [u16; 2] = [610, 611];
+const TRANSFER: [u16; 3] = [590, 591, 592];
 const HEARTBEAT: (u16, u8) = (2, 1);
 const HEARTBEAT_S: i64 = 90;
 const CHECK_EVERY: Duration = Duration::from_secs(5);
@@ -72,6 +74,8 @@ pub enum RealtimeEvent {
     Reminders,
     /// What was said in a voice message that somebody asked about.
     Heard(Heard),
+    /// The phone, or the server, says something about a transfer.
+    Phone(PhoneNews),
 }
 
 pub trait Clock: Send + Sync {
@@ -89,12 +93,45 @@ impl Clock for SystemClock {
     }
 }
 
+/// Frames for the connection, from whoever has them. They wait while there is none.
+#[derive(Clone)]
+pub struct Outbox {
+    sender: mpsc::UnboundedSender<Order>,
+    waiting: Arc<Mutex<mpsc::UnboundedReceiver<Order>>>,
+}
+
+type Order = (u16, u8, Value);
+
+impl Default for Outbox {
+    fn default() -> Self {
+        let (sender, waiting) = mpsc::unbounded_channel();
+        Self {
+            sender,
+            waiting: Arc::new(Mutex::new(waiting)),
+        }
+    }
+}
+
+impl Outbox {
+    pub fn send(&self, cmd: u16, sub: u8, body: Value) {
+        let _ = self.sender.send((cmd, sub, body));
+    }
+
+    async fn next(&self) -> Order {
+        match self.waiting.lock().await.recv().await {
+            Some(order) => order,
+            None => std::future::pending().await, // Never: we hold a sender ourselves.
+        }
+    }
+}
+
 /// What tests replace.
 #[derive(Clone)]
 pub struct Settings {
     pub clock: Arc<dyn Clock>,
     /// A number from 0 to 1.
     pub random: Arc<dyn Fn() -> f64 + Send + Sync>,
+    pub outbox: Outbox,
 }
 
 impl Default for Settings {
@@ -103,6 +140,7 @@ impl Default for Settings {
         Self {
             clock: Arc::new(SystemClock),
             random: Arc::new(random),
+            outbox: Outbox::default(),
         }
     }
 }
@@ -267,6 +305,9 @@ impl Link {
                     let body = json!({"eventId": self.now_ms()});
                     connection.socket.send(HEARTBEAT.0, HEARTBEAT.1, &body).await?;
                 }
+                (cmd, sub, body) = self.settings.outbox.next(), if connection.online_since.is_some() => {
+                    connection.socket.send(cmd, sub, &body).await?;
+                }
                 now = check.tick() => {
                     let wall = self.settings.clock.wall();
                     if wall.saturating_sub(looked.0) > (now - looked.1) + SLEEP_JUMP {
@@ -286,6 +327,19 @@ impl Link {
     }
 
     async fn handle(&mut self, connection: &mut Connection, frame: Frame) -> Result<(), End> {
+        if TRANSFER.contains(&frame.cmd) {
+            let code = [&frame.body["error_code"], &frame.body["data"]["err"]];
+            let code = code.into_iter().filter_map(number).find(|code| *code != 0);
+            let news = PhoneNews {
+                act: "answer".into(),
+                data: json!({"code": code.unwrap_or(0)}),
+            };
+            // Nobody waits for the answers to the others.
+            if frame.cmd == TRANSFER[0] {
+                let _ = self.events.send(RealtimeEvent::Phone(news)).await;
+            }
+            return Ok(());
+        }
         match frame.body.get("error_code").and_then(number).unwrap_or(0) {
             0 => {}
             600 | -102 => return Err(End::Expired),
@@ -304,6 +358,13 @@ impl Link {
         }
         for file in parse_ready_files(data) {
             let _ = self.events.send(RealtimeEvent::FileReady(file)).await;
+        }
+        for content in controls(data).filter(|content| content["act_type"] == "transfer_sync2") {
+            let news = PhoneNews {
+                act: content["act"].as_str().unwrap_or_default().to_owned(),
+                data: unfold(&content["data"]),
+            };
+            let _ = self.events.send(RealtimeEvent::Phone(news)).await;
         }
         if tells_of_people(data) {
             let _ = self.events.send(RealtimeEvent::Acquainted).await;

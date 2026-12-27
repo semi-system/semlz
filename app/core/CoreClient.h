@@ -83,6 +83,15 @@ struct Person
     bool received = false; // Of a request: by them, or else by us.
 };
 
+// How far the transfer from the phone has got.
+struct HistoryState
+{
+    enum Step { Idle, Calling, Asking, Receiving } step = Idle;
+    int done = 0; // conversations
+    int all = 0;
+    int messages = 0;
+};
+
 struct PollOption
 {
     qint64 id = 0;
@@ -408,6 +417,7 @@ public:
     // Collect them with the same request number. Works once.
     quint64 loadAccountSettings(const QString &account);
     // Those codes of `commandDone` that somebody has to tell apart. The same as in the engine.
+    static constexpr int TimeoutError = 3;
     static constexpr int RateLimitedError = 5;
     static constexpr int RejectedError = 6;
     static constexpr int NotFoundError = 7;
@@ -484,6 +494,10 @@ public:
     // Closes the microphone and sends what was said.
     quint64 sendRecording(const QString &account, const QString &conversationKey);
     // What everyone in the conversation is reminded of. All three end with the list as it is then; works once.
+    // Brings in what the phone has since then. `progressed` with this request tells that it has moved on.
+    quint64 bringHistory(const QString &account, qint64 from);
+    HistoryState historyState(const QString &account) const;
+    void cancelHistory(const QString &account);
     // Polls and notes of a group.
     quint64 loadBoard(const QString &account, const QString &group);
     QList<BoardEntry> takeBoard(quint64 request);

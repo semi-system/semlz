@@ -11,11 +11,22 @@ aes.workspace = true
 aes-gcm.workspace = true
 base64.workspace = true
 cbc.workspace = true
+chacha20.workspace = true
+chacha20poly1305.workspace = true
+curve25519-dalek.workspace = true
 flate2.workspace = true
 getrandom.workspace = true
+hkdf.workspace = true
 md-5.workspace = true
 sha2.workspace = true
 zeroize.workspace = true
+
+[features]
+# The side of the phone, for tests of the transfer.
+test-support = []
+
+[dev-dependencies]
+im-crypto = { path = ".", features = ["test-support"] }
 
 [lints]
 workspace = true

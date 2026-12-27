@@ -5,6 +5,7 @@ mod frame;
 mod password;
 mod request;
 mod session;
+pub mod transfer;
 
 use std::fmt;
 

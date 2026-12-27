@@ -4,6 +4,7 @@ mod account;
 mod changes;
 mod demo;
 mod door;
+mod history;
 mod live;
 mod logbook;
 mod media;
@@ -29,7 +30,7 @@ pub use account::{AccountInfo, AccountStatus};
 pub use changes::{Change, ChangeSet, LoginId, RequestId, Waker};
 use demo::DemoSource;
 pub use im_auth::{AccountSettings, FileSecrets, LoginState, PhoneLogin};
-pub use im_chat::BankCard;
+pub use im_chat::{BankCard, TransferStep};
 pub use im_codec::{Film, FilmPicture, FilmState, Output, PlayerState, RecorderState};
 pub use im_contacts::{FriendAct, GroupAct, LabelChange};
 pub use im_media::{Frame, Picture};
@@ -639,6 +640,26 @@ impl Engine {
         match self.live()?.take_result(request)? {
             Fetched::Reminders(reminders) => Some(reminders),
             _ => None,
+        }
+    }
+
+    /// Brings in what the phone has since then. Someone has to agree there. `Change::Progress` with this
+    /// request tells that [`Self::history_step`] has moved on. `Rejected` is a no on the phone,
+    /// `Unavailable` a phone that cannot, and `Timeout` one that does not answer. [`Self::take_size`]
+    /// tells how many messages there were.
+    pub fn bring_history(&self, account: &AccountId, from_ms: i64) -> RequestId {
+        self.command(|live, request| live.bring_history(request, account, from_ms))
+    }
+
+    /// `None` if nothing is being brought in.
+    pub fn history_step(&self, account: &AccountId) -> Option<TransferStep> {
+        self.live()?.account(account)?.history.step()
+    }
+
+    /// What has arrived stays.
+    pub fn cancel_history(&self, account: &AccountId) {
+        if let Some(account) = self.live().and_then(|live| live.account(account)) {
+            account.history.cancel();
         }
     }
 

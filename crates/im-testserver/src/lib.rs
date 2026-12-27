@@ -21,6 +21,9 @@ use tokio::runtime::Runtime;
 use tokio::sync::mpsc;
 use url::Url;
 
+mod phone;
+pub use phone::PhoneSays;
+
 /// Looks like a code but cannot be read.
 const CODE: &str = "iVBORw0KGgoAAAANSUhEUgAAAB0AAAAdAQAAAAB+6FqiAAAAnElEQVR42gGRAG7/AAH7FAACfN758ABFKG0QAgCnUAAEADDmAAQ4KU3gAAGR9AAA/85H+AMfNg7hAxb6MF4CGYLf0AI9+Rl4AIrN/fgEEAwiUQSl8eD5AkIZFQgB+Dor2wAOuPpgAOpS/6ADGQ2+cgLF/OLIAP83s+AAAYcCoAN97AFsAEU1rzgEAP1PAQIANU4IAjgTwiAAAdwVeNwMM97JIE09AAAAAElFTkSuQmCC";
 
@@ -78,6 +81,7 @@ struct User {
     groups: Vec<Group>,
     /// Groups that someone else has a link to, and whether joining needs a yes.
     offered: Vec<(Group, bool)>,
+    phone: Option<phone::Phone>,
     /// Phone number and password.
     password: Option<(String, String)>,
     sockets: Vec<mpsc::UnboundedSender<Message>>,
@@ -238,6 +242,14 @@ impl TestServer {
             group.owner = owner.into();
             group.deputies = deputies.iter().map(|id| (*id).into()).collect();
         });
+    }
+
+    /// What the phone of the user says when it is asked for its messages, and what it has: whose
+    /// conversation, from whom, when, and the text.
+    pub fn set_phone(&self, uid: &str, says: PhoneSays, written: &[(&str, &str, i64, &str)]) {
+        let mut state = self.shared.lock();
+        let user = state.users.get_mut(uid).unwrap();
+        user.phone = Some(phone::Phone::new(says, written));
     }
 
     /// Someone wants to join a group.
@@ -1342,6 +1354,12 @@ fn acquaint(user: &mut User, path: &str, body: &Value) -> Option<Value> {
             });
             json!({"error_code": 0, "data": Value::Object(entries.collect())})
         }
+        "/api/gid/decrypt" => {
+            let ids: Vec<String> =
+                serde_json::from_str(body["globalUids"].as_str().unwrap()).unwrap();
+            let real = |id: &String| (id.clone(), json!(id.strip_prefix("noise-")));
+            json!({"error_code": 0, "data": Value::Object(ids.iter().map(real).collect())})
+        }
         "/api/friend/group/related" => {
             let ids: Vec<String> =
                 serde_json::from_str(body["friend_ids"].as_str().unwrap()).unwrap();
@@ -1590,7 +1608,20 @@ async fn talk(shared: Arc<Shared>, uid: String, mut socket: WebSocket) {
             message = socket.recv() => {
                 let Some(Ok(message)) = message else { return };
                 let Message::Binary(bytes) = message else { continue };
-                if u16::from_le_bytes([bytes[1], bytes[2]]) == 510 {
+                let cmd = u16::from_le_bytes([bytes[1], bytes[2]]);
+                if cmd == 590 {
+                    let request: Value = serde_json::from_slice(&bytes[4..]).unwrap();
+                    let mut state = shared.lock();
+                    let user = state.users.get_mut(&uid).unwrap();
+                    let answer = user.phone.as_ref().map(|phone| phone.answer(&request["data"])).unwrap_or_default();
+                    user.tell(590, &json!({"err": 0}));
+                    for control in answer.controls {
+                        user.tell(601, &json!({"controls": [{"content": {"act_type": "transfer_sync2", "act": control.0,
+                            "data": control.1.to_string().replace("$files", shared.at("files").as_str())}}]}));
+                    }
+                    state.files.extend(answer.files);
+                }
+                if cmd == 510 {
                     let request: Value = serde_json::from_slice(&bytes[4..]).unwrap();
                     let page = {
                         let mut state = shared.lock();

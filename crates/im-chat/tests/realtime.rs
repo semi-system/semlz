@@ -152,6 +152,7 @@ fn spawn(
     let settings = Settings {
         clock: clock.clone(),
         random: Arc::new(|| 1.0),
+        ..Settings::default()
     };
     let http = HttpClient::for_tests("TestAgent/1", Duration::from_secs(20));
     let task = tokio::spawn(run(

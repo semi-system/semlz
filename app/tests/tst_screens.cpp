@@ -1251,6 +1251,37 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void olderMessagesComeFromThePhone()
+    {
+        World world;
+        world.core->tellFakeServer(u"phone"_s, u"asking"_s);
+        world.core->tellFakeServer(u"scan"_s);
+        QTRY_COMPARE_WITH_TIMEOUT(world.accounts.status(), AccountController::Online, 10'000);
+        QVERIFY(world.click(u"wantHistory"_s));
+        QTRY_VERIFY(world.find(u"bringHistory"_s));
+        world.picture(u"history"_s);
+        QVERIFY(world.click(u"bringHistory"_s));
+        QTRY_VERIFY(world.text(u"historyState"_s).contains(u"xác nhận đồng bộ"));
+        world.picture(u"history-asking"_s);
+        QVERIFY(world.click(u"stopHistory"_s));
+        QTRY_VERIFY(world.find(u"bringHistory"_s));
+
+        world.core->tellFakeServer(u"phone"_s, u"no"_s);
+        QVERIFY(world.click(u"bringHistory"_s));
+        QTRY_VERIFY(world.text(u"historyState"_s).contains(u"từ chối"));
+
+        world.core->tellFakeServer(u"phone"_s, u"yes"_s);
+        QVERIFY(world.click(u"bringHistory"_s));
+        QTRY_VERIFY(world.text(u"historyState"_s).startsWith(u"Xong: 3 "));
+        world.picture(u"history-done"_s);
+        QVERIFY(world.click(u"section-chats"_s));
+        QTRY_COMPARE(world.conversations.rowCount(), 2);
+        QCOMPARE(world.accounts.unread(), 0);
+        world.messages.setConversationKey(u"d:1000002"_s);
+        QTRY_COMPARE(world.newestBody(), u"Mình cũng vậy"_s);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
     void aGroupIsMade()
     {
         World world;

@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use im_engine::{Engine, EngineConfig, FileSecrets, Waker};
 use im_model::ErrorCode;
-use im_testserver::TestServer;
+use im_testserver::{PhoneSays, TestServer};
 use serde_json::json;
 
 use crate::Core;
@@ -93,6 +93,21 @@ pub(crate) fn tell(server: &TestServer, action: &str, argument: &str) {
             let (part, name) = argument.split_once(':').expect("a name");
             let link = format!("https://zalo.me/g/{part}");
             server.offer_group(ME, &link, "9000007", name, part.starts_with("wait"));
+        }
+        // Whether the phone of the user hands its messages over: `yes`, `no`, or `asking` for ever.
+        "phone" => {
+            let says = match argument {
+                "yes" => PhoneSays::Yes,
+                "no" => PhoneSays::No,
+                _ => PhoneSays::Asking,
+            };
+            let old = 1_700_000_000_000;
+            let written = [
+                (FRIEND, FRIEND, old, "Tin từ năm trước"),
+                (FRIEND, ME, old + 1, "Mình cũng vậy"),
+                ("1000003", "1000003", old + 2, "Ảnh đẹp quá"),
+            ];
+            server.set_phone(ME, says, &written);
         }
         // `<type>:<content as JSON>`
         "send other" => {

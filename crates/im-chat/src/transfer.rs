@@ -1,0 +1,684 @@
+//! Asks the phone for what was written before. See docs/protocol/transfer.md.
+
+use std::collections::{BTreeMap, HashMap};
+use std::io::Read;
+use std::time::Duration;
+
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD as BASE64;
+use im_crypto::transfer::{Field, TransferKey, TransferSession, fields, pieces};
+use im_model::ErrorCode;
+use im_store::IncomingMessage;
+use im_transport::{AuthorizedSession, HttpClient, Method, Service};
+use serde_json::{Map, Value, json};
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
+use tokio::task::spawn_blocking;
+use tokio::time::{Instant, sleep_until};
+use url::Url;
+
+use crate::content::unfold;
+use crate::parse::{id, number, parse_messages};
+use crate::realtime::Outbox;
+
+const ASK: u16 = 590;
+const END: u16 = 591;
+const WAKE: u16 = 592;
+const NO_LIMIT: u32 = 0x7fff_ffff;
+const BATCH: u32 = 2_000;
+/// Conversations in one request.
+const TOGETHER: usize = 30;
+/// Ids that are turned back at a time.
+const IDS: usize = 50;
+/// Of one file and of what comes out of a piece. More than any phone sends.
+const LARGEST: usize = 256 << 20;
+const WITH_KEYS: i64 = 2;
+
+/// How long to wait for the phone.
+#[derive(Clone, Copy, Debug)]
+pub struct Patience {
+    /// Until it says anything, and until somebody has agreed.
+    pub answer: Duration,
+    /// Between two batches.
+    pub batch: Duration,
+}
+
+impl Default for Patience {
+    fn default() -> Self {
+        Self {
+            answer: Duration::from_secs(120),
+            batch: Duration::from_secs(60),
+        }
+    }
+}
+
+/// What the connection heard about a transfer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PhoneNews {
+    /// `answer` is what the server says to our own request.
+    pub act: String,
+    pub data: Value,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TransferStep {
+    /// The phone has not said anything yet.
+    #[default]
+    Calling,
+    /// Somebody has to agree there.
+    Asking,
+    /// So many of these conversations are here, with so many messages.
+    Receiving { done: u32, all: u32, messages: u32 },
+}
+
+/// Everything that a transfer needs from its account.
+pub struct Phone<'a> {
+    pub http: &'a HttpClient,
+    pub session: &'a AuthorizedSession,
+    pub outbox: &'a Outbox,
+    pub news: UnboundedReceiver<PhoneNews>,
+    pub patience: Patience,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Place {
+    Person,
+    Group,
+}
+
+struct Partition {
+    /// With the id that the phone uses.
+    name: String,
+    last_ms: i64,
+}
+
+impl Phone<'_> {
+    /// Hands everything since `from_ms` to `keep`, some conversations at a time, and tells how it goes.
+    /// `Rejected` means that somebody said no on the phone, `Unavailable` that it cannot do it now, and
+    /// `Timeout` that it did not answer.
+    pub async fn hand_over(
+        mut self,
+        from_ms: i64,
+        name: &str,
+        mut tell: impl FnMut(TransferStep),
+        keep: UnboundedSender<Vec<IncomingMessage>>,
+    ) -> Result<(), ErrorCode> {
+        tell(TransferStep::Calling);
+        let ours = TransferKey::random().map_err(|_| ErrorCode::Internal)?;
+        let everything = json!([{
+            "partition": "", "from": from_ms, "to": 9_007_199_254_740_991_i64, "limit": NO_LIMIT,
+        }]);
+        let asked = json!({"type": "conversation", "priority": 0, "queries": everything});
+        let found = self.request(0, name, asked, &ours, &mut tell).await?;
+        let mut partitions = Vec::new();
+        for chunk in &found {
+            read_conversations(chunk, &mut partitions).ok_or(ErrorCode::Internal)?;
+        }
+        log::info!("the phone has {} conversations", partitions.len());
+        let mut ids = HashMap::new();
+        let all = u32::try_from(partitions.len()).unwrap_or(u32::MAX);
+        let (mut done, mut messages) = (0, 0);
+        tell(TransferStep::Receiving {
+            done,
+            all,
+            messages,
+        });
+        for (number, some) in partitions.chunks(TOGETHER).enumerate() {
+            let queries = some.iter().map(|one| {
+                json!({"partition": one.name, "from": from_ms, "to": one.last_ms, "limit": NO_LIMIT})
+            });
+            let asked =
+                json!({"type": "message", "priority": 2, "queries": Value::from_iter(queries)});
+            // Whatever has arrived before stays, if this fails.
+            let chunks = self
+                .request(number + 1, name, asked, &ours, &mut |_| {})
+                .await?;
+            let read = spawn_blocking(move || {
+                let mut read = Vec::new();
+                for chunk in &chunks {
+                    read_messages(chunk, &mut read)?;
+                }
+                Some(read)
+            });
+            let read = read.await.ok().flatten().ok_or(ErrorCode::Internal)?;
+            let named = read.iter().flat_map(Told::ids).map(str::to_owned).collect();
+            self.learn(&mut ids, named).await?;
+            let read = understand(&read, &ids, &self.session.remote_uid);
+            messages += u32::try_from(read.len()).unwrap_or(0);
+            keep.send(read).map_err(|_| ErrorCode::Internal)?;
+            done += u32::try_from(some.len()).unwrap_or(0);
+            tell(TransferStep::Receiving {
+                done,
+                all,
+                messages,
+            });
+        }
+        log::info!("{messages} messages from the phone");
+        Ok(())
+    }
+
+    /// One question to the phone, and everything it hands over for it, opened and unpacked.
+    async fn request(
+        &mut self,
+        number: usize,
+        name: &str,
+        mut asked: Value,
+        ours: &TransferKey,
+        tell: &mut impl FnMut(TransferStep),
+    ) -> Result<Vec<Vec<u8>>, ErrorCode> {
+        let once = TransferKey::random().map_err(|_| ErrorCode::Internal)?;
+        let mut random = [0; 16];
+        getrandom::fill(&mut random).map_err(|_| ErrorCode::Internal)?;
+        let sync: String = random.iter().map(|byte| format!("{byte:02x}")).collect();
+        asked["batchSize"] = json!(BATCH);
+        let body = json!({
+            "syncId": sync, "syncType": 0, "ek": BASE64.encode(once.public()), "ik": BASE64.encode(ours.public()),
+            "toDevice": 0, "tempKey": "", "deviceName": name, "req": asked, "ver": 1, "ussidx": number,
+        });
+        self.say(ASK, &sync, body);
+        let batches = self.listen(&sync, tell).await;
+        // The phone is always told, so that it does not wait for us.
+        let reason = if batches.is_ok() { 1 } else { 2 };
+        let end = json!({"syncId": sync, "toDevice": 0, "reason": reason});
+        self.say(END, &sync, end);
+        let mut files = Vec::new();
+        for batch in batches? {
+            let address = batch["msgUrl"].as_str().unwrap_or_default();
+            if number_of(&batch, "err") != 0 || address.is_empty() {
+                log::warn!(
+                    "the phone left something out: code {}",
+                    number_of(&batch, "err")
+                );
+                continue;
+            }
+            let with_keys = number_of(&batch, "batchType") == WITH_KEYS;
+            files.push((with_keys, self.fetch(address).await?));
+        }
+        // Those with keys first: they open the others.
+        files.sort_by_key(|(with_keys, _)| !with_keys);
+        let keys = (ours.again(), once);
+        let opened = spawn_blocking(move || open(&files, &keys.0, &keys.1)).await;
+        opened.map_err(|_| ErrorCode::Internal)?
+    }
+
+    /// The server wants a name for each request, and only answers those that have one.
+    fn say(&self, cmd: u16, sync: &str, body: Value) {
+        let name = format!("req_{cmd}_{sync}");
+        self.outbox
+            .send(cmd, 0, json!({"data": body, "reqId": name}));
+    }
+
+    /// Waits until the last batch is there, in the order of their numbers.
+    async fn listen(
+        &mut self,
+        sync: &str,
+        tell: &mut impl FnMut(TransferStep),
+    ) -> Result<Vec<Value>, ErrorCode> {
+        let mut batches = BTreeMap::new();
+        let mut last = None;
+        let mut until = Instant::now() + self.patience.answer;
+        let mut woken = false;
+        loop {
+            let news = tokio::select! {
+                news = self.news.recv() => news.ok_or(ErrorCode::Network)?,
+                () = sleep_until(until) => return Err(ErrorCode::Timeout),
+            };
+            let data = news.data;
+            if news.act == "answer" {
+                match number_of(&data, "code") {
+                    0 => continue,
+                    code => {
+                        log::warn!("the server refused the transfer with code {code}");
+                        return Err(ErrorCode::Unavailable);
+                    }
+                }
+            }
+            if data["syncId"] != sync {
+                continue;
+            }
+            match &*news.act {
+                "transfer_status" => {
+                    let status = number_of(&data, "status");
+                    log::info!("the phone says {status}");
+                    until = Instant::now() + self.patience.batch;
+                    match status {
+                        2 => {
+                            until = Instant::now() + self.patience.answer;
+                            if !std::mem::replace(&mut woken, true) {
+                                let wake = json!({"syncId": sync, "toDevice": 0});
+                                self.say(WAKE, sync, wake);
+                            }
+                        }
+                        3 => {
+                            until = Instant::now() + self.patience.answer;
+                            tell(TransferStep::Asking);
+                        }
+                        6 | 7 => return Err(ErrorCode::Rejected),
+                        8..=10 => return Err(ErrorCode::Unavailable),
+                        _ => {}
+                    }
+                }
+                "upload_batch" | "transfer_error" => {
+                    let mut batch = data;
+                    if news.act == "transfer_error" {
+                        let code = [&batch["errorCode"], &batch["err"]];
+                        let code = code.into_iter().find_map(number).unwrap_or(-1);
+                        batch["err"] = json!(code);
+                    }
+                    let Some(place) = number(&batch["idx"]) else {
+                        continue;
+                    };
+                    if batch["isLast"] == true || batch["isLast"] == 1 {
+                        last = Some(place);
+                    }
+                    batches.insert(place, batch);
+                    until = Instant::now() + self.patience.batch;
+                    if last.is_some_and(|last| batches.len() as i64 > last) {
+                        return Ok(batches.into_values().collect());
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    async fn fetch(&self, address: &str) -> Result<Vec<u8>, ErrorCode> {
+        let url = Url::parse(address).map_err(|_| ErrorCode::Internal)?;
+        let mut bytes = Vec::new();
+        let fetched = self.http.download(url, |piece, _| {
+            bytes.extend_from_slice(piece);
+            bytes.len() <= LARGEST
+        });
+        match fetched.await {
+            Ok(200) => Ok(bytes),
+            _ => Err(ErrorCode::Network),
+        }
+    }
+
+    /// Finds out who is meant by ids that only the phone uses.
+    async fn learn(
+        &self,
+        known: &mut HashMap<String, String>,
+        mut unknown: Vec<String>,
+    ) -> Result<(), ErrorCode> {
+        unknown.retain(|id| !id.is_empty() && !known.contains_key(id));
+        unknown.sort_unstable();
+        unknown.dedup();
+        for some in unknown.chunks(IDS) {
+            let body = json!({"globalUids": json!(some).to_string()});
+            let path = "/api/gid/decrypt";
+            let answer = self.http.call(
+                self.session,
+                Service::Profile,
+                Method::Get,
+                path,
+                Some(&body),
+            );
+            let answer = answer.await?;
+            for one in some {
+                // Without an answer it stays unknown, and is not asked about again.
+                known.insert(one.clone(), id(&answer[one]).unwrap_or_default());
+            }
+        }
+        Ok(())
+    }
+}
+
+fn number_of(value: &Value, name: &str) -> i64 {
+    number(&value[name]).unwrap_or(0)
+}
+
+fn open(
+    files: &[(bool, Vec<u8>)],
+    ours: &TransferKey,
+    once: &TransferKey,
+) -> Result<Vec<Vec<u8>>, ErrorCode> {
+    let damaged = |_| {
+        log::warn!("what the phone sent cannot be opened");
+        ErrorCode::Internal
+    };
+    let mut session = None;
+    let mut chunks = Vec::new();
+    for (with_keys, file) in files {
+        for piece in pieces(file).map_err(damaged)? {
+            let packed = if *with_keys {
+                let (opened, packed) = TransferSession::open(piece, ours, once).map_err(damaged)?;
+                session = Some(opened);
+                packed
+            } else {
+                let session = session.as_ref().ok_or(ErrorCode::Internal)?;
+                session.read(piece).map_err(damaged)?
+            };
+            if !packed.is_empty() {
+                chunks.push(unpack(&packed).ok_or(ErrorCode::Internal)?);
+            }
+        }
+    }
+    Ok(chunks)
+}
+
+fn unpack(packed: &[u8]) -> Option<Vec<u8>> {
+    let decoder = ruzstd::decoding::StreamingDecoder::new(packed).ok()?;
+    let mut plain = Vec::new();
+    let most = LARGEST as u64;
+    decoder.take(most + 1).read_to_end(&mut plain).ok()?;
+    (plain.len() as u64 <= most).then_some(plain)
+}
+
+/// Records inside of `record` at that place.
+fn inner(record: &[u8], place: u64) -> impl Iterator<Item = Option<&[u8]>> {
+    fields(record).filter_map(move |field| match field {
+        Ok((at, Field::Bytes(bytes))) if at == place => Some(Some(bytes)),
+        Ok(_) => None,
+        Err(_) => Some(None),
+    })
+}
+
+fn read_conversations(chunk: &[u8], into: &mut Vec<Partition>) -> Option<()> {
+    for record in inner(chunk, 2) {
+        let (mut id, mut kind, mut last_ms) = (String::new(), 0, 0);
+        for field in fields(record?) {
+            match field.ok()? {
+                (1, Field::Bytes(text)) => id = String::from_utf8_lossy(text).into_owned(),
+                (2, Field::Number(number)) => kind = number,
+                (4, Field::Number(number)) => last_ms = i64::try_from(number).ok()?,
+                _ => {}
+            }
+        }
+        let place = match kind {
+            1 => "oneone",
+            2 => "group",
+            _ => continue,
+        };
+        into.push(Partition {
+            name: format!("{place}/{id}"),
+            last_ms,
+        });
+    }
+    Some(())
+}
+
+/// A message with the ids of the phone.
+struct Told {
+    place: Place,
+    conversation: String,
+    sender: String,
+    /// Like an entry of the server's queues, but without the ids of people.
+    entry: Value,
+}
+
+impl Told {
+    /// Everyone it names.
+    fn ids(&self) -> impl Iterator<Item = &str> {
+        let owner = self.entry["quote"]["ownerId"].as_str();
+        let mentions = self.entry["mentions"].as_array().into_iter().flatten();
+        let mentions = mentions.filter_map(|mention| mention["uid"].as_str());
+        [&*self.conversation, &*self.sender]
+            .into_iter()
+            .chain(owner)
+            .chain(mentions.filter(|id| *id != "-1"))
+    }
+}
+
+/// The names of numbered fields, for a record that becomes JSON.
+type Names = &'static [(u64, &'static str)];
+
+const ATTACHED: Names = &[
+    (1, "type"),
+    (3, "action"),
+    (4, "params"),
+    (5, "title"),
+    (6, "href"),
+    (7, "thumb"),
+    (8, "description"),
+    (9, "catId"),
+    (10, "id"),
+    (11, "childnumber"),
+];
+const MENTIONED: Names = &[(1, "uid"), (2, "pos"), (3, "len"), (4, "type")];
+const QUOTED: Names = &[
+    (1, "attach"),
+    (2, "ownerId"),
+    (3, "ts"),
+    (4, "fromD"),
+    (5, "cliMsgId"),
+    (6, "globalMsgId"),
+    (7, "msg"),
+    (8, "cliMsgType"),
+];
+
+fn to_json(record: &[u8], names: Names) -> Option<Value> {
+    let mut whole = Map::new();
+    for field in fields(record) {
+        let (place, value) = field.ok()?;
+        let Some((_, name)) = names.iter().find(|(at, _)| *at == place) else {
+            continue;
+        };
+        let value = match value {
+            Field::Number(number) => json!(number.cast_signed()),
+            Field::Bytes(text) => json!(String::from_utf8_lossy(text)),
+        };
+        whole.insert((*name).to_owned(), value);
+    }
+    Some(Value::Object(whole))
+}
+
+fn read_messages(chunk: &[u8], into: &mut Vec<Told>) -> Option<()> {
+    for partition in inner(chunk, 2) {
+        let partition = partition?;
+        let name = inner(partition, 1).next()??;
+        let name = String::from_utf8_lossy(name);
+        let (place, conversation) = match name.split_once('/')? {
+            ("group", id) => (Place::Group, id),
+            ("oneone", id) => (Place::Person, id),
+            _ => continue,
+        };
+        for message in inner(partition, 2) {
+            let (entry, sender) = read_message(message?)?;
+            into.push(Told {
+                place,
+                conversation: conversation.to_owned(),
+                sender,
+                entry,
+            });
+        }
+    }
+    Some(())
+}
+
+fn read_message(record: &[u8]) -> Option<(Value, String)> {
+    let mut sender = String::new();
+    let mut entry = json!({"dName": ""});
+    let mut content = Value::Null;
+    for field in fields(record) {
+        match field.ok()? {
+            (1, Field::Bytes(text)) => sender = String::from_utf8_lossy(text).into_owned(),
+            (2, Field::Number(number)) => entry["cliMsgId"] = json!(number),
+            (4, Field::Number(number)) => entry["msgType"] = json!(type_name(number)),
+            (5, Field::Number(number)) => entry["ts"] = json!(number),
+            (6, Field::Number(number)) => entry["msgId"] = json!(number.cast_signed()),
+            (7, Field::Bytes(text)) => content = json!(String::from_utf8_lossy(text)),
+            (8, Field::Bytes(more)) => {
+                if let Some(attached) = inner(more, 1).next() {
+                    entry["attached"] = to_json(attached?, ATTACHED)?;
+                }
+                let mut mentions = Vec::new();
+                for mention in inner(more, 2) {
+                    mentions.push(to_json(mention?, MENTIONED)?);
+                }
+                if !mentions.is_empty() {
+                    entry["mentions"] = Value::Array(mentions);
+                }
+                if let Some(quote) = inner(more, 4).next() {
+                    entry["quote"] = to_json(quote?, QUOTED)?;
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut attached = entry["attached"].take();
+    // What stands beside a picture is in the message itself.
+    if attached.is_object() {
+        if attached["title"].as_str().is_none_or(str::is_empty) && !unfold(&content).is_object() {
+            attached["title"] = content.clone();
+        }
+        content = attached;
+    }
+    entry["content"] = content;
+    Some((entry, sender))
+}
+
+/// See the table in docs/protocol/media.md.
+fn type_name(number: u64) -> String {
+    let name = match number {
+        1 => "webchat",
+        31 => "chat.voice",
+        32 => "chat.photo",
+        36 => "chat.sticker",
+        37 => "chat.doodle",
+        38 => "chat.recommended",
+        40 => "chat.link",
+        44 => "chat.video.msg",
+        46 => "share.file",
+        49 => "chat.gif",
+        other => return format!("type {other}"),
+    };
+    name.to_owned()
+}
+
+/// Puts the usual ids in, and reads the messages like all others. Those whose place nobody knows are
+/// left out.
+fn understand(
+    told: &[Told],
+    ids: &HashMap<String, String>,
+    self_uid: &str,
+) -> Vec<IncomingMessage> {
+    let real = |id: &str| ids.get(id).filter(|id| !id.is_empty());
+    let (mut people, mut groups) = (Vec::new(), Vec::new());
+    for one in told {
+        let (Some(conversation), Some(sender)) = (real(&one.conversation), real(&one.sender))
+        else {
+            continue;
+        };
+        let mut entry = one.entry.clone();
+        entry["uidFrom"] = json!(sender);
+        entry["idTo"] = json!(if one.place == Place::Group || sender == self_uid {
+            conversation
+        } else {
+            self_uid
+        });
+        if let Some(owner) = entry["quote"]["ownerId"].as_str().and_then(real) {
+            entry["quote"]["ownerId"] = json!(owner);
+        }
+        for mention in entry["mentions"].as_array_mut().into_iter().flatten() {
+            if let Some(uid) = mention["uid"].as_str().and_then(real) {
+                mention["uid"] = json!(uid);
+            }
+        }
+        match one.place {
+            Place::Person => people.push(entry),
+            Place::Group => groups.push(entry),
+        }
+    }
+    let data = json!({"msgs": people, "groupMsgs": groups});
+    parse_messages(&data, self_uid, false)
+}
+
+#[cfg(test)]
+mod tests {
+    use im_crypto::transfer::phone::{bytes, number};
+    use im_model::MessageKind;
+
+    use super::*;
+
+    fn text(place: u64, value: &str) -> Vec<u8> {
+        bytes(place, value.as_bytes())
+    }
+
+    fn message(sender: &str, id: u64, kind: u64, content: &str, more: &[u8]) -> Vec<u8> {
+        let parts = [
+            text(1, sender),
+            number(2, id + 1),
+            number(3, 5),
+            number(4, kind),
+            number(5, 1_700_000_000_000 + id),
+            number(6, id),
+            text(7, content),
+            bytes(8, more),
+        ];
+        bytes(2, &parts.concat())
+    }
+
+    #[test]
+    fn messages_of_the_phone_become_ordinary_ones() {
+        let photo = [
+            text(4, r#"{"width":300,"height":200}"#),
+            text(6, "https://p.zdn.vn/a.jpg"),
+            text(7, "https://p.zdn.vn/t.jpg"),
+        ];
+        let quote = [text(2, "noise-me"), number(6, 11), text(7, "Đi đâu?")];
+        let mention = [text(1, "noise-me"), number(2, 0), number(3, 3)];
+        let everyone = [text(1, "-1"), number(2, 4), number(3, 4)];
+        let more = [
+            bytes(2, &mention.concat()),
+            bytes(2, &everyone.concat()),
+            bytes(4, &quote.concat()),
+        ];
+        let person = [
+            text(1, "oneone/noise-anh"),
+            message("noise-me", 11, 1, "Đi đâu?", b""),
+            message("noise-anh", 12, 32, "Biển", &bytes(1, &photo.concat())),
+            message("noise-anh", 13, 99, "?", b""),
+        ];
+        let group = [
+            text(1, "group/noise-9"),
+            message("noise-anh", 14, 1, "@Tôi @All ừ", &more.concat()),
+            message("nobody", 15, 1, "x", b""),
+        ];
+        let chunk = [
+            number(1, 1),
+            bytes(2, &person.concat()),
+            bytes(2, &group.concat()),
+        ];
+        let mut told = Vec::new();
+        read_messages(&chunk.concat(), &mut told).unwrap();
+        let ids = [
+            ("noise-me", "1"),
+            ("noise-anh", "2"),
+            ("noise-9", "9"),
+            ("nobody", ""),
+        ];
+        let ids = ids.map(|(a, b)| (a.to_owned(), b.to_owned())).into();
+        let read = understand(&told, &ids, "1");
+        let short: Vec<_> = read
+            .iter()
+            .map(|m| {
+                (
+                    &*m.conversation.remote_id,
+                    &*m.sender_id,
+                    m.kind,
+                    &*m.body,
+                    m.outgoing,
+                )
+            })
+            .collect();
+        assert_eq!(
+            short[..2],
+            [
+                ("2", "1", MessageKind::Text, "Đi đâu?", true),
+                ("2", "2", MessageKind::Photo, "Biển", false),
+            ]
+        );
+        assert_eq!(read[2].kind, MessageKind::Unsupported);
+        assert_eq!(short.len(), 4, "whoever cannot be named is left out");
+        assert_eq!(read[1].attachment.as_ref().unwrap().width, 300);
+        let answer = &read[3];
+        assert_eq!((&*answer.conversation.remote_id, answer.live), ("9", false));
+        let mentioned: Vec<_> = answer.mentions.iter().map(|m| &*m.user_id).collect();
+        assert_eq!(mentioned, ["1", ""]);
+        let quote = answer.quote.as_ref().unwrap();
+        assert_eq!((&*quote.sender_id, &*quote.server_id), ("1", "11"));
+        // Damaged records are noticed.
+        let whole = chunk.concat();
+        assert!(read_messages(&whole[..whole.len() - 1], &mut Vec::new()).is_none());
+    }
+}

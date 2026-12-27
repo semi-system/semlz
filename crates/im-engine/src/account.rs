@@ -16,7 +16,7 @@ use im_model::{
     AccountId, Attachment, Contact, Content, ConversationId, ConversationKind, ConversationSummary,
     ErrorCode, GroupInfo, Label, MessageKind, MessageRow, MessageState, OWN_NOTES, Quote, Upload,
 };
-use im_store::{ReactionEvent, Store, StoreError};
+use im_store::{IncomingMessage, ReactionEvent, Store, StoreError};
 use im_transport::{AuthorizedSession, HttpClient};
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use tokio::sync::watch;
@@ -26,6 +26,7 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use url::Url;
 
+use crate::history::History;
 use crate::media::{Gates, Media, RECORDING};
 use crate::stickers::Stickers;
 use crate::view::View;
@@ -87,6 +88,7 @@ pub(crate) struct Account {
     /// How often something was arranged from here. Held while the lists are written.
     arranged: tokio::sync::Mutex<u64>,
     told: Mutex<HashMap<ConversationId, String>>,
+    pub(crate) history: History,
     /// The messages whose requests are on their way, or 0: one of text and one with a file.
     in_flight: [AtomicU64; 2],
     /// Files that wait for their turn or are being uploaded, by the local id of the message.
@@ -195,6 +197,7 @@ impl Account {
             labelling: tokio::sync::Mutex::default(),
             arranged: tokio::sync::Mutex::default(),
             told: Mutex::default(),
+            history: History::default(),
             in_flight: Default::default(),
             transfers: Mutex::default(),
             ready: watch::Sender::default(),
@@ -338,6 +341,22 @@ impl Account {
             }
         }
         group
+    }
+
+    pub(crate) fn changes(&self) -> &ChangeSet {
+        &self.changes
+    }
+
+    pub(crate) async fn members(&self, group: &str) -> Result<Vec<Contact>, ErrorCode> {
+        im_contacts::fetch_members(&self.http, &*self.session()?, group).await
+    }
+
+    /// Messages from before, which are no news.
+    pub(crate) async fn keep_old(&self, messages: Vec<IncomingMessage>) -> Result<(), ErrorCode> {
+        let store = self.store().ok_or(ErrorCode::Internal)?;
+        let changed = store.apply(messages, None).await.map_err(internal)?;
+        self.refresh_views(changed).await;
+        Ok(())
     }
 
     /// Removes what is on this machine.
@@ -532,7 +551,10 @@ impl Account {
             store.clone(),
             events,
             running.cancel.child_token(),
-            Settings::default(),
+            Settings {
+                outbox: self.history.outbox.clone(),
+                ..Settings::default()
+            },
         );
         tokio::join!(
             link,
@@ -608,6 +630,7 @@ impl Account {
                         }
                         heard.push(words);
                     }),
+                    RealtimeEvent::Phone(news) => self.history.hear(news),
                     RealtimeEvent::Acquainted => self.acquainted.notify_one(),
                     RealtimeEvent::Rearranged => self.rearranged.notify_one(),
                     RealtimeEvent::Typing(places) => {

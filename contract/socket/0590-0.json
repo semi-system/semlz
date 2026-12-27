@@ -1,0 +1,52 @@
+{
+  "what": "Asks the phone for older messages; the answer only says that it was passed on",
+  "seen": "2026-12-27",
+  "request": {
+    "cmd": 590,
+    "sub": 0
+  },
+  "sent": {
+    "body": {
+      "data": {
+        "deviceName": "<text 5>",
+        "ek": "<text 44>",
+        "ik": "<text 44>",
+        "req": {
+          "batchSize": 1025,
+          "priority": 0,
+          "queries": [
+            {
+              "from": 1700000000482,
+              "limit": 1000000483,
+              "partition": "",
+              "to": 1000000000000484
+            }
+          ],
+          "type": "conversation"
+        },
+        "syncId": "<text 32>",
+        "syncType": 0,
+        "tempKey": "",
+        "toDevice": 0,
+        "ussidx": 0,
+        "ver": 1
+      },
+      "reqId": "<text 40>"
+    },
+    "cmd": 590,
+    "sub": 0
+  },
+  "received": {
+    "data": {
+      "err": 0,
+      "reqId": "<text 40>",
+      "ts": 1700000000485
+    },
+    "error_code": 0,
+    "error_message": ""
+  },
+  "notes": [
+    "See docs/protocol/transfer.md. The phone answers with controls in 0601-0: `{\"act_type\": \"transfer_sync2\", \"act\": \"transfer_status\", \"data\": {\"syncId\", \"status\"}}`, seen on 2026-12-27 with the status 3, and then `upload_batch`.",
+    "Without `reqId` there is no answer at all."
+  ]
+}
