@@ -10,6 +10,21 @@ Rectangle {
     // Whether there is a picture of the other side.
     readonly property bool sees: call.sight.width > 0
     readonly property color ink: sees ? "#ffffff" : Theme.text
+    readonly property bool talks: call.step === CallController.Talking || call.step === CallController.Connecting
+    // Whether it was said that the other side is not told of a recording.
+    property bool warns
+
+    function tape() {
+        if (call.taping)
+            return call.tape(false);
+        if (!Preferences.knowsTaping && !warns) {
+            warns = true;
+            return;
+        }
+        warns = false;
+        Preferences.knowsTaping = true;
+        call.tape(true);
+    }
 
     implicitWidth: 320
     implicitHeight: 380
@@ -23,10 +38,10 @@ Rectangle {
         property bool turned
         // Cannot be used now. It still tells why, which a disabled button would not.
         property bool barred
-        width: 60
-        height: 60
+        width: panel.asked ? 60 : 52
+        height: width
         background: Rectangle {
-            radius: 30
+            radius: width / 2
             color: round.fill
             opacity: round.barred ? 0.45 : round.down ? 0.75 : 1
             border { width: round.visualFocus ? 2 : 0; color: Theme.text }
@@ -55,6 +70,22 @@ Rectangle {
         anchors.centerIn: parent
         width: panel.call.sight.width * part
         height: panel.call.sight.height * part
+    }
+    Rectangle {
+        visible: panel.call.ownSight.width > 0
+        anchors { right: parent.right; top: parent.top; margins: 12 }
+        width: Math.max(84, panel.width / 4.5)
+        height: width * panel.call.ownSight.height / Math.max(1, panel.call.ownSight.width)
+        color: "#000000"
+        border { width: 1; color: "#60ffffff" }
+        z: 1
+
+        CallPicture {
+            objectName: "ownPicture"
+            anchors { fill: parent; margins: 1 }
+            call: panel.call
+            own: true
+        }
     }
     // So that one can read what stands on the picture.
     Rectangle {
@@ -117,13 +148,38 @@ Rectangle {
         Text {
             objectName: "callUnseen"
             width: parent.width
-            visible: panel.call.video && panel.call.busy && !panel.sees
+            visible: panel.call.video && panel.asked
             horizontalAlignment: Text.AlignHCenter
             text: Words.of("call.unseen")
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
             color: Theme.dim
             font.pixelSize: 13
+        }
+        Text {
+            objectName: "callHint"
+            width: parent.width
+            visible: text !== ""
+            horizontalAlignment: Text.AlignHCenter
+            text: panel.warns ? Words.of("call.tape.warning")
+                  : panel.call.tapeFailed ? Words.of("call.tape.failed")
+                  : panel.call.taping ? Words.of("call.tape.going", { time: panel.call.tapeTime })
+                  : panel.call.showing === CallController.Preparing ? Words.of("call.show.preparing")
+                  : panel.call.showing === CallController.NoCamera ? Words.of("call.show.noCamera")
+                  : panel.call.showing === CallController.NoCoder ? Words.of(Preferences.openH264 ? "call.show.noCoder" : "call.show.off")
+                  : panel.call.tapeName !== "" ? Words.of("call.tape.done", { name: panel.call.tapeName })
+                  : ""
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+            maximumLineCount: 4
+            elide: Text.ElideRight
+            color: panel.call.tapeFailed || panel.call.taping || panel.warns ? (panel.sees ? "#ff9b94" : Theme.error) : panel.sees ? "#e0ffffff" : Theme.dim
+            font.pixelSize: 13
+
+            TapHandler {
+                enabled: panel.call.tapeName !== "" && !panel.call.taping
+                onTapped: panel.call.openTape()
+            }
         }
         Text {
             objectName: "callWeak"
@@ -139,7 +195,7 @@ Rectangle {
     }
     Row {
         anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: panel.sees ? 18 : 34 }
-        spacing: 34
+        spacing: panel.asked ? 34 : 16
         visible: panel.call.busy
 
         Round {
@@ -152,6 +208,25 @@ Rectangle {
             ink: off ? Theme.card : Theme.text
             text: Words.of(panel.call.deaf ? "call.deaf" : panel.call.muted ? "call.unmute" : "call.mute")
             onClicked: if (!panel.call.deaf) panel.call.setMuted(!panel.call.muted)
+        }
+        Round {
+            objectName: "callShow"
+            readonly property bool shows: panel.call.showing === CallController.On || panel.call.showing === CallController.Preparing
+            visible: !panel.asked
+            drawing: shows ? "camera" : "cameraOff"
+            fill: shows ? Theme.text : Theme.field
+            ink: shows ? Theme.card : Theme.text
+            text: Words.of(shows ? "call.show.stop" : "call.show.start")
+            onClicked: panel.call.show(!shows)
+        }
+        Round {
+            objectName: "callTape"
+            visible: panel.talks
+            drawing: "record"
+            fill: panel.call.taping ? Theme.text : Theme.field
+            ink: Theme.alert
+            text: Words.of(panel.call.taping ? "call.tape.stop" : panel.warns ? "call.tape.anyway" : "call.tape.start")
+            onClicked: panel.tape()
         }
         Round {
             objectName: "callEnd"
@@ -170,6 +245,18 @@ Rectangle {
             ink: "#ffffff"
             text: Words.of("call.accept")
             onClicked: panel.call.accept()
+        }
+        Round {
+            objectName: "callAcceptVideo"
+            visible: panel.asked && panel.call.video
+            drawing: "camera"
+            fill: "#1f8a4c"
+            ink: "#ffffff"
+            text: Words.of("call.acceptVideo")
+            onClicked: {
+                panel.call.show(true);
+                panel.call.accept();
+            }
         }
     }
 }

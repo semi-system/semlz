@@ -1,5 +1,6 @@
 use im_engine::{
     AccountInfo, AccountStatus, CallEnd, CallState, CallStep, Change, FilmPicture, LoginState,
+    NotShown, Showing,
 };
 use im_model::{
     Attachment, BoardItem, Contact, ConversationId, ConversationKind, ConversationSummary, Gender,
@@ -370,6 +371,12 @@ pub(crate) fn call_item(call: Option<CallState>) -> ffi::CallItem {
             video: false,
             width: 0,
             height: 0,
+            showing: ffi::CallShowing::Off,
+            own_width: 0,
+            own_height: 0,
+            tape_s: -1,
+            tape_file: String::new(),
+            tape_failed: false,
             step: ffi::CallStep::None,
             talked_ms: 0,
             muted: false,
@@ -379,6 +386,9 @@ pub(crate) fn call_item(call: Option<CallState>) -> ffi::CallItem {
         };
     };
     let (width, height) = call.sight.unwrap_or_default();
+    let (own_width, own_height) = call.own_sight.unwrap_or_default();
+    let seconds = call.taping.seconds.map(i64::try_from);
+    let file = call.taping.file;
     ffi::CallItem {
         account: call.account.to_string(),
         person: call.person,
@@ -386,6 +396,18 @@ pub(crate) fn call_item(call: Option<CallState>) -> ffi::CallItem {
         video: call.is_video,
         width,
         height,
+        showing: match call.showing {
+            Showing::Off => ffi::CallShowing::Off,
+            Showing::Preparing => ffi::CallShowing::Preparing,
+            Showing::On => ffi::CallShowing::On,
+            Showing::Failed(NotShown::NoCamera) => ffi::CallShowing::NoCamera,
+            Showing::Failed(NotShown::NoCoder) => ffi::CallShowing::NoCoder,
+        },
+        own_width,
+        own_height,
+        tape_s: seconds.and_then(Result::ok).unwrap_or(-1),
+        tape_file: file.map_or_else(String::new, |file| file.to_string_lossy().into_owned()),
+        tape_failed: call.taping.failed,
         step: match call.step {
             CallStep::Calling => ffi::CallStep::Calling,
             CallStep::Ringing => ffi::CallStep::Ringing,

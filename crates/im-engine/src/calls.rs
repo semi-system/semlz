@@ -47,6 +47,8 @@ const WEAK_AFTER: Duration = Duration::from_secs(3);
 /// Of 256. One in ten is what can be heard.
 const WEAK_LOSS: u8 = 26;
 const ECHOES: u32 = 7;
+/// Everything else that happens at the start comes first.
+const PREPARES_AFTER: Duration = Duration::from_secs(8);
 const ACKNOWLEDGE_EVERY: Duration = Duration::from_millis(200);
 /// How many packets can be asked for again: two seconds of them.
 const KEPT: usize = 100;
@@ -1017,6 +1019,12 @@ impl CoderSource {
     fn file(&self) -> Option<&OpenH264File> {
         let file = self.file.as_ref();
         file.filter(|_| self.is_allowed.load(Ordering::Relaxed))
+    }
+
+    /// So that nobody has to wait for it when they want to be seen. Does nothing if it is here already.
+    pub(crate) async fn prepare(self) {
+        tokio::time::sleep(PREPARES_AFTER).await;
+        self.get().await;
     }
 
     async fn get(&self) -> Option<PathBuf> {

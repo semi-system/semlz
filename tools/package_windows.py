@@ -12,7 +12,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-from check_package import embedded_browsers
+from check_package import unwanted
+from package_credits import FOLDER, leave_out, put_credits
 from qt_parts import is_unused
 from windows_folders import LOADED, OF_WINDOWS, describe, folder_of, imports, missing
 
@@ -20,7 +21,6 @@ ROOT = Path(__file__).resolve().parent.parent
 HOME = Path.home() / "build/semlz"
 # JPEG is for pictures of people and groups. All others are read without Qt.
 PLUGINS = ["platforms/qwindows.dll", "imageformats/qjpeg.dll"]
-LICENCE = "COPYING.LGPLv2.1"  # Of FFmpeg.
 SKIPPED = {".qmltypes", ".debug", ".prl", ".pdb"}
 
 
@@ -104,7 +104,7 @@ def collect(tools, package):
     (package / "qt.conf").write_text("[Paths]\nPrefix = qt\nPlugins = plugins\nQmlImports = qml\n")
 
     for folder in LOADED:
-        shutil.copytree(tools.build / folder, package / folder)
+        shutil.copytree(tools.build / folder, package / folder, ignore=leave_out)
         for library in (package / folder).glob("*.dll"):
             tools.strip(library)
 
@@ -122,12 +122,12 @@ def collect(tools, package):
                 shutil.copy2(source, target)
                 tools.strip(target)
                 waiting.append(target)
-    shutil.copy2(tools.build / LICENCE, package / "ffmpeg")
+    put_credits(package / FOLDER)
     describe(package)
 
     if found := missing(package):
         sys.exit("The package lacks " + "; ".join(found))
-    if found := embedded_browsers(package):
+    if found := unwanted(package):
         sys.exit("The package contains an embedded browser: " + ", ".join(found))
     size = sum(path.stat().st_size for path in package.rglob("*") if path.is_file())
     print(f"{package}: {size / 1048576:.0f} MB")

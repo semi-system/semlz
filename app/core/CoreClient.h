@@ -78,6 +78,11 @@ struct CallRow
     bool incoming = false;
     bool video = false; // Whoever calls wants to be seen as well.
     QSize sight; // of the picture of the other side, or empty if there is none
+    int showing = 0; // whether they see us, in the order of the core
+    QSize ownSight; // of our own picture, or empty if there is none
+    qint64 tapeSeconds = -1; // for how long it has been kept in a file, or -1 if it is not
+    QString tapeFile; // the last one that is whole
+    bool tapeFailed = false;
     int step = 0;
     qint64 talked = 0; // in ms
     bool muted = false;
@@ -493,10 +498,18 @@ public:
     // Lets the others know that we are writing. Not to be called at every letter.
     quint64 tellTyping(const QString &account, const QString &conversationKey);
     // Done as soon as it has begun. `call` tells how it goes on, and `callChanged` when.
-    quint64 startCall(const QString &account, const QString &person);
+    quint64 startCall(const QString &account, const QString &person, bool shows);
     CallRow call() const;
     // The picture of the other side to be seen now, or none if it is still the last one.
     QImage takeCallPicture();
+    // The same of our own.
+    QImage takeOwnPicture();
+    // Switches our camera on or off. The first time, this fetches OpenH264 from Cisco.
+    void showInCall(bool shows);
+    // Cisco wants that the person can switch it off.
+    void allowOpenH264(bool allowed);
+    // Keeps the call in this file, whose name still needs an ending, or ends that if it is empty.
+    void tapeCall(const QString &base);
     void acceptCall();
     // Also gives up or declines.
     void hangUpCall();

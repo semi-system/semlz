@@ -26,6 +26,8 @@
   <true/>
   <!-- Without it the system ends the application when it opens the microphone. -->
   <key>NSMicrophoneUsageDescription</key>
-  <string>To record voice messages.</string>
+  <string>To record voice messages, and for calls.</string>
+  <key>NSCameraUsageDescription</key>
+  <string>To show you in calls, when you switch the camera on.</string>
 </dict>
 </plist>

@@ -297,19 +297,8 @@ fn whoever_shows_themselves_is_seen() {
 
 /// Cisco's own file, as `tools/fetch_openh264.py` has fetched it, at the server for tests.
 fn with_openh264() -> World {
-    let system = format!("{}_{}", std::env::consts::ARCH, std::env::consts::OS);
-    let name = format!("OPENH264_{}", system.to_uppercase());
-    let file = std::env::var_os(&name).unwrap_or_else(|| {
-        panic!("{name} is not set: eval \"$(python3 tools/fetch_openh264.py)\"")
-    });
-    let content = std::fs::read(file).unwrap();
     let mut world = World::new();
-    let mut packed = Vec::new();
-    let mut packer = bzip2::read::BzEncoder::new(&content[..], bzip2::Compression::fast());
-    std::io::Read::read_to_end(&mut packer, &mut packed).unwrap();
-    let url = world.server.put_file("openh264.bz2", packed);
-    let file = im_engine::OpenH264File::for_tests(url.parse().unwrap(), "openh264", &content);
-    world.openh264 = Some(file);
+    world.openh264 = Some(world.server.openh264());
     world.restart();
     world
 }
@@ -324,11 +313,6 @@ fn we_are_seen_when_we_want_to_be() {
     until(&world, CallStep::Talking);
     let relay = world.server.relay();
     assert_eq!(state(&world).showing, Showing::Off);
-    assert_eq!(
-        world.server.file_reads("openh264.bz2"),
-        0,
-        "not before it is needed"
-    );
     world.engine().show_in_call(true);
     wait("us to be seen", || relay.seen.lock().unwrap().len() > 10);
     assert_eq!(state(&world).showing, Showing::On);
@@ -446,4 +430,16 @@ fn a_place_that_cannot_be_written_to_is_told() {
     world.engine().tape_call(Some(nowhere));
     wait("the reason", || state(&world).taping.failed);
     assert_eq!(state(&world).step, CallStep::Talking);
+}
+
+#[test]
+fn openh264_is_there_before_anybody_needs_it() {
+    let mut world = with_openh264();
+    let reads = |world: &World| world.server.file_reads("openh264.bz2");
+    wait("it to be fetched", || reads(&world) == 1);
+    let here = world.folder.path().join("openh264").join("openh264");
+    wait("it to be kept", || here.exists());
+    world.restart();
+    std::thread::sleep(std::time::Duration::from_secs(9));
+    assert_eq!(reads(&world), 1, "once is enough");
 }

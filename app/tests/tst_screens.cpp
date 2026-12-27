@@ -3,6 +3,7 @@
 #include "CallController.h"
 #include "ContactModel.h"
 #include "ConversationModel.h"
+#include "Credits.h"
 #include "LoginController.h"
 #include "MessageModel.h"
 #include "PictureProvider.h"
@@ -1177,7 +1178,10 @@ private slots:
 
     void whoeverShowsThemselvesIsSeen()
     {
+        qputenv("SEMLZ_TEST_OPENH264", "1");
         World world;
+        qunsetenv("SEMLZ_TEST_OPENH264");
+        Preferences::instance().setProperty("knowsTaping", false);
         QVERIFY(world.open());
         QQmlApplicationEngine engine;
         engine.addImageProvider(u"media"_s, new PictureProvider(world.core.get()));
@@ -1220,6 +1224,34 @@ private slots:
         };
         QTRY_VERIFY(shown() > 20);
         picture(u"call-video"_s);
+        const auto press = [&](const QString &name) {
+            const QQuickItem *button = in(name);
+            QVERIFY2(button && button->isVisible(), qPrintable(name));
+            QTest::mouseClick(window, Qt::LeftButton, {}, button->mapToScene({button->width() / 2, button->height() / 2}).toPoint());
+        };
+        const auto hint = [&] { return in(u"callHint"_s)->property("text").toString(); };
+        QCOMPARE(hint(), QString());
+        press(u"callShow"_s);
+        QTRY_COMPARE_WITH_TIMEOUT(world.call.showing(), CallController::On, 10'000);
+        QTRY_COMPARE(world.call.ownSight(), QSize(320, 240));
+        QVERIFY(in(u"ownPicture"_s)->isVisible());
+        // The first time, one is told what the other side is not.
+        press(u"callTape"_s);
+        QVERIFY(hint().startsWith(u"Người kia không được báo"));
+        QVERIFY(!world.call.taping());
+        press(u"callTape"_s);
+        QTRY_VERIFY(world.call.taping());
+        QTRY_COMPARE(hint(), u"Đang ghi · 00:01"_s);
+        picture(u"call-video-both"_s);
+        press(u"callTape"_s);
+        QTRY_VERIFY(!world.call.taping());
+        QTRY_VERIFY(hint().startsWith(u"Đã lưu trong thư mục tải về: Đỗ Ngọc Ánh "));
+        const QString kept = world.core->call().tapeFile;
+        QVERIFY(kept.endsWith(u".mp4") && QFileInfo(kept).size() > 10'000);
+        QFile::remove(kept);
+        press(u"callShow"_s);
+        QTRY_COMPARE(world.call.showing(), CallController::Off);
+        QTRY_VERIFY(!in(u"ownPicture"_s)->isVisible());
         world.call.setDiscreet(true);
         QTRY_VERIFY(!in(u"callPicture"_s)->isVisible());
         world.call.setDiscreet(false);
@@ -1232,6 +1264,46 @@ private slots:
         world.call.hangUp();
         QTRY_COMPARE(world.call.step(), CallController::HungUp);
         QCOMPARE(warnings, QStringList());
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void theCodecOfCiscoCanBeSwitchedOff()
+    {
+        World world;
+        QVERIFY(world.open());
+        QVERIFY(world.click(u"section-settings"_s));
+        QVERIFY(world.click(u"page calls"_s));
+        QTRY_VERIFY(world.find(u"openH264"_s));
+        world.picture(u"settings-calls"_s);
+        QVERIFY(world.click(u"openH264"_s));
+        QVERIFY(!Preferences::instance().openH264());
+        QVERIFY(world.click(u"openH264"_s));
+        QVERIFY(Preferences::instance().openH264());
+        QVERIFY(world.click(u"codecTerms"_s));
+        QTRY_VERIFY(world.text(u"licenceText"_s).contains(u"OpenH264 Video Codec provided by Cisco Systems, Inc."));
+        world.picture(u"codec-terms"_s);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void everybodyWhoHelpedIsNamed()
+    {
+        World world;
+        QVERIFY(world.open());
+        QVERIFY(world.click(u"section-settings"_s));
+        QVERIFY(world.click(u"page credits"_s));
+        QTRY_VERIFY(world.find(u"credit Qt"_s));
+        const QQuickItem *list = world.find(u"credits"_s);
+        QVERIFY(list->property("count").toInt() > 100);
+        world.picture(u"settings-credits"_s);
+        QVERIFY(world.click(u"credit FFmpeg"_s));
+        QTRY_VERIFY(world.text(u"licenceText"_s).contains(u"GNU LESSER GENERAL PUBLIC LICENSE"));
+        world.picture(u"licence"_s);
+        QVERIFY(world.click(u"closeLicence"_s));
+        QTRY_VERIFY(!world.find(u"licenceText"_s));
+        // None is without a text.
+        const Credits credits;
+        for (int row = 0; row < credits.rowCount(); ++row)
+            QVERIFY2(credits.text(row).size() > 20, qPrintable(credits.index(row).data(Credits::NameRole).toString()));
         QCOMPARE(world.warnings, QStringList());
     }
 

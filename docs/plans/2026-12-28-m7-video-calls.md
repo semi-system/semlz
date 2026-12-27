@@ -1,6 +1,6 @@
 # Milestone 7: pictures in calls with one person
 
-The other side can be seen, also in a call from a real phone (2026-12-28). Sending our own picture comes next.
+The other side can be seen, also in a call from a real phone (2026-12-28). Our own picture is sent as well, which only a stand-in for the relay has seen.
 
 ## What is known
 
@@ -40,8 +40,10 @@ The pipeline fetches the same files for the tests and notices when they change. 
 
 - [x] **1. Packets** (`im-call/src/picture.rs`): cutting up and putting together, with pieces that come late, twice or never. Tested with a bad network and with anything a stranger may send.
 - [x] **2. Seeing the other side** (`im-codec/src/sight.rs`, `im-engine/src/sight.rs`, `CallPicture`, `CallWindow.qml`): decoding without a delay on a thread of its own, asking for what is lost, and a window that
-  takes the form of the picture. The interface says that they cannot see us.
-- [ ] **3.** The encoder and the camera (`im-codec`).
-- [ ] **4.** Signalling and the course of a call: switching the camera on and off, and calls without a camera, as those without a microphone.
-- [ ] **5.** The interface: ourselves small beside the other side, and choosing the camera.
+  takes the form of the picture.
+- [x] **3. The encoder and the camera** (`im-codec/src/coder.rs`, `camera.rs`, `im-update/src/cisco.rs`). `crates/im-codec/examples/cameras.rs` tries a real camera, which nobody has done yet.
+- [x] **4. Showing ourselves** (`im-engine/src/studio.rs`, `calls.rs`): on and off during a call, less of it over a bad way, and a call that goes on without a camera.
+- [x] **5. The interface:** ourselves small beside the other side, calling with video, picking up with or without the camera, and the settings that Cisco asks for. Choosing among several cameras is left: the first
+  that can be opened is taken.
+- [x] **Keeping a call in a file** (`im-codec/src/tape.rs`, `im-engine/src/tape.rs`), asked for by the user on 2026-12-28: both voices, and what is seen by both. The other side is not told, and the interface says so once.
 - [ ] **6.** Together with the user.

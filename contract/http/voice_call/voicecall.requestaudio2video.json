@@ -1,0 +1,21 @@
+{
+  "what": "Turns a call without pictures into one with them, or agrees when the other side does",
+  "seen": null,
+  "request": {
+    "method": "GET",
+    "params": {
+      "callId": 100000001,
+      "calleeId": "1000000000000000001",
+      "imei": "<text 69>",
+      "status": 1,
+      "toId": "1000000000000000001",
+      "uidTo": "1000000000000000001"
+    },
+    "path": "/api/voicecall/requestaudio2video",
+    "service": "voice_call"
+  },
+  "response": {},
+  "notes": [
+    "The other side is told by a control `voip` / `requestaudio2video`. Without this as the answer a phone says that our version is too old (one source)."
+  ]
+}

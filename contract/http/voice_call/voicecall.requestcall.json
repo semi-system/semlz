@@ -28,7 +28,7 @@
     ]
   },
   "notes": [
-    "Never sent by us yet. The form comes from the notes of other projects.",
+    "The form comes from the notes of other projects, and the service took it.",
     "`typeRequest`: 1 voice, 3 with pictures. `id` replaces the number that we chose, and `fromId` and `toId` are the short ids for the relay.",
     "Another `status` than 0 is a refusal, with words in `msg`."
   ]

@@ -8,8 +8,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-from check_package import embedded_browsers
-from package_windows import LICENCE, Native, branding, collect
+from check_package import unwanted
+from package_credits import FOLDER, put_credits
+from package_windows import Native, branding, collect
 from windows_folders import LOADED
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -23,12 +24,11 @@ def main():
     name, identifier = branding("APP_NAME"), branding("APP_ID")
     bundle = output / f"{name}.app"
     shutil.copytree(build / f"{identifier}.app", bundle, symlinks=True)
-    shutil.copy2(build / LICENCE, bundle / "Contents/Resources")
+    put_credits(bundle / "Contents/Resources" / FOLDER)
     # Those that are loaded when somebody needs them. Frameworks may only hold what can be signed.
     (bundle / "Contents/Frameworks").mkdir(exist_ok=True)
     for name_of in LOADED:
         shutil.copy2(build / name_of / f"lib{name_of}.dylib", bundle / "Contents/Frameworks")
-        shutil.copy2(build / name_of / "COPYING", bundle / f"Contents/Resources/COPYING.{name_of}")
     (bundle / "Contents/Resources/ocr").mkdir()
     for knowledge in (build / "ocr").glob("*.traineddata"):
         shutil.copy2(knowledge, bundle / "Contents/Resources/ocr")
@@ -40,7 +40,7 @@ def main():
         sys.exit("FFmpeg is missing in the package")
     shutil.rmtree(bundle)  # The disk image contains it, with its links intact.
 
-    if found := embedded_browsers(output):
+    if found := unwanted(output):
         sys.exit("The package contains an embedded browser: " + ", ".join(found))
     size = sum(path.stat().st_size for path in output.rglob("*") if path.is_file())
     print(f"{size / 1048576:.0f} MB in {output}")

@@ -207,11 +207,13 @@ impl Live {
         let entries = registry.entries().to_vec();
         let player = Player::new(config.sound);
         let recorder = Recorder::new(config.sound);
+        let coder = CoderSource::new(config.openh264.clone(), config.data_dir.join("openh264"));
+        runtime.spawn(coder.clone().prepare());
         let calls = Calls::new(
             changes.clone(),
             config.sound,
             config.relay,
-            CoderSource::new(config.openh264.clone(), config.data_dir.join("openh264")),
+            coder,
             runtime.handle().clone(),
         );
         let shared = Arc::new(Shared {

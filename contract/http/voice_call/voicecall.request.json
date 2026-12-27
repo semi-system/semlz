@@ -21,7 +21,7 @@
     "status": 0
   },
   "notes": [
-    "Never sent by us yet. The form comes from the notes of other projects.",
+    "The form comes from the notes of other projects, and the service took it.",
     "`extendData` is JSON in a text: what we can do, the relays, and how well each was reached. The official client also tells its own addresses in `p2p`; we send an empty list."
   ]
 }

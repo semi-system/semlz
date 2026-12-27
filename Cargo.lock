@@ -1743,7 +1743,6 @@ dependencies = [
 name = "im-engine"
 version = "0.1.0"
 dependencies = [
- "bzip2",
  "getrandom 0.4.4",
  "im-auth",
  "im-call",
@@ -1826,6 +1825,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
+ "bzip2",
  "ed25519-dalek",
  "im-call",
  "im-crypto",

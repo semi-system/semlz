@@ -1,0 +1,18 @@
+# The application fetches OpenH264 from Cisco. Whether it is still there and unchanged is looked at once a week.
+name: openh264
+
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  look:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 tools/fetch_openh264.py --all
