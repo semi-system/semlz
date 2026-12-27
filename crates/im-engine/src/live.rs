@@ -7,6 +7,7 @@ use im_auth::{
     AccountSettings, LoginState, PhoneLogin, Vault, login_with_password, login_with_qr,
     new_identity,
 };
+use im_chat::BankCard;
 use im_media::{Frame, LocalFile, Picture};
 use im_model::{
     AccountId, Attachment, Contact, Content, ConversationId, ConversationSummary, ErrorCode, Label,
@@ -86,6 +87,8 @@ pub(crate) enum Fetched {
     Hits(Vec<(ConversationId, MessageRow)>),
     Size(u64),
     Settings(AccountSettings),
+    /// With a picture of its code, or nothing.
+    BankCard(BankCard, Vec<u8>),
 }
 
 impl Live {
@@ -481,6 +484,18 @@ impl Live {
             let media = account.media().ok_or(ErrorCode::Unavailable)?;
             let picture = media.picture(url, frame).await?;
             Ok(Fetched::Picture(picture))
+        });
+    }
+
+    pub(crate) fn load_bank_card(&self, request: RequestId, account: &AccountId, url: &str) {
+        let url = url.to_owned();
+        self.start_job(request, account, async move |_, account| {
+            let media = account.media().ok_or(ErrorCode::Unavailable)?;
+            let page = String::from_utf8(media.bytes(url).await?);
+            let card = page.ok().and_then(|page| im_chat::parse_bank_card(&page));
+            let card = card.ok_or(ErrorCode::Rejected)?;
+            let code = card.code().and_then(|code| im_auth::draw_code(&code));
+            Ok(Fetched::BankCard(card, code.unwrap_or_default()))
         });
     }
 

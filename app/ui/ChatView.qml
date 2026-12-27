@@ -296,6 +296,8 @@ Rectangle {
                     hideQuestion.active = true;
                     hideQuestion.item.open();
                 }
+                onBankCardAsked: url => view.messages.loadBankCard(url)
+                onWordsCopied: words => view.messages.copyWords(words)
                 onLinkChosen: url => Qt.openUrlExternally(url)
                 onPersonChosen: url => {
                     const [page, uid] = url.split("#uid=");

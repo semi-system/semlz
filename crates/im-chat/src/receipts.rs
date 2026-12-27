@@ -133,7 +133,8 @@ pub async fn tell_seen(
         MessageKind::Gif => "chat.gif",
         MessageKind::Link | MessageKind::Contact => "chat.recommended",
         MessageKind::Location => "chat.location.new",
-        MessageKind::Notice => "chat.ecard",
+        MessageKind::Notice | MessageKind::Reminder => "chat.ecard",
+        MessageKind::BankCard => "chat.webcontent",
     };
     let direct = to.kind == ConversationKind::Direct;
     let client_id = latest

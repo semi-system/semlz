@@ -62,6 +62,27 @@ fn unsupported(why: &str) -> Content {
     }
 }
 
+/// The address of its page.
+fn bank_card(content: &Value, params: &Value) -> Option<String> {
+    let page = &params["pcItem"]["data_url"];
+    (content["action"] == "zinstant.bankcard").then(|| address(page))?
+}
+
+/// What is to be done and when, in ms.
+fn reminder(params: &Value) -> Option<(String, u64)> {
+    let action = params["actions"].as_array()?.iter().find_map(|action| {
+        let event = unfold(&action["data"]);
+        let created = event["act"].as_str()?.starts_with("create_reminder");
+        created.then(|| unfold(&event["data"]))
+    })?;
+    let title = unfold(&action["params"])["title"]
+        .as_str()?
+        .trim()
+        .to_owned();
+    let start = number(&action["startTime"]).and_then(|start| u64::try_from(start).ok());
+    Some((title, start.filter(|start| *start > 0)?))
+}
+
 fn notice(words: &str) -> Option<Content> {
     (!words.is_empty()).then(|| Content {
         kind: MessageKind::Notice,
@@ -172,11 +193,24 @@ fn rich(kind: &str, content: &Value) -> Option<Content> {
                 words.unwrap_or_else(|| attachment.url.clone()),
             )
         }
+        "chat.ecard" if reminder(&params).is_some() => {
+            let (title, start) = reminder(&params)?;
+            attachment = Attachment {
+                name: title.clone(),
+                size: start,
+                ..Attachment::default()
+            };
+            (MessageKind::Reminder, title)
+        }
         "chat.ecard" => {
             let words = [text("title"), text("description")];
             let words: Vec<_> = words.into_iter().filter(|part| !part.is_empty()).collect();
             // The picture is only decoration, and there is nothing to open.
             return notice(&words.join("\n"));
+        }
+        "chat.webcontent" if bank_card(content, &params).is_some() => {
+            attachment.url = bank_card(content, &params)?;
+            (MessageKind::BankCard, String::new())
         }
         "chat.webcontent" => {
             // What it shows is drawn by the service. In words there is only what it is.

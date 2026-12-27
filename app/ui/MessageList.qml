@@ -19,6 +19,8 @@ ListView {
     signal recallChosen(var localId)
     signal hideChosen(var localId)
     signal linkChosen(string url)
+    signal bankCardAsked(string url)
+    signal wordsCopied(string words)
     // The address ends with `#uid=` and the id.
     signal personChosen(string url)
     signal pictureChosen(var localId)
@@ -125,6 +127,9 @@ ListView {
         required property string attachmentDetail
         required property string url
         required property string face
+        required property var moment
+        // Undefined while it is on its way, and empty if it could not be read.
+        required property var bankCard
         required property string quoteName
         required property string quoteText
         required property var pictures
@@ -139,9 +144,11 @@ ListView {
         readonly property bool troubled: messageState === MessageList.Failed || messageState === MessageList.Uncertain
         readonly property real start: day ? 40 : 0
         readonly property bool hasCard: !hidden && [MessageModel.File, MessageModel.Voice, MessageModel.Link, MessageModel.Contact, MessageModel.Location].includes(kind)
+        readonly property bool hasReminder: !hidden && kind === MessageModel.Reminder
+        readonly property bool hasBankCard: !hidden && kind === MessageModel.BankCard
         readonly property bool hasPictures: !hidden && pictures.length > 0
         // Pictures alone need no bubble around them.
-        readonly property bool bare: hasPictures && body === "" && quoteText === ""
+        readonly property bool bare: (hasPictures || hasBankCard) && body === "" && quoteText === ""
         readonly property real side: bare ? 0 : 14
         readonly property real edge: bare ? 0 : 9
         readonly property real below: reactions.length > 0 ? 14 : 0
@@ -274,11 +281,35 @@ ListView {
             }
             Loader {
                 id: card
-                active: row.hasCard
-                x: 14
-                y: 9 + quote.height + (row.kind === MessageModel.Link ? bodyText.height + 8 : 0)
-                height: active ? 44 : 0
-                sourceComponent: FileCard {
+                active: row.hasCard || row.hasReminder || row.hasBankCard
+                x: row.side
+                y: row.edge + quote.height + (row.kind === MessageModel.Link ? bodyText.height + 8 : 0)
+                height: item?.implicitHeight ?? 0
+                sourceComponent: row.hasBankCard ? bankCard : row.hasReminder ? reminderCard : fileCard
+            }
+            Component {
+                id: reminderCard
+                ReminderCard {
+                    moment: row.moment
+                    title: row.attachmentName
+                    room: bubble.room
+                    width: bubble.width - 28
+                }
+            }
+            Component {
+                id: bankCard
+                BankCard {
+                    details: row.bankCard?.number ? row.bankCard : undefined
+                    failed: row.bankCard !== undefined && !row.bankCard.number
+                    room: bubble.room
+                    onCopyChosen: number => list.wordsCopied(number)
+                    onRetryChosen: list.bankCardAsked(row.url)
+                    Component.onCompleted: list.bankCardAsked(row.url)
+                }
+            }
+            Component {
+                id: fileCard
+                FileCard {
                     icon: ({ [MessageModel.Voice]: "play", [MessageModel.Link]: "link", [MessageModel.Location]: "place" })[row.kind] ?? "file"
                     person: row.kind === MessageModel.Contact
                     face: row.face

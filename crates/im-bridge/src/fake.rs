@@ -105,6 +105,27 @@ pub(crate) fn tell(server: &TestServer, action: &str, argument: &str) {
             let labels = serde_json::from_str(argument).expect("JSON");
             server.set_labels(ME, &labels);
         }
+        // `<path of a page>`
+        "send bank card" => {
+            let url = server.put_file("bank-card", std::fs::read(argument).expect("a page"));
+            let params = json!({"pcItem": {"data_url": url}}).to_string();
+            let content = json!({"action": "zinstant.bankcard", "params": params});
+            server.push_other(ME, FRIEND, "chat.webcontent", content);
+        }
+        // `<when, in ms>:<what>`
+        "send reminder" => {
+            let (start, title) = argument.split_once(':').expect("a time");
+            let start: i64 = start.parse().expect("a number");
+            let data = json!({"startTime": start, "params": {"title": title}}).to_string();
+            let action = json!({"act": "create_reminder11", "act_type": "oneone", "data": data});
+            let params = json!({"actions": [{"data": action.to_string()}]}).to_string();
+            server.push_other(
+                ME,
+                FRIEND,
+                "chat.ecard",
+                json!({"title": "x", "params": params}),
+            );
+        }
         "hold files" => server.hold_files(ME, argument == "yes"),
         "react" => server.react(ME, FRIEND, &server.last_message(), argument),
         "recall" => server.recall(ME, FRIEND, &server.last_message()),

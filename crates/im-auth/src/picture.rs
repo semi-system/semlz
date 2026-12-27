@@ -19,8 +19,12 @@ pub(crate) fn sign_in_code(token: &str) -> Option<Vec<u8>> {
     if token.is_empty() || !token.chars().all(known) {
         return None;
     }
-    let link = format!("http://zaloapp.com/qr/l?tk={token}");
-    let code = QrCode::encode_text(&link, QrCodeEcc::Low).ok()?;
+    draw_code(&format!("http://zaloapp.com/qr/l?tk={token}"))
+}
+
+/// A PNG that code readers turn into this text again.
+pub fn draw_code(text: &str) -> Option<Vec<u8>> {
+    let code = QrCode::encode_text(text, QrCodeEcc::Low).ok()?;
     let modules = usize::try_from(code.size()).ok()?;
 
     // In a PNG with one bit per point a set bit is white, and each line starts with its filter.

@@ -200,6 +200,8 @@ fn kind_item(kind: MessageKind) -> ffi::MessageKind {
         MessageKind::Notice => ffi::MessageKind::Notice,
         MessageKind::Contact => ffi::MessageKind::Contact,
         MessageKind::Location => ffi::MessageKind::Location,
+        MessageKind::Reminder => ffi::MessageKind::Reminder,
+        MessageKind::BankCard => ffi::MessageKind::BankCard,
     }
 }
 

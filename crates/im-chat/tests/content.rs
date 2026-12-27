@@ -250,7 +250,36 @@ fn what_only_the_service_can_draw_is_named() {
         read("chat.webcontent", json!({"action": "x"})).kind,
         MessageKind::Unsupported
     );
+    let params = json!({"pcItem": {"data_url": "https://z.zadn.vn/x"}}).to_string();
+    let card = json!({"action": "zinstant.bankcard", "params": params});
+    let message = read("chat.webcontent", card);
+    assert_eq!(message.kind, MessageKind::BankCard);
+    assert_eq!(message.attachment.unwrap().url, "https://z.zadn.vn/x");
     let removed =
         json!({"action": "msginfo.actionlist", "title": "An đã xóa lời nhắc", "params": "{}"});
     assert_eq!(read("webchat", removed).kind, MessageKind::Notice);
+}
+
+#[test]
+fn a_new_reminder_says_what_and_when() {
+    let event = |act: &str, start: Value| {
+        let data = json!({"startTime": start, "params": {"title": "Họp dự án"}}).to_string();
+        let action = json!({"act": act, "act_type": "oneone", "data": data}).to_string();
+        json!({"title": "Nhắc hẹn mới", "description": "x", "params": json!({"actions": [{"data": action}]}).to_string()})
+    };
+    let message = read(
+        "chat.ecard",
+        event("create_reminder11", json!(1_766_800_000_000_i64)),
+    );
+    let what = message.attachment.unwrap();
+    assert_eq!(
+        (message.kind, &*what.name, what.size),
+        (MessageKind::Reminder, "Họp dự án", 1_766_800_000_000)
+    );
+    for other in [
+        event("remove_reminder11", json!(1)),
+        event("create_reminder11", json!(0)),
+    ] {
+        assert_eq!(read("chat.ecard", other).kind, MessageKind::Notice);
+    }
 }

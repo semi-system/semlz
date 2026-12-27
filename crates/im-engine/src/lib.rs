@@ -27,6 +27,7 @@ pub use account::{AccountInfo, AccountStatus};
 pub use changes::{Change, ChangeSet, LoginId, RequestId, Waker};
 use demo::DemoSource;
 pub use im_auth::{AccountSettings, FileSecrets, LoginState, PhoneLogin};
+pub use im_chat::BankCard;
 pub use im_media::{Frame, Picture};
 use live::{Fetched, Live, Method};
 pub use logbook::keep_log;
@@ -398,6 +399,19 @@ impl Engine {
     pub fn take_account_settings(&self, request: RequestId) -> Option<AccountSettings> {
         match self.live()?.take_result(request)? {
             Fetched::Settings(settings) => Some(settings),
+            _ => None,
+        }
+    }
+
+    /// Reads the bank card at the address of a message. Collect it with [`Self::take_bank_card`].
+    pub fn load_bank_card(&self, account: &AccountId, url: &str) -> RequestId {
+        self.command(|live, request| live.load_bank_card(request, account, url))
+    }
+
+    /// With a PNG of its code, which is empty if there is none.
+    pub fn take_bank_card(&self, request: RequestId) -> Option<(BankCard, Vec<u8>)> {
+        match self.live()?.take_result(request)? {
+            Fetched::BankCard(card, code) => Some((card, code)),
             _ => None,
         }
     }

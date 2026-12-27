@@ -5,6 +5,7 @@ mới hay sửa lỗi, đọc mẫu ở đây trước; không cần đọc lạ
 
 - `http/<dịch vụ>/<đường dẫn>.json`: tên dịch vụ là tên trong `zpw_service_map_v3`.
 - `socket/<cmd>-<sub>.json`: `sent` là khung ta gửi, `received` là khung nhận về.
+- `pages/`: trang mà dịch vụ tự vẽ cho một số tin, như tài khoản ngân hàng; đã rút gọn, mọi giá trị là bịa.
 - [docs/protocol](../docs/protocol/README.md) giải thích cách mã hóa, đăng nhập và ý nghĩa; ở đây là hình dạng chính xác.
 
 ## Đọc một tệp mẫu

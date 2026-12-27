@@ -71,6 +71,10 @@ MessageKind toQt(ffi::MessageKind kind)
         return MessageKind::Contact;
     case ffi::MessageKind::Location:
         return MessageKind::Location;
+    case ffi::MessageKind::Reminder:
+        return MessageKind::Reminder;
+    case ffi::MessageKind::BankCard:
+        return MessageKind::BankCard;
     }
     Q_UNREACHABLE_RETURN(MessageKind::Unsupported);
 }
@@ -505,6 +509,18 @@ quint64 CoreClient::setLabel(const QString &account, const QString &conversation
 quint64 CoreClient::tellTyping(const QString &account, const QString &conversationKey)
 {
     return (*d->core)->tell_typing(Utf8(account), Utf8(conversationKey));
+}
+
+quint64 CoreClient::loadBankCard(const QString &account, const QString &url)
+{
+    return (*d->core)->load_bank_card(Utf8(account), Utf8(url));
+}
+
+BankCard CoreClient::takeBankCard(quint64 request)
+{
+    const ffi::BankCardItem item = (*d->core)->take_bank_card(request);
+    const QByteArray code(reinterpret_cast<const char *>(item.code.data()), qsizetype(item.code.size()));
+    return {.bank = toQt(item.bank), .number = toQt(item.number), .holder = toQt(item.holder), .code = code};
 }
 
 quint64 CoreClient::loadAccountSettings(const QString &account)

@@ -39,11 +39,11 @@ class MessageModel : public RowModel
 public:
     enum Role { LocalIdRole = Qt::UserRole, BodyRole, SenderNameRole, SenderAvatarRole, TimestampRole, TimeRole,
                 OutgoingRole, StateRole, SupportedRole, FirstInGroupRole, LastInGroupRole, DayRole,
-                RecalledRole, RevealedRole, RevealableRole, KindRole, NameRole, DetailRole, UrlRole, FaceRole,
+                RecalledRole, RevealedRole, RevealableRole, KindRole, NameRole, DetailRole, UrlRole, FaceRole, MomentRole, BankCardRole,
                 QuoteNameRole, QuoteTextRole, PicturesRole, ReactionsRole, ProgressRole, OnServerRole, AnswerableRole,
                 ReachedRole, StyledRole };
     // The same order as MessageKind.
-    enum Kind { Text, Unsupported, Photo, Sticker, File, Voice, Video, Gif, Link, Notice, Contact, Location };
+    enum Kind { Text, Unsupported, Photo, Sticker, File, Voice, Video, Gif, Link, Notice, Contact, Location, Reminder, BankCard };
     Q_ENUM(Kind)
     enum Action { Reacting, Recalling, Hiding, Saving, SendingFiles };
     Q_ENUM(Action)
@@ -80,6 +80,9 @@ public:
     // All pictures that are loaded, oldest first: `localId` and `source`.
     Q_INVOKABLE QVariantList allPictures() const;
     // Saves the picture or file of a message where downloads go.
+    Q_INVOKABLE void copyWords(const QString &words);
+    // Has `BankCardRole` filled.
+    Q_INVOKABLE void loadBankCard(const QString &url);
     Q_INVOKABLE void saveFile(qint64 localId);
     // With whatever the system uses for it. Programs are only shown in their folder.
     Q_INVOKABLE static void openFile(const QString &path);
@@ -185,6 +188,9 @@ private:
     };
     QHash<quint64, Sending> m_sending;
     QHash<quint64, Action> m_actions;
+    // Those that were asked for, by address. Empty ones could not be read.
+    QHash<QString, QVariantMap> m_bankCards;
+    QHash<quint64, QString> m_bankCardRequests;
     QHash<QString, QString> m_drafts;
     QSet<qint64> m_revealed;
     bool m_reading = false;

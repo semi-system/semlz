@@ -96,6 +96,8 @@ async fn every_kind_survives_and_the_list_names_it() {
         Notice,
         Contact,
         Location,
+        Reminder,
+        BankCard,
     ]
     .into_iter()
     .enumerate()

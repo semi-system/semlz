@@ -25,6 +25,10 @@ pub enum MessageKind {
     Contact,
     /// A place, with the address of a map.
     Location,
+    /// Something to be done: `name` says what, and `size` when, in ms since 1970.
+    Reminder,
+    /// An account at a bank. What it says is at the address.
+    BankCard,
 }
 
 /// What a message says, without who said it and when.

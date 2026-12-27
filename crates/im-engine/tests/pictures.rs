@@ -161,3 +161,22 @@ fn pictures_can_be_measured_and_let_go() {
     assert_eq!(load(&world, account, &url), Ok((2, 1)));
     assert_eq!(world.server.file_reads("a.png"), 2);
 }
+
+#[test]
+fn a_bank_card_is_read_from_its_page() {
+    let world = World::new();
+    let account = world.sign_in("1000001");
+    let page = include_bytes!("../../../contract/pages/bank_card.html");
+    let url = world.server.put_file("card", page.to_vec());
+    let request = world.engine().load_bank_card(&account, &url);
+    world.answer(request).unwrap();
+    let (card, code) = world.engine().take_bank_card(request).unwrap();
+    assert_eq!(
+        (&*card.bank, &*card.number),
+        ("Ngân hàng Mẫu", "100000000001")
+    );
+    assert_eq!(&code[1..4], b"PNG");
+    let url = world.server.put_file("other", b"<p>hello</p>".to_vec());
+    let refused = world.answer(world.engine().load_bank_card(&account, &url));
+    assert_eq!(refused, Err(ErrorCode::Rejected));
+}

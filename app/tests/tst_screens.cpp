@@ -526,11 +526,19 @@ private slots:
         World world;
         QVERIFY(world.open());
         world.core->tellFakeServer(u"send other"_s, u"chat.location.new:{\"description\":\"1 Tràng Tiền, Hoàn Kiếm, Hà Nội\",\"params\":{\"latitude\":\"21.02\",\"longitude\":\"105.85\"}}"_s);
-        world.core->tellFakeServer(u"send other"_s, u"chat.webcontent:{\"params\":{\"customMsg\":{\"msg\":{\"vi\":\"Tài khoản ngân hàng\"}}}}"_s);
-        world.core->tellFakeServer(u"send other"_s, u"chat.ecard:{\"title\":\"Lời nhắc mới\",\"description\":\"Họp dự án lúc 9:00\"}"_s);
+        QFile page(world.ownFolder.filePath(u"page"_s));
+        QVERIFY(page.open(QFile::WriteOnly));
+        page.write("<p id=\"bank_bin\">970400</p><div id=\"vw_card\"><p class=\"normal_text\">Ngân hàng Mẫu</p>"
+                   "<p class=\"number_text\">100000000001</p></div>");
+        page.close();
+        world.core->tellFakeServer(u"send bank card"_s, page.fileName());
+        world.core->tellFakeServer(u"send reminder"_s, u"%1:Họp dự án, phòng lớn"_s.arg(QDateTime::currentMSecsSinceEpoch() + 3600 * 1000));
         world.core->tellFakeServer(u"send other"_s, u"chat.recommended:{\"action\":\"recommened.user\",\"title\":\"Lê Phượng\",\"href\":\"https://zalo.me/x\",\"params\":\"1000003\"}"_s);
         QTRY_COMPARE(world.messages.rowCount(), 5);
         QCOMPARE(world.messages.index(0).data(MessageModel::DetailRole), u"Danh thiếp"_s);
+        QTRY_COMPARE(world.text(u"bankNumber"_s), u"100000000001"_s);
+        QVERIFY(world.click(u"copyNumber"_s));
+        QCOMPARE(QGuiApplication::clipboard()->text(), u"100000000001"_s);
         QTest::qWait(60);
         world.picture(u"cards"_s);
         // The newest one is a card of someone we know.

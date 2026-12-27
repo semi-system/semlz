@@ -37,7 +37,8 @@ fn messages_of_every_recorded_kind_are_understood() {
         }
     }
     let expected = [
-        "Contact", "File", "Location", "Notice", "Photo", "Sticker", "Text", "Voice",
+        "BankCard", "Contact", "File", "Location", "Notice", "Photo", "Reminder", "Sticker",
+        "Text", "Voice",
     ];
     for kind in expected {
         assert!(kinds.contains(kind), "{kind} not in {kinds:?}");

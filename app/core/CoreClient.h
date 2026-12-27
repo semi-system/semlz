@@ -35,7 +35,7 @@ struct LoginStatus
 };
 
 // The same order as in the engine's MessageKind.
-enum class MessageKind { Text, Unsupported, Photo, Sticker, File, Voice, Video, Gif, Link, Notice, Contact, Location };
+enum class MessageKind { Text, Unsupported, Photo, Sticker, File, Voice, Video, Gif, Link, Notice, Contact, Location, Reminder, BankCard };
 
 struct ConversationRow
 {
@@ -54,6 +54,14 @@ struct ConversationRow
     qint64 label = 0;      // the id of its label, or 0
 
     bool operator==(const ConversationRow &) const = default;
+};
+
+struct BankCard
+{
+    QString bank; // empty if the card could not be read
+    QString number;
+    QString holder;
+    QByteArray code; // a PNG, or empty
 };
 
 // What the service keeps about an account, for all of its devices.
@@ -261,6 +269,9 @@ public:
     quint64 tellTyping(const QString &account, const QString &conversationKey);
     // Collect them with the same request number. Works once.
     quint64 loadAccountSettings(const QString &account);
+    // The bank card at the address of a message. Works once.
+    quint64 loadBankCard(const QString &account, const QString &url);
+    BankCard takeBankCard(quint64 request);
     // Whether others learn what we have seen, and we what they have. Leads to the settings as they are then.
     quint64 setShowsSeen(const QString &account, bool shows);
     AccountSettings takeAccountSettings(quint64 request);

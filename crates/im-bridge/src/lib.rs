@@ -40,6 +40,15 @@ mod ffi {
         label: i64,
     }
 
+    /// All empty if there is none.
+    struct BankCardItem {
+        bank: String,
+        number: String,
+        holder: String,
+        /// A PNG, or empty.
+        code: Vec<u8>,
+    }
+
     struct AccountSettingsItem {
         /// False if they could not be had. The rest means nothing then.
         known: bool,
@@ -109,6 +118,8 @@ mod ffi {
         Notice,
         Contact,
         Location,
+        Reminder,
+        BankCard,
     }
 
     /// Fields that do not apply are empty or 0.
@@ -352,6 +363,8 @@ mod ffi {
         fn tell_typing(self: &Core, account: &str, conversation: &str) -> u64;
         fn load_members(self: &Core, account: &str, group: &str) -> u64;
         fn take_members(self: &Core, request: u64) -> Vec<ContactItem>;
+        fn load_bank_card(self: &Core, account: &str, url: &str) -> u64;
+        fn take_bank_card(self: &Core, request: u64) -> BankCardItem;
         fn load_account_settings(self: &Core, account: &str) -> u64;
         fn set_shows_seen(self: &Core, account: &str, shows: bool) -> u64;
         fn take_account_settings(self: &Core, request: u64) -> AccountSettingsItem;
@@ -679,6 +692,23 @@ impl Core {
             .iter()
             .map(contact_item)
             .collect()
+    }
+
+    fn load_bank_card(&self, account: &str, url: &str) -> RequestId {
+        self.account_command(account, |engine, account| {
+            engine.load_bank_card(account, url)
+        })
+    }
+
+    fn take_bank_card(&self, request: RequestId) -> ffi::BankCardItem {
+        let card = guard(|| self.engine.take_bank_card(request)).flatten();
+        let (card, code) = card.unwrap_or_default();
+        ffi::BankCardItem {
+            bank: card.bank,
+            number: card.number,
+            holder: card.holder,
+            code,
+        }
     }
 
     fn load_account_settings(&self, account: &str) -> RequestId {

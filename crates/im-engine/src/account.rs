@@ -31,7 +31,7 @@ use crate::{Change, ChangeSet, RequestId};
 const STOP_WITHIN: Duration = Duration::from_secs(5);
 const READY_WITHIN: Duration = Duration::from_secs(30);
 /// To be raised whenever messages can be shown that an earlier version could not.
-const READER: u32 = 2;
+const READER: u32 = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AccountStatus {
