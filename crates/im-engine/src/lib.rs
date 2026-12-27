@@ -733,10 +733,11 @@ impl Engine {
         self.command(|live, request| live.account_settings(request, account, None))
     }
 
-    /// Whether others learn what we have seen, and we what they have. Collect the settings as they are
-    /// afterwards with [`Self::take_account_settings`].
-    pub fn set_shows_seen(&self, account: &AccountId, shows: bool) -> RequestId {
-        self.command(|live, request| live.account_settings(request, account, Some(shows)))
+    /// By the name that the service gives it. Collect the settings as they are afterwards with
+    /// [`Self::take_account_settings`].
+    pub fn change_setting(&self, account: &AccountId, name: &str, value: i64) -> RequestId {
+        let change = (name.to_owned(), value);
+        self.command(|live, request| live.account_settings(request, account, Some(change)))
     }
 
     pub fn take_account_settings(&self, request: RequestId) -> Option<AccountSettings> {

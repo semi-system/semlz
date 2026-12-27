@@ -5,6 +5,7 @@
 #include <QList>
 #include <QObject>
 #include <QRectF>
+#include <QVariantMap>
 
 #include <memory>
 
@@ -245,7 +246,7 @@ struct BankCard
 struct AccountSettings
 {
     bool known = false; // whether they could be had at all
-    bool showsSeen = false;
+    QVariantMap values; // by the names of the service
 };
 
 struct LabelRow
@@ -661,8 +662,8 @@ public:
     // The bank card at the address of a message. Works once.
     quint64 loadBankCard(const QString &account, const QString &url);
     BankCard takeBankCard(quint64 request);
-    // Whether others learn what we have seen, and we what they have. Leads to the settings as they are then.
-    quint64 setShowsSeen(const QString &account, bool shows);
+    // By the name that the service gives it. Leads to the settings as they are then.
+    quint64 changeSetting(const QString &account, const QString &name, qint64 value);
     AccountSettings takeAccountSettings(quint64 request);
     // Everyone in a group. Collect them with the same request number. Works once.
     quint64 loadMembers(const QString &account, const QString &groupId);

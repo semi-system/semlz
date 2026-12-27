@@ -343,7 +343,13 @@ mod ffi {
     struct AccountSettingsItem {
         /// False if they could not be had. The rest means nothing then.
         known: bool,
-        shows_seen: bool,
+        values: Vec<SettingItem>,
+    }
+
+    /// By the name that the service gives it, see `im_auth::settings`.
+    struct SettingItem {
+        name: String,
+        value: i64,
     }
 
     struct LabelItem {
@@ -891,7 +897,7 @@ mod ffi {
         fn load_bank_card(self: &Core, account: &str, url: &str) -> u64;
         fn take_bank_card(self: &Core, request: u64) -> BankCardItem;
         fn load_account_settings(self: &Core, account: &str) -> u64;
-        fn set_shows_seen(self: &Core, account: &str, shows: bool) -> u64;
+        fn change_setting(self: &Core, account: &str, name: &str, value: i64) -> u64;
         fn take_account_settings(self: &Core, request: u64) -> AccountSettingsItem;
         fn sign_out(self: &Core, account: &str) -> u64;
         fn reopen(self: &Core, account: &str) -> u64;
@@ -2002,9 +2008,9 @@ impl Core {
         self.account_command(account, Engine::load_account_settings)
     }
 
-    fn set_shows_seen(&self, account: &str, shows: bool) -> RequestId {
+    fn change_setting(&self, account: &str, name: &str, value: i64) -> RequestId {
         self.account_command(account, |engine, account| {
-            engine.set_shows_seen(account, shows)
+            engine.change_setting(account, name, value)
         })
     }
 
@@ -2012,7 +2018,14 @@ impl Core {
         let settings = guard(|| self.engine.take_account_settings(request)).flatten();
         ffi::AccountSettingsItem {
             known: settings.is_some(),
-            shows_seen: settings.is_some_and(|settings| settings.shows_seen),
+            values: settings
+                .into_iter()
+                .flat_map(|settings| settings.0)
+                .map(|(name, value)| ffi::SettingItem {
+                    name: name.into(),
+                    value,
+                })
+                .collect(),
         }
     }
 

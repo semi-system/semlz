@@ -789,17 +789,19 @@ impl Live {
         });
     }
 
-    /// Changes them first if `shows_seen` is given.
+    /// Changes one of them first if it is given.
     pub(crate) fn account_settings(
         &self,
         request: RequestId,
         account: &AccountId,
-        shows_seen: Option<bool>,
+        change: Option<(String, i64)>,
     ) {
         self.start_job(request, account, async move |_, account| {
             let (http, session) = (&account.http, account.session()?);
-            let settings = match shows_seen {
-                Some(shows) => im_auth::set_shows_seen(http, &session, shows).await?,
+            let settings = match change {
+                Some((name, value)) => {
+                    im_auth::change_setting(http, &session, &name, value).await?
+                }
                 None => im_auth::fetch_settings(http, &session).await?,
             };
             Ok(Fetched::Settings(settings))

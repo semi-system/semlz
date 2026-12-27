@@ -1193,15 +1193,18 @@ quint64 CoreClient::loadAccountSettings(const QString &account)
     return (*d->core)->load_account_settings(Utf8(account));
 }
 
-quint64 CoreClient::setShowsSeen(const QString &account, bool shows)
+quint64 CoreClient::changeSetting(const QString &account, const QString &name, qint64 value)
 {
-    return (*d->core)->set_shows_seen(Utf8(account), shows);
+    return (*d->core)->change_setting(Utf8(account), Utf8(name), value);
 }
 
 AccountSettings CoreClient::takeAccountSettings(quint64 request)
 {
     const ffi::AccountSettingsItem item = (*d->core)->take_account_settings(request);
-    return {.known = item.known, .showsSeen = item.shows_seen};
+    AccountSettings settings{.known = item.known, .values = {}};
+    for (const ffi::SettingItem &one : item.values)
+        settings.values.insert(toQt(one.name), qlonglong(one.value));
+    return settings;
 }
 
 quint64 CoreClient::loadMembers(const QString &account, const QString &groupId)

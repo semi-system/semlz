@@ -99,29 +99,42 @@ fn settings_of_the_account_are_the_servers() {
     let account = world.sign_in(ME);
     let settle = |request| {
         world.answer(request)?;
-        Ok(world
-            .engine()
-            .take_account_settings(request)
-            .unwrap()
-            .shows_seen)
+        Ok(world.engine().take_account_settings(request).unwrap().0)
     };
+    let change = |name, value| settle(world.engine().change_setting(&account, name, value));
+    let settings = settle(world.engine().load_account_settings(&account)).unwrap();
+    assert_eq!(settings.len(), 10);
+    // The service writes this one in another way than the others.
     assert_eq!(
-        settle(world.engine().load_account_settings(&account)),
-        Ok(true)
+        (
+            settings["display_seen_status"],
+            settings["show_online_status"]
+        ),
+        (1, 0)
     );
+    for (name, value) in [
+        ("display_seen_status", 0),
+        ("show_online_status", 1),
+        ("view_birthday", 2),
+    ] {
+        assert_eq!(change(name, value).unwrap()[name], value);
+    }
+    let settings = settle(world.engine().load_account_settings(&account)).unwrap();
     assert_eq!(
-        settle(world.engine().set_shows_seen(&account, false)),
-        Ok(false)
+        (settings["view_birthday"], settings["receive_message"]),
+        (2, 1)
     );
+    let sent = world.server.requests().len();
+    for (name, value) in [("view_birthday", 7), ("setting_2FA_status", 0), ("", 1)] {
+        assert_eq!(change(name, value), Err(ErrorCode::Rejected));
+    }
     assert_eq!(
-        settle(world.engine().load_account_settings(&account)),
-        Ok(false)
+        world.server.requests().len(),
+        sent,
+        "nothing else is even asked for"
     );
     world.server.refuse_messages(ME, Some(1));
-    assert_eq!(
-        settle(world.engine().set_shows_seen(&account, true)),
-        Err(ErrorCode::Rejected)
-    );
+    assert_eq!(change("view_birthday", 0), Err(ErrorCode::Rejected));
 }
 
 #[test]

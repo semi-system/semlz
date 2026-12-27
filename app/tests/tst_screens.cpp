@@ -2194,15 +2194,22 @@ private slots:
         QVERIFY(world.click(u"page privacy"_s));
         // Kept by the service, unlike the one below.
         QTRY_VERIFY(world.accounts.settingsKnown());
-        QVERIFY(world.accounts.showsSeen());
+        const auto kept = [&](const QString &name) { return world.accounts.settings().value(name).toInt(); };
+        QCOMPARE(kept(u"display_seen_status"_s), 1);
         world.core->tellFakeServer(u"refuse"_s, u"1"_s);
-        QVERIFY(world.click(u"showsSeen"_s));
+        QVERIFY(world.click(u"setting display_seen_status"_s));
         QTRY_COMPARE(world.text(u"toast"_s), u"Không đổi được cài đặt. Hãy thử lại."_s);
-        QVERIFY(world.find(u"showsSeen"_s)->property("checked").toBool());
+        QVERIFY(world.find(u"setting display_seen_status"_s)->property("checked").toBool());
         world.core->tellFakeServer(u"refuse"_s, u""_s);
-        QVERIFY(world.click(u"showsSeen"_s));
-        QTRY_VERIFY(!world.accounts.showsSeen());
-        QVERIFY(!world.find(u"showsSeen"_s)->property("checked").toBool());
+        QVERIFY(world.click(u"setting display_seen_status"_s));
+        QTRY_COMPARE(kept(u"display_seen_status"_s), 0);
+        QVERIFY(!world.find(u"setting display_seen_status"_s)->property("checked").toBool());
+        world.picture(u"settings-account"_s);
+        QVERIFY(world.click(u"setting accept_stranger_call"_s));
+        QVERIFY(world.click(u"menu accept_stranger_call 4"_s));
+        QTRY_COMPARE(kept(u"accept_stranger_call"_s), 4);
+        QTRY_COMPARE(world.text(u"setting accept_stranger_call"_s), u"Bạn bè và người từng liên hệ"_s);
+        world.find(u"settingsScroll"_s)->setProperty("contentY", 700);
         QVERIFY(world.click(u"tellSeen"_s));
         QCOMPARE(choice("tellSeen").toBool(), false);
         QTRY_COMPARE(world.messages.property("tellSeen").toBool(), false);

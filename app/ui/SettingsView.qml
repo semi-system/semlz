@@ -86,6 +86,7 @@ Item {
         }
     }
     Flickable {
+        objectName: "settingsScroll"
         anchors { left: list.right; right: parent.right; top: parent.top; bottom: parent.bottom }
         contentHeight: page.height + 60
         clip: true
@@ -113,6 +114,53 @@ Item {
         }
     }
 
+    // One that the service keeps, for all devices. A switch, or a menu if there are several `values`.
+    component AccountSetting: SettingRow {
+        id: kept
+        required property string name
+        property var values: []
+        property bool explained
+        readonly property bool online: settings.accounts.status === AccountController.Online
+        readonly property var value: settings.accounts.settings[name]
+        readonly property bool known: value !== undefined
+
+        enabled: known && online
+        opacity: enabled ? 1 : 0.5
+        title: Words.of("setting." + name)
+        detail: known ? (explained ? Words.of("setting." + name + ".detail") : "")
+                      : Words.of(online ? "settings.seen.asking" : "settings.seen.offline")
+
+        ToggleSwitch {
+            objectName: "setting " + kept.name
+            visible: kept.values.length === 0
+            text: kept.title
+            checked: kept.value === 1
+            onToggled: {
+                settings.accounts.changeSetting(kept.name, checked ? 1 : 0);
+                // What it shows is what the service says.
+                checked = Qt.binding(() => kept.value === 1);
+            }
+        }
+        ActionButton {
+            id: choose
+            objectName: "setting " + kept.name
+            visible: kept.values.length > 0
+            implicitHeight: 34
+            text: kept.known ? Words.of("setting." + kept.name + "." + kept.value) : ""
+            onClicked: menu.open()
+
+            PopupMenu {
+                id: menu
+                x: choose.width - width
+                y: choose.height + 6
+                actions: kept.values.map(value => ({
+                    name: kept.name + " " + value, icon: "people", ticked: kept.value === value,
+                    text: Words.of("setting." + kept.name + "." + value),
+                    run: () => settings.accounts.changeSetting(kept.name, value)
+                }))
+            }
+        }
+    }
     component Heading: Text {
         topPadding: 10
         color: Theme.dim
@@ -339,26 +387,17 @@ Item {
             onOnlineChanged: ask()
 
             Heading { text: Words.of("settings.ofAccount") }
-            SettingRow {
-                readonly property bool known: settings.accounts.settingsKnown
-
-                enabled: known && privacyPage.online
-                opacity: enabled ? 1 : 0.5
-                title: Words.of("settings.seen")
-                detail: !known ? privacyPage.online ? Words.of("settings.seen.asking") : Words.of("settings.seen.offline")
-                      : settings.accounts.showsSeen ? Words.of("settings.seen.on")
-                      : Words.of("settings.seen.off")
-                ToggleSwitch {
-                    objectName: "showsSeen"
-                    text: Words.of("settings.seen")
-                    checked: settings.accounts.showsSeen
-                    onToggled: {
-                        settings.accounts.setShowsSeen(checked);
-                        // What it shows is what the service says.
-                        checked = Qt.binding(() => settings.accounts.showsSeen);
-                    }
-                }
-            }
+            AccountSetting { name: "display_seen_status"; explained: true }
+            AccountSetting { name: "show_online_status"; explained: true }
+            AccountSetting { name: "view_birthday"; explained: true; values: [0, 1, 2] }
+            AccountSetting { name: "receive_message"; values: [1, 2] }
+            AccountSetting { name: "accept_stranger_call"; values: [3, 4, 2] }
+            Heading { text: Words.of("settings.strangers") }
+            AccountSetting { name: "add_friend_via_phone" }
+            AccountSetting { name: "add_friend_via_qr" }
+            AccountSetting { name: "add_friend_via_group" }
+            AccountSetting { name: "add_friend_via_contact" }
+            AccountSetting { name: "display_on_recommend_friend" }
             Heading { text: Words.of("settings.ofComputer") }
             SettingRow {
                 title: Words.of("lock.setting")
