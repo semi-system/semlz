@@ -83,6 +83,11 @@ struct User {
     held: Vec<Value>,
     preload: bool,
     refuse_sockets: bool,
+    /// As the service writes them: `u` or `g` and the id.
+    pinned: Vec<String>,
+    /// By `muteType`.
+    muted: Vec<(i64, Value)>,
+    labels: String,
     cut_after_first_page: bool,
     /// Everything kept for a client that reads its queue.
     queue: Vec<Value>,
@@ -209,6 +214,12 @@ impl TestServer {
             .unwrap()
             .groups
             .push(entry);
+    }
+
+    /// `labels` as in `contract/http/label/convlabel.get.json`.
+    pub fn set_labels(&self, uid: &str, labels: &Value) {
+        let mut state = self.shared.lock();
+        state.users.get_mut(uid).unwrap().labels = labels.to_string();
     }
 
     /// Someone writes in a group of the user.
@@ -693,14 +704,16 @@ async fn login_info(
     state
         .devices
         .insert(body["imei"].as_str().unwrap().into(), uid.clone());
-    let here = [shared.url.as_str()];
+    let here = json!([shared.url.as_str()]);
+    let services =
+        im_transport::Service::ALL.map(|service| (service.name().to_owned(), here.clone()));
+    let services = serde_json::Map::from_iter(services);
     let socket = shared.url.as_str().replace("http", "ws");
     sealed(
         &cipher,
         &json!({"error_code": 0, "data": {
             "uid": uid, "display_name": state.users[&uid].name, "send2me_id": "1000999", "zpw_enk": key_of(&uid), "zpw_ws": [socket],
-            "zpw_service_map_v3": {"profile": here, "conversation": here, "chat": here, "group": here,
-                "file": here, "sticker": here, "reaction": here},
+            "zpw_service_map_v3": services,
         }}),
     )
 }
@@ -717,6 +730,49 @@ async fn file(
         Some(bytes) => bytes.clone().into_response(),
         None => StatusCode::NOT_FOUND.into_response(),
     }
+}
+
+/// Pins, silence and labels.
+fn arrange(user: &mut User, path: &str, body: &Value) -> Option<Value> {
+    Some(match path {
+        "/api/pinconvers/list" => json!({"conversations": user.pinned, "version": 1}),
+        "/api/pinconvers/updatev2" => {
+            let name = body["conversations"][0].as_str().unwrap().to_owned();
+            user.pinned.retain(|pinned| *pinned != name);
+            if body["actionType"] == 1 {
+                user.pinned.insert(0, name);
+            }
+            json!("")
+        }
+        "/api/social/profile/getmute" => {
+            let of = |kind| {
+                let entries = user.muted.iter().filter(move |(other, _)| *other == kind);
+                entries.map(|(_, entry)| entry.clone()).collect::<Vec<_>>()
+            };
+            json!({"chatEntries": of(1), "groupChatEntries": of(2)})
+        }
+        "/api/social/profile/setmute" => {
+            user.muted.retain(|(_, entry)| entry["id"] != body["toid"]);
+            if body["action"] == 1 {
+                let entry = json!({"id": body["toid"], "duration": body["duration"], "startTime": body["startTime"]});
+                user.muted.push((body["muteType"].as_i64().unwrap(), entry));
+            }
+            json!("")
+        }
+        "/api/convlabel/get" => {
+            let labels = if user.labels.is_empty() {
+                "[]"
+            } else {
+                &user.labels
+            };
+            json!({"labelData": labels, "version": 1, "lastUpdateTime": 1})
+        }
+        "/api/convlabel/update" => {
+            user.labels = body["labelData"].as_str().unwrap().into();
+            json!({})
+        }
+        _ => return None,
+    })
 }
 
 async fn service(
@@ -752,10 +808,13 @@ async fn service(
             payload_user: device,
             body: body.clone(),
         });
+        let arranged = arrange(state.users.get_mut(&uid).unwrap(), &path, &body);
         let user = &state.users[&uid];
         let (delay, mut lose) = (user.delay, false);
         let answer = if user.expired {
             json!({"error_code": 600})
+        } else if let Some(data) = arranged {
+            json!({"error_code": 0, "data": data})
         } else {
             let data = match path.as_str() {
                 "/api/social/friend/getfriends" => {

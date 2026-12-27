@@ -38,4 +38,17 @@ pub struct ConversationSummary {
     pub preview_recalled: bool,
     pub last_ts_ms: i64,
     pub unread: u32,
+    pub pinned: bool,
+    /// Until then nothing here is worth a notification. In the past if the user wants them.
+    pub muted_until_ms: i64,
+    pub label: Option<i64>,
+}
+
+/// What the user files conversations under.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Label {
+    pub id: i64,
+    pub name: String,
+    /// As `#rrggbb`, or empty.
+    pub color: String,
 }

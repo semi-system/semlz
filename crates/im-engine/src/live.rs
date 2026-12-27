@@ -6,7 +6,7 @@ use std::time::Duration;
 use im_auth::{LoginState, PhoneLogin, Vault, login_with_password, login_with_qr, new_identity};
 use im_media::{Frame, LocalFile, Picture};
 use im_model::{
-    AccountId, Attachment, Contact, Content, ConversationId, ConversationSummary, ErrorCode,
+    AccountId, Attachment, Contact, Content, ConversationId, ConversationSummary, ErrorCode, Label,
     MessageKind, MessageRow, StickerId, StickerPack,
 };
 use im_transport::AuthorizedSession;
@@ -135,6 +135,13 @@ impl Live {
         self.shared
             .find(account)
             .map(|account| account.conversations())
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn labels(&self, account: &AccountId) -> Arc<Vec<Label>> {
+        self.shared
+            .find(account)
+            .map(|account| account.labels())
             .unwrap_or_default()
     }
 
@@ -290,6 +297,45 @@ impl Live {
         let id = id.clone();
         self.with_account(request, account, async move |_, account| {
             account.mark_read(&id, tell).await
+        });
+    }
+
+    pub(crate) fn set_pinned(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        id: &ConversationId,
+        pinned: bool,
+    ) {
+        let id = id.clone();
+        self.with_account(request, account, async move |_, account| {
+            account.set_pinned(&id, pinned).await
+        });
+    }
+
+    pub(crate) fn mute(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        id: &ConversationId,
+        seconds: i64,
+    ) {
+        let id = id.clone();
+        self.with_account(request, account, async move |_, account| {
+            account.mute(&id, seconds).await
+        });
+    }
+
+    pub(crate) fn set_label(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        id: &ConversationId,
+        label: Option<i64>,
+    ) {
+        let id = id.clone();
+        self.with_account(request, account, async move |_, account| {
+            account.set_label(&id, label).await
         });
     }
 

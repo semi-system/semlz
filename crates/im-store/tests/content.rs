@@ -2,8 +2,8 @@ mod common;
 
 use common::{direct, echo, fixture, group, message, person};
 use im_model::{
-    Attachment, Content, ConversationId, Mention, MessageKind, MessageRow, MessageState, Quote,
-    Reached, Reaction, StickerId,
+    Attachment, Content, ConversationId, Label, Mention, MessageKind, MessageRow, MessageState,
+    Quote, Reached, Reaction, StickerId,
 };
 use im_store::{IncomingMessage, Progress, ReactionEvent, Receipt, Store};
 
@@ -643,4 +643,59 @@ async fn hits_tell_where_they_are_and_can_be_visited() {
         f.store.search("50", Some(&a), 1).await.unwrap().is_empty(),
         "taken back"
     );
+}
+
+#[tokio::test]
+async fn conversations_are_arranged_as_the_user_wants() {
+    let f = fixture();
+    let (a, b, unheard) = (direct("7"), direct("8"), direct("9"));
+    let news = vec![message(&a, "1", 1, "cũ"), message(&b, "2", 2, "mới")];
+    f.store.apply(news, None).await.unwrap();
+    let label = |id, name: &str| Label {
+        id,
+        name: name.into(),
+        color: "#ff0000".into(),
+    };
+    let labels = vec![
+        (label(2, "Nhà"), vec![a.clone()]),
+        (label(1, "Việc"), vec![]),
+    ];
+    let pinned = Some(vec![unheard, a.clone()]);
+    let muted = Some(vec![(b.clone(), i64::MAX)]);
+    f.store.arrange(pinned, muted, Some(labels)).await.unwrap();
+
+    let path = f.folder.path().join("store.db");
+    let list = f.store.conversations().await.unwrap();
+    let short: Vec<_> = list
+        .iter()
+        .map(|c| (&c.id, c.pinned, c.muted_until_ms, c.label))
+        .collect();
+    assert_eq!(short, [(&a, true, 0, Some(2)), (&b, false, i64::MAX, None)]);
+    let names: Vec<_> = f
+        .store
+        .labels()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|l| l.name)
+        .collect();
+    assert_eq!(names, ["Nhà", "Việc"]);
+
+    // Nothing said about the rest leaves it alone.
+    f.store.arrange(Some(vec![]), None, None).await.unwrap();
+    let list = f.store.conversations().await.unwrap();
+    let short: Vec<_> = list
+        .iter()
+        .map(|c| (&c.id, c.pinned, c.muted_until_ms, c.label))
+        .collect();
+    assert_eq!(
+        short,
+        [(&b, false, i64::MAX, None), (&a, false, 0, Some(2))]
+    );
+
+    f.store.close().await.unwrap();
+    im_store::testing::back_to_version_3(&path, &f.key);
+    let store = Store::open(&path, &f.key).unwrap();
+    assert_eq!(store.conversations().await.unwrap().len(), 2);
+    assert!(store.labels().await.unwrap().is_empty());
 }

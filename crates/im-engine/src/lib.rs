@@ -17,7 +17,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use im_auth::{SecretStore, best_secret_store};
 pub use im_chat::sticker_url;
 use im_model::{
-    AccountId, Attachment, Contact, Content, ConversationId, ConversationSummary, ErrorCode,
+    AccountId, Attachment, Contact, Content, ConversationId, ConversationSummary, ErrorCode, Label,
     Mention, MessageKind, MessageRow, StickerId, StickerPack,
 };
 use im_transport::{HttpClient, SessionProfile};
@@ -131,12 +131,19 @@ impl Engine {
         }
     }
 
-    /// Newest first.
+    /// Pinned ones first, then the newest.
     pub fn conversations(&self, account: &AccountId) -> Arc<Vec<ConversationSummary>> {
         match &self.source {
             Source::Demo(demo) => demo.conversations(account),
             Source::Live(live) => live.conversations(account),
         }
+    }
+
+    /// In the order in which the user has put them. Changes together with the conversations.
+    pub fn labels(&self, account: &AccountId) -> Arc<Vec<Label>> {
+        self.live()
+            .map(|live| live.labels(account))
+            .unwrap_or_default()
     }
 
     /// Everyone the account can write to, sorted by name.
@@ -337,6 +344,26 @@ impl Engine {
     /// `tell` lets the others know that we have seen their messages.
     pub fn mark_read(&self, account: &AccountId, id: &ConversationId, tell: bool) -> RequestId {
         self.command(|live, request| live.mark_read(request, account, id, tell))
+    }
+
+    /// Keeps a conversation at the top, on every device.
+    pub fn set_pinned(&self, account: &AccountId, id: &ConversationId, pinned: bool) -> RequestId {
+        self.command(|live, request| live.set_pinned(request, account, id, pinned))
+    }
+
+    /// No notifications for so many seconds, for ever if negative, or from now on again if 0.
+    pub fn mute(&self, account: &AccountId, id: &ConversationId, seconds: i64) -> RequestId {
+        self.command(|live, request| live.mute(request, account, id, seconds))
+    }
+
+    /// Instead of the label it had, or none.
+    pub fn set_label(
+        &self,
+        account: &AccountId,
+        id: &ConversationId,
+        label: Option<i64>,
+    ) -> RequestId {
+        self.command(|live, request| live.set_label(request, account, id, label))
     }
 
     /// Lets the others know that we are writing. Not to be called at every letter.

@@ -6,7 +6,7 @@ mod error;
 mod message;
 
 pub use account::{AccountId, ParseAccountIdError};
-pub use conversation::{Contact, ConversationId, ConversationKind, ConversationSummary};
+pub use conversation::{Contact, ConversationId, ConversationKind, ConversationSummary, Label};
 pub use error::ErrorCode;
 pub use message::{
     Attachment, Content, Mention, MessageKind, MessageRow, MessageState, Quote, Reached, Reaction,

@@ -4,7 +4,8 @@
 //!
 //! Usage: ask DATA_FOLDER SERVICE_NAME QUESTIONS.json
 //! with `[{"service": "conversation", "method": "GET", "path": "/api/…", "params": {…}}]`, where
-//! `$imei`, `$uid`, `$friend` and `$group` in the parameters stand for real ones.
+//! `$imei`, `$uid`, `$notes`, `$friend` and `$group` in the parameters stand for real ones. `"$now"`
+//! becomes the time in seconds.
 
 use std::path::Path;
 
@@ -50,6 +51,7 @@ fn main() {
                 .unwrap_or_default()
         };
         let (friend, group) = (one(ConversationKind::Direct), one(ConversationKind::Group));
+        let now = std::time::UNIX_EPOCH.elapsed().expect("a clock").as_secs();
         for question in questions {
             let text = |name: &str| question[name].as_str().unwrap_or_default().to_owned();
             let service = Service::ALL
@@ -65,6 +67,8 @@ fn main() {
                 .to_string()
                 .replace("$imei", &session.identity.device_id)
                 .replace("$uid", &session.remote_uid)
+                .replace("$notes", session.notes_id.as_deref().unwrap_or_default())
+                .replace("\"$now\"", &now.to_string())
                 .replace("$friend", &friend)
                 .replace("$group", &group);
             let params: Value = serde_json::from_str(&params).expect("parameters");

@@ -1,8 +1,12 @@
-//! Names of people and groups. For now only what the lists need.
+//! Names of people and groups, and how the user has arranged the conversations with them.
+
+mod arrangement;
 
 use im_model::{Contact, ConversationId, ConversationKind, ErrorCode};
 use im_transport::{AuthorizedSession, HttpClient, Method, Service, ServiceError, shape};
 use serde_json::{Map, Value, json};
+
+pub use arrangement::{Arrangement, fetch_arrangement, mute, set_label, set_pinned};
 
 const GROUPS_PER_REQUEST: usize = 50;
 /// The conversation with oneself.
