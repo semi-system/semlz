@@ -4,13 +4,14 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const LIBRARIES: [&str; 4] = ["avformat", "avcodec", "swresample", "avutil"];
+const LIBRARIES: [&str; 5] = ["avformat", "avcodec", "swresample", "swscale", "avutil"];
 
-const SOURCES: [&str; 2] = ["src/sound.c", "src/voice.c"];
+const SOURCES: [&str; 4] = ["src/source.c", "src/sound.c", "src/voice.c", "src/film.c"];
 
 fn main() {
     let target = env::var("TARGET").expect("set by cargo");
     let variable = format!("FFMPEG_DIR_{}", target.to_uppercase().replace('-', "_"));
+    println!("cargo:rerun-if-changed=src/source.h");
     println!("cargo:rerun-if-env-changed={variable}");
     for source in SOURCES {
         println!("cargo:rerun-if-changed={source}");
@@ -31,7 +32,7 @@ fn main() {
     layer
         .files(SOURCES)
         .warnings_into_errors(cfg!(debug_assertions))
-        .compile("im_codec_sound");
+        .compile("im_codec_layer");
 
     // Programs that cargo runs only look for libraries below its own folder.
     let here = PathBuf::from(env::var_os("OUT_DIR").expect("set by cargo")).join("ffmpeg");

@@ -585,8 +585,10 @@ QList<MessageModel::Shown> MessageModel::joined(const QList<MessageRow> &oldestF
 QVariantMap MessageModel::picture(const MessageRow &row) const
 {
     const Attachment &file = row.attachment;
+    // A film is no picture, and may be large.
+    const bool isPicture = row.kind != MessageKind::Video;
     return {{u"localId"_s, row.localId},
-            {u"source"_s, PictureProvider::source(m_account, file.thumb.isEmpty() ? file.url : file.thumb)},
+            {u"source"_s, PictureProvider::source(m_account, file.thumb.isEmpty() && isPicture ? file.url : file.thumb)},
             {u"width"_s, file.width},
             {u"height"_s, file.height}};
 }

@@ -9,6 +9,9 @@ Item {
     property real room
     property bool sticker
     property bool video
+    // The address of a moving picture, which plays right here, or empty.
+    property string moving
+    property MessageModel messages: null
     property string duration
     // While the pictures are being sent, otherwise negative.
     property real progress: -1
@@ -70,12 +73,22 @@ Item {
             Text {
                 anchors.centerIn: parent
                 width: parent.width - 16
-                visible: picture.status === Image.Error
+                visible: picture.status === Image.Error && !grid.video
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
                 text: Words.of("picture.failedRetry")
                 color: Theme.dim
                 font.pixelSize: 12
+            }
+            Loader {
+                active: grid.moving !== "" && Application.state === Qt.ApplicationActive
+                anchors.fill: parent
+                sourceComponent: FilmView {
+                    objectName: "moving"
+                    messages: grid.messages
+                    url: grid.moving
+                    loops: true
+                }
             }
             Rectangle {
                 visible: grid.video
@@ -115,7 +128,7 @@ Item {
             TapHandler {
                 enabled: !grid.sticker
                 onTapped: {
-                    if (picture.status === Image.Error)
+                    if (picture.status === Image.Error && !grid.video)
                         ++picture.attempt;
                     else
                         grid.opened(place.modelData.localId);

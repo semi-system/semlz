@@ -186,3 +186,29 @@ fn a_recording_can_be_dropped_or_sent_again() {
         rows(&world, account)[0].state == MessageState::Sent
     });
 }
+
+#[test]
+fn a_film_is_fetched_watched_and_given_back() {
+    let world = World::new();
+    let account = world.sign_in(ME);
+    let film = include_bytes!("../../im-codec/tests/data/film.mp4");
+    let url = world.server.put_file("film.mp4", film.to_vec());
+    let engine = world.engine();
+    let request = engine.open_film(&account, &url, false);
+    assert!(!engine.show_film(request), "not yet");
+    world.answer(request).unwrap();
+    assert!(engine.show_film(request));
+    let shown = engine.film(request).unwrap();
+    shown.play();
+    wait("a picture", || shown.take_picture().is_some());
+    engine.close_film(request);
+    assert!(engine.film(request).is_none());
+
+    let url = world.server.put_file("page.mp4", b"<html></html>".to_vec());
+    let refused = world.answer(engine.open_film(&account, &url, false));
+    assert_eq!(refused, Err(ErrorCode::Rejected));
+    // Closing gives up what is still on its way.
+    let given_up = engine.open_film(&account, &url, false);
+    engine.close_film(given_up);
+    assert!(!engine.show_film(given_up));
+}

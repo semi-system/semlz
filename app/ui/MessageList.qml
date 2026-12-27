@@ -28,6 +28,7 @@ ListView {
     signal personChosen(string url)
     signal pictureChosen(var localId)
     signal fileChosen(var localId)
+    signal filmChosen(var localId, string url)
     signal stopChosen(var localId)
 
     readonly property real toOldest: contentY - originY
@@ -277,11 +278,13 @@ ListView {
                     pictures: row.pictures
                     room: bubble.room
                     sticker: row.kind === MessageModel.Sticker
-                    video: row.kind === MessageModel.Video || row.kind === MessageModel.Gif
+                    video: row.kind === MessageModel.Video
+                    moving: row.kind === MessageModel.Gif ? row.url : ""
+                    messages: list.model
                     duration: row.attachmentDetail
                     progress: row.progress
                     onStopChosen: row.pictures.forEach(picture => list.stopChosen(picture.localId))
-                    onOpened: localId => row.kind === MessageModel.Photo ? list.pictureChosen(localId) : list.fileChosen(localId)
+                    onOpened: localId => row.kind === MessageModel.Photo ? list.pictureChosen(localId) : list.filmChosen(localId, row.url)
                     onMenuAsked: (localId, x, y) => row.openMenu(bubble.x + picture.x + x, bubble.y + picture.y + y, localId)
                 }
             }

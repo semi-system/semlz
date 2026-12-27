@@ -28,7 +28,7 @@ pub use changes::{Change, ChangeSet, LoginId, RequestId, Waker};
 use demo::DemoSource;
 pub use im_auth::{AccountSettings, FileSecrets, LoginState, PhoneLogin};
 pub use im_chat::BankCard;
-pub use im_codec::{Output, PlayerState, RecorderState};
+pub use im_codec::{Film, FilmPicture, FilmState, Output, PlayerState, RecorderState};
 pub use im_media::{Frame, Picture};
 pub use im_model::{Reminder, Repeat};
 use live::{Fetched, Live, Method, Reminding};
@@ -498,6 +498,28 @@ impl Engine {
     pub fn stop_voice(&self) {
         if let Some(live) = self.live() {
             live.player().stop();
+        }
+    }
+
+    /// Fetches a film or a moving picture. Success means that it can be shown with
+    /// [`Self::show_film`]. Fails with `Rejected` if it is too large or of an unknown kind.
+    pub fn open_film(&self, account: &AccountId, url: &str, silent: bool) -> RequestId {
+        self.command(|live, request| live.open_film(request, account, url, silent))
+    }
+
+    /// Makes the film that was asked for with this request available as [`Self::film`], halted.
+    pub fn show_film(&self, request: RequestId) -> bool {
+        self.live().is_some_and(|live| live.show_film(request))
+    }
+
+    pub fn film(&self, request: RequestId) -> Option<Arc<Film>> {
+        self.live()?.film(request)
+    }
+
+    /// Also gives up fetching it.
+    pub fn close_film(&self, request: RequestId) {
+        if let Some(live) = self.live() {
+            live.close_film(request);
         }
     }
 

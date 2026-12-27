@@ -29,23 +29,6 @@ Popup {
     focus: true
     background: Rectangle { color: "#f2101214" }
 
-    component Round: AbstractButton {
-        id: round
-        property string drawing
-        width: 44
-        height: 44
-        background: Rectangle {
-            radius: 22
-            color: round.hovered || round.visualFocus ? "#4dffffff" : "#26ffffff"
-        }
-        Icon {
-            anchors.centerIn: parent
-            name: round.drawing
-            color: "#ffffff"
-        }
-        HoverHandler { cursorShape: Qt.PointingHandCursor }
-    }
-
     contentItem: Item {
         focus: true
         Keys.onLeftPressed: viewer.go(-1)
@@ -101,20 +84,20 @@ Popup {
             anchors { right: parent.right; top: parent.top; margins: 16 }
             spacing: 10
 
-            Round {
+            OverlayButton {
                 objectName: "savePicture"
                 drawing: "save"
                 text: Words.of("picture.save")
                 onClicked: viewer.saveChosen(viewer.picture.localId)
             }
-            Round {
+            OverlayButton {
                 objectName: "closeViewer"
                 drawing: "close"
                 text: Words.of("app.close")
                 onClicked: viewer.close()
             }
         }
-        Round {
+        OverlayButton {
             objectName: "previousPicture"
             visible: viewer.current > 0
             anchors { left: parent.left; leftMargin: 16; verticalCenter: parent.verticalCenter }
@@ -122,7 +105,7 @@ Popup {
             text: Words.of("picture.previous")
             onClicked: viewer.go(-1)
         }
-        Round {
+        OverlayButton {
             objectName: "nextPicture"
             visible: viewer.current < viewer.pictures.length - 1
             anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }

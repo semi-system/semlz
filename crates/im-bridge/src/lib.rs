@@ -48,6 +48,17 @@ mod ffi {
         duration_ms: u32,
     }
 
+    struct FilmItem {
+        playing: bool,
+        position_ms: u32,
+        duration_ms: u32,
+        /// As it has to be shown, after turning. 0 if there is no such film.
+        width: u32,
+        height: u32,
+        /// Clockwise, in quarters.
+        turns: u8,
+    }
+
     struct RecorderItem {
         recording: bool,
         duration_ms: u32,
@@ -403,6 +414,17 @@ mod ffi {
         fn seek_voice(self: &Core, position_ms: u32);
         fn stop_voice(self: &Core);
         fn read_voice(self: &Core, account: &str, local_id: i64) -> u64;
+        /// The request names the film afterwards, and `progress` tells how much of it is here.
+        fn open_film(self: &Core, account: &str, url: &str, silent: bool) -> u64;
+        /// To be called once it is there. It is halted at its first picture.
+        fn show_film(self: &Core, film: u64) -> bool;
+        fn film_state(self: &Core, film: u64) -> FilmItem;
+        /// The picture to be seen now, or none if it is still the last one.
+        fn take_film_picture(self: &Core, film: u64) -> PictureItem;
+        fn play_film(self: &Core, film: u64);
+        fn pause_film(self: &Core, film: u64);
+        fn seek_film(self: &Core, film: u64, position_ms: u32);
+        fn close_film(self: &Core, film: u64);
         fn start_recording(self: &Core) -> u64;
         fn recording_state(self: &Core) -> RecorderItem;
         fn cancel_recording(self: &Core);
@@ -801,6 +823,60 @@ impl Core {
 
     fn stop_voice(&self) {
         guard(|| self.engine.stop_voice());
+    }
+
+    fn open_film(&self, account: &str, url: &str, silent: bool) -> RequestId {
+        self.account_command(account, |engine, account| {
+            engine.open_film(account, url, silent)
+        })
+    }
+
+    fn show_film(&self, film: RequestId) -> bool {
+        guard(|| self.engine.show_film(film)).unwrap_or_default()
+    }
+
+    fn film_state(&self, film: RequestId) -> ffi::FilmItem {
+        let state = guard(|| self.engine.film(film).map(|film| film.state()));
+        let state = state.flatten().unwrap_or_default();
+        ffi::FilmItem {
+            playing: state.playing,
+            position_ms: state.position_ms,
+            duration_ms: state.duration_ms,
+            width: state.width,
+            height: state.height,
+            turns: state.turns,
+        }
+    }
+
+    fn take_film_picture(&self, film: RequestId) -> ffi::PictureItem {
+        let picture = guard(|| self.engine.film(film)?.take_picture()).flatten();
+        let (width, height, pixels) =
+            picture.map_or_else(Default::default, |p| (p.width, p.height, p.pixels));
+        ffi::PictureItem {
+            width,
+            height,
+            pixels,
+        }
+    }
+
+    fn play_film(&self, film: RequestId) {
+        guard(|| self.engine.film(film).inspect(|film| film.play()));
+    }
+
+    fn pause_film(&self, film: RequestId) {
+        guard(|| self.engine.film(film).inspect(|film| film.pause()));
+    }
+
+    fn seek_film(&self, film: RequestId, position_ms: u32) {
+        guard(|| {
+            self.engine
+                .film(film)
+                .inspect(|film| film.seek(position_ms))
+        });
+    }
+
+    fn close_film(&self, film: RequestId) {
+        guard(|| self.engine.close_film(film));
     }
 
     fn start_recording(&self) -> RequestId {

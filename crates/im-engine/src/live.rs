@@ -8,7 +8,7 @@ use im_auth::{
     new_identity,
 };
 use im_chat::BankCard;
-use im_codec::{Player, Recorder, Sound};
+use im_codec::{Film, Output, Player, Recorder, Sound};
 use im_media::{Frame, LocalFile, Picture};
 use im_model::{
     AccountId, Attachment, Contact, Content, ConversationId, ConversationKind, ConversationSummary,
@@ -55,6 +55,8 @@ struct Shared {
     /// For all accounts, since there is one pair of ears.
     player: Player,
     recorder: Recorder,
+    /// Those that are being watched, by the request that opened them.
+    films: Mutex<HashMap<RequestId, Arc<Film>>>,
 }
 
 struct Wanted {
@@ -99,6 +101,7 @@ pub(crate) enum Fetched {
     Peaks(Vec<u8>),
     /// With a picture of its code, or nothing.
     BankCard(BankCard, Vec<u8>),
+    Film(Film),
 }
 
 pub(crate) enum Reminding {
@@ -135,6 +138,7 @@ impl Live {
             wanted: Mutex::default(),
             player,
             recorder,
+            films: Mutex::default(),
         });
         for entry in entries {
             if let Some(id) = entry.id() {
@@ -686,6 +690,48 @@ impl Live {
             })
         };
         self.spawn(async move { shared.failed(request, send().await) });
+    }
+
+    pub(crate) fn open_film(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        url: &str,
+        silent: bool,
+    ) {
+        let url = url.to_owned();
+        self.start_job(request, account, async move |shared, account| {
+            let media = account.media().ok_or(ErrorCode::Unavailable)?;
+            let progress = |done, all| shared.progressed(request, done, all);
+            let bytes = media.film(url, progress).await?;
+            let sound = if silent {
+                Output::Nowhere
+            } else {
+                shared.config.sound
+            };
+            let opened = spawn_blocking(move || Film::open(bytes, sound)).await;
+            let film = opened.map_err(|_| ErrorCode::Internal)?;
+            film.map(Fetched::Film).map_err(|_| ErrorCode::Rejected)
+        });
+    }
+
+    pub(crate) fn show_film(&self, request: RequestId) -> bool {
+        let Some(Fetched::Film(film)) = self.take_result(request) else {
+            return false;
+        };
+        lock(&self.shared.films).insert(request, Arc::new(film));
+        true
+    }
+
+    pub(crate) fn film(&self, request: RequestId) -> Option<Arc<Film>> {
+        lock(&self.shared.films).get(&request).cloned()
+    }
+
+    pub(crate) fn close_film(&self, request: RequestId) {
+        self.cancel(request);
+        // Its thread ends outside the lock.
+        let closed = lock(&self.shared.films).remove(&request);
+        drop(closed);
     }
 
     pub(crate) fn read_voice(&self, request: RequestId, account: &AccountId, local_id: i64) {

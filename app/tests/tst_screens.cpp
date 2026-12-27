@@ -1032,6 +1032,56 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void aFilmIsWatched()
+    {
+        World world;
+        QVERIFY(world.open());
+        world.core->tellFakeServer(u"send film"_s, QStringLiteral(TEST_DATA "/film.mp4"));
+        QTRY_COMPARE(world.messages.rowCount(), 2);
+        const QQuickItem *list = world.find(u"messageList"_s);
+        const auto openIt = [&] {
+            QTest::mouseClick(&world.view, Qt::LeftButton, {}, list->mapToScene({140, list->height() - 70}).toPoint());
+        };
+        QTest::qWait(100);
+        world.picture(u"film-bubble"_s);
+        openIt();
+        QTRY_VERIFY(world.find(u"film"_s));
+        const QQuickItem *film = world.find(u"film"_s);
+        QTRY_VERIFY(film->property("playing").toBool());
+        QCOMPARE(film->property("size").toSize(), QSize(160, 90));
+        QTRY_VERIFY(film->property("place").toDouble() > 0.2);
+        QVERIFY(world.click(u"playFilm"_s));
+        QTRY_VERIFY(!film->property("playing").toBool());
+        world.picture(u"film"_s);
+        // The pattern has colours, so the picture is really there.
+        const QImage seen = world.view.grabWindow();
+        const QPoint middle = film->mapToScene({film->width() / 2, film->height() / 4}).toPoint();
+        QVERIFY(seen.pixelColor(middle * seen.devicePixelRatio()).saturation() > 100);
+        world.press(Qt::Key_Left);
+        QTRY_COMPARE(film->property("place").toDouble(), 0.0);
+        world.press(Qt::Key_Space);
+        QTRY_VERIFY(film->property("playing").toBool());
+        QTRY_VERIFY(!film->property("playing").toBool()); // It ends by itself.
+        world.press(Qt::Key_Escape);
+        QTRY_VERIFY(!world.find(u"film"_s));
+
+        world.core->tellFakeServer(u"send film"_s, QStringLiteral(TEST_DATA "/moving.gif"));
+        QTRY_VERIFY(world.find(u"moving"_s));
+        QTRY_VERIFY(world.find(u"moving"_s)->property("playing").toBool());
+        // It is half a second long, and goes on.
+        QTest::qWait(900);
+        QVERIFY(world.find(u"moving"_s)->property("playing").toBool());
+        world.picture(u"moving"_s);
+
+        world.core->tellFakeServer(u"send film"_s, QStringLiteral(TEST_DATA "/tone.aac"));
+        QTRY_COMPARE(world.messages.rowCount(), 4);
+        QTest::qWait(100);
+        openIt();
+        QTRY_COMPARE(world.text(u"filmStatus"_s), u"Không phát được video này ở đây."_s);
+        QVERIFY(world.click(u"closeFilm"_s));
+        QCOMPARE(world.warnings, QStringList());
+    }
+
     void messagesArePassedOnToOthers()
     {
         World world;

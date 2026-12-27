@@ -348,6 +348,12 @@ Rectangle {
                     viewer.active = viewer.start >= 0;
                 }
                 onFileChosen: localId => view.messages.saveFile(localId)
+                onFilmChosen: (localId, url) => {
+                    voicePlayer.stop();
+                    filmViewer.localId = localId;
+                    filmViewer.url = url;
+                    filmViewer.active = true;
+                }
                 onStopChosen: localId => view.messages.stopSending(localId)
                 onCheckChosen: localId => {
                     checkQuestion.localId = localId;
@@ -442,6 +448,20 @@ Rectangle {
                     }
                 }
             ]
+        }
+    }
+    Loader {
+        id: filmViewer
+        property var localId
+        property string url
+        active: false
+        sourceComponent: FilmViewer {
+            messages: view.messages
+            url: filmViewer.url
+            localId: filmViewer.localId
+            visible: true
+            onClosed: filmViewer.active = false
+            onSaveChosen: view.messages.saveFile(filmViewer.localId)
         }
     }
     Loader {

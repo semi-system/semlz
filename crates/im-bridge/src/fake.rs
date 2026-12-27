@@ -133,6 +133,17 @@ pub(crate) fn tell(server: &TestServer, action: &str, argument: &str) {
             server.remind_elsewhere(ME, FRIEND, title, start.parse().expect("a number"));
         }
         // `<path of a recording>`
+        "send film" => {
+            let bytes = std::fs::read(argument).expect("the film");
+            // What was at an address before is kept, so every film needs its own.
+            let name = argument.rsplit('/').next().unwrap_or_default();
+            let url = server.put_file(name, bytes);
+            let params = json!({"duration": 2000, "width": 160, "height": 90}).to_string();
+            let content = json!({"href": url, "thumb": "", "params": params});
+            let moves = argument.ends_with(".gif");
+            let kind = if moves { "chat.gif" } else { "chat.video.msg" };
+            server.push_other(ME, FRIEND, kind, content);
+        }
         "send voice" => {
             let bytes = std::fs::read(argument).expect("a recording");
             let url = server.put_file("voice.aac", bytes);

@@ -42,6 +42,7 @@ public:
 
     // Plays it, or pauses it if it is playing.
     Q_INVOKABLE void toggle(const QString &url);
+    Q_INVOKABLE void stop() { forget(); }
     Q_INVOKABLE void seek(double place);
     // Numbers from 0 to 1. Empty until it was played once.
     Q_INVOKABLE QVariantList peaksOf(const QString &url) const { return m_peaks.value(url); }

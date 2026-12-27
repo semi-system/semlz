@@ -187,51 +187,102 @@ impl Player {
         if self.output == Output::Nowhere {
             return Ok(Device::Clock(Instant::now()));
         }
-        let unavailable = |error: cpal::Error| {
-            log::info!("no sound: {error}");
-            Unavailable
+        let tape = Tape {
+            track: self.track.clone(),
+            rate: default_rate(self.output).ok_or(Unavailable)?,
         };
-        let device = cpal::default_host()
-            .default_output_device()
-            .ok_or(Unavailable)?;
-        let config = device.default_output_config().map_err(unavailable)?;
-        let format = config.sample_format();
-        let config = StreamConfig::from(config);
-        let track = self.track.clone();
-        let stream = match format {
-            SampleFormat::F32 => stream::<f32>(&device, config, track),
-            SampleFormat::I16 => stream::<i16>(&device, config, track),
-            SampleFormat::I32 => stream::<i32>(&device, config, track),
-            SampleFormat::U16 => stream::<u16>(&device, config, track),
-            SampleFormat::U8 => stream::<u8>(&device, config, track),
-            other => {
-                log::info!("no sound: the device wants {other}");
-                return Err(Unavailable);
-            }
-        };
-        let stream = stream.map_err(unavailable)?;
-        stream.play().map_err(unavailable)?;
-        Ok(Device::Stream(stream))
+        open_output(self.output, Arc::new(tape)).map(Device::Stream)
     }
+}
+
+/// What a [`Player`] lets the device hear.
+struct Tape {
+    track: Arc<Mutex<Option<Track>>>,
+    rate: u32,
+}
+
+impl Mixer for Tape {
+    fn mix(&self, pairs: &mut [(f32, f32)]) {
+        // The other side only holds this for an instant.
+        if let Some(track) = lock(&self.track).as_mut() {
+            for pair in pairs {
+                track.fill(self.rate, |sample| *pair = (sample, sample));
+            }
+        }
+    }
+}
+
+/// Something that can be heard.
+pub(crate) trait Mixer: Send + Sync + 'static {
+    /// Writes what is heard next, left and right, into the pairs, which are silent before.
+    fn mix(&self, pairs: &mut [(f32, f32)]);
+}
+
+/// Samples per second of the loudspeaker, if there is one.
+pub(crate) fn default_rate(output: Output) -> Option<u32> {
+    if output == Output::Nowhere {
+        return None;
+    }
+    let device = cpal::default_host().default_output_device()?;
+    Some(device.default_output_config().ok()?.sample_rate())
+}
+
+/// Lets it be heard until the stream is dropped.
+pub(crate) fn open_output(output: Output, mixer: Arc<dyn Mixer>) -> Result<Stream, Unavailable> {
+    if output == Output::Nowhere {
+        return Err(Unavailable);
+    }
+    let unavailable = |error: cpal::Error| {
+        log::info!("no sound: {error}");
+        Unavailable
+    };
+    let device = cpal::default_host()
+        .default_output_device()
+        .ok_or(Unavailable)?;
+    let config = device.default_output_config().map_err(unavailable)?;
+    let format = config.sample_format();
+    let config = StreamConfig::from(config);
+    let stream = match format {
+        SampleFormat::F32 => stream::<f32>(&device, config, mixer),
+        SampleFormat::I16 => stream::<i16>(&device, config, mixer),
+        SampleFormat::I32 => stream::<i32>(&device, config, mixer),
+        SampleFormat::U16 => stream::<u16>(&device, config, mixer),
+        SampleFormat::U8 => stream::<u8>(&device, config, mixer),
+        other => {
+            log::info!("no sound: the device wants {other}");
+            return Err(Unavailable);
+        }
+    };
+    let stream = stream.map_err(unavailable)?;
+    stream.play().map_err(unavailable)?;
+    Ok(stream)
 }
 
 fn stream<T: SizedSample + FromSample<f32>>(
     device: &cpal::Device,
     config: StreamConfig,
-    track: Arc<Mutex<Option<Track>>>,
+    mixer: Arc<dyn Mixer>,
 ) -> Result<Stream, cpal::Error> {
-    let (rate, channels) = (config.sample_rate, usize::from(config.channels.max(1)));
+    let channels = usize::from(config.channels.max(1));
+    // Pairs are written into this first, so that the mixer need not know what the device takes.
+    let mut pairs: Vec<(f32, f32)> = Vec::new();
     device.build_output_stream(
         config,
         move |out: &mut [T], _: &cpal::OutputCallbackInfo| {
-            // The other side only holds this for an instant.
-            let mut track = lock(&track);
-            for frame in out.chunks_mut(channels) {
-                match track.as_mut() {
-                    Some(track) => {
-                        track.fill(rate, |sample| frame.fill(T::from_sample(sample)));
-                    }
-                    None => frame.fill(T::from_sample(0.0)),
+            pairs.clear();
+            pairs.resize(out.len() / channels, (0.0, 0.0));
+            mixer.mix(&mut pairs);
+            for (frame, (left, right)) in out.chunks_mut(channels).zip(&pairs) {
+                if let [one] = frame {
+                    *one = T::from_sample(f32::midpoint(*left, *right));
+                    continue;
+                }
+                for (channel, sample) in frame.iter_mut().enumerate() {
+                    *sample = T::from_sample(match channel {
+                        0 => *left,
+                        1 => *right,
+                        _ => 0.0,
+                    });
                 }
             }
         },

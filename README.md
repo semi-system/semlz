@@ -11,13 +11,15 @@ The project is under development, and nothing has been released yet.
 
 - Signing in with a QR code or a phone number, with several accounts at once
 - Conversations and groups: text, pictures, files, stickers, replies, mentions, reactions, recalling
-- Listening to voice messages and turning them into text; contact cards, places and bank accounts; making reminders
+- Voice messages: recording, listening, and turning them into text; videos and GIFs inside the application
+- Passing messages on; contact cards, places and bank accounts; making reminders
+- An interface in English or Vietnamese, or in a language of your own
 - Received, seen and typing; what others learn can be switched off
 - Seeing what a recalled message said, if it had reached this computer
 - Search that ignores accents, pins, labels, silenced conversations
 - Staying in the system tray; light and dark
 
-Not yet: sending voice messages, playing videos inside the application, calls, managing groups, syncing history from the phone, end-to-end encrypted
+Not yet: calls, managing groups, syncing history from the phone, end-to-end encrypted
 conversations.
 
 ## Privacy
