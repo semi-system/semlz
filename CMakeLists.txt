@@ -115,6 +115,7 @@ qt_add_library(app_models STATIC
   app/models/AppLock.cpp app/models/AppLock.h
   app/models/AccountController.cpp app/models/AccountController.h
   app/models/Board.cpp app/models/Board.h
+  app/models/CallController.cpp app/models/CallController.h
   app/models/ContactModel.cpp app/models/ContactModel.h
   app/models/ContentText.cpp app/models/ContentText.h
   app/models/ConversationModel.cpp app/models/ConversationModel.h
@@ -150,7 +151,7 @@ target_link_libraries(app_models PUBLIC app_core Qt6::Gui Qt6::Qml Qt6::Quick)
 
 set_source_files_properties(app/ui/Theme.qml app/ui/Words.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set(qml_files)
-foreach(file ActionButton Avatar Badge BankCard ChatView Composer ContactList CutView ConversationList ConversationMenu FileCard FilmViewer FormatBar DetailsPanel HiddenDoor HiddenPinDialog HistoryCard Icon LabelsDialog LanguageButton ListTabs LockScreen OwnProfileDialog PasscodeDialog NoteDialog PersonCard PollCard PollDialog IconButton Login Main MentionList MenuList
+foreach(file ActionButton Avatar Badge BankCard CallPanel CallWindow ChatView Composer ContactList CutView ConversationList ConversationMenu FileCard FilmViewer FormatBar DetailsPanel HiddenDoor HiddenPinDialog HistoryCard Icon LabelsDialog LanguageButton ListTabs LockScreen OwnProfileDialog PasscodeDialog NoteDialog PersonCard PollCard PollDialog IconButton Login Main MentionList MenuList
              MessageList MessageMenu MovingSticker Notice PictureGrid PictureViewer PopupMenu Question QuickDialog QuickList Rail RecipientDialog ReactionPill ReminderCard ReminderDialog ReminderStrip RequestList Root ScreenCutter SearchResults Segmented SendDialog SendingRing SettingRow SettingsView Skeleton StatusBanner SureButton StickerPanel TextInputField
              RecordingBar OverlayButton Theme TickBox Toast ToggleSwitch UpdateCard VoiceCard Words)
   set_source_files_properties(app/ui/${file}.qml PROPERTIES QT_RESOURCE_ALIAS ${file}.qml)

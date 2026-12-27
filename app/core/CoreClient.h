@@ -67,6 +67,21 @@ struct VoiceState
     quint32 duration = 0;
 };
 
+// The same steps as in CallController. None if there is no call.
+struct CallRow
+{
+    QString account;
+    QString person;
+    bool incoming = false;
+    int step = 0;
+    qint64 talked = 0; // in ms
+    bool muted = false;
+    bool weak = false;
+    int level = 0; // from 0 to 255
+
+    bool operator==(const CallRow &) const = default;
+};
+
 // A prepared text, and the word that finds it.
 struct QuickMessage
 {
@@ -438,6 +453,15 @@ public:
     quint64 setLabel(const QString &account, const QString &conversationKey, qint64 label);
     // Lets the others know that we are writing. Not to be called at every letter.
     quint64 tellTyping(const QString &account, const QString &conversationKey);
+    // Done as soon as it has begun. `call` tells how it goes on, and `callChanged` when.
+    quint64 startCall(const QString &account, const QString &person);
+    CallRow call() const;
+    void acceptCall();
+    // Also gives up or declines.
+    void hangUpCall();
+    void muteCall(bool muted);
+    // Forgets one that is over.
+    void dismissCall();
     // All three are collected with takeQuickMessages. A new one if `id` is 0.
     quint64 loadQuickMessages(const QString &account);
     quint64 saveQuickMessage(const QString &account, const QuickMessage &message);

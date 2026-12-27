@@ -13,11 +13,13 @@ use im_codec::{Output, SPEECH_FRAME, Speech, SpeechDecoder, SpeechEncoder, Talk}
 use im_model::{AccountId, ErrorCode};
 use im_transport::{AuthorizedSession, HttpClient};
 use tokio::net::UdpSocket;
+use tokio::runtime::Handle;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::task::spawn_blocking;
 use tokio::time::{Interval, MissedTickBehavior, interval, sleep_until, timeout};
 
 use crate::account::Account;
+use crate::bell::{Bell, Ring};
 use crate::{Change, ChangeSet};
 
 /// Longer than the service lets it ring anywhere.
@@ -104,15 +106,24 @@ pub(crate) struct Calls {
     /// For tests: everything for a relay goes there.
     through: Option<SocketAddr>,
     active: Mutex<Option<Active>>,
+    bell: Bell,
+    runtime: Handle,
 }
 
 impl Calls {
-    pub(crate) fn new(changes: Arc<ChangeSet>, sound: Output, through: Option<SocketAddr>) -> Self {
+    pub(crate) fn new(
+        changes: Arc<ChangeSet>,
+        sound: Output,
+        through: Option<SocketAddr>,
+        runtime: Handle,
+    ) -> Self {
         Self {
             changes,
             sound,
             through,
             active: Mutex::default(),
+            bell: Bell::new(sound),
+            runtime,
         }
     }
 
@@ -128,11 +139,12 @@ impl Calls {
     }
 
     /// Forgets the last one.
-    pub(crate) fn dismiss(&self) {
+    pub(crate) fn dismiss(self: &Arc<Self>) {
         let mut active = self.lock();
         if active.as_ref().is_some_and(Active::is_over) {
             *active = None;
             drop(active);
+            self.ring();
             self.changes.mark(Change::Call);
         }
     }
@@ -223,7 +235,7 @@ impl Calls {
 
     /// `None` if there is one already.
     fn begin(
-        &self,
+        self: &Arc<Self>,
         account: AccountId,
         person: &str,
         incoming: bool,
@@ -254,28 +266,54 @@ impl Calls {
             call,
         });
         drop(active);
+        self.ring();
         self.changes.mark(Change::Call);
         Some(taken)
     }
 
     /// Tells the interface if anything but the level is different.
-    fn change(&self, change: impl FnOnce(&mut Active)) {
-        let mut active = self.lock();
-        let Some(active) = active.as_mut() else {
-            return;
-        };
-        let before = CallState {
+    fn change(self: &Arc<Self>, change: impl FnOnce(&mut Active)) {
+        let quiet = |state: &CallState| CallState {
             level: 0,
-            ..active.state.clone()
+            ..state.clone()
         };
-        change(active);
-        if before
-            != (CallState {
-                level: 0,
-                ..active.state.clone()
-            })
-        {
+        let (before, after) = {
+            let mut active = self.lock();
+            let Some(active) = active.as_mut() else {
+                return;
+            };
+            let before = quiet(&active.state);
+            change(active);
+            (before, quiet(&active.state))
+        };
+        if before.step != after.step {
+            self.ring();
+        }
+        if before != after {
             self.changes.mark(Change::Call);
+        }
+    }
+
+    /// Lets one hear what is going on. Opening the loudspeaker may take a moment, and nobody waits for it.
+    fn ring(self: &Arc<Self>) {
+        let calls = self.clone();
+        // Several of these may overtake each other, so each looks for itself how things are.
+        self.runtime
+            .spawn_blocking(move || calls.bell.ring(|| calls.wanted_ring()));
+    }
+
+    fn wanted_ring(&self) -> Option<Ring> {
+        let active = self.lock();
+        let state = &active.as_ref()?.state;
+        match state.step {
+            CallStep::Ringing if state.incoming => Some(Ring::Here),
+            CallStep::Ringing => Some(Ring::There),
+            CallStep::Over(CallEnd::Declined | CallEnd::NoAnswer | CallEnd::Refused)
+                if !state.incoming =>
+            {
+                Some(Ring::Busy)
+            }
+            _ => None,
         }
     }
 
@@ -392,7 +430,10 @@ impl Course {
                 order = self.orders.recv() => match order {
                     None | Some(Order::HangUp) => break CallEnd::GivenUp,
                     Some(Order::Mute(muted)) => self.change(|active| active.state.muted = muted),
-                    Some(Order::News(CallNews::Rings(_))) => self.step(CallStep::Ringing),
+                    Some(Order::News(CallNews::Rings(_))) => {
+                        log::info!("call: it rings");
+                        self.step(CallStep::Ringing);
+                    }
                     Some(Order::News(CallNews::Accepted { relay, .. })) => {
                         way.choose(relay);
                         // Nothing is lost if this is: they notice when they hear us.
@@ -466,6 +507,7 @@ impl Course {
 
     async fn talk(&mut self, speech: Speech, mut way: Way, call: u32) -> CallEnd {
         self.step(CallStep::Connecting);
+        log::info!("call: picked up");
         let end = self.converse(speech, &mut way).await;
         // Whoever has hung up needs not be told.
         if end != Ending::Theirs {
@@ -499,6 +541,7 @@ impl Course {
         let mut reports = every(REPORT_EVERY);
         let mut pings = every(PING_EVERY);
         let mut heard = Instant::now();
+        log::info!("call: the devices are open");
         loop {
             tokio::select! {
                 order = self.orders.recv() => match order {
@@ -526,7 +569,14 @@ impl Course {
                         active.state.weak = weak && active.since.is_some();
                     });
                 }
-                _ = reports.tick() => way.send(relay::report, &lines.report()).await,
+                _ = reports.tick() => {
+                    way.send(relay::report, &lines.report()).await;
+                    let (_, sent, _) = lines.sender.sent();
+                    log::info!(
+                        "call: {sent} packets sent, {} got, {} reports got, {} asked for again, {} of 256 lost, {} ms late, {} unknown",
+                        lines.sounds, lines.reports, lines.again, lines.lost, lines.queue.delay_ms(), way.unknown
+                    );
+                }
                 packet = way.receive() => {
                     let was_sound = match packet {
                         Received::Media(packet) => lines.take(&packet),
@@ -602,6 +652,11 @@ struct Lines {
     received: rtcp::Received,
     since: Instant,
     is_weak: bool,
+    /// For the log: what has come, what they wanted again, and how much of ours they miss.
+    sounds: u32,
+    reports: u32,
+    again: u32,
+    lost: u8,
 }
 
 impl Lines {
@@ -621,6 +676,10 @@ impl Lines {
             received: rtcp::Received::default(),
             since: Instant::now(),
             is_weak: false,
+            sounds: 0,
+            reports: 0,
+            again: 0,
+            lost: 0,
         }
     }
 
@@ -656,6 +715,7 @@ impl Lines {
         self.received
             .note(packet.source, packet.sequence, packet.timestamp, now);
         self.queue.put(packet.sequence, packet.payload.to_vec());
+        self.sounds += 1;
         true
     }
 
@@ -666,11 +726,14 @@ impl Lines {
     /// Returns the packets that they want again.
     fn read_report(&mut self, packet: &[u8]) -> Vec<Vec<u8>> {
         let told = rtcp::read(packet, self.sender.source());
+        self.reports += 1;
+        self.again += u32::try_from(told.wanted.len()).unwrap_or(0);
         if let Some(sent_at) = told.sent_at {
             self.received.heard(sent_at, now());
         }
         if let Some(lost) = told.lost {
             self.is_weak = lost >= WEAK_LOSS;
+            self.lost = lost;
             let percent = u8::try_from(u32::from(lost) * 100 / 256).unwrap_or(100);
             self.encoder.expect_loss(percent);
         }
@@ -705,6 +768,8 @@ struct Way {
     tokens: Vec<Option<u32>>,
     reached: Vec<Reach>,
     buffer: Box<[u8; 2048]>,
+    /// How many packets came that make no sense to us.
+    unknown: u32,
 }
 
 impl Way {
@@ -726,6 +791,7 @@ impl Way {
             tokens: vec![None; count],
             reached: vec![Reach::default(); count],
             buffer: Box::new([0; 2048]),
+            unknown: 0,
         };
         let begun = Instant::now();
         let mut asked = 0;
@@ -753,6 +819,11 @@ impl Way {
                 ms => ms,
             })?;
         way.take(nearest);
+        let known = way.tokens.iter().flatten().count();
+        log::info!(
+            "call: {known} of {count} relays let us in, the nearest after {} ms",
+            way.reached[nearest].ms
+        );
         Some(way)
     }
 
@@ -870,12 +941,45 @@ impl Way {
         match relay::read(&self.buffer[..length]).filter(|_| is_ours) {
             Some(FromRelay::Media(packet)) => Received::Media(packet.to_vec()),
             Some(FromRelay::Report(packet)) => Received::Report(packet.to_vec()),
-            _ => Received::Nothing,
+            Some(_) => Received::Nothing,
+            None => {
+                self.unknown += 1;
+                Received::Nothing
+            }
         }
     }
 
     async fn leave(&self) {
         self.send_to(&relay::hang_up(&self.parties()), self.relay.sound)
             .await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct NoWaker;
+
+    impl crate::Waker for NoWaker {
+        fn wake(&self) {}
+    }
+
+    #[test]
+    fn whatever_overtakes_what_it_stops_ringing_in_the_end() {
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let changes = Arc::new(ChangeSet::new(Arc::new(NoWaker)));
+        let calls = Calls::new(changes, Output::Nowhere, None, runtime.handle().clone());
+        let calls = Arc::new(calls);
+        for _ in 0..200 {
+            let _orders = calls
+                .begin(AccountId::random(), "1", true, Some(1))
+                .unwrap();
+            calls.change(|active| active.state.step = CallStep::Connecting);
+            calls.change(|active| active.state.step = CallStep::Over(CallEnd::HungUp));
+        }
+        // Every one of them has had its turn.
+        drop(runtime);
+        assert_eq!(calls.bell.now(), None);
     }
 }

@@ -96,6 +96,24 @@ pub(crate) fn tell(server: &TestServer, action: &str, argument: &str) {
             let link = format!("https://zalo.me/g/{part}");
             server.offer_group(ME, &link, "9000007", name, part.starts_with("wait"));
         }
+        // Somebody calls: `<id of a friend>`, and what happens to the call: `<act>:<number>:<status>`.
+        "call" => server.call(ME, argument, 9),
+        "call act" => {
+            let mut parts = argument.split(':');
+            let act = parts.next().expect("an act");
+            let mut number = || {
+                parts
+                    .next()
+                    .and_then(|part| part.parse::<i64>().ok())
+                    .unwrap_or(0)
+            };
+            let (call, status) = (number(), number());
+            server.tell_of_call(
+                ME,
+                act,
+                &serde_json::json!({"callId": call, "status": status}),
+            );
+        }
         // `<version>`, with something that calls itself an installer
         "publish" => {
             let name = format!("Semlz-{argument}-test-setup");

@@ -1,5 +1,6 @@
 #include "AccountController.h"
 #include "AppLock.h"
+#include "CallController.h"
 #include "ContactModel.h"
 #include "ConversationModel.h"
 #include "LoginController.h"
@@ -42,12 +43,13 @@ class ScreensTest : public QObject
         ContactModel contacts;
         ConversationModel conversations;
         MessageModel messages;
+        CallController call;
         QQuickView view;
         QStringList warnings;
 
         explicit World(const QString &folder = {})
             : core(CoreClient::fake(folder.isEmpty() ? ownFolder.path() : folder)), appLock(core.get()), accounts(core.get()),
-              login(core.get()), contacts(core.get()), conversations(core.get()), messages(core.get())
+              login(core.get()), contacts(core.get()), conversations(core.get()), messages(core.get()), call(core.get())
         {
             const auto showCurrent = [this] {
                 contacts.setAccount(accounts.current());
@@ -66,7 +68,8 @@ class ScreensTest : public QObject
                                        {u"login"_s, QVariant::fromValue(&login)},
                                        {u"contacts"_s, QVariant::fromValue(&contacts)},
                                        {u"conversations"_s, QVariant::fromValue(&conversations)},
-                                       {u"messages"_s, QVariant::fromValue(&messages)}});
+                                       {u"messages"_s, QVariant::fromValue(&messages)},
+                                       {u"call"_s, QVariant::fromValue(&call)}});
             view.setResizeMode(QQuickView::SizeRootObjectToView);
             view.resize(1100, 740);
             view.loadFromModule("App", "Root");
@@ -902,6 +905,68 @@ private slots:
         QVERIFY(world.click(u"sure remove quick camon"_s));
         QVERIFY(world.click(u"yes remove quick camon"_s));
         QTRY_VERIFY(!world.find(u"quick entry camon"_s));
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void aFriendIsCalled()
+    {
+        World world;
+        QVERIFY(world.open());
+        // The window of a call is another one. Here is what is in it.
+        QQuickView window;
+        window.engine()->addImageProvider(u"media"_s, new PictureProvider(world.core.get()));
+        window.setInitialProperties({{u"call"_s, QVariant::fromValue(&world.call)}});
+        window.loadFromModule("App", "CallPanel");
+        window.engine()->singletonInstance<QObject *>("App", "Theme")->setProperty("choice", u"dark"_s);
+        window.show();
+        const auto in = [&](const QString &name) { return window.rootObject()->findChild<QQuickItem *>(name); };
+        const auto text = [&](const QString &name) { return in(name)->property("text").toString(); };
+        const auto press = [&](const QString &name) {
+            const QQuickItem *button = in(name);
+            QTest::mouseClick(&window, Qt::LeftButton, {}, button->mapToScene({30, 30}).toPoint());
+        };
+        const auto picture = [&](const QString &name) {
+            if (const QString target = qEnvironmentVariable("SCREENSHOTS"); !target.isEmpty())
+                window.grabWindow().save(QDir(target).filePath(name + u".png"_s));
+        };
+
+        QVERIFY(world.find(u"startCall"_s)->isEnabled());
+        world.picture(u"call-button"_s);
+        QVERIFY(world.click(u"startCall"_s));
+        QTRY_COMPARE(world.call.step(), CallController::Ringing);
+        QCOMPARE(text(u"callName"_s), u"Đỗ Ngọc Ánh"_s);
+        QCOMPARE(text(u"callStatus"_s), u"Đang đổ chuông…"_s);
+        QVERIFY(!world.find(u"startCall"_s)->isEnabled());
+        QVERIFY(!in(u"callAccept"_s)->isVisible());
+        picture(u"call-ringing"_s);
+        world.core->tellFakeServer(u"call act"_s, u"answer:4711:0"_s);
+        QTRY_COMPARE(world.call.step(), CallController::Talking);
+        QTRY_COMPARE(text(u"callStatus"_s), u"00:01"_s);
+        QVERIFY(world.call.level() > 0);
+        picture(u"call-talking"_s);
+        press(u"callMute"_s);
+        QTRY_VERIFY(world.call.muted());
+        QTRY_COMPARE(world.call.level(), 0.0);
+        press(u"callEnd"_s);
+        QTRY_COMPARE(world.call.step(), CallController::HungUp);
+        QVERIFY(text(u"callStatus"_s).startsWith(u"Đã kết thúc · 00:0"_s));
+        picture(u"call-over"_s);
+        QTRY_VERIFY(!world.call.active()); // It goes away by itself.
+
+        world.core->tellFakeServer(u"call"_s, u"1000003"_s);
+        QTRY_COMPARE(world.call.step(), CallController::Ringing);
+        QTRY_COMPARE(text(u"callName"_s), u"Lê Phượng"_s);
+        QCOMPARE(text(u"callStatus"_s), u"đang gọi cho bạn"_s);
+        picture(u"call-incoming"_s);
+        world.call.setDiscreet(true);
+        QCOMPARE(text(u"callName"_s), u"Có người"_s);
+        world.call.setDiscreet(false);
+        press(u"callAccept"_s);
+        QTRY_COMPARE(world.call.step(), CallController::Talking);
+        world.core->tellFakeServer(u"call act"_s, u"end_call:9:0"_s);
+        QTRY_COMPARE(world.call.step(), CallController::HungUp);
+        world.messages.setConversationKey(u"g:9000001"_s);
+        QTRY_VERIFY(!world.find(u"startCall"_s));
         QCOMPARE(world.warnings, QStringList());
     }
 

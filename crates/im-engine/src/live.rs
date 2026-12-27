@@ -191,7 +191,12 @@ impl Live {
         let entries = registry.entries().to_vec();
         let player = Player::new(config.sound);
         let recorder = Recorder::new(config.sound);
-        let calls = Calls::new(changes.clone(), config.sound, config.relay);
+        let calls = Calls::new(
+            changes.clone(),
+            config.sound,
+            config.relay,
+            runtime.handle().clone(),
+        );
         let shared = Arc::new(Shared {
             config,
             changes,
@@ -860,7 +865,7 @@ impl Live {
         });
     }
 
-    pub(crate) fn calls(&self) -> &Calls {
+    pub(crate) fn calls(&self) -> &Arc<Calls> {
         &self.shared.calls
     }
 

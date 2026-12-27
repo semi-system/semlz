@@ -1,6 +1,7 @@
 //! Connects the feature modules and presents them to the interface.
 
 mod account;
+mod bell;
 mod calls;
 mod changes;
 mod demo;

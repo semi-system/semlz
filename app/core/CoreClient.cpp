@@ -642,6 +642,44 @@ quint64 CoreClient::loadPerson(const QString &account, const QString &id)
     return (*d->core)->load_person(Utf8(account), Utf8(id));
 }
 
+quint64 CoreClient::startCall(const QString &account, const QString &person)
+{
+    return (*d->core)->start_call(Utf8(account), Utf8(person));
+}
+
+CallRow CoreClient::call() const
+{
+    const ffi::CallItem item = (*d->core)->call_state();
+    return {.account = toQt(item.account),
+            .person = toQt(item.person),
+            .incoming = item.incoming,
+            .step = int(item.step),
+            .talked = item.talked_ms,
+            .muted = item.muted,
+            .weak = item.weak,
+            .level = item.level};
+}
+
+void CoreClient::acceptCall()
+{
+    (*d->core)->accept_call();
+}
+
+void CoreClient::hangUpCall()
+{
+    (*d->core)->hang_up_call();
+}
+
+void CoreClient::muteCall(bool muted)
+{
+    (*d->core)->mute_call(muted);
+}
+
+void CoreClient::dismissCall()
+{
+    (*d->core)->dismiss_call();
+}
+
 quint64 CoreClient::loadQuickMessages(const QString &account)
 {
     return (*d->core)->load_quick_messages(Utf8(account));
