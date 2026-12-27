@@ -121,6 +121,7 @@ impl HttpClient {
     pub(crate) async fn post_piece(
         &self,
         url: Url,
+        field: &str,
         file_name: &str,
         piece: Bytes,
         credentials: &Credentials,
@@ -136,7 +137,7 @@ impl HttpClient {
             .replace('\r', "%0D")
             .replace('\n', "%0A");
         let head = format!(
-            "--{boundary}\r\nContent-Disposition: form-data; name=\"chunkContent\"; filename=\"{file_name}\"\r\n\
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"{field}\"; filename=\"{file_name}\"\r\n\
              Content-Type: application/octet-stream\r\n\r\n"
         );
         let tail = format!("\r\n--{boundary}--\r\n");

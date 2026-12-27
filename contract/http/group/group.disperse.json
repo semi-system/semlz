@@ -1,0 +1,17 @@
+{
+  "what": "Ends a group for everyone",
+  "seen": null,
+  "request": {
+    "method": "POST",
+    "params": {
+      "grid": "1000000000000000095",
+      "imei": "<text 69>"
+    },
+    "path": "/api/group/disperse",
+    "service": "group"
+  },
+  "response": "",
+  "notes": [
+    "The request is what Semlz sends to the fake server; there is no real answer yet."
+  ]
+}

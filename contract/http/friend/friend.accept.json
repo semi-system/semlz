@@ -1,0 +1,17 @@
+{
+  "what": "Accepts a request",
+  "seen": null,
+  "request": {
+    "method": "POST",
+    "params": {
+      "fid": "1000000000000000012",
+      "language": "vi"
+    },
+    "path": "/api/friend/accept",
+    "service": "friend"
+  },
+  "response": "",
+  "notes": [
+    "The request is what Semlz sends to the fake server; there is no real answer yet."
+  ]
+}

@@ -38,6 +38,15 @@ void ContactModel::setFilter(const QString &filter)
     select();
 }
 
+void ContactModel::setKind(Kind kind)
+{
+    if (kind == m_kind)
+        return;
+    m_kind = kind;
+    emit filterChanged();
+    select();
+}
+
 void ContactModel::refresh()
 {
     if (m_core)
@@ -57,6 +66,8 @@ void ContactModel::select()
     const QStringList words = Names::plain(m_filter).split(u' ', Qt::SkipEmptyParts);
     QList<ContactRow> chosen = m_all;
     chosen.removeIf([&](const ContactRow &contact) {
+        if (m_kind != Everyone && contact.key.startsWith(u"g:") != (m_kind == Groups))
+            return true;
         const QString name = Names::plain(nameText(contact.name));
         return !std::ranges::all_of(words, [&](const QString &word) { return name.contains(word); });
     });
@@ -73,6 +84,12 @@ QString ContactModel::avatarOf(const QString &key) const
 {
     const auto found = std::ranges::find(m_all, key, &ContactRow::key);
     return found == m_all.end() ? QString() : PictureProvider::source(m_account, found->avatar);
+}
+
+QString ContactModel::notesKey() const
+{
+    const auto notes = std::ranges::find_if(m_all, [](const ContactRow &row) { return isOwnNotes(row.name); });
+    return notes == m_all.end() ? QString() : notes->key;
 }
 
 QStringList ContactModel::allKeys() const

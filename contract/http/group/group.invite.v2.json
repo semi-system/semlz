@@ -1,0 +1,28 @@
+{
+  "what": "Adds people to a group",
+  "seen": null,
+  "request": {
+    "method": "POST",
+    "params": {
+      "grid": "1000000000000000095",
+      "members": [
+        "1000000000000000012"
+      ],
+      "imei": "<text 69>",
+      "memberTypes": [
+        -1
+      ],
+      "clientLang": "vi"
+    },
+    "path": "/api/group/invite/v2",
+    "service": "group"
+  },
+  "response": {
+    "errorMembers": [],
+    "error_data": {}
+  },
+  "notes": [
+    "The request is what Semlz sends to the fake server; there is no real answer yet.",
+    "`errorMembers` holds those who could not be added, and the answer is a success even then."
+  ]
+}

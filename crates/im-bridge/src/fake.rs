@@ -65,6 +65,35 @@ pub(crate) fn tell(server: &TestServer, action: &str, argument: &str) {
             let (from, text) = argument.split_once(':').unwrap_or((FRIEND, argument));
             server.push(ME, from, text);
         }
+        // `<id>:<phone number>:<name>`: known from the next question on.
+        "stranger" => {
+            let mut parts = argument.splitn(3, ':');
+            let mut part = || parts.next().expect("three parts");
+            let (id, phone, name) = (part(), part(), part());
+            server.add_stranger(ME, id, name, phone);
+        }
+        // `<id of a stranger>:<words>`
+        "ask to be friends" => {
+            let (id, words) = argument.split_once(':').expect("words");
+            server.ask_friend(ME, id, words);
+        }
+        // `<id>:<name>`: someone wants to join the group.
+        "knock" => {
+            let (id, name) = argument.split_once(':').expect("a name");
+            server.knock(ME, "9000001", id, name);
+        }
+        // `<id of the owner>[,<id of a deputy>...]` of the group
+        "hand over" => {
+            let mut people = argument.split(',');
+            let owner = people.next().expect("an owner");
+            server.set_owner(ME, "9000001", owner, &people.collect::<Vec<_>>());
+        }
+        // `<last part of a link>:<name>`; whoever wants to join has to wait if the part begins with "wait".
+        "offer group" => {
+            let (part, name) = argument.split_once(':').expect("a name");
+            let link = format!("https://zalo.me/g/{part}");
+            server.offer_group(ME, &link, "9000007", name, part.starts_with("wait"));
+        }
         // `<type>:<content as JSON>`
         "send other" => {
             let (kind, content) = argument.split_once(':').expect("a type");

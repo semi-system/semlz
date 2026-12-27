@@ -40,8 +40,8 @@ pub(crate) fn find_or_create(db: &Connection, id: &ConversationId) -> Result<i64
 pub(crate) fn upsert_people(db: &Connection, people: &[Contact]) -> Result<(), StoreError> {
     let mut update = db.prepare_cached(
         "INSERT INTO conversations (kind, remote_id, title, avatar) VALUES (?1, ?2, ?3, ?4)
-         ON CONFLICT DO UPDATE SET title = excluded.title, avatar = excluded.avatar
-         WHERE title <> excluded.title OR avatar <> excluded.avatar",
+         ON CONFLICT DO UPDATE SET title = excluded.title, avatar = excluded.avatar, listed = 1
+         WHERE title <> excluded.title OR avatar <> excluded.avatar OR listed = 0",
     )?;
     for person in people {
         let kind = kind_number(person.id.kind);
@@ -53,6 +53,19 @@ pub(crate) fn upsert_people(db: &Connection, people: &[Contact]) -> Result<(), S
         ])?;
     }
     Ok(())
+}
+
+/// These and no others are friends, or groups we are in.
+pub(crate) fn set_listed(
+    db: &Connection,
+    kind: ConversationKind,
+    people: &[Contact],
+) -> Result<(), StoreError> {
+    db.execute(
+        "UPDATE conversations SET listed = 0 WHERE kind = ?1 AND title <> '' AND listed = 1",
+        [kind_number(kind)],
+    )?;
+    upsert_people(db, people)
 }
 
 pub(crate) fn mark_read(db: &Connection, id: &ConversationId) -> Result<(), StoreError> {
@@ -166,7 +179,7 @@ pub(crate) fn labels(db: &Connection) -> Result<Vec<Label>, StoreError> {
 
 pub(crate) fn contacts(db: &Connection) -> Result<Vec<Contact>, StoreError> {
     let mut query = db.prepare_cached(
-        "SELECT kind, remote_id, title, avatar FROM conversations WHERE title <> ''",
+        "SELECT kind, remote_id, title, avatar FROM conversations WHERE title <> '' AND listed = 1",
     )?;
     let rows = query.query_map([], |row| {
         Ok(Contact {

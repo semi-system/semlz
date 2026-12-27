@@ -1,0 +1,20 @@
+{
+  "what": "Makes deputies ordinary members again",
+  "seen": null,
+  "request": {
+    "method": "GET",
+    "params": {
+      "grid": "1000000000000000095",
+      "members": [
+        "1000000000000000012"
+      ],
+      "imei": "<text 69>"
+    },
+    "path": "/api/group/admins/remove",
+    "service": "group"
+  },
+  "response": "",
+  "notes": [
+    "The request is what Semlz sends to the fake server; there is no real answer yet."
+  ]
+}

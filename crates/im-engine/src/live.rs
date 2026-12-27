@@ -9,11 +9,12 @@ use im_auth::{
 };
 use im_chat::BankCard;
 use im_codec::{Film, Output, Player, Recorder, Sound};
-use im_contacts::LabelChange;
+use im_contacts::{FriendAct, GroupAct, LabelChange};
 use im_media::{Frame, LocalFile, Picture};
 use im_model::{
     AccountId, Attachment, Contact, Content, ConversationId, ConversationKind, ConversationSummary,
-    ErrorCode, Label, MessageKind, MessageRow, Reminder, Repeat, StickerId, StickerPack,
+    ErrorCode, FriendRequests, GroupInfo, Label, MessageKind, MessageRow, Person, Reminder, Repeat,
+    StickerId, StickerPack,
 };
 use im_transport::AuthorizedSession;
 use tokio::runtime::{Builder, Runtime};
@@ -98,6 +99,7 @@ pub(crate) enum Fetched {
     Stickers(Vec<StickerId>),
     Members(Vec<Contact>),
     Hits(Vec<(ConversationId, MessageRow)>),
+    Shared(Vec<MessageRow>),
     Size(u64),
     Settings(AccountSettings),
     Reminders(Vec<Reminder>),
@@ -106,6 +108,11 @@ pub(crate) enum Fetched {
     /// With a picture of its code, or nothing.
     BankCard(BankCard, Vec<u8>),
     Film(Film),
+    /// Nobody, if they cannot be found.
+    Person(Option<Person>),
+    Requests(FriendRequests),
+    Group(Box<GroupInfo>),
+    Created(ConversationId),
 }
 
 /// What somebody wants at the locked door.
@@ -383,6 +390,128 @@ impl Live {
         let id = id.clone();
         self.with_account(request, account, async move |_, account| {
             account.set_label(&id, label).await
+        });
+    }
+
+    pub(crate) fn find_person(&self, request: RequestId, account: &AccountId, phone: &str) {
+        let phone = phone.to_owned();
+        self.start_job(request, account, async move |_, account| {
+            let session = account.session()?;
+            let found = im_contacts::find_by_phone(&account.http, &session, &phone).await?;
+            let Some(found) = found else {
+                return Ok(Fetched::Person(None));
+            };
+            // Only the profile tells how we stand.
+            let whole = im_contacts::profile(&account.http, &session, &found.id).await;
+            Ok(Fetched::Person(Some(whole.unwrap_or(found))))
+        });
+    }
+
+    pub(crate) fn load_person(&self, request: RequestId, account: &AccountId, id: &str) {
+        let id = id.to_owned();
+        self.start_job(request, account, async move |_, account| {
+            let session = account.session()?;
+            let (profile, groups) = tokio::join!(
+                im_contacts::profile(&account.http, &session, &id),
+                im_contacts::groups_with(&account.http, &session, &id)
+            );
+            let mut person = profile?;
+            person.groups = groups;
+            // The list knows the name we gave them.
+            let known = account.contacts();
+            let ours = known.iter().find(|contact| {
+                contact.id.kind == ConversationKind::Direct && contact.id.remote_id == id
+            });
+            if let Some(ours) = ours {
+                person.name.clone_from(&ours.name);
+            }
+            Ok(Fetched::Person(Some(person)))
+        });
+    }
+
+    pub(crate) fn load_friend_requests(&self, request: RequestId, account: &AccountId) {
+        self.start_job(request, account, async |_, account| {
+            let session = account.session()?;
+            let requests = im_contacts::friend_requests(&account.http, &session).await?;
+            Ok(Fetched::Requests(requests))
+        });
+    }
+
+    pub(crate) fn befriend(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        person: &str,
+        act: FriendAct,
+    ) {
+        let person = person.to_owned();
+        self.with_account(request, account, async move |_, account| {
+            account.befriend(&person, act).await
+        });
+    }
+
+    pub(crate) fn load_group(&self, request: RequestId, account: &AccountId, group: &str) {
+        let group = group.to_owned();
+        self.start_job(request, account, async move |_, account| {
+            let session = account.session()?;
+            let info = im_contacts::load_group(&account.http, &session, &group).await?;
+            Ok(Fetched::Group(Box::new(account.with_own_names(info))))
+        });
+    }
+
+    pub(crate) fn look_at_link(&self, request: RequestId, account: &AccountId, link: &str) {
+        let link = link.to_owned();
+        self.start_job(request, account, async move |_, account| {
+            let session = account.session()?;
+            let info = im_contacts::look_at_link(&account.http, &session, &link).await?;
+            Ok(Fetched::Group(Box::new(account.with_own_names(info))))
+        });
+    }
+
+    pub(crate) fn group_act(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        group: &str,
+        act: GroupAct,
+    ) {
+        let group = group.to_owned();
+        self.with_account(request, account, async move |_, account| {
+            let session = account.session()?;
+            let result = im_contacts::group_act(&account.http, &session, &group, &act).await;
+            // Also after a failure: some of it may have been done.
+            account.reload_directory(&session).await?;
+            result
+        });
+    }
+
+    pub(crate) fn create_group(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        name: &str,
+        people: &[String],
+    ) {
+        let (name, people) = (name.to_owned(), people.to_vec());
+        self.start_job(request, account, async move |_, account| {
+            let session = account.session()?;
+            let number = account.next_number();
+            let made = im_contacts::create_group(&account.http, &session, number, &name, &people);
+            let id = ConversationId {
+                kind: ConversationKind::Group,
+                remote_id: made.await?,
+            };
+            account.reload_directory(&session).await?;
+            Ok(Fetched::Created(id))
+        });
+    }
+
+    pub(crate) fn join_group(&self, request: RequestId, account: &AccountId, link: &str) {
+        let link = link.to_owned();
+        self.with_account(request, account, async move |_, account| {
+            let session = account.session()?;
+            im_contacts::join(&account.http, &session, &link).await?;
+            account.reload_directory(&session).await
         });
     }
 
@@ -861,6 +990,22 @@ impl Live {
             let store = account.store().ok_or(ErrorCode::Unavailable)?;
             let hits = store.search(&words, within.as_ref(), HITS).await;
             Ok(Fetched::Hits(hits.map_err(|_| ErrorCode::Internal)?))
+        });
+    }
+
+    pub(crate) fn load_shared(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        id: &ConversationId,
+        what: im_store::Shared,
+        limit: usize,
+    ) {
+        let id = id.clone();
+        self.start_job(request, account, async move |_, account| {
+            let store = account.store().ok_or(ErrorCode::Unavailable)?;
+            let rows = store.shared(&id, what, limit).await;
+            Ok(Fetched::Shared(rows.map_err(|_| ErrorCode::Internal)?))
         });
     }
 

@@ -8,11 +8,13 @@ use im_auth::{Vault, refresh};
 use im_chat::Heard;
 use im_chat::realtime::{self, LinkState, ReadyFile, RealtimeEvent, Settings};
 use im_chat::{ClientIds, SendOutcome, parse_stored, preload, send};
-use im_contacts::{Arrangement, LabelChange, code_of, fetch_arrangement, fetch_directory};
+use im_contacts::{
+    Arrangement, Directory, FriendAct, LabelChange, code_of, fetch_arrangement, fetch_directory,
+};
 use im_media::LocalFile;
 use im_model::{
-    AccountId, Attachment, Contact, Content, ConversationId, ConversationSummary, ErrorCode, Label,
-    MessageKind, MessageRow, MessageState, Quote, Upload,
+    AccountId, Attachment, Contact, Content, ConversationId, ConversationKind, ConversationSummary,
+    ErrorCode, GroupInfo, Label, MessageKind, MessageRow, MessageState, OWN_NOTES, Quote, Upload,
 };
 use im_store::{ReactionEvent, Store, StoreError};
 use im_transport::{AuthorizedSession, HttpClient};
@@ -78,8 +80,12 @@ pub(crate) struct Account {
     pub(crate) stickers: Stickers,
     /// The last message in each conversation of which others know that we have seen it.
     rearranged: tokio::sync::Notify,
+    /// Friends or groups came, went or changed.
+    acquainted: tokio::sync::Notify,
     /// Held while the labels are read, changed and written.
     labelling: tokio::sync::Mutex<()>,
+    /// How often something was arranged from here. Held while the lists are written.
+    arranged: tokio::sync::Mutex<u64>,
     told: Mutex<HashMap<ConversationId, String>>,
     /// The messages whose requests are on their way, or 0: one of text and one with a file.
     in_flight: [AtomicU64; 2],
@@ -185,7 +191,9 @@ impl Account {
             client_ids,
             stickers: Stickers::default(),
             rearranged: tokio::sync::Notify::new(),
+            acquainted: tokio::sync::Notify::new(),
             labelling: tokio::sync::Mutex::default(),
+            arranged: tokio::sync::Mutex::default(),
             told: Mutex::default(),
             in_flight: Default::default(),
             transfers: Mutex::default(),
@@ -288,6 +296,50 @@ impl Account {
         .await
     }
 
+    pub(crate) async fn befriend(&self, person: &str, act: FriendAct) -> Result<(), ErrorCode> {
+        let session = self.session()?;
+        im_contacts::befriend(&self.http, &session, person, &act).await?;
+        if matches!(
+            act,
+            FriendAct::Ask(_) | FriendAct::TakeBack | FriendAct::Reject
+        ) {
+            self.changes.mark(Change::Contacts(self.id));
+            return Ok(());
+        }
+        self.reload_directory(&session).await
+    }
+
+    /// The list has to be right the moment something is answered that changes it.
+    pub(crate) async fn reload_directory(
+        &self,
+        session: &AuthorizedSession,
+    ) -> Result<(), ErrorCode> {
+        let store = self.store().ok_or(ErrorCode::Internal)?;
+        if let Ok(directory) = fetch_directory(&self.http, session).await {
+            self.keep_directory(&store, directory).await;
+        }
+        self.changes.mark(Change::Contacts(self.id));
+        Ok(())
+    }
+
+    /// Members under the names that we gave them.
+    pub(crate) fn with_own_names(&self, mut group: GroupInfo) -> GroupInfo {
+        let contacts = self.contacts();
+        let known: HashMap<_, _> = contacts
+            .iter()
+            .filter(|contact| {
+                contact.id.kind == ConversationKind::Direct && contact.name != OWN_NOTES
+            })
+            .map(|contact| (&*contact.id.remote_id, &contact.name))
+            .collect();
+        for member in &mut group.members {
+            if let Some(name) = known.get(&*member.id) {
+                member.name.clone_from(name);
+            }
+        }
+        group
+    }
+
     /// Removes what is on this machine.
     pub(crate) async fn clear(&self, id: &ConversationId) -> Result<(), ErrorCode> {
         let store = self.store().ok_or(ErrorCode::Internal)?;
@@ -296,7 +348,25 @@ impl Account {
         Ok(())
     }
 
+    /// After a change from here.
     async fn arrange(&self, news: Arrangement) -> Result<(), ErrorCode> {
+        let mut arranged = self.arranged.lock().await;
+        *arranged += 1;
+        self.write_arrangement(news).await
+    }
+
+    /// Takes what the server says, unless something was changed from here while it was asked: then
+    /// the answer may be older than the change, and it is asked again.
+    async fn arrange_unless_changed(&self, news: Arrangement, before: u64) {
+        let arranged = self.arranged.lock().await;
+        if *arranged == before {
+            let _ = self.write_arrangement(news).await;
+        } else {
+            self.rearranged.notify_one();
+        }
+    }
+
+    async fn write_arrangement(&self, news: Arrangement) -> Result<(), ErrorCode> {
         let store = self.store().ok_or(ErrorCode::Internal)?;
         store
             .arrange(news.pinned, news.muted, news.labels, news.marked)
@@ -468,6 +538,7 @@ impl Account {
             link,
             self.follow(news),
             self.keep_arranged(&session, &running.cancel),
+            self.keep_acquainted(&session, store, &running.cancel),
             self.fill(&session, store),
             self.deliver(texts, &session, store),
             self.deliver_files(files, &session, store),
@@ -537,6 +608,7 @@ impl Account {
                         }
                         heard.push(words);
                     }),
+                    RealtimeEvent::Acquainted => self.acquainted.notify_one(),
                     RealtimeEvent::Rearranged => self.rearranged.notify_one(),
                     RealtimeEvent::Typing(places) => {
                         for (place, _) in places {
@@ -566,13 +638,15 @@ impl Account {
             tokio::time::sleep(Duration::from_millis(150)).await;
         };
         while cancel.run_until_cancelled(next()).await.is_some() {
+            let before = *self.arranged.lock().await;
             let arrangement = fetch_arrangement(&self.http, session).await;
-            let _ = self.arrange(arrangement).await;
+            self.arrange_unless_changed(arrangement, before).await;
         }
     }
 
     /// Names and latest messages, for an account that is new here or was away for long.
     async fn fill(&self, session: &AuthorizedSession, store: &Store) {
+        let before = *self.arranged.lock().await;
         let (names, messages, arrangement) = tokio::join!(
             fetch_directory(&self.http, session),
             preload(&self.http, session),
@@ -585,17 +659,52 @@ impl Account {
         }
         // Either may be missing: the live connection brings the messages, and senders have names.
         if let Ok(names) = names {
-            let _ = store.upsert_people(names).await;
-            self.reload_contacts().await;
+            self.keep_directory(store, names).await;
         }
         let changed = match messages {
             Ok(messages) => store.apply(messages, None).await.unwrap_or_default(),
             Err(_) => Vec::new(),
         };
-        let _ = self.arrange(arrangement).await;
+        self.arrange_unless_changed(arrangement, before).await;
         self.refresh_views(changed).await;
         self.lock().filled = true;
         self.changes.mark(Change::Accounts);
+    }
+
+    async fn keep_directory(&self, store: &Store, directory: Directory) {
+        for (kind, list) in [
+            (ConversationKind::Direct, directory.friends),
+            (ConversationKind::Group, directory.groups),
+        ] {
+            if let Some(list) = list {
+                let _ = store.set_listed(kind, list).await;
+            }
+        }
+        self.reload_contacts().await;
+        self.reload().await;
+    }
+
+    /// Asks for the friends and groups whenever something about them has changed, many changes at
+    /// once.
+    async fn keep_acquainted(
+        &self,
+        session: &AuthorizedSession,
+        store: &Store,
+        cancel: &CancellationToken,
+    ) {
+        let next = async || {
+            self.acquainted.notified().await;
+            tokio::time::sleep(Duration::from_millis(150)).await;
+        };
+        while cancel.run_until_cancelled(next()).await.is_some() {
+            match fetch_directory(&self.http, session).await {
+                Ok(directory) => self.keep_directory(store, directory).await,
+                Err(ErrorCode::SessionExpired) => return self.expire(),
+                Err(_) => {}
+            }
+            // Requests are asked for by whoever shows them.
+            self.changes.mark(Change::Contacts(self.id));
+        }
     }
 
     /// Puts messages into their conversations at once, in the order they were typed.

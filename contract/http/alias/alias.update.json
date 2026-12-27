@@ -1,0 +1,18 @@
+{
+  "what": "Gives a friend a name that only we see",
+  "seen": null,
+  "request": {
+    "method": "GET",
+    "params": {
+      "friendId": "1000000000000000012",
+      "alias": "<text 6>",
+      "imei": "<text 69>"
+    },
+    "path": "/api/alias/update",
+    "service": "alias"
+  },
+  "response": "",
+  "notes": [
+    "The request is what Semlz sends to the fake server; there is no real answer yet."
+  ]
+}

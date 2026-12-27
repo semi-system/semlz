@@ -56,6 +56,14 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 |---|---|---|---|
 | [POST /api/aifeatures/voice2text](http/ai_features/aifeatures.voice2text.json) | Turns a voice message into text | 2026-12-27 | [voice.rs](../crates/im-chat/src/voice.rs) |
 
+### HTTP, service `alias`
+
+| Sample | What for | Seen for real | Code |
+|---|---|---|---|
+| [GET /api/alias/list](http/alias/alias.list.json) | The names that we gave to friends | 2026-12-27 | [people.rs](../crates/im-contacts/src/people.rs) |
+| [GET /api/alias/remove](http/alias/alias.remove.json) | Takes that name away | no | [people.rs](../crates/im-contacts/src/people.rs) |
+| [GET /api/alias/update](http/alias/alias.update.json) | Gives a friend a name that only we see | no | [people.rs](../crates/im-contacts/src/people.rs) |
+
 ### HTTP, service `auth`
 
 | Sample | What for | Seen for real | Code |
@@ -100,6 +108,7 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 | [POST /api/group/forward](http/file/group.forward.json) | Sends a recording to a group, or passes one on | 2026-12-27 | [send.rs](../crates/im-chat/src/send.rs) |
 | [POST /api/group/photo_original/send](http/file/group.photo_original.send.json) | Sends an uploaded picture to a group | 2026-12-27 | [send.rs](../crates/im-chat/src/send.rs) |
 | [POST /api/group/photo_original/upload](http/file/group.photo_original.upload.json) | Uploads a picture for a group | 2026-12-27 | not used yet |
+| [POST /api/group/upavatar](http/file/group.upavatar.json) | Gives a group another picture | no | [groups.rs](../crates/im-contacts/src/groups.rs) |
 | [POST /api/group/voice/upload](http/file/group.voice.upload.json) | Uploads a recording for a group | 2026-12-27 | not used yet |
 | [POST /api/message/asyncfile/msg](http/file/message.asyncfile.msg.json) | Sends an uploaded file | 2026-12-27 | [send.rs](../crates/im-chat/src/send.rs) |
 | [POST /api/message/asyncfile/upload](http/file/message.asyncfile.upload.json) | Uploads a file, piece by piece | 2026-12-27 | [upload.rs](../crates/im-media/src/upload.rs) |
@@ -113,25 +122,52 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 
 | Sample | What for | Seen for real | Code |
 |---|---|---|---|
+| [POST /api/friend/accept](http/friend/friend.accept.json) | Accepts a request | no | [people.rs](../crates/im-contacts/src/people.rs) |
+| [POST /api/friend/block](http/friend/friend.block.json) | Blocks the messages of someone | no | [people.rs](../crates/im-contacts/src/people.rs) |
+| [POST /api/friend/group/related](http/friend/friend.group.related.json) | Groups that someone is in as well | 2026-12-27 | [people.rs](../crates/im-contacts/src/people.rs) |
 | [POST /api/friend/mget-qr](http/friend/friend.mget-qr.json) | Addresses of the codes that lead to people, for contact cards | 2026-12-27 | [lib.rs](../crates/im-contacts/src/lib.rs) |
-| [GET /api/friend/recommendsv2/list](http/friend/friend.recommendsv2.list.json) | Suggested friends | 2026-12-27 | not used yet |
-| [GET /api/friend/requested/list](http/friend/friend.requested.list.json) | Requests to become friends | 2026-12-27 | not used yet |
+| [GET /api/friend/profile/get](http/friend/friend.profile.get.json) | Finds someone by their phone number | no | [people.rs](../crates/im-contacts/src/people.rs) |
+| [GET /api/friend/recommendsv2/list](http/friend/friend.recommendsv2.list.json) | Requests by others, and suggested friends | 2026-12-27 | [people.rs](../crates/im-contacts/src/people.rs) |
+| [POST /api/friend/reject](http/friend/friend.reject.json) | Declines a request | no | [people.rs](../crates/im-contacts/src/people.rs) |
+| [POST /api/friend/remove](http/friend/friend.remove.json) | Ends a friendship | no | [people.rs](../crates/im-contacts/src/people.rs) |
+| [GET /api/friend/reqstatus](http/friend/friend.reqstatus.json) | How we stand with someone | 2026-12-27 | not used yet |
+| [GET /api/friend/requested/list](http/friend/friend.requested.list.json) | Requests to become friends that we sent | 2026-12-27 | [people.rs](../crates/im-contacts/src/people.rs) |
+| [POST /api/friend/sendreq](http/friend/friend.sendreq.json) | Asks someone to become a friend | no | [people.rs](../crates/im-contacts/src/people.rs) |
+| [POST /api/friend/unblock](http/friend/friend.unblock.json) | Takes them again | no | [people.rs](../crates/im-contacts/src/people.rs) |
+| [POST /api/friend/undo](http/friend/friend.undo.json) | Takes back a request that we sent | no | [people.rs](../crates/im-contacts/src/people.rs) |
 
 ### HTTP, service `group`
 
 | Sample | What for | Seen for real | Code |
 |---|---|---|---|
+| [GET /api/group/admins/add](http/group/group.admins.add.json) | Makes people deputies | no | [groups.rs](../crates/im-contacts/src/groups.rs) |
+| [GET /api/group/admins/remove](http/group/group.admins.remove.json) | Makes deputies ordinary members again | no | [groups.rs](../crates/im-contacts/src/groups.rs) |
+| [GET /api/group/change-owner](http/group/group.change-owner.json) | Makes someone else the owner | no | [groups.rs](../crates/im-contacts/src/groups.rs) |
+| [POST /api/group/create/v2](http/group/group.create.v2.json) | Creates a group | no | [groups.rs](../crates/im-contacts/src/groups.rs) |
 | [POST /api/group/deletemsg](http/group/group.deletemsg.json) | Deletes messages of a group on our side | no | [remove.rs](../crates/im-chat/src/remove.rs) |
+| [POST /api/group/disperse](http/group/group.disperse.json) | Ends a group for everyone | no | [groups.rs](../crates/im-contacts/src/groups.rs) |
 | [GET /api/group/getlg/v4](http/group/group.getlg.v4.json) | Ids and versions of the groups we are in | 2026-12-27 | [lib.rs](../crates/im-contacts/src/lib.rs) |
-| [POST /api/group/getmg-v2](http/group/group.getmg-v2.json) | Details of groups | 2026-12-27 | [lib.rs](../crates/im-contacts/src/lib.rs) |
+| [POST /api/group/getmg-v2](http/group/group.getmg-v2.json) | Details of groups | 2026-12-27 | [groups.rs](../crates/im-contacts/src/groups.rs), [lib.rs](../crates/im-contacts/src/lib.rs) |
 | [GET /api/group/history](http/group/group.history.json) | Older messages of a group | no | [history.rs](../crates/im-chat/src/history.rs) |
+| [POST /api/group/invite/v2](http/group/group.invite.v2.json) | Adds people to a group | no | [groups.rs](../crates/im-contacts/src/groups.rs) |
+| [POST /api/group/kickout](http/group/group.kickout.json) | Removes people from a group | no | [groups.rs](../crates/im-contacts/src/groups.rs) |
+| [POST /api/group/leave](http/group/group.leave.json) | Leaves a group | no | [groups.rs](../crates/im-contacts/src/groups.rs) |
+| [GET /api/group/link/detail](http/group/group.link.detail.json) | The link for joining a group, if there is one | 2026-12-27 | [groups.rs](../crates/im-contacts/src/groups.rs) |
+| [GET /api/group/link/disable](http/group/group.link.disable.json) | Switches the link for joining off | no | [groups.rs](../crates/im-contacts/src/groups.rs) |
+| [GET /api/group/link/ginfo](http/group/group.link.ginfo.json) | What a group is like that a link leads to | no | [groups.rs](../crates/im-contacts/src/groups.rs) |
+| [GET /api/group/link/join](http/group/group.link.join.json) | Joins a group with a link | no | [groups.rs](../crates/im-contacts/src/groups.rs) |
+| [GET /api/group/link/new](http/group/group.link.new.json) | Makes a link for joining a group | no | [groups.rs](../crates/im-contacts/src/groups.rs) |
 | [POST /api/group/mention](http/group/group.mention.json) | Sends text that mentions someone to a group | no | [send.rs](../crates/im-chat/src/send.rs) |
+| [GET /api/group/pending-mems/list](http/group/group.pending-mems.list.json) | Those who wait to be let into a group | no | [groups.rs](../crates/im-contacts/src/groups.rs) |
+| [GET /api/group/pending-mems/review](http/group/group.pending-mems.review.json) | Lets someone into a group, or not | no | [groups.rs](../crates/im-contacts/src/groups.rs) |
 | [POST /api/group/quote](http/group/group.quote.json) | Replies to a message in a group | 2026-12-27 | [send.rs](../crates/im-chat/src/send.rs) |
 | [POST /api/group/seenv2](http/group/group.seenv2.json) | Tells a group that we have seen a message | 2026-12-27 | [receipts.rs](../crates/im-chat/src/receipts.rs) |
 | [POST /api/group/sendmsg](http/group/group.sendmsg.json) | Sends text to a group | 2026-12-27 | [send.rs](../crates/im-chat/src/send.rs) |
+| [GET /api/group/setting/update](http/group/group.setting.update.json) | Changes what members of a group may do | no | [groups.rs](../crates/im-contacts/src/groups.rs) |
 | [POST /api/group/sticker](http/group/group.sticker.json) | Sends a sticker to a group | 2026-12-27 | [send.rs](../crates/im-chat/src/send.rs) |
 | [POST /api/group/typing](http/group/group.typing.json) | Tells a group that we are typing | 2026-12-27 | [receipts.rs](../crates/im-chat/src/receipts.rs) |
 | [POST /api/group/undomsg](http/group/group.undomsg.json) | Recalls a message of ours in a group | 2026-12-27 | [remove.rs](../crates/im-chat/src/remove.rs) |
+| [POST /api/group/updateinfo](http/group/group.updateinfo.json) | Gives a group another name | 2026-12-27 | [groups.rs](../crates/im-contacts/src/groups.rs) |
 
 ### HTTP, service `group_board`
 
@@ -157,7 +193,7 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 | Sample | What for | Seen for real | Code |
 |---|---|---|---|
 | [GET /api/social/friend/getfriends](http/profile/social.friend.getfriends.json) | The list of friends | 2026-12-27 | [lib.rs](../crates/im-contacts/src/lib.rs) |
-| [POST /api/social/friend/getprofiles/v2](http/profile/social.friend.getprofiles.v2.json) | Profiles of some people | 2026-12-27 | not used yet |
+| [POST /api/social/friend/getprofiles/v2](http/profile/social.friend.getprofiles.v2.json) | Profiles of some people | 2026-12-27 | [people.rs](../crates/im-contacts/src/people.rs) |
 | [POST /api/social/group/members](http/profile/social.group.members.json) | Names and pictures of members of a group | 2026-12-27 | [lib.rs](../crates/im-contacts/src/lib.rs) |
 | [GET /api/social/profile/getmute](http/profile/social.profile.getmute.json) | Silenced conversations | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
 | [POST /api/social/profile/setmute](http/profile/social.profile.setmute.json) | Silences a conversation, or no longer | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |

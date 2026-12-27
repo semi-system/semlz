@@ -65,6 +65,47 @@ struct VoiceState
     quint32 duration = 0;
 };
 
+struct Person
+{
+    QString id; // empty if there is nobody
+    QString name;
+    QString ownName;
+    QString avatar;
+    QString about;
+    QString birthday;
+    enum Gender { Unknown, Male, Female } gender = Unknown;
+    QString cover;
+    QString phone;
+    QStringList groups; // the ids of those that both of us are in
+    bool isFriend = false;
+    bool isBlocked = false;
+    QString words; // said with a request
+    bool received = false; // Of a request: by them, or else by us.
+};
+
+struct GroupMember
+{
+    QString id;
+    QString name;
+    QString avatar;
+    int role = 2; // As in Group.
+};
+
+struct Group
+{
+    enum Role { Owner, Deputy, Member };
+    QString id; // empty if there is none
+    QString name;
+    QString avatar;
+    QString about;
+    QList<GroupMember> members;
+    int total = 0;
+    int role = Member;
+    QList<bool> settings; // in the order of GroupSetting in the engine
+    QString link;
+    QList<GroupMember> waiting;
+};
+
 struct FilmState
 {
     bool playing = false;
@@ -275,6 +316,10 @@ public:
     quint64 search(const QString &account, const QString &words, const QString &within = {});
     QList<HitRow> takeHits(quint64 request);
     // How much space the pictures on this machine take, in bytes.
+    // What was shared in a conversation, the newest first.
+    enum class Shared { Pictures, Files, Links };
+    quint64 loadShared(const QString &account, const QString &conversationKey, Shared what, int limit);
+    QList<MessageRow> takeShared(quint64 request);
     quint64 measurePictures(const QString &account);
     quint64 takeSize(quint64 request);
     quint64 clearPictures(const QString &account);
@@ -338,6 +383,32 @@ public:
     void stopVoice();
     // Turns a voice message into text, which becomes its body.
     quint64 readVoice(const QString &account, qint64 localId);
+    // Looks for someone by their whole phone number. The answers of both are collected with takePerson.
+    quint64 findPerson(const QString &account, const QString &phone);
+    quint64 loadPerson(const QString &account, const QString &id);
+    Person takePerson(quint64 request);
+    // Those that we got, then those that we sent.
+    quint64 loadFriendRequests(const QString &account);
+    QList<Person> takeFriendRequests(quint64 request);
+    // The same as in the engine. `words` go with Ask, and are the name for Rename, where none takes it away.
+    enum class FriendDeed { Ask, TakeBack, Accept, Reject, Remove, Block, Unblock, Rename };
+    quint64 befriend(const QString &account, const QString &id, FriendDeed deed, const QString &words = {});
+    // The answers of both are collected with takeGroup.
+    quint64 loadGroup(const QString &account, const QString &group);
+    quint64 lookAtLink(const QString &account, const QString &link);
+    Group takeGroup(quint64 request);
+    // The same as in the bridge, where it says what they need.
+    enum class GroupDeed { Add, Remove, Rename, Promote, Demote, HandOver, Leave, LeaveSilently, Dissolve, OpenLink, CloseLink,
+                           LetIn, TurnAway };
+    quint64 actInGroup(const QString &account, const QString &group, GroupDeed deed, const QStringList &people = {},
+                       const QString &words = {});
+    quint64 setGroupSetting(const QString &account, const QString &group, int setting, bool on);
+    quint64 setGroupPicture(const QString &account, const QString &group, const QByteArray &jpeg);
+    quint64 createGroup(const QString &account, const QString &name, const QStringList &people);
+    QString takeCreated(quint64 request);
+    quint64 joinGroup(const QString &account, const QString &link);
+    static constexpr int PartlyError = 10;
+    static constexpr int WaitingError = 11;
     // Sends what a message says to all of these conversations.
     quint64 forward(const QString &account, qint64 localId, const QStringList &conversationKeys);
     // The contact card of someone from the list of contacts.

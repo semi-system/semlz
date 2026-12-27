@@ -34,6 +34,8 @@ Rectangle {
     signal voiceTroubled(int trouble)
     signal recordingTroubled(int trouble)
     signal screenTroubled()
+    // The key of a text to be shown for a moment.
+    signal toldOf(string key)
     // The person ended the session and does not want to see the messages now.
     signal signedOutHere()
 
@@ -56,6 +58,12 @@ Rectangle {
     }
     // The list of people has a filter of its own.
     onAtPeopleChanged: endSearch()
+    function openLink(url) {
+        if (groups.isLink(url))
+            groups.look(url);
+        else
+            Qt.openUrlExternally(url);
+    }
     function chooseFiles(picturesOnly) {
         chooser.picturesOnly = picturesOnly;
         chooser.active = true;
@@ -64,6 +72,44 @@ Rectangle {
 
     color: Theme.window
 
+    readonly property People finder: People {
+        messages: view.messages
+        onNobodyFound: view.toldOf("people.nobody")
+        onLookingFailed: view.toldOf("people.lookingFailed")
+        onFailed: view.toldOf("person.failed")
+        onDone: deed => {
+            if (deed === People.Ask)
+                view.toldOf("person.asked");
+        }
+        onShared: view.toldOf("person.shared")
+        onSharingFailed: view.toldOf("message.failed.contact")
+    }
+    readonly property Groups groups: Groups {
+        messages: view.messages
+        key: panel.active ? view.messages.conversationKey : ""
+        onTroubled: trouble => view.toldOf(trouble === Groups.Partly ? "group.trouble.partly"
+                                           : trouble === Groups.HasToWait ? "group.trouble.waiting"
+                                           : trouble === Groups.NoSuchGroup ? "group.trouble.noGroup"
+                                           : trouble === Groups.BadPicture ? "group.trouble.picture"
+                                           : trouble === Groups.NoAnswer ? "group.trouble.noAnswer" : "group.trouble.refused")
+        onLeft: panel.wanted = false
+        onCreated: key => {
+            rail.section = "chats";
+            view.messages.conversationKey = key;
+        }
+    }
+    PersonCard {
+        people: view.finder
+        contacts: view.contacts
+        onShareChosen: id => {
+            shareDialog.person = id;
+            shareDialog.active = true;
+        }
+        onWriteChosen: key => {
+            rail.section = "chats";
+            view.messages.conversationKey = key;
+        }
+    }
     Binding {
         view.messages.tellSeen: Preferences.tellSeen
         view.messages.tellTyping: Preferences.tellTyping
@@ -77,6 +123,7 @@ Rectangle {
     Rail {
         id: rail
         height: parent.height
+        requests: view.finder.received.length
         accounts: view.accounts
         onNewAccountChosen: view.newAccountChosen()
         onSignOutChosen: {
@@ -169,6 +216,12 @@ Rectangle {
             active: view.atPeople
             sourceComponent: ContactList {
                 contacts: view.contacts
+                finder: view.finder
+                onPersonChosen: id => view.finder.show(id)
+                onNewGroupChosen: {
+                    newGroupDialog.first = [];
+                    newGroupDialog.active = true;
+                }
                 currentKey: view.messages.conversationKey
                 onChosen: key => view.messages.conversationKey = key
             }
@@ -221,7 +274,7 @@ Rectangle {
     }
     Item {
         visible: !view.atSettings
-        anchors { left: sidebar.right; right: parent.right; top: parent.top; bottom: parent.bottom }
+        anchors { left: sidebar.right; right: parent.right; rightMargin: panel.beside ? panel.width : 0; top: parent.top; bottom: parent.bottom }
 
         StatusBanner {
             id: banner
@@ -255,10 +308,17 @@ Rectangle {
                     height: 42
                     name: view.title
                     source: view.face
+                    objectName: "headerFace"
+                    readonly property bool someone: view.messages.conversationKey.startsWith("d:")
+                    HoverHandler { enabled: parent.someone; cursorShape: Qt.PointingHandCursor }
+                    TapHandler {
+                        enabled: parent.someone
+                        onTapped: view.finder.show(view.messages.conversationKey.slice(2))
+                    }
                 }
                 Text {
                     id: name
-                    anchors { left: parent.left; leftMargin: 72; right: seek.left; rightMargin: 12; verticalCenter: parent.verticalCenter; verticalCenterOffset: view.messages.typing ? -9 : 0 }
+                    anchors { left: parent.left; leftMargin: 72; right: details.left; rightMargin: 12; verticalCenter: parent.verticalCenter; verticalCenterOffset: view.messages.typing ? -9 : 0 }
                     text: view.title
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
@@ -272,6 +332,15 @@ Rectangle {
                     text: Words.of("chat.typing")
                     color: Theme.dim
                     font.pixelSize: 13
+                }
+                IconButton {
+                    id: details
+                    objectName: "showDetails"
+                    anchors { right: seek.left; rightMargin: 4; verticalCenter: parent.verticalCenter }
+                    drawing: "info"
+                    ink: panel.active ? Theme.accent : Theme.dim
+                    text: Words.of("details.title")
+                    onClicked: panel.wanted = !panel.wanted
                 }
                 IconButton {
                     id: seek
@@ -341,17 +410,17 @@ Rectangle {
                 }
                 onBankCardAsked: url => view.messages.loadBankCard(url)
                 onWordsCopied: words => view.messages.copyWords(words)
-                onLinkChosen: url => Qt.openUrlExternally(url)
+                onLinkChosen: url => view.openLink(url)
                 onPersonChosen: url => {
                     const [page, uid] = url.split("#uid=");
-                    const key = "d:" + uid;
-                    // Of a stranger there is only the page that the service shows.
-                    if (uid && (view.contacts.nameOf(key) || view.conversations.titleOf(key)))
-                        view.messages.conversationKey = key;
+                    if (uid)
+                        view.finder.show(uid);
                     else
                         Qt.openUrlExternally(page);
                 }
+                onSenderChosen: id => view.finder.show(id)
                 onPictureChosen: localId => {
+                    viewer.keeper = view.messages;
                     viewer.pictures = view.messages.allPictures();
                     viewer.start = viewer.pictures.findIndex(picture => picture.localId === localId);
                     viewer.active = viewer.start >= 0;
@@ -359,6 +428,7 @@ Rectangle {
                 onFileChosen: localId => view.messages.saveFile(localId)
                 onFilmChosen: (localId, url) => {
                     voicePlayer.stop();
+                    filmViewer.keeper = view.messages;
                     filmViewer.localId = localId;
                     filmViewer.url = url;
                     filmViewer.active = true;
@@ -433,6 +503,122 @@ Rectangle {
         }
     }
 
+    Loader {
+        id: panel
+        // Stays open when another conversation is chosen.
+        property bool wanted
+        readonly property bool beside: active && view.width >= 940
+        active: wanted && !view.atSettings && view.chosen
+        anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
+        width: 300
+        sourceComponent: DetailsPanel {
+            messages: view.messages
+            conversations: view.conversations
+            groups: view.groups
+            title: view.title
+            face: view.face
+            onCloseChosen: panel.wanted = false
+            onPersonChosen: id => view.finder.show(id)
+            onAddChosen: {
+                newGroupDialog.first = [view.messages.conversationKey];
+                (isGroup ? addDialog : newGroupDialog).active = true;
+            }
+            onClearChosen: {
+                clearQuestion.key = view.messages.conversationKey;
+                clearQuestion.active = true;
+            }
+            onPicturesChosen: (shared, localId) => {
+                viewer.keeper = shared;
+                viewer.pictures = shared.allPictures();
+                viewer.start = viewer.pictures.findIndex(picture => picture.localId === localId);
+                viewer.active = viewer.start >= 0;
+            }
+            onFilmChosen: (shared, localId, url) => {
+                voicePlayer.stop();
+                filmViewer.keeper = shared;
+                filmViewer.localId = localId;
+                filmViewer.url = url;
+                filmViewer.active = true;
+            }
+            onLinkChosen: url => view.openLink(url)
+            onMessageChosen: localId => view.messages.openAt(view.messages.conversationKey, localId)
+            onTextCopied: text => {
+                view.messages.copyWords(text);
+                view.toldOf("group.linkCopied");
+            }
+        }
+    }
+    Loader {
+        id: shareDialog
+        property string person
+        active: false
+        sourceComponent: RecipientDialog {
+            conversations: view.conversations
+            contacts: view.contacts
+            title: Words.of("person.share")
+            confirm: Words.of("app.send")
+            visible: true
+            onDecided: keys => view.finder.share(shareDialog.person, keys)
+            onClosed: shareDialog.active = false
+        }
+    }
+    Loader {
+        id: addDialog
+        active: false
+        sourceComponent: RecipientDialog {
+            contacts: view.contacts
+            conversations: null
+            peopleOnly: true
+            without: view.groups.members.map(member => "d:" + member.id).concat(view.contacts.notesKey)
+            title: Words.of("group.add")
+            confirm: Words.of("group.add.confirm")
+            visible: true
+            onDecided: keys => view.groups.act(Groups.Add, keys)
+            onClosed: addDialog.active = false
+        }
+    }
+    Loader {
+        id: newGroupDialog
+        property var first: []
+        active: false
+        sourceComponent: RecipientDialog {
+            contacts: view.contacts
+            conversations: null
+            peopleOnly: true
+            without: [view.contacts.notesKey]
+            first: newGroupDialog.first
+            nameHint: Words.of("group.name")
+            title: Words.of("group.new")
+            confirm: Words.of("group.create")
+            visible: true
+            onDecided: (keys, name) => view.groups.create(name, keys)
+            onClosed: newGroupDialog.active = false
+        }
+    }
+    Loader {
+        active: view.groups.offered.id !== undefined
+        sourceComponent: Question {
+            id: offer
+            readonly property var group: view.groups.offered
+            title: Words.of("group.join.title", { name: group.name ?? "" })
+            message: Words.of("group.join.members", { count: group.total ?? 0 }) + (group.waits ? "\n" + Words.of("group.join.waits") : "")
+            visible: true
+            onClosed: view.groups.forgetOffer()
+            buttons: [
+                ActionButton {
+                    text: Words.of("app.cancel")
+                    onClicked: offer.close()
+                },
+                ActionButton {
+                    objectName: "joinGroup"
+                    kind: "main"
+                    enabled: !view.groups.busy
+                    text: Words.of("group.join")
+                    onClicked: view.groups.join()
+                }
+            ]
+        }
+    }
     // Created when asked and gone when answered.
     Loader {
         id: checkQuestion
@@ -462,6 +648,8 @@ Rectangle {
     }
     Loader {
         id: filmViewer
+        // Whoever knows the message, to save its file.
+        property var keeper
         property var localId
         property string url
         active: false
@@ -471,11 +659,12 @@ Rectangle {
             localId: filmViewer.localId
             visible: true
             onClosed: filmViewer.active = false
-            onSaveChosen: view.messages.saveFile(filmViewer.localId)
+            onSaveChosen: filmViewer.keeper.saveFile(filmViewer.localId)
         }
     }
     Loader {
         id: viewer
+        property var keeper
         property var pictures: []
         property int start
         active: false
@@ -484,7 +673,7 @@ Rectangle {
             current: viewer.start
             visible: true
             onClosed: viewer.active = false
-            onSaveChosen: localId => view.messages.saveFile(localId)
+            onSaveChosen: localId => viewer.keeper.saveFile(localId)
         }
     }
     Loader {

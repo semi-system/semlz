@@ -1,0 +1,16 @@
+{
+  "what": "Takes that name away",
+  "seen": null,
+  "request": {
+    "method": "GET",
+    "params": {
+      "friendId": "1000000000000000012"
+    },
+    "path": "/api/alias/remove",
+    "service": "alias"
+  },
+  "response": "",
+  "notes": [
+    "The request is what Semlz sends to the fake server; there is no real answer yet."
+  ]
+}

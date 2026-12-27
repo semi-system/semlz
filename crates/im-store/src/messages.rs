@@ -653,6 +653,50 @@ pub(crate) fn search(
         .collect()
 }
 
+/// What people have sent to each other, apart from words.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Shared {
+    /// With videos.
+    Pictures,
+    Files,
+    /// Pages, and texts with an address in them.
+    Links,
+}
+
+pub(crate) fn shared(
+    db: &Connection,
+    id: &ConversationId,
+    what: Shared,
+    limit: usize,
+) -> Result<Vec<MessageRow>, StoreError> {
+    let Some(conversation) = find(db, id)? else {
+        return Ok(Vec::new());
+    };
+    let kinds: &[MessageKind] = match what {
+        Shared::Pictures => &[MessageKind::Photo, MessageKind::Video, MessageKind::Gif],
+        Shared::Files => &[MessageKind::File],
+        Shared::Links => &[MessageKind::Link],
+    };
+    let kinds = kinds
+        .iter()
+        .map(|kind| content::kind_number(*kind).to_string());
+    let kinds = kinds.collect::<Vec<_>>().join(", ");
+    let or_text = if what == Shared::Links {
+        let text = content::kind_number(MessageKind::Text);
+        format!("OR (m.kind = {text} AND (m.body LIKE '%http://%' OR m.body LIKE '%https://%'))")
+    } else {
+        String::new()
+    };
+    let query = select("messages m")
+        + &format!(
+            "WHERE m.conversation = ?1 AND m.recalled = 0 AND (m.kind IN ({kinds}) {or_text})
+             ORDER BY m.ts_ms DESC, m.id DESC LIMIT ?2"
+        );
+    let mut query = db.prepare_cached(&query)?;
+    let rows = query.query_map(params![conversation, as_limit(limit)], read_row)?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
 pub(crate) fn window_around(
     db: &Connection,
     id: &ConversationId,

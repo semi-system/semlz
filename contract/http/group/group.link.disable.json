@@ -1,0 +1,16 @@
+{
+  "what": "Switches the link for joining off",
+  "seen": null,
+  "request": {
+    "method": "GET",
+    "params": {
+      "grid": "1000000000000000095"
+    },
+    "path": "/api/group/link/disable",
+    "service": "group"
+  },
+  "response": "",
+  "notes": [
+    "The request is what Semlz sends to the fake server; there is no real answer yet."
+  ]
+}

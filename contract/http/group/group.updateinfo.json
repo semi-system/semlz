@@ -1,0 +1,17 @@
+{
+  "what": "Gives a group another name",
+  "seen": "2026-12-27",
+  "request": {
+    "method": "POST",
+    "params": {
+      "gname": "<text 6>",
+      "grid": "1000000000000000068",
+      "imei": "<text 69>"
+    },
+    "path": "/api/group/updateinfo",
+    "service": "group"
+  },
+  "response": {
+    "status": 0
+  }
+}

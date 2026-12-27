@@ -31,9 +31,12 @@ use demo::DemoSource;
 pub use im_auth::{AccountSettings, FileSecrets, LoginState, PhoneLogin};
 pub use im_chat::BankCard;
 pub use im_codec::{Film, FilmPicture, FilmState, Output, PlayerState, RecorderState};
-pub use im_contacts::LabelChange;
+pub use im_contacts::{FriendAct, GroupAct, LabelChange};
 pub use im_media::{Frame, Picture};
-pub use im_model::{Reminder, Repeat};
+pub use im_model::{
+    FriendRequest, FriendRequests, GroupInfo, GroupSetting, Member, Person, Reminder, Repeat, Role,
+};
+pub use im_store::Shared;
 use live::{Fetched, Knock, Live, Method, Reminding};
 pub use logbook::keep_log;
 pub use stickers::StickerChoice;
@@ -195,6 +198,25 @@ impl Engine {
         within: Option<&ConversationId>,
     ) -> RequestId {
         self.command(|live, request| live.search(request, account, words, within))
+    }
+
+    /// Pictures, files or links of a conversation on this machine, the newest first. Collect them with
+    /// [`Self::take_shared`].
+    pub fn load_shared(
+        &self,
+        account: &AccountId,
+        id: &ConversationId,
+        what: Shared,
+        limit: usize,
+    ) -> RequestId {
+        self.command(|live, request| live.load_shared(request, account, id, what, limit))
+    }
+
+    pub fn take_shared(&self, request: RequestId) -> Option<Vec<MessageRow>> {
+        match self.live()?.take_result(request)? {
+            Fetched::Shared(rows) => Some(rows),
+            _ => None,
+        }
     }
 
     pub fn take_hits(&self, request: RequestId) -> Option<Vec<(ConversationId, MessageRow)>> {
@@ -410,6 +432,80 @@ impl Engine {
         label: Option<i64>,
     ) -> RequestId {
         self.command(|live, request| live.set_label(request, account, id, label))
+    }
+
+    /// Looks for someone by their whole phone number. The server counts such questions. Collect with
+    /// [`Self::take_person`].
+    pub fn find_person(&self, account: &AccountId, phone: &str) -> RequestId {
+        self.command(|live, request| live.find_person(request, account, phone))
+    }
+
+    pub fn load_person(&self, account: &AccountId, id: &str) -> RequestId {
+        self.command(|live, request| live.load_person(request, account, id))
+    }
+
+    /// The inner one is `None` if nobody can be found by that number.
+    pub fn take_person(&self, request: RequestId) -> Option<Option<Person>> {
+        match self.live()?.take_result(request)? {
+            Fetched::Person(person) => Some(person),
+            _ => None,
+        }
+    }
+
+    /// `Change::Contacts` tells when it is time to ask again.
+    pub fn load_friend_requests(&self, account: &AccountId) -> RequestId {
+        self.command(|live, request| live.load_friend_requests(request, account))
+    }
+
+    pub fn take_friend_requests(&self, request: RequestId) -> Option<FriendRequests> {
+        match self.live()?.take_result(request)? {
+            Fetched::Requests(requests) => Some(requests),
+            _ => None,
+        }
+    }
+
+    /// Asks someone to become a friend, answers their request, and so on.
+    pub fn befriend(&self, account: &AccountId, person: &str, act: FriendAct) -> RequestId {
+        self.command(|live, request| live.befriend(request, account, person, act))
+    }
+
+    /// Who is in a group, and how it is set. `Change::Contacts` tells when it is time to ask again.
+    pub fn load_group(&self, account: &AccountId, group: &str) -> RequestId {
+        self.command(|live, request| live.load_group(request, account, group))
+    }
+
+    /// The group that a link leads to, to be collected with [`Self::take_group`].
+    pub fn look_at_link(&self, account: &AccountId, link: &str) -> RequestId {
+        self.command(|live, request| live.look_at_link(request, account, link))
+    }
+
+    pub fn take_group(&self, request: RequestId) -> Option<GroupInfo> {
+        match self.live()?.take_result(request)? {
+            Fetched::Group(group) => Some(*group),
+            _ => None,
+        }
+    }
+
+    /// `Partly` tells that some people were left out.
+    pub fn group_act(&self, account: &AccountId, group: &str, act: GroupAct) -> RequestId {
+        self.command(|live, request| live.group_act(request, account, group, act))
+    }
+
+    /// With friends of ours. [`Self::take_created`] tells its id.
+    pub fn create_group(&self, account: &AccountId, name: &str, people: &[String]) -> RequestId {
+        self.command(|live, request| live.create_group(request, account, name, people))
+    }
+
+    pub fn take_created(&self, request: RequestId) -> Option<ConversationId> {
+        match self.live()?.take_result(request)? {
+            Fetched::Created(id) => Some(id),
+            _ => None,
+        }
+    }
+
+    /// `Waiting` tells that someone in the group has to agree first.
+    pub fn join_group(&self, account: &AccountId, link: &str) -> RequestId {
+        self.command(|live, request| live.join_group(request, account, link))
     }
 
     /// Creates, changes or removes a label, on every device. Fails with `Rejected` if its name is

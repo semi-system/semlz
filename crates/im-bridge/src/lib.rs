@@ -10,14 +10,14 @@ use std::sync::{Arc, Once};
 
 use cxx::UniquePtr;
 use im_engine::{
-    Engine, EngineConfig, Frame, LabelChange, LoginId, PhoneLogin, Repeat, RequestId,
-    StickerChoice, Waker, keep_log, sticker_url,
+    Engine, EngineConfig, Frame, FriendAct, FriendRequest, GroupAct, GroupSetting, LabelChange,
+    LoginId, PhoneLogin, Repeat, RequestId, Shared, StickerChoice, Waker, keep_log, sticker_url,
 };
 use im_model::{AccountId, ConversationId, ErrorCode, Label, Mention, StickerId, Style};
 
 use convert::{
-    account_item, change_item, contact_item, conversation_item, hit_item, label_item, login_item,
-    message_item, parse_key,
+    account_item, change_item, contact_item, conversation_item, group_item, hit_item, key,
+    label_item, login_item, message_item, parse_key, person_item,
 };
 
 #[cxx::bridge(namespace = "im::ffi")]
@@ -48,6 +48,96 @@ mod ffi {
         playing: bool,
         position_ms: u32,
         duration_ms: u32,
+    }
+
+    enum Gender {
+        Unknown,
+        Male,
+        Female,
+    }
+
+    enum Shared {
+        Pictures,
+        Files,
+        Links,
+    }
+
+    #[derive(Clone)]
+    struct PersonItem {
+        /// Empty if there is nobody.
+        id: String,
+        name: String,
+        own_name: String,
+        avatar: String,
+        about: String,
+        birthday: String,
+        gender: Gender,
+        cover: String,
+        phone: String,
+        /// The ids of groups that both of us are in.
+        groups: Vec<String>,
+        is_friend: bool,
+        is_blocked: bool,
+        /// What was said with a request.
+        words: String,
+        /// Of a request: by them, or else by us.
+        received: bool,
+    }
+
+    enum GroupRole {
+        Owner,
+        Deputy,
+        Member,
+    }
+
+    struct MemberItem {
+        id: String,
+        name: String,
+        avatar: String,
+        role: GroupRole,
+    }
+
+    struct GroupItem {
+        /// Empty if there is none.
+        id: String,
+        name: String,
+        avatar: String,
+        about: String,
+        members: Vec<MemberItem>,
+        /// Also if not all of them are listed.
+        total: u32,
+        role: GroupRole,
+        /// Whether each `GroupSetting` is on, in their order.
+        settings: Vec<bool>,
+        link: String,
+        waiting: Vec<MemberItem>,
+    }
+
+    enum GroupDeed {
+        Add,
+        Remove,
+        Rename,
+        Promote,
+        Demote,
+        HandOver,
+        Leave,
+        LeaveSilently,
+        Dissolve,
+        OpenLink,
+        CloseLink,
+        LetIn,
+        TurnAway,
+    }
+
+    enum FriendDeed {
+        Ask,
+        TakeBack,
+        Accept,
+        Reject,
+        Remove,
+        Block,
+        Unblock,
+        Rename,
     }
 
     struct FilmItem {
@@ -388,6 +478,40 @@ mod ffi {
             category: u32,
             style: u32,
         ) -> u64;
+        /// `phone` has to be a whole number. The answer is collected with `take_person`.
+        fn find_person(self: &Core, account: &str, phone: &str) -> u64;
+        fn load_person(self: &Core, account: &str, id: &str) -> u64;
+        fn take_person(self: &Core, request: u64) -> PersonItem;
+        fn load_friend_requests(self: &Core, account: &str) -> u64;
+        fn take_friend_requests(self: &Core, request: u64) -> Vec<PersonItem>;
+        /// `words` go with `Ask`, and are the name for `Rename`, where none takes it away.
+        fn befriend(self: &Core, account: &str, id: &str, deed: FriendDeed, words: &str) -> u64;
+        fn load_group(self: &Core, account: &str, group: &str) -> u64;
+        /// The answer is collected with `take_group` too.
+        fn look_at_link(self: &Core, account: &str, link: &str) -> u64;
+        fn take_group(self: &Core, request: u64) -> GroupItem;
+        /// `Add` takes several people, most others one or none; `words` is the name for `Rename`.
+        fn group_act(
+            self: &Core,
+            account: &str,
+            group: &str,
+            deed: GroupDeed,
+            people: Vec<String>,
+            words: &str,
+        ) -> u64;
+        /// `setting` is its place among those of `GroupItem`.
+        fn set_group_setting(
+            self: &Core,
+            account: &str,
+            group: &str,
+            setting: usize,
+            on: bool,
+        ) -> u64;
+        fn set_group_picture(self: &Core, account: &str, group: &str, jpeg: &[u8]) -> u64;
+        fn create_group(self: &Core, account: &str, name: &str, people: Vec<String>) -> u64;
+        /// The key of the new conversation, or empty.
+        fn take_created(self: &Core, request: u64) -> String;
+        fn join_group(self: &Core, account: &str, link: &str) -> u64;
         /// Sends what a message says to all of these conversations.
         fn forward(self: &Core, account: &str, local_id: i64, conversations: Vec<String>) -> u64;
         /// `person` is their id.
@@ -493,6 +617,15 @@ mod ffi {
         /// `within` is a conversation, or empty for all.
         fn search(self: &Core, account: &str, words: &str, within: &str) -> u64;
         fn take_hits(self: &Core, request: u64) -> Vec<HitItem>;
+        /// The newest first.
+        fn load_shared(
+            self: &Core,
+            account: &str,
+            conversation: &str,
+            what: Shared,
+            limit: usize,
+        ) -> u64;
+        fn take_shared(self: &Core, request: u64) -> Vec<MessageItem>;
         fn measure_pictures(self: &Core, account: &str) -> u64;
         fn take_size(self: &Core, request: u64) -> u64;
         fn clear_pictures(self: &Core, account: &str) -> u64;
@@ -701,6 +834,138 @@ impl Core {
         self.command(account, conversation, |engine, account, to| {
             engine.send_sticker(account, to, sticker)
         })
+    }
+
+    fn find_person(&self, account: &str, phone: &str) -> RequestId {
+        self.account_command(account, |engine, account| {
+            engine.find_person(account, phone)
+        })
+    }
+
+    fn load_person(&self, account: &str, id: &str) -> RequestId {
+        self.account_command(account, |engine, account| engine.load_person(account, id))
+    }
+
+    fn take_person(&self, request: RequestId) -> ffi::PersonItem {
+        let person = guard(|| self.engine.take_person(request))
+            .flatten()
+            .flatten();
+        person_item(&person.unwrap_or_default(), "", false)
+    }
+
+    fn load_friend_requests(&self, account: &str) -> RequestId {
+        self.account_command(account, Engine::load_friend_requests)
+    }
+
+    fn take_friend_requests(&self, request: RequestId) -> Vec<ffi::PersonItem> {
+        let requests = guard(|| self.engine.take_friend_requests(request)).flatten();
+        let requests = requests.unwrap_or_default();
+        let items = |list: &[FriendRequest], received| {
+            let items = list.iter();
+            let items = items.map(|one| person_item(&one.person, &one.message, received));
+            items.collect::<Vec<_>>()
+        };
+        [
+            items(&requests.received, true),
+            items(&requests.sent, false),
+        ]
+        .concat()
+    }
+
+    fn befriend(&self, account: &str, id: &str, deed: ffi::FriendDeed, words: &str) -> RequestId {
+        let act = match deed {
+            ffi::FriendDeed::Ask => FriendAct::Ask(words.into()),
+            ffi::FriendDeed::TakeBack => FriendAct::TakeBack,
+            ffi::FriendDeed::Accept => FriendAct::Accept,
+            ffi::FriendDeed::Reject => FriendAct::Reject,
+            ffi::FriendDeed::Remove => FriendAct::Remove,
+            ffi::FriendDeed::Block => FriendAct::Block,
+            ffi::FriendDeed::Unblock => FriendAct::Unblock,
+            ffi::FriendDeed::Rename => FriendAct::Rename(words.into()),
+            _ => return guard(|| self.engine.reject(ErrorCode::Rejected)).unwrap_or_default(),
+        };
+        self.account_command(account, |engine, account| engine.befriend(account, id, act))
+    }
+
+    fn load_group(&self, account: &str, group: &str) -> RequestId {
+        self.account_command(account, |engine, account| engine.load_group(account, group))
+    }
+
+    fn look_at_link(&self, account: &str, link: &str) -> RequestId {
+        self.account_command(account, |engine, account| {
+            engine.look_at_link(account, link)
+        })
+    }
+
+    fn take_group(&self, request: RequestId) -> ffi::GroupItem {
+        let group = guard(|| self.engine.take_group(request)).flatten();
+        group_item(&group.unwrap_or_default())
+    }
+
+    fn group_act(
+        &self,
+        account: &str,
+        group: &str,
+        deed: ffi::GroupDeed,
+        people: Vec<String>,
+        words: &str,
+    ) -> RequestId {
+        let one = people.first().cloned().unwrap_or_default();
+        let act = match deed {
+            ffi::GroupDeed::Add => GroupAct::Add(people),
+            ffi::GroupDeed::Remove => GroupAct::Remove(one),
+            ffi::GroupDeed::Rename => GroupAct::Rename(words.into()),
+            ffi::GroupDeed::Promote => GroupAct::Promote(one),
+            ffi::GroupDeed::Demote => GroupAct::Demote(one),
+            ffi::GroupDeed::HandOver => GroupAct::HandOver(one),
+            ffi::GroupDeed::Leave => GroupAct::Leave { silently: false },
+            ffi::GroupDeed::LeaveSilently => GroupAct::Leave { silently: true },
+            ffi::GroupDeed::Dissolve => GroupAct::Dissolve,
+            ffi::GroupDeed::OpenLink => GroupAct::OpenLink,
+            ffi::GroupDeed::CloseLink => GroupAct::CloseLink,
+            ffi::GroupDeed::LetIn => GroupAct::Answer {
+                person: one,
+                yes: true,
+            },
+            ffi::GroupDeed::TurnAway => GroupAct::Answer {
+                person: one,
+                yes: false,
+            },
+            _ => return guard(|| self.engine.reject(ErrorCode::Rejected)).unwrap_or_default(),
+        };
+        self.account_command(account, |engine, account| {
+            engine.group_act(account, group, act)
+        })
+    }
+
+    fn set_group_setting(&self, account: &str, group: &str, setting: usize, on: bool) -> RequestId {
+        self.account_command(account, |engine, account| {
+            match GroupSetting::ALL.get(setting) {
+                Some(setting) => engine.group_act(account, group, GroupAct::Set(*setting, on)),
+                None => engine.reject(ErrorCode::Rejected),
+            }
+        })
+    }
+
+    fn set_group_picture(&self, account: &str, group: &str, jpeg: &[u8]) -> RequestId {
+        self.account_command(account, |engine, account| {
+            engine.group_act(account, group, GroupAct::SetPicture(jpeg.to_vec()))
+        })
+    }
+
+    fn create_group(&self, account: &str, name: &str, people: Vec<String>) -> RequestId {
+        self.account_command(account, |engine, account| {
+            engine.create_group(account, name, &people)
+        })
+    }
+
+    fn take_created(&self, request: RequestId) -> String {
+        let id = guard(|| self.engine.take_created(request)).flatten();
+        id.map(|id| key(&id)).unwrap_or_default()
+    }
+
+    fn join_group(&self, account: &str, link: &str) -> RequestId {
+        self.account_command(account, |engine, account| engine.join_group(account, link))
     }
 
     fn forward(&self, account: &str, local_id: i64, conversations: Vec<String>) -> RequestId {
@@ -1221,6 +1486,29 @@ impl Core {
         let hits = guard(|| self.engine.take_hits(request)).flatten();
         let hits = hits.unwrap_or_default().into_iter();
         hits.map(hit_item).collect()
+    }
+
+    fn load_shared(
+        &self,
+        account: &str,
+        conversation: &str,
+        what: ffi::Shared,
+        limit: usize,
+    ) -> RequestId {
+        let what = match what {
+            ffi::Shared::Files => Shared::Files,
+            ffi::Shared::Links => Shared::Links,
+            _ => Shared::Pictures,
+        };
+        self.account_command(account, |engine, account| match parse_key(conversation) {
+            Some(id) => engine.load_shared(account, &id, what, limit),
+            None => engine.reject(ErrorCode::NotFound),
+        })
+    }
+
+    fn take_shared(&self, request: RequestId) -> Vec<ffi::MessageItem> {
+        let rows = guard(|| self.engine.take_shared(request)).flatten();
+        rows.unwrap_or_default().iter().map(message_item).collect()
     }
 
     fn measure_pictures(&self, account: &str) -> RequestId {

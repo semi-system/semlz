@@ -1,5 +1,5 @@
 {
-  "what": "Suggested friends",
+  "what": "Requests by others, and suggested friends",
   "seen": "2026-12-27",
   "request": {
     "method": "GET",
@@ -19,6 +19,7 @@
     "recommItems": []
   },
   "notes": [
-    "The list was empty when recorded."
+    "The list was empty when recorded.",
+    "`recommType` 2 is a request to us, with the words in `recommInfo.message`. The others are suggestions."
   ]
 }

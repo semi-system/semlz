@@ -33,3 +33,7 @@ English well enough to leave the other one out; and what it adds to the package.
 
 - A choice to show a map inside place messages, off by default, because the map service learns the place.
 - Pictures of the screen on Wayland, through the desktop's portal.
+
+## Reporting someone
+
+The official card of a person also offers to report them. It would be `POST /api/report/abuse-v2`, which cannot be tried without accusing somebody.

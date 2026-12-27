@@ -1,0 +1,19 @@
+{
+  "what": "The link for joining a group, if there is one",
+  "seen": "2026-12-27",
+  "request": {
+    "method": "GET",
+    "params": {
+      "grid": "1000000000000000095",
+      "imei": "<text 69>"
+    },
+    "path": "/api/group/link/detail",
+    "service": "group"
+  },
+  "response": {
+    "enabled": 0
+  },
+  "notes": [
+    "With `enabled` 1 there are also `link` and `expiration_date`."
+  ]
+}

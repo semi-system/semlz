@@ -19,12 +19,13 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use im_model::{
-    Attachment, Contact, Content, ConversationId, ConversationSummary, Label, Mention, MessageKind,
-    MessageRow, MessageState, Quote, StickerId, Style,
+    Attachment, Contact, Content, ConversationId, ConversationKind, ConversationSummary, Label,
+    Mention, MessageKind, MessageRow, MessageState, Quote, StickerId, Style,
 };
 use rusqlite::{Connection, ErrorCode};
 
 pub use key::DbKey;
+pub use messages::Shared;
 use workers::Workers;
 
 /// Cheap to clone; all clones share the same connections. Reads do not wait for writes.
@@ -397,6 +398,22 @@ impl Store {
         .await
     }
 
+    /// The whole list of friends or of groups. Whoever is missing is no contact any more, but keeps
+    /// the name in old conversations.
+    pub async fn set_listed(
+        &self,
+        kind: ConversationKind,
+        people: Vec<Contact>,
+    ) -> Result<(), StoreError> {
+        self.write(move |db| {
+            let transaction = db.transaction()?;
+            conversations::set_listed(&transaction, kind, &people)?;
+            transaction.commit()?;
+            Ok(())
+        })
+        .await
+    }
+
     /// How the conversations are arranged. What is `None` stays as it is.
     pub async fn arrange(
         &self,
@@ -464,6 +481,18 @@ impl Store {
         };
         let within = within.cloned();
         self.read(move |db| messages::search(db, &query, within.as_ref(), limit))
+            .await
+    }
+
+    /// Pictures, files or links of a conversation, the newest first.
+    pub async fn shared(
+        &self,
+        conversation: &ConversationId,
+        what: Shared,
+        limit: usize,
+    ) -> Result<Vec<MessageRow>, StoreError> {
+        let conversation = conversation.clone();
+        self.read(move |db| messages::shared(db, &conversation, what, limit))
             .await
     }
 

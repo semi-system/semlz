@@ -1,0 +1,16 @@
+{
+  "what": "Declines a request",
+  "seen": null,
+  "request": {
+    "method": "POST",
+    "params": {
+      "fid": "1000000000000000012"
+    },
+    "path": "/api/friend/reject",
+    "service": "friend"
+  },
+  "response": "",
+  "notes": [
+    "The request is what Semlz sends to the fake server; there is no real answer yet."
+  ]
+}

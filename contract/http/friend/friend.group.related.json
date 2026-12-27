@@ -1,0 +1,20 @@
+{
+  "what": "Groups that someone is in as well",
+  "seen": "2026-12-27",
+  "request": {
+    "method": "POST",
+    "params": {
+      "friend_ids": "[\"100000000000000072\"]",
+      "imei": "<text 69>"
+    },
+    "path": "/api/friend/group/related",
+    "service": "friend"
+  },
+  "response": {
+    "groupRelateds": {
+      "100000000000000072": [
+        "1000000000000000068"
+      ]
+    }
+  }
+}

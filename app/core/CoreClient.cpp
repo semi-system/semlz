@@ -323,10 +323,8 @@ QList<ContactRow> CoreClient::contacts(const QString &account) const
     return rows;
 }
 
-QList<MessageRow> CoreClient::messageWindow(const QString &account,
-                                            const QString &conversationKey) const
+static QList<MessageRow> toRows(const rust::Vec<ffi::MessageItem> &items)
 {
-    const auto items = (*d->core)->message_window(Utf8(account), Utf8(conversationKey));
     QList<MessageRow> rows;
     rows.reserve(qsizetype(items.size()));
     for (const ffi::MessageItem &item : items) {
@@ -352,6 +350,21 @@ QList<MessageRow> CoreClient::messageWindow(const QString &account,
                      .reactions = toQt(item.reactions)});
     }
     return rows;
+}
+
+QList<MessageRow> CoreClient::messageWindow(const QString &account, const QString &conversationKey) const
+{
+    return toRows((*d->core)->message_window(Utf8(account), Utf8(conversationKey)));
+}
+
+quint64 CoreClient::loadShared(const QString &account, const QString &conversationKey, Shared what, int limit)
+{
+    return (*d->core)->load_shared(Utf8(account), Utf8(conversationKey), ffi::Shared(quint8(what)), size_t(limit));
+}
+
+QList<MessageRow> CoreClient::takeShared(quint64 request)
+{
+    return toRows((*d->core)->take_shared(request));
 }
 
 quint64 CoreClient::openConversation(const QString &account, const QString &conversationKey)
@@ -579,12 +592,120 @@ void CoreClient::stopVoice()
     (*d->core)->stop_voice();
 }
 
+static Person personFrom(const ffi::PersonItem &item)
+{
+    Person person{.id = toQt(item.id), .name = toQt(item.name), .ownName = toQt(item.own_name), .avatar = toQt(item.avatar),
+                  .about = toQt(item.about), .birthday = toQt(item.birthday), .gender = Person::Gender(quint8(item.gender)),
+                  .cover = toQt(item.cover), .phone = toQt(item.phone), .groups = {}, .isFriend = item.is_friend,
+                  .isBlocked = item.is_blocked, .words = toQt(item.words), .received = item.received};
+    for (const rust::String &group : item.groups)
+        person.groups.append(toQt(group));
+    return person;
+}
+
+quint64 CoreClient::findPerson(const QString &account, const QString &phone)
+{
+    return (*d->core)->find_person(Utf8(account), Utf8(phone));
+}
+
+quint64 CoreClient::loadPerson(const QString &account, const QString &id)
+{
+    return (*d->core)->load_person(Utf8(account), Utf8(id));
+}
+
+Person CoreClient::takePerson(quint64 request)
+{
+    return personFrom((*d->core)->take_person(request));
+}
+
+quint64 CoreClient::loadFriendRequests(const QString &account)
+{
+    return (*d->core)->load_friend_requests(Utf8(account));
+}
+
+QList<Person> CoreClient::takeFriendRequests(quint64 request)
+{
+    QList<Person> people;
+    for (const ffi::PersonItem &item : (*d->core)->take_friend_requests(request))
+        people.append(personFrom(item));
+    return people;
+}
+
+quint64 CoreClient::befriend(const QString &account, const QString &id, FriendDeed deed, const QString &words)
+{
+    return (*d->core)->befriend(Utf8(account), Utf8(id), ffi::FriendDeed(quint8(deed)), Utf8(words));
+}
+
+static rust::Vec<rust::String> toRust(const QStringList &list)
+{
+    rust::Vec<rust::String> items;
+    for (const QString &item : list)
+        items.push_back(rust::String(item.toStdString()));
+    return items;
+}
+
+quint64 CoreClient::loadGroup(const QString &account, const QString &group)
+{
+    return (*d->core)->load_group(Utf8(account), Utf8(group));
+}
+
+quint64 CoreClient::lookAtLink(const QString &account, const QString &link)
+{
+    return (*d->core)->look_at_link(Utf8(account), Utf8(link));
+}
+
+Group CoreClient::takeGroup(quint64 request)
+{
+    const ffi::GroupItem item = (*d->core)->take_group(request);
+    const auto members = [](const rust::Vec<ffi::MemberItem> &items) {
+        QList<GroupMember> list;
+        for (const ffi::MemberItem &one : items)
+            list.append({toQt(one.id), toQt(one.name), toQt(one.avatar), int(one.role)});
+        return list;
+    };
+    Group group{.id = toQt(item.id), .name = toQt(item.name), .avatar = toQt(item.avatar), .about = toQt(item.about),
+                .members = members(item.members), .total = int(item.total), .role = int(item.role), .settings = {},
+                .link = toQt(item.link), .waiting = members(item.waiting)};
+    for (const bool on : item.settings)
+        group.settings.append(on);
+    return group;
+}
+
+quint64 CoreClient::actInGroup(const QString &account, const QString &group, GroupDeed deed, const QStringList &people,
+                               const QString &words)
+{
+    return (*d->core)->group_act(Utf8(account), Utf8(group), ffi::GroupDeed(quint8(deed)), toRust(people), Utf8(words));
+}
+
+quint64 CoreClient::setGroupSetting(const QString &account, const QString &group, int setting, bool on)
+{
+    return (*d->core)->set_group_setting(Utf8(account), Utf8(group), size_t(setting), on);
+}
+
+quint64 CoreClient::setGroupPicture(const QString &account, const QString &group, const QByteArray &jpeg)
+{
+    const rust::Slice<const uint8_t> bytes(reinterpret_cast<const uint8_t *>(jpeg.constData()), size_t(jpeg.size()));
+    return (*d->core)->set_group_picture(Utf8(account), Utf8(group), bytes);
+}
+
+quint64 CoreClient::createGroup(const QString &account, const QString &name, const QStringList &people)
+{
+    return (*d->core)->create_group(Utf8(account), Utf8(name), toRust(people));
+}
+
+QString CoreClient::takeCreated(quint64 request)
+{
+    return toQt((*d->core)->take_created(request));
+}
+
+quint64 CoreClient::joinGroup(const QString &account, const QString &link)
+{
+    return (*d->core)->join_group(Utf8(account), Utf8(link));
+}
+
 quint64 CoreClient::forward(const QString &account, qint64 localId, const QStringList &conversationKeys)
 {
-    rust::Vec<rust::String> keys;
-    for (const QString &key : conversationKeys)
-        keys.push_back(rust::String(key.toStdString()));
-    return (*d->core)->forward(Utf8(account), localId, std::move(keys));
+    return (*d->core)->forward(Utf8(account), localId, toRust(conversationKeys));
 }
 
 quint64 CoreClient::sendContact(const QString &account, const QString &conversationKey, const QString &person)

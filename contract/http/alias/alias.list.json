@@ -1,0 +1,21 @@
+{
+  "what": "The names that we gave to friends",
+  "seen": "2026-12-27",
+  "request": {
+    "method": "GET",
+    "params": {
+      "count": 500,
+      "imei": "<text 69>",
+      "page": 1
+    },
+    "path": "/api/alias/list",
+    "service": "alias"
+  },
+  "response": {
+    "items": [],
+    "updateTime": "<text 2>"
+  },
+  "notes": [
+    "Pages count from 1. A page with fewer entries than `count` is the last one."
+  ]
+}

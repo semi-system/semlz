@@ -52,6 +52,8 @@ pub enum Service {
     Board,
     /// Requests to become friends.
     Friend,
+    /// The names we give to friends.
+    Alias,
     /// Turning speech into text.
     Ai,
     /// The settings of the account, which are kept where one signs in.
@@ -60,7 +62,7 @@ pub enum Service {
 
 impl Service {
     /// Those in the service's list of addresses, which is all but `Account`.
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::Profile,
         Self::Conversation,
         Self::Chat,
@@ -71,6 +73,7 @@ impl Service {
         Self::Label,
         Self::Board,
         Self::Friend,
+        Self::Alias,
         Self::Ai,
     ];
 
@@ -87,6 +90,7 @@ impl Service {
             Self::Label => "label",
             Self::Board => "group_board",
             Self::Friend => "friend",
+            Self::Alias => "alias",
             Self::Ai => "ai_features",
             Self::Account => "auth",
         }

@@ -1,0 +1,51 @@
+{
+  "what": "What a group is like that a link leads to",
+  "seen": null,
+  "request": {
+    "method": "GET",
+    "params": {
+      "link": "https://x.zalo.me/x.jpg",
+      "avatar_size": 120,
+      "member_avatar_size": 120,
+      "mpage": 1
+    },
+    "path": "/api/group/link/ginfo",
+    "service": "group"
+  },
+  "response": {
+    "groupId": "1000000000000000095",
+    "name": "<text 8>",
+    "desc": "",
+    "type": 1,
+    "creatorId": "1000000000000000012",
+    "avt": "",
+    "fullAvt": "",
+    "adminIds": [],
+    "admins": [],
+    "currentMems": [
+      {
+        "id": "1000000000000000012",
+        "dName": "<text 5>",
+        "zaloName": "<text 5>",
+        "avatar": "https://x.zadn.vn/x.jpg",
+        "avatar_25": "",
+        "accountStatus": 0,
+        "type": 0
+      }
+    ],
+    "hasMoreMember": 0,
+    "subType": 1,
+    "totalMember": 2,
+    "setting": {
+      "joinAppr": 0
+    },
+    "globalId": "<text 32>"
+  },
+  "errors": {
+    "227": "There is no such link, or not any more"
+  },
+  "notes": [
+    "The request is what Semlz sends to the fake server; there is no real answer yet.",
+    "Members come in pages, from `mpage` 1 on."
+  ]
+}

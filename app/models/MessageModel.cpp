@@ -610,8 +610,14 @@ QVariantList MessageModel::allPictures() const
 
 void MessageModel::saveFile(qint64 localId)
 {
-    const MessageRow *row = find(localId);
-    if (!m_core || !row || row->attachment.url.isEmpty())
+    if (const MessageRow *row = find(localId))
+        saveFileOf(*row);
+}
+
+void MessageModel::saveFileOf(const MessageRow &message)
+{
+    const MessageRow *row = &message;
+    if (!m_core || row->attachment.url.isEmpty())
         return;
     QString name = row->attachment.name;
     if (row->kind != MessageKind::File) {
@@ -692,6 +698,8 @@ QVariant MessageModel::data(const QModelIndex &index, int role) const
         return row->recalled && hasContent(*row) && m_recalledStyle != u"show";
     case SenderNameRole:
         return row->senderName;
+    case SenderIdRole:
+        return row->senderId;
     case SenderAvatarRole:
         return PictureProvider::source(m_account, row->senderAvatar);
     case TimestampRole:
@@ -782,7 +790,7 @@ QVariant MessageModel::data(const QModelIndex &index, int role) const
     case ReachedRole:
         return int(row->reached);
     case StyledRole:
-        return (row->mentions.isEmpty() && row->styles.isEmpty()) || row->recalled || row->kind != MessageKind::Text
+        return row->recalled || row->kind != MessageKind::Text
                    ? QString()
                    : styledText(row->body, row->mentions, row->styles);
     case FirstInGroupRole:
@@ -799,7 +807,7 @@ QHash<int, QByteArray> MessageModel::roleNames() const
 {
     // `messageState`, because `state` is already a property of every QML item.
     return {{LocalIdRole, "localId"},   {BodyRole, "body"},         {SenderNameRole, "senderName"},
-            {SenderAvatarRole, "senderAvatar"},
+            {SenderAvatarRole, "senderAvatar"}, {SenderIdRole, "senderId"},
             {TimestampRole, "timestamp"}, {TimeRole, "time"},       {OutgoingRole, "outgoing"},
             {StateRole, "messageState"}, {SupportedRole, "supported"},
             {FirstInGroupRole, "firstInGroup"}, {LastInGroupRole, "lastInGroup"}, {DayRole, "day"},

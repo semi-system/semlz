@@ -2,6 +2,8 @@
 
 mod common;
 
+use std::time::Duration;
+
 use common::{ANH, World, wait, with};
 use im_engine::{AccountStatus, LabelChange};
 use im_model::{AccountId, ErrorCode, Label};
@@ -213,6 +215,30 @@ fn a_mark_is_known_to_the_server_until_the_conversation_is_opened() {
     world.wait_status(account, AccountStatus::Online);
     wait("the overview", || world.info(account).complete);
     assert!(!marked(&world), "the server has forgotten it as well");
+}
+
+#[test]
+fn an_older_answer_does_not_undo_a_change() {
+    let mut world = World::new();
+    let account = written_to(&world);
+    let mark = world.engine().set_marked(&account, &with(ANH), true);
+    world.answer(mark).unwrap();
+    let asked = |world: &World| {
+        let asked = world.server.requests();
+        let marks = asked.iter().filter(|r| r.path.ends_with("getUnreadMark"));
+        marks.count()
+    };
+    let before = asked(&world);
+    // The answer about all marks is on its way for a while, and says what was true when it was asked for.
+    world.server.delay_replies(ME, Duration::from_millis(400));
+    world.restart();
+    wait("the question", || asked(&world) > before);
+    world.server.delay_replies(ME, Duration::ZERO);
+    let unmark = world.engine().set_marked(&account, &with(ANH), false);
+    world.answer(unmark).unwrap();
+    std::thread::sleep(Duration::from_millis(900));
+    let list = world.engine().conversations(&account);
+    assert!(!list.iter().any(|c| c.marked));
 }
 
 #[test]

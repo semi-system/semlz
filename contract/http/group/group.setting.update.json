@@ -1,0 +1,31 @@
+{
+  "what": "Changes what members of a group may do",
+  "seen": null,
+  "request": {
+    "method": "GET",
+    "params": {
+      "blockName": 0,
+      "signAdminMsg": 1,
+      "setTopicOnly": 0,
+      "enableMsgHistory": 1,
+      "joinAppr": 0,
+      "lockCreatePost": 0,
+      "lockCreatePoll": 0,
+      "lockSendMsg": 0,
+      "lockViewMember": 0,
+      "bannFeature": 0,
+      "dirtyMedia": 0,
+      "banDuration": 0,
+      "blocked_members": [],
+      "grid": "1000000000000000095",
+      "imei": "<text 69>"
+    },
+    "path": "/api/group/setting/update",
+    "service": "group"
+  },
+  "response": "",
+  "notes": [
+    "The request is what Semlz sends to the fake server; there is no real answer yet.",
+    "All of them are sent every time. What is there now is in `setting` of `getmg-v2`."
+  ]
+}

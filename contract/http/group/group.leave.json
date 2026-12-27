@@ -1,0 +1,25 @@
+{
+  "what": "Leaves a group",
+  "seen": null,
+  "request": {
+    "method": "POST",
+    "params": {
+      "grids": [
+        "1000000000000000095"
+      ],
+      "imei": "<text 69>",
+      "silent": 0,
+      "language": "vi"
+    },
+    "path": "/api/group/leave",
+    "service": "group"
+  },
+  "response": {
+    "memberError": []
+  },
+  "notes": [
+    "The request is what Semlz sends to the fake server; there is no real answer yet.",
+    "With `silent` 1 only the owner and the deputies are told.",
+    "Only one group at a time."
+  ]
+}

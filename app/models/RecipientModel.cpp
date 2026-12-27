@@ -31,6 +31,13 @@ void RecipientModel::setPeopleOnly(bool only)
     emit sourcesChanged();
 }
 
+void RecipientModel::setWithout(const QStringList &keys)
+{
+    m_without = keys;
+    select();
+    emit sourcesChanged();
+}
+
 void RecipientModel::setFilter(const QString &filter)
 {
     if (filter == m_filter)
@@ -46,7 +53,7 @@ void RecipientModel::select()
     QList<Row> rows;
     QSet<QString> known;
     const auto offer = [&](const QString &key, const QString &name, const QString &avatar) {
-        if (name.isEmpty() || known.contains(key) || (m_peopleOnly && key.startsWith(u"g:")))
+        if (name.isEmpty() || known.contains(key) || (m_peopleOnly && key.startsWith(u"g:")) || m_without.contains(key))
             return;
         known.insert(key);
         const QString plain = Names::plain(name);

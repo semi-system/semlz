@@ -1,5 +1,5 @@
 {
-  "what": "Requests to become friends",
+  "what": "Requests to become friends that we sent",
   "seen": "2026-12-27",
   "request": {
     "method": "GET",
@@ -34,6 +34,7 @@
     }
   },
   "notes": [
-    "The key of each entry is the user's id."
+    "The key of each entry is the user's id.",
+    "Those that others sent to us are in `recommendsv2/list`."
   ]
 }

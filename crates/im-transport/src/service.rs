@@ -93,12 +93,12 @@ impl HttpClient {
         Err(last)
     }
 
-    /// Sends a piece of a file: see "Uploading" in media.md. `kind` goes beside the sealed parameters.
+    /// Sends a piece of a file: see "Uploading" in media.md. `kind` goes beside the sealed parameters, if there is one.
     pub async fn upload(
         &self,
         session: &AuthorizedSession,
         path: &str,
-        kind: u32,
+        kind: Option<u32>,
         params: &Value,
         file_name: &str,
         piece: Bytes,
@@ -108,13 +108,21 @@ impl HttpClient {
         let mut url = host
             .and_then(|host| host.join(path).ok())
             .ok_or(ServiceError::Protocol)?;
+        if let Some(kind) = kind {
+            url.query_pairs_mut().append_pair("type", &kind.to_string());
+        }
         url.query_pairs_mut()
-            .append_pair("type", &kind.to_string())
             .append_pair("zpw_ver", &session.profile.api_version.to_string())
             .append_pair("zpw_type", &session.profile.api_type.to_string())
             .append_pair("params", &session.key.seal(params.to_string().as_bytes()));
+        // Pictures of groups and people come without a kind, and in another field.
+        let field = if kind.is_some() {
+            "chunkContent"
+        } else {
+            "fileContent"
+        };
         let reply = self
-            .post_piece(url, file_name, piece, &session.credentials)
+            .post_piece(url, field, file_name, piece, &session.credentials)
             .await?;
         let result = open_reply(&reply, |data| session.key.open(data));
         let request = || json!({"service": "file", "method": "POST", "path": path, "query": {"type": kind}, "params": params});
