@@ -290,6 +290,8 @@ The project has many independent parts. Each milestone has its own plan and ends
 | 4. Calls | Voice with one person, video with one person, then groups | Calls with phones that use the official Zalo |
 | 5. Release | Installers, signing, updates | It can be installed and updated on three systems |
 
+What comes after all of these is in [later.md](../plans/later.md), such as marking text inside pictures.
+
 The core supports several accounts from milestone 1; milestone 3 only adds the interface.
 
 ## 12. Decisions worth a second look by the user
