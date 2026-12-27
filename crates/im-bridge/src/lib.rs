@@ -430,6 +430,8 @@ mod ffi {
         Progress,
         /// Files on their way out have moved on.
         Sending,
+        /// The call has moved on, or there is a new one.
+        Call,
         CommandDone,
     }
 

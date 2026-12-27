@@ -601,6 +601,8 @@ signals:
     void progressed(quint64 request);
     // Files on their way out have moved on.
     void sendingChanged(const QString &account);
+    // The call has moved on, or there is a new one.
+    void callChanged();
     void commandDone(quint64 request, int errorCode); // 0 is success
 
 private:

@@ -25,6 +25,7 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use url::Url;
 
+use crate::calls::Calls;
 use crate::history::History;
 use crate::media::{Gates, Media, RECORDING};
 use crate::stickers::Stickers;
@@ -67,6 +68,7 @@ pub(crate) struct Tools {
     pub(crate) changes: Arc<ChangeSet>,
     pub(crate) view: View,
     pub(crate) gates: Arc<Gates>,
+    pub(crate) calls: Arc<Calls>,
 }
 
 /// Everything that belongs to one account. Nothing of it is reachable from another.
@@ -78,6 +80,7 @@ pub(crate) struct Account {
     changes: Arc<ChangeSet>,
     view: View,
     gates: Arc<Gates>,
+    calls: Arc<Calls>,
     client_ids: ClientIds,
     pub(crate) stickers: Stickers,
     /// The last message in each conversation of which others know that we have seen it.
@@ -199,6 +202,7 @@ impl Account {
             changes: tools.changes,
             view: tools.view,
             gates: tools.gates,
+            calls: tools.calls,
             client_ids,
             stickers: Stickers::default(),
             rearranged: tokio::sync::Notify::new(),
@@ -697,7 +701,7 @@ impl Account {
     }
 
     /// Turns what the connection reports into what the interface sees.
-    async fn follow(&self, mut news: mpsc::Receiver<RealtimeEvent>) {
+    async fn follow(self: &Arc<Self>, mut news: mpsc::Receiver<RealtimeEvent>) {
         let mut was_online = false;
         while let Some(event) = news.recv().await {
             let mut changed = Vec::new();
@@ -731,8 +735,7 @@ impl Account {
                         heard.push(words);
                     }),
                     RealtimeEvent::Phone(news) => self.history.hear(news),
-                    // Nobody can take a call here yet, so other devices ring alone.
-                    RealtimeEvent::Call(_) => {}
+                    RealtimeEvent::Call(news) => self.calls.hear(self, news),
                     RealtimeEvent::Acquainted => self.acquainted.notify_one(),
                     RealtimeEvent::Rearranged => self.rearranged.notify_one(),
                     RealtimeEvent::Typing(places) => {
@@ -1240,6 +1243,7 @@ impl Account {
 
     /// Ends the session's tasks and waits for them.
     pub(crate) async fn stop(&self) {
+        self.calls.end_for(Some(self.id)).await;
         let ending: Vec<_> = {
             let mut state = self.lock();
             state.session = None;

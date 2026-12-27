@@ -1155,6 +1155,9 @@ void CoreClient::deliverChanges()
         case ffi::ChangeKind::Sending:
             emit sendingChanged(toQt(change.account));
             break;
+        case ffi::ChangeKind::Call:
+            emit callChanged();
+            break;
         case ffi::ChangeKind::CommandDone:
             emit commandDone(change.request, change.error);
             break;

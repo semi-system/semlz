@@ -392,6 +392,7 @@ pub(crate) fn change_item(change: Change) -> ffi::ChangeItem {
             item.kind = ffi::ChangeKind::Sending;
             item.account = account.to_string();
         }
+        Change::Call => item.kind = ffi::ChangeKind::Call,
         Change::CommandDone { request, result } => {
             item.kind = ffi::ChangeKind::CommandDone;
             item.request = request;

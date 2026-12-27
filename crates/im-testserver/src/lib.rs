@@ -16,13 +16,15 @@ use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
 use im_crypto::{RequestCipher, SessionKey, seal_password, sign};
 use im_transport::{HttpClient, encode_frame};
 use serde_json::{Value, json};
-use tokio::net::TcpListener;
+use tokio::net::{TcpListener, UdpSocket};
 use tokio::runtime::Runtime;
 use tokio::sync::mpsc;
 use url::Url;
 
+mod calls;
 mod phone;
 mod releases;
+pub use calls::FakeRelay;
 pub use phone::PhoneSays;
 
 /// Looks like a code but cannot be read.
@@ -39,6 +41,7 @@ pub struct TestServer {
 struct Shared {
     url: Url,
     state: Mutex<Inner>,
+    relay: Arc<FakeRelay>,
 }
 
 #[derive(Default)]
@@ -114,6 +117,7 @@ struct User {
     /// By the list they are in, with the time.
     marked: Vec<(String, String, i64)>,
     hides_seen: bool,
+    refuses_calls: bool,
     /// Prepared texts, and how many there have ever been.
     quick: (Vec<Value>, usize),
     /// Our own profile: birthday, gender, words and picture.
@@ -167,7 +171,10 @@ impl TestServer {
         let shared = Arc::new(Shared {
             url,
             state: Mutex::default(),
+            relay: Arc::default(),
         });
+        let relay = runtime.block_on(UdpSocket::bind("127.0.0.1:0")).unwrap();
+        runtime.spawn(shared.relay.clone().run(relay));
         let catalog = json!([{"id": 11, "name": "Gấu vui vẻ"}, {"id": 12, "name": "Mèo lười"}, {"id": 13, "name": "Thỏ"}]);
         let files = [("catalog".to_owned(), catalog.to_string().into_bytes())];
         shared.lock().files = files.into();
@@ -1556,6 +1563,7 @@ async fn service(
         let reminded = listen(user, &path, &body)
             .or_else(|| remind(user, &path, &body))
             .or_else(|| prepare(user, &path, &body))
+            .or_else(|| calls::answer(user, &path, &body))
             .or_else(|| acquaint(user, &path, &body))
             .or_else(|| gather(user, &uid, &path, &body))
             .or_else(|| state.put_up(&uid, &path, &body));

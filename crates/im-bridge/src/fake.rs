@@ -45,6 +45,7 @@ pub(crate) fn start(waker: Arc<dyn Waker>, data_dir: &Path) -> Result<Core, Erro
         secrets: Arc::new(FileSecrets::new(data_dir)),
         sound: im_engine::Output::Nowhere,
         updates: server.updates(),
+        relay: server.relay_address(),
         ..config
     };
     let mut core = Core::new(Engine::new(config, waker)?, false);

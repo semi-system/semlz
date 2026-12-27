@@ -27,6 +27,8 @@ pub enum Change {
     Progress(RequestId),
     /// Files on their way out have moved on.
     Sending(AccountId),
+    /// The call has moved on, or there is a new one.
+    Call,
     CommandDone {
         request: RequestId,
         result: Result<(), ErrorCode>,
