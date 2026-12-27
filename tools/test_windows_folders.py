@@ -34,7 +34,7 @@ class WindowsFoldersTest(unittest.TestCase):
         (folder / "runtime/msvcp140.dll").write_bytes(program("ntdll.dll"))
         return folder
 
-    def test_the_libraries_for_calls_need_only_windows(self):
+    def test_libraries_that_are_loaded_later_need_only_windows(self):
         with tempfile.TemporaryDirectory() as folder:
             package = self.package(folder)
             for name in LOADED:

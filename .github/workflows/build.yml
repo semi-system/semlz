@@ -123,6 +123,17 @@ jobs:
           if command -v cl >/dev/null; then export PATH="$(dirname "$(command -v cl)"):$PATH"; fi
           VOICE_BASE="$PWD/voice" bash tools/build_voice.sh | sed 's/^export //' >> "$GITHUB_ENV"
 
+      - name: Restore the library that reads pictures
+        uses: actions/cache@v6
+        with:
+          path: ocr
+          key: ocr-${{ matrix.name }}-${{ hashFiles('tools/build_ocr.sh', 'crates/im-ocr/native/**', 'crates/im-ocr/include/**') }}
+
+      - name: The library that reads pictures
+        run: |
+          if command -v cl >/dev/null; then export PATH="$(dirname "$(command -v cl)"):$PATH"; fi
+          OCR_BASE="$PWD/ocr" bash tools/build_ocr.sh | sed 's/^export //' >> "$GITHUB_ENV"
+
       - name: Rust tests
         run: cargo test --workspace --locked --no-fail-fast
 

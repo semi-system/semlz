@@ -64,9 +64,21 @@ if(NOT DEFINED ENV{${voice_variable}})
 endif()
 set(VOICE_DIR "$ENV{${voice_variable}}")
 file(COPY "${VOICE_DIR}/opus" "${VOICE_DIR}/webrtc" DESTINATION "${CMAKE_BINARY_DIR}")
+# And for the one that reads pictures.
+string(REPLACE FFMPEG OCR ocr_variable ${ffmpeg_variable})
+if(NOT DEFINED ENV{${ocr_variable}})
+  execute_process(COMMAND bash tools/build_ocr.sh WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+                  OUTPUT_VARIABLE ocr_exports COMMAND_ERROR_IS_FATAL ANY)
+  if(NOT ocr_exports MATCHES "${ocr_variable}=([^\n]+)")
+    message(FATAL_ERROR "tools/build_ocr.sh did not make the library for this system")
+  endif()
+  set(ENV{${ocr_variable}} "${CMAKE_MATCH_1}")
+endif()
+set(OCR_DIR "$ENV{${ocr_variable}}")
+file(COPY "${OCR_DIR}/ocr" DESTINATION "${CMAKE_BINARY_DIR}")
 
 corrosion_import_crate(MANIFEST_PATH Cargo.toml CRATES im-bridge LOCKED FEATURES ${rust_features})
-corrosion_set_env_vars(im_bridge "${ffmpeg_variable}=${FFMPEG_DIR}" "${voice_variable}=${VOICE_DIR}")
+corrosion_set_env_vars(im_bridge "${ffmpeg_variable}=${FFMPEG_DIR}" "${voice_variable}=${VOICE_DIR}" "${ocr_variable}=${OCR_DIR}")
 target_link_directories(im_bridge-static INTERFACE "${FFMPEG_DIR}/lib" "${FFMPEG_DIR}/bin")
 # What the libraries of the core need beyond themselves. Corrosion only knows the standard ones.
 target_link_libraries(im_bridge-static INTERFACE avformat avcodec swresample swscale avutil)
@@ -131,6 +143,7 @@ qt_add_library(app_models STATIC
   app/models/Notifier.cpp app/models/Notifier.h
   app/models/OwnProfile.cpp app/models/OwnProfile.h
   app/models/People.cpp app/models/People.h
+  app/models/PictureText.cpp app/models/PictureText.h
   app/models/PinModel.cpp app/models/PinModel.h
   app/models/Preferences.cpp app/models/Preferences.h
   app/models/QuickMessages.cpp app/models/QuickMessages.h

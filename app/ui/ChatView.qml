@@ -821,6 +821,7 @@ Rectangle {
         property int start
         active: false
         sourceComponent: PictureViewer {
+            keeper: viewer.keeper
             pictures: viewer.pictures
             current: viewer.start
             visible: true

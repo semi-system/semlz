@@ -5,6 +5,7 @@ import QtQuick.Controls.Basic
 Popup {
     id: viewer
 
+    required property MessageModel keeper
     // As from MessageModel.allPictures, oldest first.
     required property var pictures
     property int current: 0
@@ -33,6 +34,21 @@ Popup {
         focus: true
         Keys.onLeftPressed: viewer.go(-1)
         Keys.onRightPressed: viewer.go(1)
+        Keys.onPressed: event => {
+            if (event.matches(StandardKey.Copy))
+                letters.copy();
+            else if (event.matches(StandardKey.SelectAll))
+                letters.pickAll();
+            else
+                return;
+            event.accepted = true;
+        }
+
+        PictureText {
+            id: letters
+            messages: viewer.keeper
+            source: viewer.picture?.source ?? ""
+        }
 
         TapHandler { onTapped: viewer.close() }
         Flickable {
@@ -61,6 +77,64 @@ Popup {
                 fillMode: Image.PreserveAspectFit
 
                 TapHandler { onDoubleTapped: viewer.zoom = viewer.zoom > 1 ? 1 : 2 }
+
+                Repeater {
+                    model: letters.picked
+
+                    Rectangle {
+                        required property rect modelData
+                        objectName: "pickedWords"
+                        x: modelData.x * image.width - 1
+                        y: modelData.y * image.height - 1
+                        width: modelData.width * image.width + 2
+                        height: modelData.height * image.height + 2
+                        color: Theme.accent
+                        opacity: 0.35
+                    }
+                }
+                // Words can be marked like in a text. Everything beside them belongs to the picture.
+                MouseArea {
+                    id: pointer
+                    objectName: "letters"
+
+                    property bool picking
+                    readonly property point place: Qt.point(mouseX / width, mouseY / height)
+
+                    anchors.fill: parent
+                    enabled: letters.hasWords
+                    hoverEnabled: true
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                    cursorShape: picking || (containsMouse && letters.isWord(place)) ? Qt.IBeamCursor : Qt.ArrowCursor
+                    preventStealing: picking
+                    onPressed: mouse => {
+                        if (mouse.button === Qt.RightButton) {
+                            if (!letters.isPicked(place) && letters.isWord(place))
+                                letters.pickWord(place);
+                            mouse.accepted = letters.picked.length > 0;
+                            if (mouse.accepted) {
+                                const at = mapToItem(viewer.contentItem, mouse.x, mouse.y);
+                                menu.x = Math.min(at.x, viewer.width - menu.width - 8);
+                                menu.y = Math.min(at.y, viewer.height - menu.height - 8);
+                                menu.open();
+                            }
+                            return;
+                        }
+                        picking = letters.isWord(place);
+                        // The first click beside the words only takes the marks away.
+                        mouse.accepted = picking || letters.picked.length > 0;
+                        letters.clear();
+                        if (picking)
+                            letters.begin(place);
+                    }
+                    onPositionChanged: if (picking) letters.extend(place)
+                    onReleased: picking = false
+                    onCanceled: picking = false
+                    onDoubleClicked: mouse => {
+                        mouse.accepted = letters.isWord(place);
+                        if (mouse.accepted)
+                            letters.pickWord(place);
+                    }
+                }
             }
         }
         WheelHandler {
@@ -79,6 +153,13 @@ Popup {
             text: (viewer.current + 1) + " / " + viewer.pictures.length
             color: "#ffffff"
             font.pixelSize: 14
+        }
+        PopupMenu {
+            id: menu
+            actions: [
+                { name: "copyWords", icon: "copy", text: Words.of("message.copy"), run: letters.copy },
+                { name: "pickAll", icon: "format", text: Words.of("picture.pickAll"), run: letters.pickAll }
+            ]
         }
         Row {
             anchors { right: parent.right; top: parent.top; margins: 16 }

@@ -457,6 +457,7 @@
     "picture.save": "Lưu ảnh",
     "picture.previous": "Ảnh trước",
     "picture.next": "Ảnh sau",
+    "picture.pickAll": "Chọn toàn bộ chữ",
     "film.play": "Phát",
     "film.place": "Vị trí trong video",
     "film.loading": "Đang tải… {percent}%",
