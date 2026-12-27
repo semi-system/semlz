@@ -166,11 +166,12 @@ impl HttpClient {
                 let _ = url.set_scheme("https");
             }
             self.check(&url)?;
-            let name = name_of(&url);
+            // Only the server: the rest of the address can name people.
+            let name = url.host_str().unwrap_or_default().to_owned();
             let request = self.client.get(url.clone()).timeout(DOWNLOAD_TIMEOUT);
             let answer = timeout(STALLED.min(self.patience), request.send()).await;
             let mut response = answer.map_err(|_| NetError::NoReply)?.map_err(cause)?;
-            log::info!("{name}: {}", response.status().as_u16());
+            log::info!("a file from {name}: {}", response.status().as_u16());
             if let (true, Some(place)) = (
                 response.status().is_redirection(),
                 response.headers().get(LOCATION),

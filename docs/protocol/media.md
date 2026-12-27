@@ -42,11 +42,11 @@ Nhãn dán: `content` là `{"id": n, "catId": n, "type": n}`. Ảnh tĩnh ở
 
 ## Tải về
 
-GET thẳng địa chỉ trong tin, chỉ khi là HTTPS tới tên miền tin cậy. Không gửi cookie. **[chưa rõ]**: tệp có thể cần.
+GET thẳng địa chỉ trong tin, chỉ khi là HTTPS tới tên miền tin cậy. Không gửi cookie. Chạy được với cả ảnh lẫn tệp. **[thật, 2026-12-27]**
 
 ## Tải lên
 
-Dịch vụ `file`, dự phòng `https://tt-files-wpa.chat.zalo.me`. **[đối chiếu]** Hai bước.
+Dịch vụ `file`, dự phòng `https://tt-files-wpa.chat.zalo.me`. **[thật với tin riêng, 2026-12-27]** Hai bước.
 
 **1. Từng mảnh 2 MB.** `POST` dạng multipart, trường `chunkContent` mang tên tệp; `params` mã hóa nằm trên query cùng
 `type` = 2 (riêng) hoặc 11 (nhóm).

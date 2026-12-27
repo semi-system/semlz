@@ -34,6 +34,30 @@ fn the_log_tells_what_happened_but_no_secrets() {
             world.open(account, &with(ANH)).len() == 2
         });
     }
+    // Addresses of files name the people they belong to.
+    let secret = world.server.put_file("tep-bi-mat", b"x".to_vec());
+    let missing = secret.replace("tep-bi-mat", "thieu-bi-mat");
+    for url in [&secret, &missing] {
+        let saved = world
+            .engine()
+            .save_file(&a, url, world.folder.path(), "ten-bi-mat");
+        let _ = world.answer(saved);
+        let shown = world
+            .engine()
+            .load_picture(&a, url, im_engine::Frame::default());
+        let _ = world.answer(shown);
+    }
+    let own = world.folder.path().join("cua-minh-bi-mat.txt");
+    std::fs::write(&own, "x").unwrap();
+    let sent = world
+        .engine()
+        .send_files(&a, &with(ANH), vec![own], String::new());
+    world.answer(sent).unwrap();
+    wait("the file", || {
+        let requests = world.server.requests();
+        requests.iter().any(|r| r.path.ends_with("/asyncfile/msg"))
+    });
+
     world.server.expire("2000001");
     world.wait_status(b, im_engine::AccountStatus::Expired);
     world.stop();

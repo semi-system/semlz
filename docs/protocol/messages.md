@@ -59,20 +59,20 @@ dung để giữ. Sự kiện thu hồi không tính là tin chưa đọc.
 `chat.delete` là tin tự xóa ở phía mình trên thiết bị khác. Hiện chỉ bỏ qua sự kiện này, không xóa theo.
 
 **Tự thu hồi:** `POST {chat}/api/message/undo` với `toid, msgId, clientId, cliMsgIdUndo`; nhóm
-`{group}/api/group/undomsg` thêm `grid, visibility: 0, imei`. `cliMsgIdUndo` là `cliMsgId` của tin gốc. **[đối chiếu]** Giới hạn thời
+`{group}/api/group/undomsg` thêm `grid, visibility: 0, imei`. `cliMsgIdUndo` là `cliMsgId` của tin gốc. **[thật với tin riêng, 2026-12-27]** Giới hạn thời
 gian cho phép: **[chưa rõ]**, máy chủ từ chối thì báo lỗi.
 
 ## Xóa ở phía mình
 
 `POST {chat}/api/message/delete` với `cliMsgId (mới), msgs: [{cliMsgId, globalMsgId, ownerId, destId}], onlyMe: 1, toid, imei`; nhóm
-`{group}/api/group/deletemsg` dùng `grid`, không có `imei`. **[một nguồn: zalux-r]**
+`{group}/api/group/deletemsg` dùng `grid`, không có `imei`. **[thật với tin riêng, 2026-12-27]**
 
 Khi xóa trên thiết bị khác, tin `chat.delete` mang mảng `content: [{globalDelMsgId, clientDelMsgId, uidFrom, uidTo}]`. Semlz bỏ
 qua: tin đã có trên máy này chỉ bị xóa khi người dùng xóa tại đây.
 
 ## Trả lời
 
-`POST {chat}/api/message/quote` hoặc `{group}/api/group/quote`. **[thật, theo ghi chép của ctdozlite]**
+`POST {chat}/api/message/quote` hoặc `{group}/api/group/quote`. **[thật với tin riêng, 2026-12-27; nhóm theo ghi chép của ctdozlite]**
 
 Như tin chữ, thêm `qmsgOwner` (mã người viết tin gốc), `qmsgId`, `qmsgCliId`, `qmsgType` (số ở [media.md](media.md)), `qmsgTs`, `qmsg`
 (chữ của tin gốc), và `qmsgAttach` (chuỗi JSON của `content`) khi tin gốc là ảnh hay tệp. Nhóm thêm `language: "vi"`.
@@ -91,7 +91,7 @@ trường đó đi với `quote`. **[đối chiếu]** Tin đến mang mảng `m
 ## Cảm xúc
 
 `POST {reaction}/api/message/reaction` với `{"react_list": [{"message": "<chuỗi JSON>", "clientId": ms}], "toid"}`; nhóm
-`/api/group/reaction` với `grid, imei`. Dịch vụ `reaction`, dự phòng `https://reaction.chat.zalo.me`. **[đối chiếu]**
+`/api/group/reaction` với `grid, imei`. Dịch vụ `reaction`, dự phòng `https://reaction.chat.zalo.me`. **[thật với tin riêng, 2026-12-27]**
 
 Chuỗi JSON: `{"rMsg": [{"gMsgID": <msgId>, "cMsgID": <cliMsgId>, "msgType": 1}], "rIcon", "rType", "source": 6}`. Hai mã là số.
 
