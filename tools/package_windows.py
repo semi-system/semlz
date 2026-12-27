@@ -74,11 +74,16 @@ def qml_modules(tools):
     return {Path(entry["path"]) for entry in json.loads(output) if entry.get("path") and entry["type"] == "module"}
 
 
+def is_for_debugging(file):
+    """Qt for the Microsoft compiler has some libraries twice, as in `Qt6Core.dll` and `Qt6Cored.dll`."""
+    return file.name.endswith("d.dll") and file.with_name(file.name.removesuffix("d.dll") + ".dll").exists()
+
+
 def copy_module(source, target):
     """One module only: folders below it are separate modules, listed on their own."""
     target.mkdir(parents=True, exist_ok=True)
     for file in source.iterdir():
-        if file.is_file() and file.suffix not in SKIPPED:
+        if file.is_file() and file.suffix not in SKIPPED and not is_for_debugging(file):
             shutil.copy2(file, target / file.name)
 
 
