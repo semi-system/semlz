@@ -6,6 +6,7 @@ mod cursors;
 mod fold;
 mod key;
 mod messages;
+mod phone;
 mod reactions;
 mod receipts;
 mod schema;
@@ -23,10 +24,11 @@ use im_model::{
     ConversationSummary, Label, Mention, MessageKind, MessageRow, MessageState, Quote, StickerId,
     Style,
 };
-use rusqlite::{Connection, ErrorCode};
+use rusqlite::{Connection, ErrorCode, OptionalExtension};
 
 pub use key::DbKey;
 pub use messages::Shared;
+pub use phone::{PhoneRow, read_phone_database};
 use workers::Workers;
 
 /// Cheap to clone; all clones share the same connections. Reads do not wait for writes.
@@ -413,6 +415,29 @@ impl Store {
             conversations::upsert_people(&transaction, &people)?;
             transaction.commit()?;
             Ok(())
+        })
+        .await
+    }
+
+    /// Something that this account has to remember, under a name of our own.
+    pub async fn keep(&self, name: &'static str, value: &str) -> Result<(), StoreError> {
+        let value = value.to_owned();
+        self.write(move |db| {
+            db.execute(
+                "INSERT INTO kept (name, value) VALUES (?1, ?2)
+                 ON CONFLICT DO UPDATE SET value = excluded.value",
+                [name, &value],
+            )?;
+            Ok(())
+        })
+        .await
+    }
+
+    pub async fn kept(&self, name: &'static str) -> Result<Option<String>, StoreError> {
+        self.read(move |db| {
+            let mut query = db.prepare_cached("SELECT value FROM kept WHERE name = ?1")?;
+            let found = query.query_row([name], |row| row.get(0));
+            Ok(found.optional()?)
         })
         .await
     }

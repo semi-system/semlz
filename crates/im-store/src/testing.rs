@@ -6,7 +6,17 @@ use crate::{DbKey, schema};
 
 /// # Panics
 /// If the database cannot be changed.
+pub fn back_to_version_10(path: &Path, key: &DbKey) {
+    let db = Connection::open(path).unwrap();
+    schema::unlock(&db, key).unwrap();
+    db.execute_batch("DROP TABLE kept; PRAGMA user_version = 10")
+        .unwrap();
+}
+
+/// # Panics
+/// If the database cannot be changed.
 pub fn back_to_version_9(path: &Path, key: &DbKey) {
+    back_to_version_10(path, key);
     let db = Connection::open(path).unwrap();
     schema::unlock(&db, key).unwrap();
     db.execute_batch("DROP TABLE seen; PRAGMA user_version = 9")
@@ -119,4 +129,35 @@ pub fn set_schema_version(path: &Path, key: &DbKey, version: u32) {
     let db = Connection::open(path).unwrap();
     schema::unlock(&db, key).unwrap();
     db.pragma_update(None, "user_version", version).unwrap();
+}
+
+/// What a phone would have for a conversation.
+///
+/// # Panics
+/// If the database cannot be made.
+pub fn phone_database(rows: &[crate::PhoneRow]) -> Vec<u8> {
+    let db = Connection::open_in_memory().unwrap();
+    db.execute_batch(
+        "CREATE TABLE ChatContent (SenderId INTEGER, CliMsgId INTEGER, GlbMsgId INTEGER, MsgStatus INTEGER,
+         MsgType INTEGER, TimeStamp INTEGER, MsgContent TEXT, BinNet BLOB)",
+    )
+    .unwrap();
+    for row in rows {
+        // Phones leave out what is empty.
+        let more = (!row.more.is_empty()).then_some(&row.more);
+        db.execute(
+            "INSERT INTO ChatContent VALUES (?1, ?2, ?3, 5, ?4, ?5, ?6, ?7)",
+            rusqlite::params![
+                row.sender,
+                row.client_id,
+                row.server_id,
+                row.kind,
+                row.ts_ms,
+                row.text,
+                more
+            ],
+        )
+        .unwrap();
+    }
+    db.serialize(rusqlite::MAIN_DB).unwrap().to_vec()
 }

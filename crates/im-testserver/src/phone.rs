@@ -1,7 +1,9 @@
 //! Plays the phone that hands over its messages. See docs/protocol/transfer.md.
 
 use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
+use im_crypto::archive::phone as archive;
 use im_crypto::transfer::phone::{begin, bytes, number, piece, write};
+use im_store::{PhoneRow, testing::phone_database};
 use ruzstd::encoding::{CompressionLevel, compress_to_vec};
 use serde_json::{Value, json};
 
@@ -14,6 +16,10 @@ pub enum PhoneSays {
     Asking,
     /// Says yes, and sends something that cannot be opened.
     Damaged,
+    /// It has Android: it only understands the other way, and says yes there.
+    Android,
+    /// The same, and nobody wants to.
+    AndroidNo,
 }
 
 pub(crate) struct Phone {
@@ -26,6 +32,22 @@ pub(crate) struct Phone {
 pub(crate) struct Answer {
     pub(crate) controls: Vec<(&'static str, Value)>,
     pub(crate) files: Vec<(String, Vec<u8>)>,
+}
+
+/// Phones with Android have numbers for everyone, which are not the ids.
+fn numbered(id: &str) -> i64 {
+    id.parse::<i64>().unwrap() * 3
+}
+
+/// Turns them back: `/api/znoise`.
+pub(crate) fn unnumber(request: &Value) -> Value {
+    let of = |name: &str| -> Value {
+        let numbers = request[name].as_array().unwrap().iter();
+        numbers
+            .map(|number| (number.as_i64().unwrap() / 3).to_string())
+            .collect()
+    };
+    json!({"fids": of("fids"), "gids": of("gids")})
 }
 
 /// The phone calls everyone by other names.
@@ -66,6 +88,7 @@ impl Phone {
             files: vec![],
         };
         match self.says {
+            PhoneSays::Android | PhoneSays::AndroidNo => return Answer::default(),
             PhoneSays::Asking => return answer,
             PhoneSays::No => answer.controls.push(status(6)),
             PhoneSays::Busy => answer.controls.push(status(8)),
@@ -74,6 +97,65 @@ impl Phone {
                 self.hand_over(request, &mut answer);
             }
         }
+        answer
+    }
+
+    /// `request` is what comes to `/api/message/pull_mobile_msg`.
+    pub(crate) fn pack(&self, request: &Value) -> Answer {
+        let confirm = |action: i64| {
+            (
+                "user_confirm",
+                json!({"user_action": action, "pc_name": request["pc_name"]}),
+            )
+        };
+        let mut answer = Answer::default();
+        match self.says {
+            PhoneSays::Android => {}
+            PhoneSays::AndroidNo => {
+                answer.controls.push(confirm(0));
+                return answer;
+            }
+            _ => return answer,
+        }
+        answer.controls.push(confirm(1));
+        answer
+            .controls
+            .push(("transfer_error", json!({"status": 1, "error_code": 0})));
+        let mut files: Vec<(String, Vec<PhoneRow>)> = Vec::new();
+        for (place, (conversation, sender, ts, text)) in self.written.iter().enumerate() {
+            let number = numbered(conversation);
+            let name = if conversation.starts_with('9') {
+                format!("group_{number}.db")
+            } else {
+                format!("{number}.db")
+            };
+            let row = PhoneRow {
+                sender: numbered(sender),
+                client_id: 70 + place as i64,
+                server_id: 80 + place as i64,
+                ts_ms: *ts,
+                text: text.clone(),
+                ..PhoneRow::default()
+            };
+            match files.iter_mut().find(|(known, _)| *known == name) {
+                Some((_, rows)) => rows.push(row),
+                None => files.push((name, vec![row])),
+            }
+        }
+        let mut files: Vec<_> = files
+            .into_iter()
+            .map(|(name, rows)| (name, phone_database(&rows)))
+            .collect();
+        // Neither of these spoils the others.
+        files.insert(1, ("77.db".into(), vec![7; 5000]));
+        files.insert(0, (String::new(), b"index".to_vec()));
+        let (key, file) = archive::seal(request["public_key"].as_str().unwrap(), &files);
+        let about = json!({
+            "url": "$files/archive", "file_name": "backup.db.crypt", "encrypted_key": key,
+            "checksum_code": archive::checksum(&file),
+        });
+        answer.controls.push(("syncmsg_info", about));
+        answer.files.push(("archive".into(), file));
         answer
     }
 

@@ -208,6 +208,8 @@ struct Stored {
     quick: Vec<Url>,
     #[serde(default)]
     call: Vec<Url>,
+    #[serde(default)]
+    numbers: Vec<Url>,
 }
 
 impl From<&AuthorizedSession> for Stored {
@@ -248,6 +250,7 @@ impl From<&AuthorizedSession> for Stored {
             names: urls(Service::Alias),
             quick: urls(Service::Quick),
             call: urls(Service::Call),
+            numbers: urls(Service::Numbers),
         }
     }
 }
@@ -270,6 +273,7 @@ impl Stored {
             (Service::Alias, self.names),
             (Service::Quick, self.quick),
             (Service::Call, self.call),
+            (Service::Numbers, self.numbers),
         ];
         // An older version did not save them all.
         let services = services.map(|(service, urls)| match urls.is_empty() {

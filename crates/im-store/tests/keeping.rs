@@ -174,6 +174,11 @@ async fn a_group_remembers_who_has_seen_how_much() {
     let path = f.folder.path().join("store.db");
     im_store::testing::back_to_version_9(&path, &f.key);
     let store = Store::open(&path, &f.key).unwrap();
+    for value in ["một", "hai"] {
+        store.keep("x", value).await.unwrap();
+    }
+    assert_eq!(store.kept("x").await.unwrap().as_deref(), Some("hai"));
+    assert_eq!(store.kept("y").await.unwrap(), None);
     let rows = store.window(&g, None, 9).await.unwrap();
     assert!(rows.iter().all(|row| row.seen_by.is_empty()));
 }

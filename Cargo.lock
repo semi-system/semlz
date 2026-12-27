@@ -1816,6 +1816,7 @@ dependencies = [
  "base64 0.22.1",
  "ed25519-dalek",
  "im-crypto",
+ "im-store",
  "im-transport",
  "im-update",
  "ruzstd",
