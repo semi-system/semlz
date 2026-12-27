@@ -21,6 +21,7 @@ public:
 
 signals:
     // The latest message, and the conversation it is in. `others` counts further ones that came with it.
+    // Of a hidden conversation it says nothing, and the title is empty.
     void arrived(const QString &account, const QString &conversationKey, const QString &title,
                  const QString &text, int others);
     void unreadChanged();
@@ -34,6 +35,7 @@ private:
         quint32 unread = 0;
         qint64 timestamp = 0;
         qint64 mutedUntil = 0;
+        bool hidden = false;
     };
     struct News
     {

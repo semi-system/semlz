@@ -1,0 +1,17 @@
+{
+  "what": "Chooses the PIN for hidden conversations",
+  "seen": "2026-12-27",
+  "request": {
+    "method": "GET",
+    "params": {
+      "imei": "<text 69>",
+      "new_pin": "<text 32>"
+    },
+    "path": "/api/hiddenconvers/update-pin",
+    "service": "conversation"
+  },
+  "response": "",
+  "notes": [
+    "`new_pin` is the MD5 of four digits in hexadecimal digits. The server does not ask for the old one."
+  ]
+}

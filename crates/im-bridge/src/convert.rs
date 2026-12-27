@@ -44,6 +44,8 @@ pub(crate) fn conversation_item(summary: &ConversationSummary) -> ffi::Conversat
         pinned: summary.pinned,
         muted_until_ms: summary.muted_until_ms,
         label: summary.label.unwrap_or(0),
+        hidden: summary.hidden,
+        lifetime_ms: summary.lifetime_ms,
     }
 }
 

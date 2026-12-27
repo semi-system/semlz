@@ -41,6 +41,10 @@ mod ffi {
         muted_until_ms: i64,
         /// The id of its label, or 0.
         label: i64,
+        /// Only to be shown to someone who knows the digits.
+        hidden: bool,
+        /// How long new messages stay, or 0 for ever.
+        lifetime_ms: i64,
     }
 
     struct VoiceItem {
@@ -602,6 +606,13 @@ mod ffi {
         fn mark_read(self: &Core, account: &str, conversation: &str, tell: bool) -> u64;
         fn set_pinned(self: &Core, account: &str, conversation: &str, pinned: bool) -> u64;
         fn set_marked(self: &Core, account: &str, conversation: &str, marked: bool) -> u64;
+        fn set_hidden(self: &Core, account: &str, conversation: &str, hidden: bool) -> u64;
+        /// Four digits. `old` is empty if there were none.
+        fn set_hidden_pin(self: &Core, account: &str, old: &str, fresh: &str) -> u64;
+        fn has_hidden_pin(self: &Core, account: &str) -> bool;
+        fn opens_hidden(self: &Core, account: &str, digits: &str) -> bool;
+        /// New messages stay for so many ms, or for ever if 0.
+        fn set_lifetime(self: &Core, account: &str, conversation: &str, lifetime_ms: i64) -> u64;
         /// Removes its messages from this machine only.
         fn clear_conversation(self: &Core, account: &str, conversation: &str) -> u64;
         /// A new one if `id` is 0. The colour is written as `#rrggbb`.
@@ -1165,6 +1176,34 @@ impl Core {
     fn set_marked(&self, account: &str, conversation: &str, marked: bool) -> RequestId {
         self.command(account, conversation, |engine, account, id| {
             engine.set_marked(account, id, marked)
+        })
+    }
+
+    fn set_hidden(&self, account: &str, conversation: &str, hidden: bool) -> RequestId {
+        self.command(account, conversation, |engine, account, id| {
+            engine.set_hidden(account, id, hidden)
+        })
+    }
+
+    fn set_hidden_pin(&self, account: &str, old: &str, fresh: &str) -> RequestId {
+        self.account_command(account, |engine, account| {
+            engine.set_hidden_pin(account, old, fresh)
+        })
+    }
+
+    fn has_hidden_pin(&self, account: &str) -> bool {
+        let account = account.parse().ok();
+        account.is_some_and(|account| self.engine.has_hidden_pin(&account))
+    }
+
+    fn opens_hidden(&self, account: &str, digits: &str) -> bool {
+        let account = account.parse().ok();
+        account.is_some_and(|account| self.engine.opens_hidden(&account, digits))
+    }
+
+    fn set_lifetime(&self, account: &str, conversation: &str, lifetime_ms: i64) -> RequestId {
+        self.command(account, conversation, |engine, account, id| {
+            engine.set_lifetime(account, id, lifetime_ms)
         })
     }
 

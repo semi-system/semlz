@@ -34,7 +34,7 @@ void Notifier::look(const QString &account)
     QHash<QString, Known> known = m_known.value(account);
     for (const ConversationRow &row : m_core->conversations(account)) {
         const Known before = known.value(row.key);
-        known.insert(row.key, {row.unread, row.timestamp, row.mutedUntil});
+        known.insert(row.key, {row.unread, row.timestamp, row.mutedUntil, row.hidden});
         // What was there before the application started is not news.
         if (first || row.unread <= before.unread || row.previewOutgoing || row.mutedUntil > now)
             continue;
@@ -56,6 +56,10 @@ void Notifier::tell()
         return;
     const News &latest = *std::ranges::max_element(news, {}, [](const News &one) { return one.row.timestamp; });
     const ConversationRow &row = latest.row;
+    if (row.hidden) {
+        emit arrived(latest.account, row.key, {}, words(u"news.hidden"_s), int(news.size()) - 1);
+        return;
+    }
     const QString text = row.previewRecalled ? words(u"content.recalled"_s) : contentText(row.previewKind, row.preview).simplified();
     const bool group = row.key.startsWith(u"g:") && !row.previewSender.isEmpty();
     emit arrived(latest.account, row.key, nameText(row.title), group ? row.previewSender + u": "_s + text : text, int(news.size()) - 1);
@@ -67,7 +71,7 @@ int Notifier::unread() const
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     for (const auto &conversations : m_known) {
         for (const Known &conversation : conversations)
-            sum += conversation.mutedUntil > now ? 0 : int(conversation.unread);
+            sum += conversation.hidden || conversation.mutedUntil > now ? 0 : int(conversation.unread);
     }
     return sum;
 }

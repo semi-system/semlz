@@ -53,6 +53,8 @@ struct ConversationRow
     bool pinned = false;
     qint64 mutedUntil = 0; // no notifications until then
     qint64 label = 0;      // the id of its label, or 0
+    bool hidden = false;   // only for someone who knows the digits
+    qint64 lifetime = 0;   // how long new messages stay, in ms, or 0 for ever
 
     bool operator==(const ConversationRow &) const = default;
 };
@@ -407,7 +409,14 @@ public:
     quint64 retrySend(const QString &account, qint64 localId);
     // `tell` lets the others know that we have seen their messages.
     quint64 markRead(const QString &account, const QString &conversationKey, bool tell = true);
-    // These three change the conversation on every device.
+    quint64 setHidden(const QString &account, const QString &conversationKey, bool hidden);
+    // Four digits show what is hidden. `old` is empty if there were none.
+    quint64 setHiddenPin(const QString &account, const QString &old, const QString &fresh);
+    bool hasHiddenPin(const QString &account) const;
+    bool opensHidden(const QString &account, const QString &digits) const;
+    // New messages stay for so many ms, or for ever if 0.
+    quint64 setLifetime(const QString &account, const QString &conversationKey, qint64 lifetime);
+    // These two change the conversation on every device.
     quint64 setPinned(const QString &account, const QString &conversationKey, bool pinned);
     quint64 setMarked(const QString &account, const QString &conversationKey, bool marked);
     // Removes its messages from this machine only.

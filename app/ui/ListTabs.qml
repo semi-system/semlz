@@ -8,7 +8,10 @@ Item {
     required property ConversationModel conversations
     readonly property var label: conversations.labels.find(label => String(label.id) === conversations.filter)
 
+    readonly property bool atHidden: conversations.filter === "hidden"
+
     signal labelsChosen()
+    signal pinChosen()
 
     height: 34
 
@@ -33,7 +36,43 @@ Item {
         }
     }
 
+    Item {
+        visible: tabs.atHidden
+        anchors { fill: parent; leftMargin: 20; rightMargin: 12 }
+
+        Text {
+            anchors { left: parent.left; right: change.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+            text: Words.of("hidden.title")
+            textFormat: Text.PlainText
+            elide: Text.ElideRight
+            color: Theme.accent
+            font { pixelSize: 13; weight: Font.DemiBold }
+        }
+        IconButton {
+            id: change
+            objectName: "changeHiddenPin"
+            anchors { right: leave.left; verticalCenter: parent.verticalCenter }
+            width: 30
+            height: 30
+            drawing: "pencil"
+            drawingSize: 16
+            text: Words.of("hidden.change")
+            onClicked: tabs.pinChosen()
+        }
+        IconButton {
+            id: leave
+            objectName: "closeHidden"
+            anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+            width: 30
+            height: 30
+            drawing: "close"
+            drawingSize: 16
+            text: Words.of("hidden.close")
+            onClicked: tabs.conversations.closeHidden()
+        }
+    }
     Row {
+        visible: !tabs.atHidden
         x: 20
         spacing: 18
 
@@ -53,7 +92,7 @@ Item {
     Tab {
         id: choose
         objectName: "tab label"
-        visible: tabs.conversations.labels.length > 0
+        visible: !tabs.atHidden && tabs.conversations.labels.length > 0
         anchors { right: parent.right; rightMargin: 20 }
         width: Math.min(implicitWidth, tabs.width - 180)
         rightPadding: 16

@@ -64,6 +64,9 @@ Item {
         function onChangeFailed() {
             toast.show(Words.of("chats.changeFailed"));
         }
+        function onLifetimeRefused() {
+            toast.show(Words.of("chats.lifetimeRefused"));
+        }
     }
     Loader {
         anchors.fill: parent

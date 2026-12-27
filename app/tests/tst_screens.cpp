@@ -734,6 +734,95 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void aHiddenConversationOpensWithFourDigits()
+    {
+        World world;
+        QVERIFY(world.open());
+        const auto openMenu = [&](int row) {
+            const QQuickItem *list = world.find(u"conversations"_s);
+            QTest::mouseClick(&world.view, Qt::RightButton, {}, list->mapToScene({120, 34 + row * 70.0}).toPoint());
+            return QTest::qWaitFor([&] { return world.find(u"menu pin"_s) != nullptr; });
+        };
+        QCOMPARE(world.messages.conversationKey(), u"d:1000002"_s);
+        QVERIFY(openMenu(0));
+        QVERIFY(world.click(u"menu hide"_s));
+        QTRY_VERIFY(world.find(u"hiddenPinDialog"_s) || world.find(u"newDigits"_s));
+        QVERIFY(world.click(u"newDigits"_s));
+        world.insert(u"1234"_s);
+        QVERIFY(world.click(u"sameDigits"_s));
+        world.insert(u"1235"_s);
+        QVERIFY(!world.find(u"saveDigits"_s)->isEnabled());
+        world.find(u"sameDigits"_s)->setProperty("text", u"1234"_s);
+        world.picture(u"hidden-choose"_s);
+        QVERIFY(world.click(u"saveDigits"_s));
+        QTRY_COMPARE(world.conversations.rowCount(), 1);
+
+        // It was open, so now there is something in front of it.
+        QTRY_VERIFY(world.find(u"hiddenDigits"_s));
+        QVERIFY(!world.messages.reading());
+        world.picture(u"hidden-door"_s);
+        QVERIFY(world.click(u"hiddenDigits"_s));
+        world.insert(u"9999"_s);
+        QTRY_VERIFY(world.find(u"digitsRefused"_s));
+        world.find(u"hiddenDigits"_s)->setProperty("text", QString());
+        QVERIFY(world.click(u"search"_s));
+        world.insert(u"1234"_s);
+        QTRY_COMPARE(world.conversations.filter(), u"hidden"_s);
+        QTRY_VERIFY(!world.find(u"hiddenDigits"_s));
+        QCOMPARE(world.conversations.rowCount(), 1);
+        QCOMPARE(world.conversations.index(0).data(ConversationModel::KeyRole), u"d:1000002"_s);
+        world.picture(u"hidden-open"_s);
+
+        QVERIFY(world.click(u"changeHiddenPin"_s));
+        QVERIFY(world.click(u"oldDigits"_s));
+        world.insert(u"1111"_s);
+        QVERIFY(world.click(u"newDigits"_s));
+        world.insert(u"5678"_s);
+        QVERIFY(world.click(u"sameDigits"_s));
+        world.insert(u"5678"_s);
+        QVERIFY(world.click(u"saveDigits"_s));
+        QTRY_COMPARE(world.text(u"digitsProblem"_s), u"Mã không đúng."_s);
+        world.find(u"oldDigits"_s)->setProperty("text", u"1234"_s);
+        QVERIFY(world.click(u"saveDigits"_s));
+        QTRY_VERIFY(!world.find(u"saveDigits"_s));
+
+        QVERIFY(world.click(u"closeHidden"_s));
+        QTRY_VERIFY(world.find(u"hiddenDigits"_s));
+        QVERIFY(world.conversations.openHidden(u"5678"_s));
+        QVERIFY(openMenu(0));
+        QVERIFY(world.click(u"menu unhide"_s));
+        QTRY_COMPARE(world.conversations.rowCount(), 0);
+        QVERIFY(world.click(u"closeHidden"_s));
+        QTRY_COMPARE(world.conversations.rowCount(), 2);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void messagesDisappearAfterSomeDays()
+    {
+        World world;
+        QVERIFY(world.open());
+        const auto openMenu = [&] {
+            const QQuickItem *list = world.find(u"conversations"_s);
+            QTest::mouseClick(&world.view, Qt::RightButton, {}, list->mapToScene({120, 34}).toPoint());
+            return QTest::qWaitFor([&] { return world.find(u"menu lifetime"_s) != nullptr; });
+        };
+        QVERIFY(openMenu());
+        QVERIFY(world.click(u"menu lifetime"_s));
+        QTRY_VERIFY(world.find(u"menu lifetime 7"_s));
+        world.picture(u"lifetime-menu"_s);
+        QVERIFY(world.click(u"menu lifetime 7"_s));
+        QTRY_COMPARE(world.text(u"lifetime"_s), u"Tin nhắn mới tự xóa sau 7 ngày"_s);
+        world.picture(u"lifetime"_s);
+        world.core->tellFakeServer(u"refuse"_s, u"275"_s);
+        QTRY_VERIFY(!world.find(u"menu lifetime 7"_s));
+        QVERIFY(openMenu());
+        QVERIFY(world.click(u"menu lifetime"_s));
+        QVERIFY(world.click(u"menu lifetime 1"_s));
+        QTRY_VERIFY(world.text(u"toast"_s).startsWith(u"Không bật được ở đây."_s));
+        QCOMPARE(world.conversations.lifetimeOf(u"d:1000002"_s), 7);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
     void labelsAreEdited()
     {
         World world;

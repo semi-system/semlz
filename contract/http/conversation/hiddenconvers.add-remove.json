@@ -1,0 +1,18 @@
+{
+  "what": "Hides conversations, or shows them again",
+  "seen": "2026-12-27",
+  "request": {
+    "method": "POST",
+    "params": {
+      "add_threads": "[{\"is_group\":0,\"thread_id\":\"1000000000000000012\"}]",
+      "del_threads": "[]",
+      "imei": "<text 69>"
+    },
+    "path": "/api/hiddenconvers/add-remove",
+    "service": "conversation"
+  },
+  "response": "",
+  "notes": [
+    "Both lists are JSON in a text. `is_group` is 0 or 1."
+  ]
+}

@@ -42,6 +42,19 @@ ConversationModel::ConversationModel(CoreClient *core, QObject *parent)
     connect(core, &CoreClient::commandDone, this, [this](quint64 request, int errorCode) {
         if (m_asked.remove(request) && errorCode)
             emit changeFailed();
+        if (m_lifetimes.remove(request) && errorCode) {
+            if (errorCode == CoreClient::RejectedError)
+                emit lifetimeRefused();
+            else
+                emit changeFailed();
+        }
+        if (request == m_pinRequest) {
+            m_pinRequest = 0;
+            if (errorCode)
+                emit pinRefused(errorCode == CoreClient::RejectedError);
+            else
+                emit pinSaved();
+        }
     });
 }
 
@@ -50,6 +63,7 @@ void ConversationModel::setAccount(const QString &account)
     if (account == m_account)
         return;
     m_account = account;
+    m_hiddenOpen = false;
     clearRows(m_rows);
     m_all.clear();
     setFilter({});
@@ -68,7 +82,10 @@ void ConversationModel::setRows(const QList<ConversationRow> &rows)
 void ConversationModel::show()
 {
     QList<ConversationRow> rows = m_all;
-    if (m_filter == u"unread")
+    rows.removeIf([only = m_filter == u"hidden"](const ConversationRow &row) { return row.hidden != only; });
+    if (m_filter == u"hidden")
+        ;
+    else if (m_filter == u"unread")
         rows.removeIf([](const ConversationRow &row) { return row.unread == 0 && !row.marked; });
     else if (!m_filter.isEmpty())
         rows.removeIf([label = m_filter.toLongLong()](const ConversationRow &row) { return row.label != label; });
@@ -117,6 +134,65 @@ void ConversationModel::setFilter(const QString &filter)
 void ConversationModel::ask(quint64 request)
 {
     m_asked.insert(request);
+}
+
+bool ConversationModel::openHidden(const QString &digits)
+{
+    if (!m_core || !m_core->opensHidden(m_account, digits))
+        return false;
+    m_hiddenOpen = true;
+    setFilter(u"hidden"_s);
+    ++m_revision;
+    emit updated();
+    return true;
+}
+
+void ConversationModel::closeHidden()
+{
+    if (!m_hiddenOpen)
+        return;
+    m_hiddenOpen = false;
+    if (m_filter == u"hidden")
+        setFilter({});
+    ++m_revision;
+    emit updated();
+}
+
+bool ConversationModel::isCovered(const QString &key) const
+{
+    const auto row = std::ranges::find(m_all, key, &ConversationRow::key);
+    return !m_hiddenOpen && row != m_all.end() && row->hidden;
+}
+
+bool ConversationModel::hasHiddenPin() const
+{
+    return m_core && m_core->hasHiddenPin(m_account);
+}
+
+void ConversationModel::setHiddenPin(const QString &old, const QString &fresh)
+{
+    if (m_core && !m_pinRequest)
+        m_pinRequest = m_core->setHiddenPin(m_account, old, fresh);
+}
+
+void ConversationModel::setHidden(const QString &key, bool hidden)
+{
+    if (m_core)
+        ask(m_core->setHidden(m_account, key, hidden));
+}
+
+static constexpr qint64 DayMs = 24 * 3600 * 1000;
+
+void ConversationModel::setLifetime(const QString &key, int days)
+{
+    if (m_core)
+        m_lifetimes.insert(m_core->setLifetime(m_account, key, days * DayMs));
+}
+
+int ConversationModel::lifetimeOf(const QString &key) const
+{
+    const auto row = std::ranges::find(m_all, key, &ConversationRow::key);
+    return row == m_all.end() ? 0 : int((row->lifetime + DayMs - 1) / DayMs);
 }
 
 void ConversationModel::setPinned(const QString &key, bool pinned)
@@ -187,8 +263,10 @@ void ConversationModel::setLabel(const QString &key, qint64 label)
 QStringList ConversationModel::allKeys() const
 {
     QStringList keys;
-    for (const ConversationRow &row : m_all)
-        keys.append(row.key);
+    for (const ConversationRow &row : m_all) {
+        if (m_hiddenOpen || !row.hidden)
+            keys.append(row.key);
+    }
     return keys;
 }
 
@@ -224,6 +302,10 @@ QVariant ConversationModel::data(const QModelIndex &index, int role) const
         return row->mutedUntil > QDateTime::currentMSecsSinceEpoch();
     case MarkedRole:
         return row->marked;
+    case HiddenRole:
+        return row->hidden;
+    case LifetimeRole:
+        return lifetimeOf(row->key);
     case LabelRole:
         return row->label;
     case LabelColorRole: {
@@ -247,7 +329,9 @@ QHash<int, QByteArray> ConversationModel::roleNames() const
             {MutedRole, "muted"},
             {LabelRole, "label"},
             {LabelColorRole, "labelColor"},
-            {MarkedRole, "marked"}};
+            {MarkedRole, "marked"},
+            {HiddenRole, "hidden"},
+            {LifetimeRole, "lifetime"}};
 }
 
 void ConversationModel::refresh()

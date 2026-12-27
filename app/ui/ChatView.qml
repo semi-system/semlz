@@ -25,7 +25,12 @@ Rectangle {
     }
     readonly property bool atPeople: rail.section === "people"
     readonly property bool atSettings: rail.section === "settings"
-    readonly property bool chosen: messages.conversationKey !== ""
+    // Hidden, and nobody has entered the digits.
+    readonly property bool covered: {
+        conversations.revision;
+        return conversations.isCovered(messages.conversationKey);
+    }
+    readonly property bool chosen: messages.conversationKey !== "" && !covered
     readonly property bool signedOut: accounts.status === AccountController.Expired
     readonly property bool ended: signedOut || accounts.status === AccountController.Unavailable
     signal loginChosen()
@@ -73,6 +78,11 @@ Rectangle {
     }
 
     color: Theme.window
+    // Whoever puts the window away is done with what is hidden.
+    Window.onVisibilityChanged: visibility => {
+        if (visibility === Window.Hidden || visibility === Window.Minimized)
+            conversations.closeHidden();
+    }
 
     readonly property People finder: People {
         messages: view.messages
@@ -163,7 +173,12 @@ Rectangle {
                 Accessible.name: placeholderText
                 // The conversation to look in, or empty for all.
                 property string within
-                onTextEdited: view.contacts.filter = text
+                onTextEdited: {
+                    if (within === "" && view.conversations.openHidden(text))
+                        view.endSearch();
+                    else
+                        view.contacts.filter = text;
+                }
                 Keys.onEscapePressed: view.endSearch()
             }
             Text {
@@ -202,6 +217,7 @@ Rectangle {
             anchors { left: parent.left; right: parent.right; top: heading.bottom }
             conversations: view.conversations
             onLabelsChosen: labelsDialog.active = true
+            onPinChosen: hiddenPinDialog.choose("")
         }
         UpdateCard {
             id: update
@@ -218,6 +234,7 @@ Rectangle {
             reading: view.messages.reading
             onChosen: key => view.messages.conversationKey = key
             onLabelsChosen: labelsDialog.active = true
+            onPinNeeded: key => hiddenPinDialog.choose(key)
             onClearChosen: key => {
                 clearQuestion.key = key;
                 clearQuestion.active = true;
@@ -249,6 +266,7 @@ Rectangle {
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
                 text: view.conversations.filter === "unread" ? Words.of("chats.allRead")
+                      : view.conversations.filter === "hidden" ? Words.of("hidden.none")
                       : view.conversations.filter !== "" ? Words.of("chats.noneWithLabel")
                       : Words.of("chats.none")
                 lineHeight: 1.2
@@ -299,7 +317,7 @@ Rectangle {
         }
         Text {
             anchors.centerIn: parent
-            visible: !view.chosen
+            visible: !view.chosen && !view.covered
             text: Words.of("chats.choose")
             textFormat: Text.PlainText
             color: Theme.dim
@@ -318,6 +336,13 @@ Rectangle {
             }
         }
 
+        Loader {
+            anchors { left: parent.left; right: parent.right; top: banner.bottom; bottom: parent.bottom }
+            active: view.covered && !view.atSettings
+            sourceComponent: HiddenDoor {
+                conversations: view.conversations
+            }
+        }
         Item {
             anchors { left: parent.left; right: parent.right; top: banner.bottom; bottom: parent.bottom }
             visible: view.chosen
@@ -344,7 +369,7 @@ Rectangle {
                 }
                 Text {
                     id: name
-                    anchors { left: parent.left; leftMargin: 72; right: details.left; rightMargin: 12; verticalCenter: parent.verticalCenter; verticalCenterOffset: view.messages.typing ? -9 : 0 }
+                    anchors { left: parent.left; leftMargin: 72; right: details.left; rightMargin: 12; verticalCenter: parent.verticalCenter; verticalCenterOffset: view.messages.typing || lifetime.visible ? -9 : 0 }
                     text: view.title
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
@@ -356,6 +381,19 @@ Rectangle {
                     visible: view.messages.typing
                     anchors { left: name.left; top: name.bottom }
                     text: Words.of("chat.typing")
+                    color: Theme.dim
+                    font.pixelSize: 13
+                }
+                Text {
+                    id: lifetime
+                    objectName: "lifetime"
+                    readonly property int days: {
+                        view.conversations.revision;
+                        return view.conversations.lifetimeOf(view.messages.conversationKey);
+                    }
+                    visible: days > 0 && !view.messages.typing
+                    anchors { left: name.left; top: name.bottom }
+                    text: Words.of("chat.lifetime", { count: days })
                     color: Theme.dim
                     font.pixelSize: 13
                 }
@@ -579,6 +617,21 @@ Rectangle {
                 view.messages.copyWords(text);
                 view.toldOf("group.linkCopied");
             }
+        }
+    }
+    Loader {
+        id: hiddenPinDialog
+        property string key
+        function choose(conversation) {
+            key = conversation;
+            active = true;
+        }
+        active: false
+        sourceComponent: HiddenPinDialog {
+            conversations: view.conversations
+            key: hiddenPinDialog.key
+            visible: true
+            onClosed: hiddenPinDialog.active = false
         }
     }
     Loader {

@@ -304,7 +304,9 @@ QList<ConversationRow> CoreClient::conversations(const QString &account) const
                      .marked = item.marked,
                      .pinned = item.pinned,
                      .mutedUntil = item.muted_until_ms,
-                     .label = item.label});
+                     .label = item.label,
+                     .hidden = item.hidden,
+                     .lifetime = item.lifetime_ms});
     }
     return rows;
 }
@@ -525,6 +527,31 @@ quint64 CoreClient::markRead(const QString &account, const QString &conversation
 quint64 CoreClient::setMarked(const QString &account, const QString &conversationKey, bool marked)
 {
     return (*d->core)->set_marked(Utf8(account), Utf8(conversationKey), marked);
+}
+
+quint64 CoreClient::setHidden(const QString &account, const QString &conversationKey, bool hidden)
+{
+    return (*d->core)->set_hidden(Utf8(account), Utf8(conversationKey), hidden);
+}
+
+quint64 CoreClient::setHiddenPin(const QString &account, const QString &old, const QString &fresh)
+{
+    return (*d->core)->set_hidden_pin(Utf8(account), Utf8(old), Utf8(fresh));
+}
+
+bool CoreClient::hasHiddenPin(const QString &account) const
+{
+    return (*d->core)->has_hidden_pin(Utf8(account));
+}
+
+bool CoreClient::opensHidden(const QString &account, const QString &digits) const
+{
+    return (*d->core)->opens_hidden(Utf8(account), Utf8(digits));
+}
+
+quint64 CoreClient::setLifetime(const QString &account, const QString &conversationKey, qint64 lifetime)
+{
+    return (*d->core)->set_lifetime(Utf8(account), Utf8(conversationKey), lifetime);
 }
 
 quint64 CoreClient::clearConversation(const QString &account, const QString &conversationKey)
