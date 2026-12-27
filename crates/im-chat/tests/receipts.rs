@@ -87,8 +87,21 @@ fn reads_receipts_that_list_their_people() {
             ("1000003", Seen, "2"),
             ("1000004", Seen, "4"),
             ("1000002", Seen, "6"),
+            ("2000001", Delivered, "5"),
         ]
     );
+}
+
+#[test]
+fn reads_who_has_seen_what_in_groups() {
+    let data = json!({"groupSeens": [
+        {"groupId": "9", "msgId": "6", "seenUids": [ME, "1000002", 1000003]},
+        {"groupId": "9", "msgId": "7", "seenUids": [ME]}, {"msgId": "8", "seenUids": ["1000002"]}]});
+    let read = parse_receipts(522, 0, &data, ME);
+    assert_eq!(read.len(), 1, "{read:?}");
+    assert_eq!(read[0].conversation.kind, ConversationKind::Group);
+    assert_eq!(read[0].server_id.as_deref(), Some("6"));
+    assert_eq!(read[0].people, ["1000002", "1000003"]);
 }
 
 #[test]
@@ -144,6 +157,7 @@ async fn telling_names_the_latest_message() {
         recalled: false,
         reached: Default::default(),
         expires_ms: 0,
+        seen_by: vec![],
         mentions: vec![],
         styles: vec![],
     };

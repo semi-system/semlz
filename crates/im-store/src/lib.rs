@@ -86,6 +86,8 @@ pub struct ReactionEvent {
 pub struct Receipt {
     pub conversation: ConversationId,
     pub progress: Progress,
+    /// Who, in a group.
+    pub people: Vec<String>,
     /// The latest message it is about, or else its time.
     pub server_id: Option<String>,
     pub ts_ms: Option<i64>,

@@ -145,6 +145,7 @@ Semlz keeps each person once per icon, so handling the same reaction again does 
   are in `seenUids`. In `seens` it is `{idTo, msgId, realMsgId}`, where `idTo` is who has seen it. **[live, 2026-12-27]** `realMsgId` may be "0";
   then `msgId` counts. Another source has the person in `uidFrom`, a time in `ts`, and sub 2 meaning seen even within `delivereds`; Semlz reads
   both. Nothing comes about "seen" unless both sides have it switched on.
-- In groups: cmd 522, arrays `delivereds` and `groupSeens`, each entry with a `groupId`. Semlz does not show it yet and ignores it.
+- In groups: cmd 522, arrays `delivereds` as above and `groupSeens` with `{groupId, msgId, seenUids[]}`. `msgId` is the latest message those people have seen; everything before it counts as
+  seen as well. **[live, 2026-12-27]** Semlz keeps for everyone how far they have got.
 - Others are typing: `data.actions[]` with `act_type: "typing"`. `data` is the text `"uid":"…", "ts": "…", "isPC":0`, which is JSON without its
   braces **[live, 2026-12-27]**, and has a `gid` in groups **[unclear for groups]**.

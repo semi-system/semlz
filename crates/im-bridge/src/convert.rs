@@ -240,6 +240,7 @@ pub(crate) fn message_item(row: &MessageRow) -> ffi::MessageItem {
         kind: kind_item(row.kind),
         on_server: row.is_at_server(),
         answerable: row.is_at_server() && row.client_id.is_some(),
+        seen_by: row.seen_by.clone(),
         reached: match row.reached {
             Reached::Server => ffi::Reached::Server,
             Reached::Device => ffi::Reached::Device,

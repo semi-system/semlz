@@ -878,6 +878,23 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void aGroupTellsWhoHasSeenAMessage()
+    {
+        World world;
+        QVERIFY(world.open());
+        world.messages.setConversationKey(u"g:9000001"_s);
+        world.messages.send(u"Mai họp lúc 9 giờ nhé"_s);
+        QTRY_COMPARE(world.newestState(), int(MessageRow::Sent));
+        world.core->tellFakeServer(u"see in group"_s, u"1000001,1000002"_s);
+        QTRY_VERIFY(world.text(u"foot"_s).endsWith(u"1 người đã xem"_s));
+        QVERIFY(world.click(u"foot"_s));
+        QTRY_COMPARE(world.text(u"seen 1000002"_s), u"Đỗ Ngọc Ánh"_s);
+        world.picture(u"seen-by"_s);
+        QVERIFY(world.click(u"seen 1000002"_s));
+        QTRY_COMPARE(world.text(u"personName"_s), u"Đỗ Ngọc Ánh"_s);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
     void aNameInATextLeadsToThePerson()
     {
         World world;

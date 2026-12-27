@@ -220,6 +220,7 @@ fn original() -> MessageRow {
         recalled: false,
         reached: Default::default(),
         expires_ms: 0,
+        seen_by: vec![],
     }
 }
 

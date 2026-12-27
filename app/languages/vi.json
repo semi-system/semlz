@@ -406,6 +406,8 @@
     "message.sent": "Đã gửi",
     "message.received": "Đã nhận",
     "message.seen": "Đã xem",
+    "message.seenBy.one": "{count} người đã xem",
+    "message.seenBy.other": "{count} người đã xem",
     "message.lookAgain": "Xem lại",
     "message.notSent": "Chưa gửi được",
     "message.uncertain": "Chưa rõ đã gửi hay chưa",

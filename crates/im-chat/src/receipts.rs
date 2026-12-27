@@ -36,6 +36,7 @@ pub fn parse_receipts(cmd: u16, sub: u8, data: &Value, self_uid: &str) -> Vec<Re
         (server_id.is_some() || ts_ms.is_some()).then_some(Receipt {
             conversation,
             progress,
+            people: Vec::new(),
             server_id,
             ts_ms,
         })
@@ -66,6 +67,34 @@ pub fn parse_receipts(cmd: u16, sub: u8, data: &Value, self_uid: &str) -> Vec<Re
             read
         })
     });
+    let in_groups = [
+        ("delivereds", Progress::Delivered),
+        ("groupSeens", Progress::Seen),
+    ];
+    let in_groups = in_groups.into_iter().flat_map(|(name, progress)| {
+        list(name).filter_map(move |entry| {
+            let entry = unfold(entry);
+            let conversation = ConversationId {
+                kind: ConversationKind::Group,
+                remote_id: group(&entry)?,
+            };
+            let seen_by = entry["seenUids"].as_array().into_iter().flatten();
+            let people: Vec<_> = seen_by
+                .filter_map(id)
+                .filter(|uid| uid != self_uid)
+                .collect();
+            // The list of ourselves alone says nothing.
+            let progress = match (people.is_empty(), progress) {
+                (false, _) => Progress::Seen,
+                (true, Progress::Delivered) if listed(&entry, "deliveredUids").is_some() => {
+                    Progress::Delivered
+                }
+                _ => return None,
+            };
+            let read = receipt(&entry, progress, conversation)?;
+            Some(Receipt { people, ..read })
+        })
+    });
     let ours = list("clearUnreads").filter_map(|entry| {
         let entry = unfold(entry);
         let conversation = match group(&entry) {
@@ -77,7 +106,7 @@ pub fn parse_receipts(cmd: u16, sub: u8, data: &Value, self_uid: &str) -> Vec<Re
         };
         receipt(&entry, Progress::ReadByUs, conversation)
     });
-    theirs.chain(ours).collect()
+    theirs.chain(in_groups).chain(ours).collect()
 }
 
 /// Where someone is writing right now, and who.
