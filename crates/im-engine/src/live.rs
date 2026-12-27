@@ -1,8 +1,10 @@
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use im_auth::{LoginState, PhoneLogin, Vault, login_with_password, login_with_qr, new_identity};
+use im_media::Picture;
 use im_model::{
     AccountId, Contact, Content, ConversationId, ConversationSummary, ErrorCode, MessageRow,
 };
@@ -12,7 +14,8 @@ use tokio::sync::watch;
 use tokio::task::spawn_blocking;
 use tokio_util::sync::CancellationToken;
 
-use crate::account::{Account, AccountInfo, AccountStatus, Outgoing};
+use crate::account::{Account, AccountInfo, AccountStatus, Outgoing, Tools};
+use crate::media::{Gates, Media};
 use crate::registry::Registry;
 use crate::view::View;
 use crate::{Change, ChangeSet, EngineConfig, LoginId, Paging, RequestId};
@@ -30,6 +33,9 @@ struct Shared {
     registry: Mutex<Registry>,
     accounts: Mutex<Vec<Arc<Account>>>,
     logins: Mutex<HashMap<LoginId, Login>>,
+    /// Pictures and files that are on their way or wait to be collected.
+    jobs: Mutex<HashMap<RequestId, Job>>,
+    gates: Arc<Gates>,
     /// Held while an account is added, replaced or removed, so that these never overlap.
     changing: tokio::sync::Mutex<()>,
     view: View,
@@ -44,6 +50,18 @@ struct Login {
     state: LoginState,
     account: Option<AccountId>,
     cancel: CancellationToken,
+}
+
+struct Job {
+    cancel: CancellationToken,
+    /// How much is done, and how much there is in all.
+    progress: (u64, u64),
+    result: Option<Fetched>,
+}
+
+enum Fetched {
+    Picture(Picture),
+    Path(PathBuf),
 }
 
 impl Live {
@@ -65,6 +83,8 @@ impl Live {
             registry: Mutex::new(registry),
             accounts: Mutex::default(),
             logins: Mutex::default(),
+            jobs: Mutex::default(),
+            gates: Arc::default(),
             changing: tokio::sync::Mutex::default(),
             view,
         });
@@ -281,6 +301,97 @@ impl Live {
         }
     }
 
+    pub(crate) fn load_picture(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        url: &str,
+        width: u32,
+        height: u32,
+    ) {
+        let url = url.to_owned();
+        self.start_job(request, account, async move |_, media| {
+            let picture = media.picture(url, width, height).await?;
+            Ok(Fetched::Picture(picture))
+        });
+    }
+
+    pub(crate) fn save_file(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        url: &str,
+        folder: &Path,
+        name: &str,
+    ) {
+        let (url, folder, name) = (url.to_owned(), folder.to_owned(), name.to_owned());
+        self.start_job(request, account, async move |shared, media| {
+            let progress = |done, all| shared.progressed(request, done, all);
+            let path = media.save(&url, &folder, &name, progress).await?;
+            Ok(Fetched::Path(path))
+        });
+    }
+
+    pub(crate) fn take_picture(&self, request: RequestId) -> Option<Picture> {
+        match self.take_result(request)? {
+            Fetched::Picture(picture) => Some(picture),
+            Fetched::Path(_) => None,
+        }
+    }
+
+    pub(crate) fn take_path(&self, request: RequestId) -> Option<PathBuf> {
+        match self.take_result(request)? {
+            Fetched::Path(path) => Some(path),
+            Fetched::Picture(_) => None,
+        }
+    }
+
+    fn take_result(&self, request: RequestId) -> Option<Fetched> {
+        let mut jobs = lock(&self.shared.jobs);
+        jobs.get(&request)?.result.as_ref()?;
+        jobs.remove(&request)?.result
+    }
+
+    pub(crate) fn progress(&self, request: RequestId) -> Option<(u64, u64)> {
+        Some(lock(&self.shared.jobs).get(&request)?.progress)
+    }
+
+    pub(crate) fn cancel(&self, request: RequestId) {
+        if let Some(job) = lock(&self.shared.jobs).remove(&request) {
+            job.cancel.cancel();
+        }
+    }
+
+    fn start_job<F>(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        run: impl FnOnce(Arc<Shared>, Arc<Media>) -> F,
+    ) where
+        F: Future<Output = Result<Fetched, ErrorCode>> + Send + 'static,
+    {
+        let media = match self.shared.find(account).map(|account| account.media()) {
+            Some(Some(media)) => media,
+            Some(None) => return self.shared.done(request, Err(ErrorCode::Unavailable)),
+            None => return self.shared.done(request, Err(ErrorCode::NotFound)),
+        };
+        let cancel = CancellationToken::new();
+        let job = Job {
+            cancel: cancel.clone(),
+            progress: (0, 0),
+            result: None,
+        };
+        lock(&self.shared.jobs).insert(request, job);
+        let shared = self.shared.clone();
+        let work = run(shared.clone(), media);
+        self.spawn(async move {
+            let Some(result) = cancel.run_until_cancelled(work).await else {
+                return;
+            };
+            shared.finish_job(request, result);
+        });
+    }
+
     fn with_account<F>(
         &self,
         request: RequestId,
@@ -345,15 +456,41 @@ impl Shared {
     fn account(&self, id: AccountId, name: String) -> Arc<Account> {
         let folder = self.config.data_dir.join("accounts").join(id.to_string());
         let vault = Vault::new(&folder, id, self.config.secrets.clone());
-        Account::new(
-            id,
-            folder,
-            name,
-            vault,
-            self.config.http.clone(),
-            self.changes.clone(),
-            self.view.clone(),
-        )
+        let tools = Tools {
+            http: self.config.http.clone(),
+            changes: self.changes.clone(),
+            view: self.view.clone(),
+            gates: self.gates.clone(),
+        };
+        Account::new(id, folder, name, vault, tools)
+    }
+
+    fn progressed(&self, request: RequestId, done: u64, all: u64) {
+        if let Some(job) = lock(&self.jobs).get_mut(&request) {
+            job.progress = (done, all);
+        }
+        self.changes.mark(Change::Progress(request));
+    }
+
+    fn finish_job(&self, request: RequestId, result: Result<Fetched, ErrorCode>) {
+        let result = {
+            let mut jobs = lock(&self.jobs);
+            // Given up in the last moment.
+            let Some(job) = jobs.get_mut(&request) else {
+                return;
+            };
+            match result {
+                Ok(fetched) => {
+                    job.result = Some(fetched);
+                    Ok(())
+                }
+                Err(error) => {
+                    jobs.remove(&request);
+                    Err(error)
+                }
+            }
+        };
+        self.changes.mark(Change::CommandDone { request, result });
     }
 
     /// Goes through the view, so that whatever the command changed there is visible first.

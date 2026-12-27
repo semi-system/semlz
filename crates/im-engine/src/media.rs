@@ -1,0 +1,173 @@
+use std::collections::HashMap;
+use std::fs::File;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
+
+use im_media::{MediaCache, Picture, decode, free_path};
+use im_model::ErrorCode;
+use im_transport::{HttpClient, NetError};
+use tokio::sync::Semaphore;
+use tokio::task::spawn_blocking;
+use url::Url;
+
+const CACHE_LIMIT: u64 = 500 << 20;
+/// Pictures are held in memory as a whole, so there has to be an end.
+const PICTURE_LIMIT: usize = 40 << 20;
+
+/// Shared by all accounts, so that many pictures at once do not take the whole computer.
+pub(crate) struct Gates {
+    fetching: Semaphore,
+    decoding: Semaphore,
+}
+
+impl Default for Gates {
+    fn default() -> Self {
+        Self {
+            fetching: Semaphore::new(4),
+            decoding: Semaphore::new(2),
+        }
+    }
+}
+
+/// The pictures and files of one account.
+pub(crate) struct Media {
+    cache: MediaCache,
+    http: HttpClient,
+    gates: Arc<Gates>,
+    /// One lock per address that is being fetched, so that nothing is fetched twice at a time.
+    busy: Mutex<HashMap<String, Weak<tokio::sync::Mutex<()>>>>,
+}
+
+impl Media {
+    pub(crate) fn new(folder: &Path, key: &[u8; 32], http: HttpClient, gates: Arc<Gates>) -> Self {
+        Self {
+            cache: MediaCache::new(&folder.join("media"), key, CACHE_LIMIT),
+            http,
+            gates,
+            busy: Mutex::default(),
+        }
+    }
+
+    /// A picture that fits into the given size.
+    pub(crate) async fn picture(
+        self: Arc<Self>,
+        address: String,
+        width: u32,
+        height: u32,
+    ) -> Result<Picture, ErrorCode> {
+        let bytes = self.clone().bytes(address).await?;
+        let _turn = self.gates.decoding.acquire().await;
+        let decoded = spawn_blocking(move || decode(&bytes, width, height)).await;
+        decoded
+            .map_err(|_| ErrorCode::Internal)?
+            .map_err(|_| ErrorCode::Rejected)
+    }
+
+    /// What is at the address, from this machine if it was fetched before.
+    pub(crate) async fn bytes(self: Arc<Self>, address: String) -> Result<Vec<u8>, ErrorCode> {
+        let lock = {
+            let mut busy = self.busy.lock().unwrap_or_else(PoisonError::into_inner);
+            busy.retain(|_, lock| lock.strong_count() > 0);
+            let known = busy.get(&address).and_then(Weak::upgrade);
+            known.unwrap_or_else(|| {
+                let lock = Arc::default();
+                busy.insert(address.clone(), Arc::downgrade(&lock));
+                lock
+            })
+        };
+        let _only = lock.lock().await;
+        let (media, name) = (self.clone(), address.clone());
+        let stored = spawn_blocking(move || media.cache.get(&name)).await;
+        if let Ok(Some(bytes)) = stored {
+            return Ok(bytes);
+        }
+        let _turn = self.gates.fetching.acquire().await;
+        let url = Url::parse(&address).map_err(|_| ErrorCode::NotFound)?;
+        let mut bytes = Vec::new();
+        let status = self.http.download(url, |piece, _| {
+            bytes.extend_from_slice(piece);
+            bytes.len() <= PICTURE_LIMIT
+        });
+        outcome(status.await)?;
+        let media = self.clone();
+        let stored = spawn_blocking(move || {
+            if media.cache.put(&address, &bytes).is_err() {
+                log::info!("a picture could not be kept");
+            }
+            bytes
+        });
+        stored.await.map_err(|_| ErrorCode::Internal)
+    }
+
+    /// Writes the file at the address into a folder, under its name or a similar one that is
+    /// free. `progress` hears how much there is so far, and how much there will be, or 0.
+    pub(crate) async fn save(
+        &self,
+        address: &str,
+        folder: &Path,
+        name: &str,
+        mut progress: impl FnMut(u64, u64),
+    ) -> Result<PathBuf, ErrorCode> {
+        let url = Url::parse(address).map_err(|_| ErrorCode::NotFound)?;
+        std::fs::create_dir_all(folder).map_err(|_| ErrorCode::Unavailable)?;
+        let unfinished = Unfinished::create(folder, name).ok_or(ErrorCode::Unavailable)?;
+        let mut file = &unfinished.file;
+        let (mut done, mut full) = (0, false);
+        let status = self.http.download(url, |piece, size| {
+            done += piece.len() as u64;
+            full = file.write_all(piece).is_err();
+            progress(done, size.unwrap_or(0));
+            !full
+        });
+        let status = status.await;
+        if full {
+            return Err(ErrorCode::Unavailable);
+        }
+        outcome(status)?;
+        unfinished
+            .finish(folder, name)
+            .ok_or(ErrorCode::Unavailable)
+    }
+}
+
+fn outcome(status: Result<u16, NetError>) -> Result<(), ErrorCode> {
+    match status {
+        Ok(200) => Ok(()),
+        Ok(404 | 410) => Err(ErrorCode::NotFound),
+        Ok(_) | Err(NetError::BlockedHost | NetError::TooLarge) => Err(ErrorCode::Rejected),
+        Err(NetError::Offline | NetError::NoReply) => Err(ErrorCode::Network),
+    }
+}
+
+/// A file that is still being written. It goes away unless it is finished.
+struct Unfinished {
+    path: PathBuf,
+    file: File,
+}
+
+impl Unfinished {
+    fn create(folder: &Path, name: &str) -> Option<Self> {
+        let path = free_path(folder, &format!("{name}.part"));
+        let file = File::options()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+            .ok()?;
+        Some(Self { path, file })
+    }
+
+    fn finish(self, folder: &Path, name: &str) -> Option<PathBuf> {
+        self.file.sync_all().ok()?;
+        let target = free_path(folder, name);
+        std::fs::rename(&self.path, &target).ok()?;
+        Some(target)
+    }
+}
+
+impl Drop for Unfinished {
+    fn drop(&mut self) {
+        // After a success nothing has this name any more.
+        let _ = std::fs::remove_file(&self.path);
+    }
+}

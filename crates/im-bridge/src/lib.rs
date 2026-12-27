@@ -150,10 +150,12 @@ mod ffi {
         Conversations,
         Contacts,
         Messages,
+        /// A transfer has moved on.
+        Progress,
         CommandDone,
     }
 
-    /// Fields that do not apply to `kind` are empty. `request` also numbers logins. `error` is 0
+    /// Fields that do not apply to `kind` are empty. `request` also numbers logins and transfers. `error` is 0
     /// on success.
     struct ChangeItem {
         kind: ChangeKind,

@@ -1,0 +1,134 @@
+//! Pictures and files on their way from the server to the screen.
+
+mod common;
+
+use common::{World, wait};
+use im_engine::Change;
+use im_model::{AccountId, ErrorCode};
+
+const ME: &str = "1000001";
+
+/// A white picture, two pixels wide and one high.
+const PNG: &[u8] = &[
+    137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 2, 0, 0, 0, 1, 8, 2, 0,
+    0, 0, 123, 64, 232, 221, 0, 0, 0, 11, 73, 68, 65, 84, 120, 156, 99, 248, 15, 6, 0, 20, 242, 5,
+    251, 164, 13, 124, 94, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
+];
+
+fn load(world: &World, account: AccountId, url: &str) -> Result<(u32, u32), ErrorCode> {
+    let request = world.engine().load_picture(&account, url, 100, 100);
+    world.answer(request)?;
+    let picture = world.engine().take_picture(request).expect("a picture");
+    assert!(world.engine().take_picture(request).is_none(), "only once");
+    Ok((picture.width, picture.height))
+}
+
+#[test]
+fn a_picture_is_fetched_once_and_kept() {
+    let mut world = World::new();
+    let account = world.sign_in(ME);
+    let url = world.server.put_file("a.png", PNG.into());
+    let engine = world.engine();
+    let requests: Vec<_> = (0..5)
+        .map(|_| engine.load_picture(&account, &url, 100, 100))
+        .collect();
+    for request in requests {
+        world.answer(request).unwrap();
+        assert!(engine.take_picture(request).is_some());
+    }
+    assert_eq!(world.server.file_reads("a.png"), 1);
+    world.restart();
+    wait("the account", || {
+        world.info(account).status != im_engine::AccountStatus::Connecting
+    });
+    assert_eq!(load(&world, account, &url), Ok((2, 1)));
+    assert_eq!(world.server.file_reads("a.png"), 1, "kept on disk");
+}
+
+#[test]
+fn what_cannot_be_shown_says_why_and_can_be_tried_again() {
+    let world = World::new();
+    let account = world.sign_in(ME);
+    let missing = world
+        .server
+        .url()
+        .join("files/none.png")
+        .unwrap()
+        .to_string();
+    let broken = world.server.put_file("broken.png", b"<html>".to_vec());
+    assert_eq!(load(&world, account, &missing), Err(ErrorCode::NotFound));
+    assert_eq!(load(&world, account, &broken), Err(ErrorCode::Rejected));
+    assert_eq!(
+        load(&world, account, "https://example.com/a.png"),
+        Err(ErrorCode::Rejected)
+    );
+    assert_eq!(
+        load(&world, account, "file:///etc/passwd"),
+        Err(ErrorCode::Rejected)
+    );
+    assert_eq!(load(&world, account, ""), Err(ErrorCode::NotFound));
+    world.server.put_file("none.png", PNG.into());
+    assert_eq!(load(&world, account, &missing), Ok((2, 1)));
+}
+
+#[test]
+fn a_cancelled_picture_is_never_announced() {
+    let world = World::new();
+    let account = world.sign_in(ME);
+    let url = world.server.put_file("a.png", PNG.into());
+    let request = world.engine().load_picture(&account, &url, 100, 100);
+    world.engine().cancel(request);
+    load(&world, account, &url).unwrap();
+    assert!(world.engine().take_picture(request).is_none());
+    let answered =
+        |change: &Change| matches!(change, Change::CommandDone { request: r, .. } if *r == request);
+    assert!(!world.engine().take_changes().iter().any(answered));
+}
+
+#[test]
+fn a_file_is_saved_under_a_safe_and_free_name() {
+    let world = World::new();
+    let account = world.sign_in(ME);
+    let url = world.server.put_file("f", vec![5; 200_000]);
+    let folder = tempfile::tempdir().unwrap();
+    let save = |name: &str| {
+        let request = world
+            .engine()
+            .save_file(&account, &url, folder.path(), name);
+        world.answer(request)?;
+        Ok::<_, ErrorCode>(world.engine().take_path(request).unwrap())
+    };
+    assert_eq!(
+        save("../Kế hoạch.pdf"),
+        Ok(folder.path().join("_Kế hoạch.pdf"))
+    );
+    assert_eq!(
+        save("../Kế hoạch.pdf"),
+        Ok(folder.path().join("_Kế hoạch (2).pdf"))
+    );
+    assert_eq!(
+        std::fs::read(folder.path().join("_Kế hoạch.pdf")).unwrap(),
+        vec![5; 200_000]
+    );
+
+    let gone = world
+        .engine()
+        .save_file(&account, "http://127.0.0.1:1/x", folder.path(), "x");
+    assert_eq!(world.answer(gone), Err(ErrorCode::Network));
+    assert_eq!(
+        std::fs::read_dir(folder.path()).unwrap().count(),
+        2,
+        "nothing half done stays"
+    );
+}
+
+#[test]
+fn deleting_an_account_removes_its_pictures() {
+    let world = World::new();
+    let account = world.sign_in(ME);
+    let url = world.server.put_file("a.png", PNG.into());
+    load(&world, account, &url).unwrap();
+    assert!(world.folder_of(account).join("media").exists());
+    world.answer(world.engine().delete_data(&account)).unwrap();
+    assert!(!world.folder_of(account).exists());
+}

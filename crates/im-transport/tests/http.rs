@@ -48,6 +48,31 @@ async fn server() -> (Url, Seen) {
             }),
         )
         .route(
+            "/moved",
+            get(|| async { (StatusCode::FOUND, [(header::LOCATION, "/file")]) }),
+        )
+        .route(
+            "/loop",
+            get(|| async { (StatusCode::FOUND, [(header::LOCATION, "/loop")]) }),
+        )
+        .route(
+            "/file",
+            get(|headers: HeaderMap| async move {
+                assert!(headers.get(header::COOKIE).is_none());
+                vec![7_u8; 300_000]
+            }),
+        )
+        .route(
+            "/stalled",
+            get(|| async {
+                let pieces = futures_util::stream::iter([Ok::<_, std::io::Error>("one")]);
+                axum::body::Body::from_stream(futures_util::StreamExt::chain(
+                    pieces,
+                    futures_util::stream::pending(),
+                ))
+            }),
+        )
+        .route(
             "/slow",
             get(|| async { tokio::time::sleep(Duration::from_secs(30)).await }),
         )
@@ -289,4 +314,44 @@ fn stored_credentials_round_trip() {
         "lang=vi; zpw_sek=abc="
     );
     assert!(!Credentials::from_header("").has(""));
+}
+
+#[tokio::test]
+async fn a_file_arrives_in_pieces_also_from_another_place() {
+    let (url, _) = server().await;
+    for path in ["/file", "/moved"] {
+        let mut bytes = Vec::new();
+        let client = client();
+        let status = client.download(url.join(path).unwrap(), |piece, size| {
+            assert_eq!(size, Some(300_000));
+            bytes.extend_from_slice(piece);
+            true
+        });
+        assert_eq!(status.await, Ok(200));
+        assert_eq!(bytes, vec![7; 300_000]);
+    }
+}
+
+#[tokio::test]
+async fn a_download_ends_for_a_reason() {
+    let (url, _) = server().await;
+    let fetch = async |path: &str, wanted: bool| {
+        client()
+            .download(url.join(path).unwrap(), |_, _| wanted)
+            .await
+    };
+    assert_eq!(fetch("/missing", true).await, Ok(404));
+    assert_eq!(
+        fetch("/file", false).await,
+        Err(NetError::TooLarge),
+        "stopped"
+    );
+    assert_eq!(fetch("/away", true).await, Err(NetError::BlockedHost));
+    assert_eq!(fetch("/loop", true).await, Err(NetError::BlockedHost));
+    assert_eq!(fetch("/stalled", true).await, Err(NetError::NoReply));
+    let elsewhere = Url::parse("http://example.com/a.jpg").unwrap();
+    assert_eq!(
+        client().download(elsewhere, |_, _| true).await,
+        Err(NetError::BlockedHost)
+    );
 }

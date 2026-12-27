@@ -19,6 +19,8 @@ pub enum Change {
     Conversations(AccountId),
     Contacts(AccountId),
     Messages(AccountId, ConversationId),
+    /// A transfer has moved on.
+    Progress(RequestId),
     CommandDone {
         request: RequestId,
         result: Result<(), ErrorCode>,

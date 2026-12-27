@@ -19,6 +19,7 @@ use tokio::time::timeout;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
+use crate::media::{Gates, Media};
 use crate::view::View;
 use crate::{Change, ChangeSet, RequestId};
 
@@ -47,6 +48,15 @@ pub struct AccountInfo {
     pub complete: bool,
 }
 
+/// What all accounts share.
+#[derive(Clone)]
+pub(crate) struct Tools {
+    pub(crate) http: HttpClient,
+    pub(crate) changes: Arc<ChangeSet>,
+    pub(crate) view: View,
+    pub(crate) gates: Arc<Gates>,
+}
+
 /// Everything that belongs to one account. Nothing of it is reachable from another.
 pub(crate) struct Account {
     pub(crate) id: AccountId,
@@ -55,6 +65,7 @@ pub(crate) struct Account {
     http: HttpClient,
     changes: Arc<ChangeSet>,
     view: View,
+    gates: Arc<Gates>,
     client_ids: ClientIds,
     /// The message whose request is on its way, or 0.
     in_flight: AtomicU64,
@@ -69,6 +80,7 @@ struct State {
     conversations: Arc<Vec<ConversationSummary>>,
     contacts: Arc<Vec<Contact>>,
     running: Option<Running>,
+    media: Option<Arc<Media>>,
     /// Present while the server can be asked for something.
     session: Option<Arc<AuthorizedSession>>,
     /// A session that has ended but may still be tidying up.
@@ -109,9 +121,7 @@ impl Account {
         folder: PathBuf,
         name: String,
         vault: Vault,
-        http: HttpClient,
-        changes: Arc<ChangeSet>,
-        view: View,
+        tools: Tools,
     ) -> Arc<Self> {
         let state = State {
             name,
@@ -121,6 +131,7 @@ impl Account {
             conversations: Arc::default(),
             contacts: Arc::default(),
             running: None,
+            media: None,
             session: None,
             ending: None,
         };
@@ -129,9 +140,10 @@ impl Account {
             id,
             folder,
             vault,
-            http,
-            changes,
-            view,
+            http: tools.http,
+            changes: tools.changes,
+            view: tools.view,
+            gates: tools.gates,
             client_ids,
             in_flight: AtomicU64::new(0),
             state: Mutex::new(state),
@@ -174,6 +186,10 @@ impl Account {
         }
     }
 
+    pub(crate) fn media(&self) -> Option<Arc<Media>> {
+        self.lock().media.clone()
+    }
+
     pub(crate) fn store(&self) -> Option<Store> {
         self.lock().store.clone()
     }
@@ -199,10 +215,14 @@ impl Account {
         let opened = spawn_blocking(move || {
             std::fs::create_dir_all(&account.folder).ok()?;
             let key = account.vault.db_key().ok()?;
-            Store::open(&account.folder.join("store.db"), &key).ok()
+            let store = Store::open(&account.folder.join("store.db"), &key).ok()?;
+            let key = account.vault.media_key().ok()?;
+            let (http, gates) = (account.http.clone(), account.gates.clone());
+            Some((store, Media::new(&account.folder, &key, http, gates)))
         });
-        let store = opened.await.ok().flatten();
-        let store = store.ok_or(ErrorCode::Unavailable)?;
+        let opened = opened.await.ok().flatten();
+        let (store, media) = opened.ok_or(ErrorCode::Unavailable)?;
+        self.lock().media = Some(Arc::new(media));
         let _ = store.reparse(READER, parse_stored).await;
         self.lock().store = Some(store);
         self.reload().await;

@@ -5,6 +5,7 @@ mod changes;
 mod demo;
 mod live;
 mod logbook;
+mod media;
 mod registry;
 mod view;
 
@@ -23,6 +24,7 @@ pub use account::{AccountInfo, AccountStatus};
 pub use changes::{Change, ChangeSet, LoginId, RequestId, Waker};
 use demo::DemoSource;
 pub use im_auth::{FileSecrets, LoginState, PhoneLogin};
+pub use im_media::Picture;
 use live::{Live, Method};
 pub use logbook::keep_log;
 
@@ -257,6 +259,50 @@ impl Engine {
     /// signed out.
     pub fn delete_data(&self, account: &AccountId) -> RequestId {
         self.command(|live, request| live.delete_data(request, account))
+    }
+
+    /// Loads a picture and decodes it so that it fits into the given size, in pixels. Collect it
+    /// with [`Self::take_picture`] once the request is answered.
+    pub fn load_picture(
+        &self,
+        account: &AccountId,
+        url: &str,
+        width: u32,
+        height: u32,
+    ) -> RequestId {
+        self.command(|live, request| live.load_picture(request, account, url, width, height))
+    }
+
+    pub fn take_picture(&self, request: RequestId) -> Option<Picture> {
+        self.live()?.take_picture(request)
+    }
+
+    /// Saves what is at the address into a folder. The name is made safe, and nothing is
+    /// overwritten. [`Self::take_path`] tells where it is once the request is answered.
+    pub fn save_file(
+        &self,
+        account: &AccountId,
+        url: &str,
+        folder: &Path,
+        name: &str,
+    ) -> RequestId {
+        self.command(|live, request| live.save_file(request, account, url, folder, name))
+    }
+
+    pub fn take_path(&self, request: RequestId) -> Option<PathBuf> {
+        self.live()?.take_path(request)
+    }
+
+    /// How much of a transfer is done, and how much there is in all, or 0 if nobody knows.
+    pub fn progress(&self, request: RequestId) -> Option<(u64, u64)> {
+        self.live()?.progress(request)
+    }
+
+    /// Gives up on a picture or a transfer. It will not be answered.
+    pub fn cancel(&self, request: RequestId) {
+        if let Some(live) = self.live() {
+            live.cancel(request);
+        }
     }
 
     /// Answers a command that could not be carried out.

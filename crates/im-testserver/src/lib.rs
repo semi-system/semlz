@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::{OriginalUri, Query, State};
+use axum::extract::{OriginalUri, Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -46,6 +46,9 @@ struct Inner {
     changing: bool,
     requests: Vec<Request>,
     devices: HashMap<String, String>,
+    files: HashMap<String, Vec<u8>>,
+    /// How often each file was asked for.
+    reads: HashMap<String, usize>,
     next_id: u64,
 }
 
@@ -113,6 +116,7 @@ impl TestServer {
             .route("/scan", get(scan))
             .route("/confirm", get(confirm))
             .route("/api/login/getLoginInfo", get(login_info))
+            .route("/files/{name}", get(file))
             .fallback(service)
             .with_state(shared.clone());
         runtime.spawn(async move { axum::serve(listener, app).await.unwrap() });
@@ -169,6 +173,16 @@ impl TestServer {
     /// Someone writes to the user. Returns the message's id.
     pub fn push(&self, uid: &str, from: &str, text: &str) -> String {
         self.push_other(uid, from, "webchat", json!(text))
+    }
+
+    /// Offers a file to everyone. Returns its address.
+    pub fn put_file(&self, name: &str, bytes: Vec<u8>) -> String {
+        self.shared.lock().files.insert(name.into(), bytes);
+        self.shared.at(&format!("files/{name}"))
+    }
+
+    pub fn file_reads(&self, name: &str) -> usize {
+        self.shared.lock().reads.get(name).copied().unwrap_or(0)
     }
 
     /// Someone sends the user anything at all. Returns the message's id.
@@ -525,6 +539,20 @@ async fn login_info(
                 "file": here, "sticker": here, "reaction": here},
         }}),
     )
+}
+
+async fn file(
+    State(shared): State<Arc<Shared>>,
+    Path(name): Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    assert!(cookie_user(&headers).is_none(), "files need no cookie");
+    let mut state = shared.lock();
+    *state.reads.entry(name.clone()).or_default() += 1;
+    match state.files.get(&name) {
+        Some(bytes) => bytes.clone().into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
 }
 
 async fn service(

@@ -33,6 +33,7 @@ pub enum NetError {
     /// The request may have arrived, but no complete answer came back.
     NoReply,
     BlockedHost,
+    /// Larger than whoever asked was ready to take.
     TooLarge,
 }
 
