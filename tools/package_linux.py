@@ -32,7 +32,9 @@ def main():
     build, qt, output = (Path(argument).resolve() for argument in sys.argv[1:4])
     name, identifier = branding("APP_NAME"), branding("APP_ID")
     folder = output / name
-    (folder / "lib").mkdir(parents=True)
+    # Every library has a folder of its own. Those of Qt look for each other in `../../lib` and the like.
+    (folder / "qt/lib").mkdir(parents=True)
+    (folder / "ffmpeg").mkdir()
     program = folder / identifier
     shutil.copy2(build / identifier, program)
 
@@ -41,25 +43,25 @@ def main():
         check=True, capture_output=True, text=True).stdout
     modules = {Path(entry["path"]) for entry in json.loads(scan) if entry.get("path")}
     for module in sorted(path for path in modules if path.is_relative_to(qt / "qml") and not is_unused(path)):
-        shutil.copytree(module, folder / "qml" / module.relative_to(qt / "qml"), dirs_exist_ok=True,
+        shutil.copytree(module, folder / "qt/qml" / module.relative_to(qt / "qml"), dirs_exist_ok=True,
                         ignore=lambda path, names: [n for n in names if (Path(path) / n).is_dir()])
     for plugin in PLUGINS:
         if (qt / "plugins" / plugin).is_dir():
-            shutil.copytree(qt / "plugins" / plugin, folder / "plugins" / plugin)
+            shutil.copytree(qt / "plugins" / plugin, folder / "qt/plugins" / plugin)
 
     ffmpeg = {path for path in libraries(build / identifier, Path("/")) if "/ffmpeg/" in str(path)}
     for library in ffmpeg:
-        shutil.copy2(library, folder / "lib" / library.name)
-    shutil.copy2(build / LICENCE, folder)
-    binaries = [build / identifier, *(qt / part.relative_to(folder) for part in folder.rglob("*.so"))]
+        shutil.copy2(library, folder / "ffmpeg" / library.name)
+    shutil.copy2(build / LICENCE, folder / "ffmpeg")
+    binaries = [build / identifier, *(qt / part.relative_to(folder / "qt") for part in (folder / "qt").rglob("*.so"))]
     for library in {path for binary in binaries for path in libraries(binary, qt)}:
-        shutil.copy2(library, folder / "lib" / library.name)
+        shutil.copy2(library, folder / "qt/lib" / library.name)
 
-    for data in (folder / "lib").glob("libicudata.so.*"):
+    for data in (folder / "qt/lib").glob("libicudata.so.*"):
         subprocess.run([sys.executable, ROOT / "tools/trim_icu.py", data], check=True)
 
-    (folder / "qt.conf").write_text("[Paths]\nPrefix = .\nPlugins = plugins\nQmlImports = qml\n")
-    subprocess.run(["patchelf", "--set-rpath", "$ORIGIN/lib", program], check=True)
+    (folder / "qt.conf").write_text("[Paths]\nPrefix = qt\nPlugins = plugins\nQmlImports = qml\n")
+    subprocess.run(["patchelf", "--set-rpath", "$ORIGIN/qt/lib:$ORIGIN/ffmpeg", program], check=True)
     for part in [program, *folder.rglob("*.so*")]:
         subprocess.run(["strip", "--strip-unneeded", part], check=True)
 

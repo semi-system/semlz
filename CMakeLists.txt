@@ -161,7 +161,12 @@ set_target_properties(${APP_ID} PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE
 # Name, version and icon, as Windows shows them.
 if(WIN32)
   enable_language(RC)
+  # Its manifest names the folders that tools/package_windows.py makes, so it only starts from a package.
+  configure_file(packaging/windows.manifest.in windows.manifest @ONLY)
   configure_file(packaging/windows.rc.in windows.rc @ONLY)
+  if(MSVC)
+    target_link_options(${APP_ID} PRIVATE /MANIFEST:NO)
+  endif()
   target_sources(${APP_ID} PRIVATE "${CMAKE_BINARY_DIR}/windows.rc")
 elseif(APPLE)
   target_sources(${APP_ID} PRIVATE packaging/icon.icns)

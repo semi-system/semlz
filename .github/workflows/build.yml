@@ -141,6 +141,18 @@ jobs:
         if: matrix.name != 'linux'
         run: python tools/package_native.py out "qt/$QT_VERSION/${{ matrix.folder }}" package
 
+      # Nothing but Windows itself is on the path, as on a computer that has never seen any of this.
+      - name: The package starts
+        if: matrix.name == 'windows'
+        shell: pwsh
+        run: |
+          $picture = "$PWD\started.png"
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $env:QT_QPA_PLATFORM = "windows"
+          $program = Start-Process -PassThru "$PWD\package\Semlz.exe" -ArgumentList "--demo", "50,200", "--data", "$PWD\started", "--screenshot", $picture -WorkingDirectory $env:SystemRoot
+          if (-not $program.WaitForExit(60000)) { $program.Kill(); throw "it did not end" }
+          if ($program.ExitCode -or -not (Test-Path $picture)) { throw "it ended with $($program.ExitCode)" }
+
       # The one that was tested has hooks inside that must not ship.
       - name: Package for Linux
         if: matrix.name == 'linux'

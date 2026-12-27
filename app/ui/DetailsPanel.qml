@@ -1035,7 +1035,7 @@ Rectangle {
         active: false
         sourceComponent: FileDialog {
             title: Words.of("group.changePicture")
-            nameFilters: [Words.of("files.pictures") + " (*.jpg *.jpeg *.png *.webp)"]
+            nameFilters: [Words.of("files.pictures") + " (*.jpg *.jpeg *.png)"]
             onAccepted: {
                 panel.groups.setPicture(selectedFile);
                 chooser.active = false;

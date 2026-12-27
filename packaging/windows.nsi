@@ -45,11 +45,10 @@ Var Update
 
 ; Everything the package consists of. The folder may have been chosen by hand, so nothing else is touched.
 !macro RemoveProgram
-  RMDir /r "$INSTDIR\qml"
-  RMDir /r "$INSTDIR\plugins"
-  Delete "$INSTDIR\*.dll"
+  RMDir /r "$INSTDIR\qt"
+  RMDir /r "$INSTDIR\ffmpeg"
+  RMDir /r "$INSTDIR\runtime"
   Delete "$INSTDIR\qt.conf"
-  Delete "$INSTDIR\COPYING.LGPLv2.1"
   Delete "$INSTDIR\${NAME}.exe"
 !macroend
 
@@ -95,8 +94,12 @@ FunctionEnd
 ; A folder with something else in it would lose files to the next version.
 Function .onVerifyInstDir
   ${IfNot} ${FileExists} "$INSTDIR\${NAME}.exe"
-  ${AndIf} ${FileExists} "$INSTDIR\*.dll"
-    Abort
+    ${If} ${FileExists} "$INSTDIR\qt\*"
+    ${OrIf} ${FileExists} "$INSTDIR\ffmpeg\*"
+    ${OrIf} ${FileExists} "$INSTDIR\runtime\*"
+    ${OrIf} ${FileExists} "$INSTDIR\qt.conf"
+      Abort
+    ${EndIf}
   ${EndIf}
 FunctionEnd
 
