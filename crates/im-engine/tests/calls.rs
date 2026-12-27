@@ -228,3 +228,66 @@ fn signing_out_hangs_up() {
     assert_eq!(state(&world).step, CallStep::Over(CallEnd::HungUp));
     assert_eq!(asked(&world, "endcall"), 1);
 }
+
+/// The pictures of `crates/im-codec/tests/data/camera.h264`, of which each begins with a delimiter.
+fn camera() -> Vec<Vec<u8>> {
+    let bytes = include_bytes!("../../im-codec/tests/data/camera.h264");
+    let begins = |at: &usize| bytes[*at..].starts_with(&[0, 0, 0, 1, 9]);
+    let mut starts: Vec<_> = (0..bytes.len()).filter(begins).collect();
+    starts.push(bytes.len());
+    let pictures = starts.windows(2).map(|two| bytes[two[0]..two[1]].to_vec());
+    pictures.collect()
+}
+
+#[test]
+fn whoever_shows_themselves_is_seen() {
+    let world = World::new();
+    world.sign_in(ME);
+    let relay = world.server.relay();
+    *relay.camera.lock().unwrap() = camera();
+    world.server.call_with_picture(ME, ANH, 9);
+    until(&world, CallStep::Ringing);
+    assert!(state(&world).is_video && state(&world).sight.is_none());
+    assert!(world.engine().take_call_picture().is_none());
+    world.engine().accept_call();
+    until(&world, CallStep::Talking);
+    let answers = world.server.requests();
+    let answer = answers.iter().find(|r| r.path.ends_with("/answer"));
+    let abilities = answer.unwrap().body["extendData"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(abilities.contains(r#""callType":1"#), "{abilities}");
+    let mut seen = Vec::new();
+    let next = |seen: &mut Vec<Vec<u8>>| {
+        wait("a picture", || {
+            let picture = world.engine().take_call_picture();
+            seen.extend(picture.map(|picture| picture.pixels));
+            !seen.is_empty()
+        });
+        seen.pop().unwrap()
+    };
+    let first = next(&mut seen);
+    assert_eq!(first.len(), 320 * 240 * 4);
+    wait("its size", || state(&world).sight == Some((320, 240)));
+    assert_ne!(next(&mut seen), first, "it moves");
+    wait("reports", || relay.picture_reports.load(SeqCst) > 1);
+
+    // What is lost on the way is asked for, and then it goes on.
+    let before = relay.wholes.load(SeqCst);
+    relay.loses.store(true, SeqCst);
+    wait("a whole one to be wanted", || {
+        relay.wholes.load(SeqCst) > before
+    });
+    while world.engine().take_call_picture().is_some() {}
+    next(&mut seen);
+
+    relay.camera.lock().unwrap().clear();
+    wait("the camera to be off", || state(&world).sight.is_none());
+    assert_eq!(state(&world).step, CallStep::Talking, "the sound goes on");
+    *relay.camera.lock().unwrap() = camera();
+    wait("it to be on again", || state(&world).sight.is_some());
+    world.engine().hang_up_call();
+    until(&world, CallStep::Over(CallEnd::HungUp));
+    assert!(state(&world).sight.is_none());
+}

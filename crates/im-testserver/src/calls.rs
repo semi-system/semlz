@@ -4,6 +4,7 @@ use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
+use im_call::{picture, rtp};
 use serde_json::{Value, json};
 use tokio::net::UdpSocket;
 
@@ -26,6 +27,22 @@ pub struct FakeRelay {
     pub sounds: AtomicU32,
     pub reports: AtomicU32,
     pub left: AtomicU32,
+    /// What the camera at the other end shows, again and again. The first of them stands by itself.
+    pub camera: Mutex<Vec<Vec<u8>>>,
+    /// The next packet of a picture gets lost.
+    pub loses: AtomicBool,
+    /// How often a whole picture was asked for, and reports about pictures.
+    pub wholes: AtomicU32,
+    pub picture_reports: AtomicU32,
+    film: Mutex<Option<Roll>>,
+}
+
+/// How far the camera has got.
+struct Roll {
+    counter: rtp::Sender,
+    sender: picture::Sender,
+    next: usize,
+    time: u32,
 }
 
 impl FakeRelay {
@@ -33,10 +50,39 @@ impl FakeRelay {
         *self.address.lock().unwrap() = socket.local_addr().ok();
         let mut buffer = [0; 2048];
         while let Ok((length, from)) = socket.recv_from(&mut buffer).await {
-            if let Some(answer) = self.answer(&buffer[..length]) {
-                let _ = socket.send_to(&answer, from).await;
+            let answer = self.answer(&buffer[..length]);
+            let is_sound = answer.as_ref().is_some_and(|answer| answer[0] == 4);
+            let pictures = if is_sound { self.film() } else { Vec::new() };
+            for packet in answer.into_iter().chain(pictures) {
+                let _ = socket.send_to(&packet, from).await;
             }
         }
+    }
+
+    /// A picture with every third packet of sound.
+    fn film(&self) -> Vec<Vec<u8>> {
+        let camera = self.camera.lock().unwrap();
+        if camera.is_empty() || !self.sounds.load(Ordering::SeqCst).is_multiple_of(3) {
+            return Vec::new();
+        }
+        let mut film = self.film.lock().unwrap();
+        let roll = film.get_or_insert_with(|| Roll {
+            counter: rtp::Sender::new(5, 0, 0),
+            sender: picture::Sender::new(6, 65_530),
+            next: 0,
+            time: 0,
+        });
+        let is_whole = roll.next == 0;
+        let picture = &camera[roll.next];
+        roll.next = (roll.next + 1) % camera.len();
+        roll.time += 5400;
+        let packets = roll
+            .sender
+            .next(&mut roll.counter, picture, is_whole, roll.time);
+        let kept = packets
+            .into_iter()
+            .filter(|_| !self.loses.swap(false, Ordering::SeqCst));
+        kept.map(|packet| [&[0x0E][..], &packet].concat()).collect()
     }
 
     fn answer(&self, packet: &[u8]) -> Option<Vec<u8>> {
@@ -58,6 +104,16 @@ impl FakeRelay {
             [1, 1, ..] => {
                 if packet[18] == 32 {
                     count(&self.left);
+                }
+                None
+            }
+            [0x0F, _, _, _, _, _, kind, ..] => {
+                count(&self.picture_reports);
+                if *kind == 206 {
+                    count(&self.wholes);
+                    if let Some(roll) = &mut *self.film.lock().unwrap() {
+                        roll.next = 0;
+                    }
                 }
                 None
             }
@@ -122,8 +178,17 @@ impl TestServer {
 
     /// Somebody calls the user.
     pub fn call(&self, uid: &str, from: &str, call: u32) {
+        self.let_call(uid, from, call, false);
+    }
+
+    /// Somebody calls the user and shows their picture.
+    pub fn call_with_picture(&self, uid: &str, from: &str, call: u32) {
+        self.let_call(uid, from, call, true);
+    }
+
+    fn let_call(&self, uid: &str, from: &str, call: u32, is_video: bool) {
         let params = json!({"sessId": SESSION, "rtpIP": RELAYS[1], "rtcpIP": RELAYS[1],
-            "extendData": json!({"serverAddr": [{"rtp": RELAYS[0], "rtcp": RELAYS[0]}]}).to_string()});
+            "extendData": json!({"serverAddr": [{"rtp": RELAYS[0], "rtcp": RELAYS[0]}], "callType": i32::from(is_video)}).to_string()});
         let now = std::time::UNIX_EPOCH.elapsed().unwrap().as_millis();
         let data = json!({"callId": call, "uidN": from, "uidFrom": 22, "uidTo": 11,
             "ts": u64::try_from(now).unwrap(), "params": params.to_string()});

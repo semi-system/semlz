@@ -681,6 +681,8 @@ CallRow CoreClient::call() const
     return {.account = toQt(item.account),
             .person = toQt(item.person),
             .incoming = item.incoming,
+            .video = item.video,
+            .sight = item.width ? QSize(int(item.width), int(item.height)) : QSize(),
             .step = int(item.step),
             .talked = item.talked_ms,
             .muted = item.muted,
@@ -1233,6 +1235,11 @@ static QImage toImage(ffi::PictureItem &&pixels, QImage::Format format)
 QImage CoreClient::takePicture(quint64 request)
 {
     return toImage((*d->core)->take_picture(request), QImage::Format_RGBA8888_Premultiplied);
+}
+
+QImage CoreClient::takeCallPicture()
+{
+    return toImage((*d->core)->take_call_picture(), QImage::Format_RGBA8888_Premultiplied);
 }
 
 QImage CoreClient::takeFilmPicture(quint64 film)

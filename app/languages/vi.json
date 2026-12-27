@@ -275,6 +275,8 @@
     "call.calling": "Đang gọi…",
     "call.ringing": "Đang đổ chuông…",
     "call.incoming": "đang gọi cho bạn",
+    "call.incomingVideo": "đang gọi video cho bạn",
+    "call.unseen": "Người kia không thấy bạn: Semlz chưa gửi được hình của bạn.",
     "call.connecting": "Đang kết nối…",
     "call.ended": "Đã kết thúc · {time}",
     "call.givenUp": "Đã hủy cuộc gọi",

@@ -275,6 +275,8 @@
     "call.calling": "Calling…",
     "call.ringing": "Ringing…",
     "call.incoming": "is calling you",
+    "call.incomingVideo": "is calling you with video",
+    "call.unseen": "They cannot see you. Your own picture is not sent yet.",
     "call.connecting": "Connecting…",
     "call.ended": "Call ended · {time}",
     "call.givenUp": "Call cancelled",

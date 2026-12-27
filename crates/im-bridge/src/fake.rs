@@ -101,6 +101,17 @@ pub(crate) fn tell(server: &TestServer, action: &str, argument: &str) {
         }
         // Somebody calls: `<id of a friend>`, and what happens to the call: `<act>:<number>:<status>`.
         "call" => server.call(ME, argument, 9),
+        // The same, and they show themselves.
+        "video call" => {
+            let film = include_bytes!("../../im-codec/tests/data/camera.h264");
+            let begins = |at: &usize| film[*at..].starts_with(&[0, 0, 0, 1, 9]);
+            let mut starts: Vec<_> = (0..film.len()).filter(begins).collect();
+            starts.push(film.len());
+            let pictures = starts.windows(2).map(|two| film[two[0]..two[1]].to_vec());
+            *server.relay().camera.lock().unwrap() = pictures.collect();
+            server.call_with_picture(ME, argument, 9);
+        }
+        "camera off" => server.relay().camera.lock().unwrap().clear(),
         "call act" => {
             let mut parts = argument.split(':');
             let act = parts.next().expect("an act");

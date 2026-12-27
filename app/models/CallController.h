@@ -18,6 +18,10 @@ class CallController : public QObject
     // Whether it goes on, so that no other can begin.
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
     Q_PROPERTY(bool incoming READ incoming NOTIFY changed)
+    // Whoever calls wants to be seen as well.
+    Q_PROPERTY(bool video READ video NOTIFY changed)
+    // Of the picture of the other side. Empty if there is none, or nobody may see it.
+    Q_PROPERTY(QSize sight READ sight NOTIFY changed)
     // Empty as long as nobody knows, or if nobody may see it.
     Q_PROPERTY(QString name READ name NOTIFY changed)
     Q_PROPERTY(QString avatar READ avatar NOTIFY changed)
@@ -43,6 +47,10 @@ public:
     bool active() const { return step() != None; }
     bool busy() const { return active() && step() < HungUp; }
     bool incoming() const { return m_call.incoming; }
+    bool video() const { return m_call.video; }
+    QSize sight() const { return m_discreet ? QSize() : m_call.sight; }
+    // The one to be seen now, or none if it is still the last one.
+    QImage takePicture() { return m_core ? m_core->takeCallPicture() : QImage(); }
     QString name() const { return m_discreet ? QString() : m_name; }
     QString avatar() const { return m_discreet ? QString() : m_avatar; }
     QString status() const;

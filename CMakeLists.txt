@@ -128,6 +128,7 @@ qt_add_library(app_models STATIC
   app/models/AccountController.cpp app/models/AccountController.h
   app/models/Board.cpp app/models/Board.h
   app/models/CallController.cpp app/models/CallController.h
+  app/models/CallPicture.cpp app/models/CallPicture.h
   app/models/ContactModel.cpp app/models/ContactModel.h
   app/models/ContentText.cpp app/models/ContentText.h
   app/models/ConversationModel.cpp app/models/ConversationModel.h

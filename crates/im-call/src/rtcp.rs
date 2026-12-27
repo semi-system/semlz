@@ -1,12 +1,14 @@
-//! Reports about the sound, as in RFC 3550. Without them the other side shows a bad connection.
+//! Reports about sound and pictures, as in RFC 3550. Without them the other side shows a bad connection.
 
-use crate::rtp::{SAMPLES_PER_PACKET, Sender};
+use crate::rtp::Sender;
 
 const SENDER: u8 = 200;
 const RECEIVER: u8 = 201;
 const DESCRIPTION: u8 = 202;
 const FEEDBACK: u8 = 205;
 const LOST: u8 = 1;
+const PICTURE_FEEDBACK: u8 = 206;
+const PICTURE_LOST: u8 = 1;
 
 /// A moment as reports write it: seconds since 1900, and the part of a second in 2⁻³² s.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -34,8 +36,10 @@ impl Moment {
 }
 
 /// What has reached us from the other side.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct Received {
+    /// How fast their time counts.
+    per_ms: u64,
     source: u32,
     first: Option<u32>,
     /// With how often the numbers have started again.
@@ -50,7 +54,33 @@ pub struct Received {
     heard: Option<(u32, Moment)>,
 }
 
+impl Default for Received {
+    fn default() -> Self {
+        Self::with_clock(16_000)
+    }
+}
+
 impl Received {
+    /// `clock` is by how much their time goes up in a second.
+    pub fn with_clock(clock: u32) -> Self {
+        Self {
+            per_ms: u64::from(clock / 1000),
+            source: 0,
+            first: None,
+            highest: 0,
+            packets: 0,
+            before: (0, 0),
+            jitter: 0,
+            transit: None,
+            heard: None,
+        }
+    }
+
+    /// Whose packets these are.
+    pub fn source(&self) -> Option<u32> {
+        self.first.map(|_| self.source)
+    }
+
     /// `now_ms` may count from any moment.
     pub fn note(&mut self, source: u32, sequence: u16, timestamp: u32, now_ms: u64) {
         if self.first.is_none() || source != self.source {
@@ -59,6 +89,7 @@ impl Received {
                 first: Some(u32::from(sequence)),
                 highest: u32::from(sequence),
                 heard: self.heard,
+                per_ms: self.per_ms,
                 ..Self::default()
             };
         }
@@ -68,8 +99,7 @@ impl Received {
         }
         self.packets = self.packets.wrapping_add(1);
 
-        let per_ms = u64::from(SAMPLES_PER_PACKET / 20);
-        let arrived = now_ms.wrapping_mul(per_ms).low_32();
+        let arrived = now_ms.wrapping_mul(self.per_ms).low_32();
         let transit = arrived.wrapping_sub(timestamp);
         if let Some(last) = self.transit.replace(transit) {
             let difference = transit.wrapping_sub(last).cast_signed().unsigned_abs();
@@ -158,6 +188,39 @@ pub fn report(sender: &Sender, received: &mut Received, now: Moment) -> Vec<u8> 
     report.extend(head(1, DESCRIPTION, 2));
     report.extend(sender.source().to_be_bytes());
     report.extend([1, 0, 0, 0]);
+    report
+}
+
+/// Tells how well the other side reaches us, without sending anything of the same kind ourselves.
+pub fn receipt(us: u32, received: &mut Received, now: Moment) -> Vec<u8> {
+    let block = received.block(now);
+    let mut report = head(
+        u8::from(block.is_some()),
+        RECEIVER,
+        1 + 6 * usize::from(block.is_some()),
+    );
+    report.extend(us.to_be_bytes());
+    report.extend(block.into_iter().flatten());
+    report
+}
+
+/// Asks for packets once more.
+pub fn ask_again(us: u32, them: u32, numbers: &[u16]) -> Vec<u8> {
+    let mut report = head(LOST, FEEDBACK, 2 + numbers.len());
+    report.extend(us.to_be_bytes());
+    report.extend(them.to_be_bytes());
+    for number in numbers {
+        report.extend(number.to_be_bytes());
+        report.extend([0, 0]);
+    }
+    report
+}
+
+/// Asks for a picture that can be read without those before it.
+pub fn ask_for_whole(us: u32, them: u32) -> Vec<u8> {
+    let mut report = head(PICTURE_LOST, PICTURE_FEEDBACK, 2);
+    report.extend(us.to_be_bytes());
+    report.extend(them.to_be_bytes());
     report
 }
 

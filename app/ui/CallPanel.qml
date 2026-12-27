@@ -7,10 +7,13 @@ Rectangle {
 
     required property CallController call
     readonly property bool asked: call.incoming && call.step === CallController.Ringing
+    // Whether there is a picture of the other side.
+    readonly property bool sees: call.sight.width > 0
+    readonly property color ink: sees ? "#ffffff" : Theme.text
 
     implicitWidth: 320
     implicitHeight: 380
-    color: Theme.card
+    color: sees ? "#000000" : Theme.card
 
     component Round: AbstractButton {
         id: round
@@ -43,11 +46,32 @@ Rectangle {
         }
     }
 
+    CallPicture {
+        id: picture
+        objectName: "callPicture"
+        readonly property real part: Math.min(panel.width / Math.max(1, panel.call.sight.width), panel.height / Math.max(1, panel.call.sight.height))
+        call: panel.call
+        visible: panel.sees
+        anchors.centerIn: parent
+        width: panel.call.sight.width * part
+        height: panel.call.sight.height * part
+    }
+    // So that one can read what stands on the picture.
+    Rectangle {
+        visible: panel.sees
+        width: parent.width
+        height: 90
+        gradient: Gradient {
+            GradientStop { position: 0; color: "#a0000000" }
+            GradientStop { position: 1; color: "transparent" }
+        }
+    }
     Column {
-        anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: 44; margins: 24 }
-        spacing: 12
+        anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: panel.sees ? 14 : 44; margins: 24 }
+        spacing: panel.sees ? 2 : 12
 
         Item {
+            visible: !panel.sees
             width: parent.width
             height: 110
 
@@ -77,7 +101,7 @@ Rectangle {
             text: panel.call.name || Words.of(panel.call.discreet ? "call.someone" : "person.unnamed")
             textFormat: Text.PlainText
             elide: Text.ElideRight
-            color: Theme.text
+            color: panel.ink
             font { pixelSize: 20; weight: Font.DemiBold }
         }
         Text {
@@ -87,8 +111,19 @@ Rectangle {
             text: panel.call.status
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
-            color: Theme.dim
+            color: panel.sees ? "#e0ffffff" : Theme.dim
             font.pixelSize: 15
+        }
+        Text {
+            objectName: "callUnseen"
+            width: parent.width
+            visible: panel.call.video && panel.call.busy && !panel.sees
+            horizontalAlignment: Text.AlignHCenter
+            text: Words.of("call.unseen")
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+            color: Theme.dim
+            font.pixelSize: 13
         }
         Text {
             objectName: "callWeak"
@@ -103,7 +138,7 @@ Rectangle {
         }
     }
     Row {
-        anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 34 }
+        anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: panel.sees ? 18 : 34 }
         spacing: 34
         visible: panel.call.busy
 

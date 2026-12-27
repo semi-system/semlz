@@ -76,6 +76,8 @@ struct CallRow
     QString account;
     QString person;
     bool incoming = false;
+    bool video = false; // Whoever calls wants to be seen as well.
+    QSize sight; // of the picture of the other side, or empty if there is none
     int step = 0;
     qint64 talked = 0; // in ms
     bool muted = false;
@@ -493,6 +495,8 @@ public:
     // Done as soon as it has begun. `call` tells how it goes on, and `callChanged` when.
     quint64 startCall(const QString &account, const QString &person);
     CallRow call() const;
+    // The picture of the other side to be seen now, or none if it is still the last one.
+    QImage takeCallPicture();
     void acceptCall();
     // Also gives up or declines.
     void hangUpCall();

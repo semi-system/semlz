@@ -1,6 +1,6 @@
 # Milestone 7: pictures in calls with one person
 
-Only the packets are done. The rest waits for two things: a call in which sound was heard (milestone 4, task 8), because pictures use the same way, and a decision of the user about the encoder.
+The other side can be seen, but only a stand-in for the relay has shown us anything yet. The rest waits for two things: a call in which sound was heard (milestone 4, task 8), because pictures use the same way, and a decision of the user about the encoder.
 
 ## What is known
 
@@ -15,7 +15,7 @@ From the notes of other projects, not tried by us:
 
 | Part | With what |
 |---|---|
-| Showing the other side | FFmpeg, which is here already; HEVC has to be switched on |
+| Showing the other side | FFmpeg, which is here already. We say that we cannot read HEVC |
 | The camera | FFmpeg as well (`dshow`, `avfoundation`, `v4l2`) |
 | Sending our own picture | An encoder for H.264. FFmpeg has none of its own under the LGPL |
 
@@ -38,7 +38,9 @@ Cisco pays the licence for the patents on H.264 only for the files it has built 
 ## Tasks
 
 - [x] **1. Packets** (`im-call/src/picture.rs`): cutting up and putting together, with pieces that come late, twice or never. Tested with a bad network and with anything a stranger may send.
-- [ ] **2.** The encoder and the camera (`im-codec`), and both decoders without a delay.
-- [ ] **3.** Signalling and the course of a call: switching the camera on and off, and calls without a camera, as those without a microphone.
-- [ ] **4.** The interface: the other side large, ourselves small, choosing the camera.
-- [ ] **5.** Together with the user.
+- [x] **2. Seeing the other side** (`im-codec/src/sight.rs`, `im-engine/src/sight.rs`, `CallPicture`, `CallWindow.qml`): decoding without a delay on a thread of its own, asking for what is lost, and a window that
+  takes the form of the picture. The interface says that they cannot see us.
+- [ ] **3.** The encoder and the camera (`im-codec`).
+- [ ] **4.** Signalling and the course of a call: switching the camera on and off, and calls without a camera, as those without a microphone.
+- [ ] **5.** The interface: ourselves small beside the other side, and choosing the camera.
+- [ ] **6.** Together with the user.

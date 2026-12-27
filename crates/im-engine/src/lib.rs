@@ -13,6 +13,7 @@ mod live;
 mod logbook;
 mod media;
 mod registry;
+mod sight;
 mod stickers;
 mod view;
 
@@ -876,6 +877,12 @@ impl Engine {
     /// The call that is going on or rings, or how the last one has ended.
     pub fn call_state(&self) -> Option<CallState> {
         self.live()?.calls().state()
+    }
+
+    /// The picture of the other side to be seen now, or none if it is still the last one. How large it is and
+    /// whether there is any tells [`CallState::sight`].
+    pub fn take_call_picture(&self) -> Option<FilmPicture> {
+        self.live()?.calls().take_picture()
     }
 
     /// Picks up. Nothing happens if nobody is calling.

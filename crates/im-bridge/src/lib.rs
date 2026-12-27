@@ -20,7 +20,8 @@ use im_model::{
 
 use convert::{
     account_item, board_entry, call_item, change_item, contact_item, conversation_item, group_item,
-    hit_item, key, label_item, login_item, message_item, parse_key, person_item, poll_item,
+    hit_item, key, label_item, login_item, message_item, parse_key, person_item, picture_item,
+    poll_item,
 };
 
 #[cxx::bridge(namespace = "im::ffi")]
@@ -256,6 +257,11 @@ mod ffi {
         account: String,
         person: String,
         incoming: bool,
+        /// Whoever calls wants to be seen as well.
+        video: bool,
+        /// Of the picture of the other side, or 0 if there is none.
+        width: u32,
+        height: u32,
         step: CallStep,
         talked_ms: i64,
         muted: bool,
@@ -814,6 +820,8 @@ mod ffi {
         /// Done as soon as it has begun. `call_state` tells how it goes on.
         fn start_call(self: &Core, account: &str, person: &str) -> u64;
         fn call_state(self: &Core) -> CallItem;
+        /// The picture of the other side to be seen now, or none if it is still the last one.
+        fn take_call_picture(self: &Core) -> PictureItem;
         fn accept_call(self: &Core);
         /// Also gives up or declines.
         fn hang_up_call(self: &Core);
@@ -1557,14 +1565,7 @@ impl Core {
     }
 
     fn take_film_picture(&self, film: RequestId) -> ffi::PictureItem {
-        let picture = guard(|| self.engine.film(film)?.take_picture()).flatten();
-        let (width, height, pixels) =
-            picture.map_or_else(Default::default, |p| (p.width, p.height, p.pixels));
-        ffi::PictureItem {
-            width,
-            height,
-            pixels,
-        }
+        picture_item(guard(|| self.engine.film(film)?.take_picture()).flatten())
     }
 
     fn play_film(&self, film: RequestId) {
@@ -1789,6 +1790,10 @@ impl Core {
 
     fn call_state(&self) -> ffi::CallItem {
         call_item(guard(|| self.engine.call_state()).flatten())
+    }
+
+    fn take_call_picture(&self) -> ffi::PictureItem {
+        picture_item(guard(|| self.engine.take_call_picture()).flatten())
     }
 
     fn accept_call(&self) {

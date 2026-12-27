@@ -143,9 +143,10 @@ pub struct Assembler {
 }
 
 impl Assembler {
-    pub fn put(&mut self, packet: &Packet<'_>, now_ms: u64) {
+    /// Whether it belongs to a picture at all.
+    pub fn put(&mut self, packet: &Packet<'_>, now_ms: u64) -> bool {
         let Some((codec, is_whole)) = known(packet.kind) else {
-            return;
+            return false;
         };
         let number = match self.highest {
             // The nearest one with these 16 bits.
@@ -159,7 +160,7 @@ impl Assembler {
             self.next = number;
         }
         if number < self.next {
-            return;
+            return true;
         }
         self.highest = self.highest.max(Some(number));
         self.parts.entry(number).or_insert_with(|| Part {
@@ -174,6 +175,7 @@ impl Assembler {
             self.next = number + 1;
             self.follows = false;
         }
+        true
     }
 
     /// The next picture that can be read, if all of it is here.

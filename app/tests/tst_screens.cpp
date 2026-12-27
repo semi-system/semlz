@@ -18,6 +18,7 @@
 #include <QMimeData>
 #include <QQmlEngine>
 #include <QQuickItem>
+#include <QQmlApplicationEngine>
 #include <QQuickView>
 #include <QPainter>
 #include <QSignalSpy>
@@ -1171,6 +1172,66 @@ private slots:
         QTRY_COMPARE(world.call.step(), CallController::HungUp);
         world.messages.setConversationKey(u"g:9000001"_s);
         QTRY_VERIFY(!world.find(u"startCall"_s));
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void whoeverShowsThemselvesIsSeen()
+    {
+        World world;
+        QVERIFY(world.open());
+        QQmlApplicationEngine engine;
+        engine.addImageProvider(u"media"_s, new PictureProvider(world.core.get()));
+        engine.setInitialProperties({{u"call"_s, QVariant::fromValue(&world.call)}});
+        QStringList warnings;
+        connect(&engine, &QQmlEngine::warnings, &engine, [&](const QList<QQmlError> &errors) {
+            for (const QQmlError &error : errors)
+                warnings.append(error.toString());
+        });
+        world.core->tellFakeServer(u"video call"_s, u"1000002"_s);
+        QTRY_COMPARE(world.call.step(), CallController::Ringing);
+        engine.loadFromModule("App", "CallWindow");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+        const auto in = [&](const QString &name) { return window->findChild<QQuickItem *>(name); };
+        const auto picture = [&](const QString &name) {
+            if (const QString target = qEnvironmentVariable("SCREENSHOTS"); !target.isEmpty())
+                window->grabWindow().save(QDir(target).filePath(name + u".png"_s));
+        };
+        QTRY_COMPARE(in(u"callStatus"_s)->property("text").toString(), u"đang gọi video cho bạn"_s);
+        QVERIFY(in(u"callUnseen"_s)->isVisible() && !in(u"callPicture"_s)->isVisible());
+        QTRY_COMPARE(window->size(), QSize(320, 380));
+        const QPoint corner(window->x() + window->width(), window->y() + window->height());
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        QTRY_COMPARE(in(u"callStatus"_s)->mapToScene({in(u"callStatus"_s)->width() / 2, 0}).x(), 160.0);
+        picture(u"call-video-incoming"_s);
+
+        world.call.accept();
+        QTRY_COMPARE(world.call.sight(), QSize(320, 240));
+        QTRY_COMPARE(window->size(), QSize(560, 420));
+        QCOMPARE(QPoint(window->x() + window->width(), window->y() + window->height()), corner);
+        QVERIFY(in(u"callPicture"_s)->isVisible() && !in(u"callUnseen"_s)->isVisible());
+        // The middle of the test pattern is anything but black.
+        const auto shown = [&] {
+            const QImage image = window->grabWindow();
+            int bright = 0;
+            for (int x = 0; x < image.width(); x += 10)
+                bright += qGray(image.pixel(x, image.height() / 2)) > 60;
+            return bright;
+        };
+        QTRY_VERIFY(shown() > 20);
+        picture(u"call-video"_s);
+        world.call.setDiscreet(true);
+        QTRY_VERIFY(!in(u"callPicture"_s)->isVisible());
+        world.call.setDiscreet(false);
+        QTRY_VERIFY(in(u"callPicture"_s)->isVisible());
+
+        world.core->tellFakeServer(u"camera off"_s);
+        QTRY_VERIFY(world.call.sight().isEmpty());
+        QTRY_COMPARE(window->size(), QSize(320, 380));
+        QCOMPARE(world.call.step(), CallController::Talking);
+        world.call.hangUp();
+        QTRY_COMPARE(world.call.step(), CallController::HungUp);
+        QCOMPARE(warnings, QStringList());
         QCOMPARE(world.warnings, QStringList());
     }
 

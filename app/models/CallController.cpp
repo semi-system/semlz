@@ -102,7 +102,7 @@ QString CallController::status() const
     case Calling:
         return words(u"call.calling"_s);
     case Ringing:
-        return words(incoming() ? u"call.incoming"_s : u"call.ringing"_s);
+        return words(!incoming() ? u"call.ringing"_s : video() ? u"call.incomingVideo"_s : u"call.incoming"_s);
     case Connecting:
         return words(u"call.connecting"_s);
     case Talking:

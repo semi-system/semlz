@@ -10,7 +10,8 @@ use im_call::relay::{self, FromRelay, Parties};
 use im_call::{rtcp, rtp};
 use im_chat::{CallNews, Invitation, Meeting, Reach, Relay};
 use im_codec::{
-    Found, Output, SPEECH_FRAME, Speech, SpeechDecoder, SpeechEncoder, Talk, has_microphone,
+    FilmPicture, Found, Output, SPEECH_FRAME, Speech, SpeechDecoder, SpeechEncoder, Talk,
+    has_microphone,
 };
 use im_model::{AccountId, ErrorCode};
 use im_transport::{AuthorizedSession, HttpClient};
@@ -22,6 +23,7 @@ use tokio::time::{Interval, MissedTickBehavior, interval, sleep_until, timeout};
 
 use crate::account::Account;
 use crate::bell::{Bell, Ring};
+use crate::sight::{Sight, Window};
 use crate::{Change, ChangeSet};
 
 /// Longer than the service lets it ring anywhere.
@@ -80,6 +82,10 @@ pub struct CallState {
     pub account: AccountId,
     pub person: String,
     pub incoming: bool,
+    /// Whoever calls wants to be seen as well.
+    pub is_video: bool,
+    /// The size of the picture of the other side, if there is one.
+    pub sight: Option<(u32, u32)>,
     pub step: CallStep,
     /// How long they have been talking, also after the end.
     pub talked: Duration,
@@ -112,6 +118,8 @@ pub(crate) struct Calls {
     /// For tests: everything for a relay goes there.
     through: Option<SocketAddr>,
     active: Mutex<Option<Active>>,
+    /// Where the pictures of this call are shown.
+    window: Mutex<Window>,
     bell: Bell,
     runtime: Handle,
 }
@@ -128,6 +136,7 @@ impl Calls {
             sound,
             through,
             active: Mutex::default(),
+            window: Mutex::default(),
             bell: Bell::new(sound),
             runtime,
         }
@@ -142,6 +151,22 @@ impl Calls {
             state.talked = since.elapsed();
         }
         Some(state)
+    }
+
+    pub(crate) fn take_picture(&self) -> Option<FilmPicture> {
+        self.window().take()
+    }
+
+    fn window(&self) -> Window {
+        let window = self.window.lock();
+        window.unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    /// A new one for each call, so that nothing of the last can still come.
+    fn open_window(&self) -> Window {
+        let window = Window::default();
+        *self.window.lock().unwrap_or_else(PoisonError::into_inner) = window.clone();
+        window
     }
 
     /// Forgets the last one.
@@ -199,7 +224,7 @@ impl Calls {
     ) -> Result<(), ErrorCode> {
         let session = account.session()?;
         let orders = self
-            .begin(account.id, person, false, None)
+            .begin(account.id, person, false, false, None)
             .ok_or(ErrorCode::Rejected)?;
         let course = Course::new(self, account, session, person, orders);
         tokio::spawn(course.run(None));
@@ -229,7 +254,9 @@ impl Calls {
         {
             return; // It comes more than once.
         }
-        let Some(orders) = self.begin(account.id, &invitation.caller, true, Some(call)) else {
+        let is_video = invitation.is_video;
+        let begun = self.begin(account.id, &invitation.caller, true, is_video, Some(call));
+        let Some(orders) = begun else {
             // We are talking to somebody else.
             let http = account.http.clone();
             tokio::spawn(async move { im_chat::decline_call(&http, &session, &invitation).await });
@@ -245,6 +272,7 @@ impl Calls {
         account: AccountId,
         person: &str,
         incoming: bool,
+        is_video: bool,
         call: Option<u32>,
     ) -> Option<UnboundedReceiver<Order>> {
         let (orders, taken) = unbounded_channel();
@@ -257,6 +285,8 @@ impl Calls {
                 account,
                 person: person.into(),
                 incoming,
+                is_video,
+                sight: None,
                 step: if incoming {
                     CallStep::Ringing
                 } else {
@@ -390,6 +420,7 @@ impl Course {
             if let Some(since) = active.since {
                 active.state.talked = since.elapsed();
             }
+            active.state.sight = None;
             active.state.step = CallStep::Over(end);
         });
     }
@@ -545,6 +576,11 @@ impl Course {
             return Ending::NoDevice;
         };
         let mut lines = Lines::new(encoder, decoder);
+        let window = match self.calls.upgrade() {
+            Some(calls) => calls.open_window(),
+            None => return Ending::Ours,
+        };
+        let mut sight = Sight::new(window.clone());
         let muted = self
             .calls
             .upgrade()
@@ -577,6 +613,11 @@ impl Course {
                     while let Some(frame) = talk.take() {
                         way.send(relay::sound, &lines.pack(&frame)).await;
                     }
+                    sight.advance();
+                    for report in sight.reports(lines.sender.source()) {
+                        way.send(relay::picture_report, &report).await;
+                    }
+                    let seen = window.size();
                     let silent = heard.elapsed();
                     if silent > SILENT_FOR {
                         return Ending::Lost;
@@ -588,6 +629,7 @@ impl Course {
                         active.state.level = active.state.level.saturating_sub(24).max(level);
                         active.state.weak = weak && active.since.is_some();
                         active.state.deaf = deaf;
+                        active.state.sight = seen;
                     });
                 }
                 _ = looks.tick(), if search.is_none() => {
@@ -601,12 +643,13 @@ impl Course {
                     way.send(relay::report, &lines.report()).await;
                     let (_, sent, _) = lines.sender.sent();
                     log::info!(
-                        "call: {sent} packets sent, {} got, {} reports got, {} asked for again, {} of 256 lost, {} ms late, {} unknown",
-                        lines.sounds, lines.reports, lines.again, lines.lost, lines.queue.delay_ms(), way.unknown
+                        "call: {sent} packets sent, {} got, {} reports got, {} asked for again, {} of 256 lost, {} ms late, {} pictures, {} whole ones asked for, {} unknown",
+                        lines.sounds, lines.reports, lines.again, lines.lost, lines.queue.delay_ms(), sight.pictures, sight.wholes_asked, way.unknown
                     );
                 }
                 packet = way.receive() => {
                     let was_sound = match packet {
+                        Received::Media(packet) if sight.take(&packet) => false,
                         Received::Media(packet) => lines.take(&packet),
                         Received::Report(packet) => {
                             for again in lines.read_report(&packet) {
@@ -1001,7 +1044,7 @@ mod tests {
         let calls = Arc::new(calls);
         for _ in 0..200 {
             let _orders = calls
-                .begin(AccountId::random(), "1", true, Some(1))
+                .begin(AccountId::random(), "1", true, false, Some(1))
                 .unwrap();
             calls.change(|active| active.state.step = CallStep::Connecting);
             calls.change(|active| active.state.step = CallStep::Over(CallEnd::HungUp));
