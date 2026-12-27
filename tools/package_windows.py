@@ -14,7 +14,7 @@ from pathlib import Path
 
 from check_package import embedded_browsers
 from qt_parts import is_unused
-from windows_folders import OF_WINDOWS, describe, folder_of, imports, missing
+from windows_folders import LOADED, OF_WINDOWS, describe, folder_of, imports, missing
 
 ROOT = Path(__file__).resolve().parent.parent
 HOME = Path.home() / "build/semlz"
@@ -97,6 +97,11 @@ def collect(tools, package):
         if not is_unused(module):
             copy_module(module, package / "qt/qml" / module.relative_to(tools.qt / "qml"))
     (package / "qt.conf").write_text("[Paths]\nPrefix = qt\nPlugins = plugins\nQmlImports = qml\n")
+
+    for folder in LOADED:
+        shutil.copytree(tools.build / folder, package / folder)
+        for library in (package / folder).glob("*.dll"):
+            tools.strip(library)
 
     waiting = [path for path in package.rglob("*") if path.suffix in {".dll", ".exe"}]
     while waiting:

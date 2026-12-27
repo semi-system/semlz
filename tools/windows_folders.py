@@ -8,6 +8,9 @@ import re
 import struct
 from pathlib import Path
 
+# Calls load these themselves, from their folders, when somebody calls.
+LOADED = ["opus", "webrtc"]
+
 ROOT = Path(__file__).resolve().parent.parent
 # The first one that fits. What is left over is the runtime of the compiler.
 FOLDERS = [("qt", re.compile(r"qt6", re.IGNORECASE)), ("ffmpeg", re.compile(r"(av|sw)[a-z]+-\d+", re.IGNORECASE)), ("runtime", re.compile(""))]

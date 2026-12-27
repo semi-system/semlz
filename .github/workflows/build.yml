@@ -109,6 +109,17 @@ jobs:
           export FFMPEG_BASE="$(cygpath -u "$GITHUB_WORKSPACE")/ffmpeg"
           bash tools/build_ffmpeg.sh | sed 's/^export //' >> "$(cygpath -u "$GITHUB_ENV")"
 
+      - name: Restore the libraries for calls
+        uses: actions/cache@v6
+        with:
+          path: voice
+          key: voice-${{ matrix.name }}-${{ hashFiles('tools/build_voice.sh', 'crates/im-webrtc/**', 'Cargo.lock') }}
+
+      - name: The libraries for calls
+        run: |
+          if command -v cl >/dev/null; then export PATH="$(dirname "$(command -v cl)"):$PATH"; fi
+          VOICE_BASE="$PWD/voice" bash tools/build_voice.sh | sed 's/^export //' >> "$GITHUB_ENV"
+
       - name: Rust tests
         run: cargo test --workspace --locked --no-fail-fast
 
@@ -168,6 +179,10 @@ jobs:
           timeout 60 /tmp/Semlz/semlz --demo 50,200 --screenshot package/first-window.png || { mv qt-away qt; exit 1; }
           timeout 60 semlz --demo 50,200 --screenshot /tmp/installed.png || { mv qt-away qt; exit 1; }
           mv qt-away qt
+
+      - name: The package starts on other systems
+        if: matrix.name == 'linux'
+        run: bash tools/test_linux_package.sh package/*.tar.gz
 
       - uses: actions/upload-artifact@v7
         with:

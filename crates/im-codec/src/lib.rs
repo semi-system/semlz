@@ -1,5 +1,5 @@
 //! Films, and sound: from the bytes of a voice message to the loudspeaker, and from the microphone to such bytes.
-//! FFmpeg does the decoding and encoding. Calls have libopus and an echo canceller instead.
+//! FFmpeg does the decoding and encoding. Calls have two libraries of their own, see `speech`.
 
 mod film;
 mod player;
@@ -12,5 +12,6 @@ pub use player::{Output, Player, PlayerState, Unavailable};
 pub use recorder::{NotEncoded, Recorder, RecorderState, Recording};
 pub use sound::{NotASound, Sound};
 pub use speech::{
-    NoCodec, SPEECH_FRAME, SPEECH_RATE, SpeechCleaner, SpeechDecoder, SpeechEncoder, SpeechFrame,
+    NoSpeech, SPEECH_FRAME, SPEECH_RATE, Speech, SpeechCleaner, SpeechDecoder, SpeechEncoder,
+    SpeechFrame,
 };

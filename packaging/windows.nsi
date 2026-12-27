@@ -48,6 +48,8 @@ Var Update
   RMDir /r "$INSTDIR\qt"
   RMDir /r "$INSTDIR\ffmpeg"
   RMDir /r "$INSTDIR\runtime"
+  RMDir /r "$INSTDIR\opus"
+  RMDir /r "$INSTDIR\webrtc"
   Delete "$INSTDIR\qt.conf"
   Delete "$INSTDIR\${NAME}.exe"
 !macroend
@@ -97,6 +99,8 @@ Function .onVerifyInstDir
     ${If} ${FileExists} "$INSTDIR\qt\*"
     ${OrIf} ${FileExists} "$INSTDIR\ffmpeg\*"
     ${OrIf} ${FileExists} "$INSTDIR\runtime\*"
+    ${OrIf} ${FileExists} "$INSTDIR\opus\*"
+    ${OrIf} ${FileExists} "$INSTDIR\webrtc\*"
     ${OrIf} ${FileExists} "$INSTDIR\qt.conf"
       Abort
     ${EndIf}

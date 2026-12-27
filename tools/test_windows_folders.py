@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from windows_folders import describe, folder_of, imports, missing, named_in_manifest
+from windows_folders import LOADED, describe, folder_of, imports, missing, named_in_manifest
 
 
 def program(*libraries):
@@ -32,6 +32,16 @@ class WindowsFoldersTest(unittest.TestCase):
         (folder / "ffmpeg/avutil-60.dll").write_bytes(program())
         (folder / "runtime/msvcp140.dll").write_bytes(program("ntdll.dll"))
         return folder
+
+    def test_the_libraries_for_calls_need_only_windows(self):
+        with tempfile.TemporaryDirectory() as folder:
+            package = self.package(folder)
+            for name in LOADED:
+                (package / name).mkdir()
+                (package / name / f"{name}.dll").write_bytes(program("KERNEL32.dll"))
+            self.assertEqual(missing(package), [])
+            (package / "opus/opus.dll").write_bytes(program("VCRUNTIME140.dll"))
+            self.assertEqual(missing(package), [f"VCRUNTIME140.dll, for {Path('opus/opus.dll')}"])
 
     def test_every_library_has_its_folder(self):
         self.assertEqual([folder_of(name) for name in ("Qt6Core.dll", "avcodec-62.dll", "swscale-9.dll", "MSVCP140.dll", "libstdc++-6.dll")],

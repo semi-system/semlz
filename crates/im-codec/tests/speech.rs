@@ -1,6 +1,4 @@
-use im_codec::{
-    SPEECH_FRAME, SPEECH_RATE, SpeechCleaner, SpeechDecoder, SpeechEncoder, SpeechFrame,
-};
+use im_codec::{SPEECH_FRAME, SPEECH_RATE, Speech, SpeechDecoder, SpeechFrame};
 
 /// Something like a voice: a pitch that glides, with overtones, in uneven syllables, and hissing between them
 /// if it is to `hiss`.
@@ -26,6 +24,10 @@ fn voice(frames: usize, pitch: f32) -> Vec<f32> {
     voice_like(frames, pitch, 0.3)
 }
 
+fn speech() -> Speech {
+    Speech::load().expect("the libraries that tools/build_voice.sh makes")
+}
+
 fn frames(samples: &[f32]) -> impl Iterator<Item = &SpeechFrame> {
     samples.as_chunks().0.iter()
 }
@@ -48,8 +50,8 @@ fn likeness(a: &[f32], b: &[f32]) -> f32 {
 #[test]
 fn a_voice_is_the_same_after_the_way() {
     let said = voice(100, 140.0);
-    let mut encoder = SpeechEncoder::new().unwrap();
-    let mut decoder = SpeechDecoder::new().unwrap();
+    let mut encoder = speech().encoder().unwrap();
+    let mut decoder = speech().decoder().unwrap();
     let packets: Vec<_> = frames(&said).map(|frame| encoder.encode(frame)).collect();
     let bytes: usize = packets.iter().map(Vec::len).sum();
     assert!(packets.iter().all(|packet| !packet.is_empty()));
@@ -69,13 +71,13 @@ fn a_voice_is_the_same_after_the_way() {
 fn a_missing_packet_leaves_no_hole() {
     // Without hissing, which nobody could guess wave by wave.
     let said = voice_like(100, 140.0, 0.0);
-    let mut encoder = SpeechEncoder::new().unwrap();
+    let mut encoder = speech().encoder().unwrap();
     encoder.expect_loss(20);
     let packets: Vec<_> = frames(&said).map(|frame| encoder.encode(frame)).collect();
     // Every fifth one is lost. How alike is what stands in its place?
     let lost = |n: usize| n % 5 == 3;
     let hear = |instead: fn(&mut SpeechDecoder, &[u8]) -> SpeechFrame| {
-        let mut decoder = SpeechDecoder::new().unwrap();
+        let mut decoder = speech().decoder().unwrap();
         let heard = packets.iter().enumerate().flat_map(|(n, packet)| {
             if lost(n) {
                 instead(&mut decoder, packets.get(n + 1).map_or(&[], Vec::as_slice))
@@ -94,7 +96,7 @@ fn a_missing_packet_leaves_no_hole() {
 
 #[test]
 fn nonsense_from_a_stranger_is_only_a_noise() {
-    let mut decoder = SpeechDecoder::new().unwrap();
+    let mut decoder = speech().decoder().unwrap();
     let mut state = 0x9E37_79B9_7F4A_7C15_u64;
     for round in 0..5000_usize {
         let packet: Vec<u8> = (0..round % 300)
@@ -123,7 +125,7 @@ fn the_other_side_does_not_hear_itself() {
     let echo: Vec<f32> = (0..far.len())
         .map(|at| late(at, 1280, 0.5) + late(at, 1500, -0.2))
         .collect();
-    let mut cleaner = SpeechCleaner::default();
+    let mut cleaner = speech().cleaner().unwrap();
     let mut sent = Vec::new();
     for ((played, echo), near) in frames(&far).zip(frames(&echo)).zip(frames(&near)) {
         let mut heard: SpeechFrame = std::array::from_fn(|at| echo[at] + near[at]);

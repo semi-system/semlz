@@ -8,5 +8,6 @@ Includes Qt 6 under the GNU LGPL 3.0 and FFmpeg under the GNU LGPL 2.1, both as 
 can be replaced. FFmpeg is built without changes from the sources at https://ffmpeg.org by
 tools/build_ffmpeg.sh. The LGPL 2.1 comes with it as COPYING.LGPLv2.1.
 
-For calls it includes libopus (https://opus-codec.org) and Sonora (https://github.com/dignifiedquire/sonora),
-a port of the audio processing of WebRTC, both under the BSD licence with three clauses.
+For calls it includes libopus (https://opus-codec.org), built without changes from its official sources, and
+Sonora (https://github.com/dignifiedquire/sonora), a port of the audio processing of WebRTC. Both are under the
+BSD licence with three clauses, which is in the file COPYING of their folders, opus and webrtc.
