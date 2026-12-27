@@ -5,7 +5,7 @@ import subprocess
 import sys
 
 LAYERS = {
-    "im-model": 0, "im-crypto": 0,
+    "im-model": 0, "im-crypto": 0, "im-webrtc": 0,
     "im-transport": 1, "im-store": 1, "im-codec": 1, "im-update": 1,
     "im-auth": 2, "im-chat": 2, "im-contacts": 2, "im-sync": 2, "im-media": 2, "im-call": 2,
     "im-engine": 3,

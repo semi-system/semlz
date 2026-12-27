@@ -1,0 +1,35 @@
+{
+  "what": "Asks for a call, without letting it ring",
+  "seen": null,
+  "request": {
+    "service": "voice_call",
+    "method": "GET",
+    "path": "/api/voicecall/requestcall",
+    "params": {
+      "calleeId": "1000000000000000012",
+      "callId": 100000001,
+      "codec": "[]",
+      "typeRequest": 1,
+      "imei": "<text 69>"
+    }
+  },
+  "response": {
+    "status": 0,
+    "id": 100000002,
+    "fromId": 100000003,
+    "toId": 100000004,
+    "sessId": "<text 154>",
+    "servers": [
+      {
+        "rtpaddr": "<text 18>",
+        "rtcpaddr": "<text 18>",
+        "tpType": 0
+      }
+    ]
+  },
+  "notes": [
+    "Never sent by us yet. The form comes from the notes of other projects.",
+    "`typeRequest`: 1 voice, 3 with pictures. `id` replaces the number that we chose, and `fromId` and `toId` are the short ids for the relay.",
+    "Another `status` than 0 is a refusal, with words in `msg`."
+  ]
+}

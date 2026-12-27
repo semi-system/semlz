@@ -14,6 +14,7 @@ use tokio::sync::{Mutex, mpsc};
 use tokio::time::{Instant, MissedTickBehavior, interval, sleep, sleep_until};
 use tokio_util::sync::CancellationToken;
 
+use crate::calls::{CallNews, call_news};
 use crate::content::unfold;
 use crate::parse::{id, number, parse_messages};
 use crate::reactions::parse_reactions;
@@ -76,6 +77,7 @@ pub enum RealtimeEvent {
     Heard(Heard),
     /// The phone, or the server, says something about a transfer.
     Phone(PhoneNews),
+    Call(CallNews),
 }
 
 pub trait Clock: Send + Sync {
@@ -379,6 +381,9 @@ impl Link {
         {
             let _ = self.events.send(RealtimeEvent::Reminders).await;
         }
+        for news in parse_calls(data, &self.session.remote_uid, self.now_ms()) {
+            let _ = self.events.send(RealtimeEvent::Call(news)).await;
+        }
         for heard in controls(data).filter_map(|content| voice::heard(&content)) {
             let _ = self.events.send(RealtimeEvent::Heard(heard)).await;
         }
@@ -506,6 +511,12 @@ impl Link {
 fn controls(data: &Value) -> impl Iterator<Item = Value> {
     let controls = data["controls"].as_array().into_iter().flatten();
     controls.map(|control| unfold(&control["content"]))
+}
+
+/// Those that concern the person with this id now.
+pub fn parse_calls(data: &Value, own_id: &str, now_ms: i64) -> Vec<CallNews> {
+    let news = controls(data).filter_map(|content| call_news(&content, own_id, now_ms));
+    news.collect()
 }
 
 /// See `contract/socket/0601-0.json`.

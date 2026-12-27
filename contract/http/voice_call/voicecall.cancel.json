@@ -1,0 +1,21 @@
+{
+  "what": "Gives up before anybody has picked up",
+  "seen": null,
+  "request": {
+    "service": "voice_call",
+    "method": "GET",
+    "path": "/api/voicecall/cancel",
+    "params": {
+      "callerId": "1000000000000000012",
+      "callId": 100000002,
+      "callType": 1,
+      "status": 0,
+      "imei": "<text 69>"
+    }
+  },
+  "response": "",
+  "notes": [
+    "Never sent by us yet. The form comes from the notes of other projects.",
+    "`callerId` is the person who is called, whatever its name says."
+  ]
+}

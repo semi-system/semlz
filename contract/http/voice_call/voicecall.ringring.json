@@ -1,0 +1,20 @@
+{
+  "what": "Tells the caller that it rings",
+  "seen": null,
+  "request": {
+    "service": "voice_call",
+    "method": "GET",
+    "path": "/api/voicecall/ringring",
+    "params": {
+      "callerId": "1000000000000000012",
+      "callId": 100000002,
+      "status": 0,
+      "imei": "<text 69>"
+    }
+  },
+  "response": "",
+  "notes": [
+    "Never sent by us yet. The form comes from the notes of other projects.",
+    "`callerId` is the long id, `uidN` of the invitation. The short one is refused with 114."
+  ]
+}

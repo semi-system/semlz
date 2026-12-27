@@ -11,14 +11,16 @@ import sys
 from pathlib import Path
 
 from check_package import embedded_browsers
+from linux_folders import LOADED, add_system, missing, point_to_folders
 from make_installer import PAGE, version
 from package_windows import LICENCE, branding
 from qt_parts import is_unused
 
 ROOT = Path(__file__).resolve().parent.parent
-PLUGINS = ["platforms", "platforminputcontexts", "platformthemes", "imageformats", "iconengines",
-           "xcbglintegrations", "egldeviceintegrations", "wayland-shell-integration",
-           "wayland-decoration-client", "wayland-graphics-integration-client"]
+# Of the ways to show something: the two that desktops have, and one for tests without a display.
+PLUGINS = ["platforms/libqxcb.so", "platforms/libqwayland.so", "platforms/libqoffscreen.so", "platforminputcontexts/*", "platformthemes/*",
+           "imageformats/libqjpeg.so", "xcbglintegrations/*", "wayland-shell-integration/libxdg-shell.so", "wayland-decoration-client/*",
+           "wayland-graphics-integration-client/libqt-plugin-wayland-egl.so", "wayland-graphics-integration-client/libdmabuf-server.so"]
 
 
 def libraries(binary, inside):
@@ -32,7 +34,9 @@ def main():
     build, qt, output = (Path(argument).resolve() for argument in sys.argv[1:4])
     name, identifier = branding("APP_NAME"), branding("APP_ID")
     folder = output / name
-    (folder / "lib").mkdir(parents=True)
+    # Every library has a folder of its own. Those of Qt look for each other in `../../lib` and the like.
+    (folder / "qt/lib").mkdir(parents=True)
+    (folder / "ffmpeg").mkdir()
     program = folder / identifier
     shutil.copy2(build / identifier, program)
 
@@ -41,27 +45,39 @@ def main():
         check=True, capture_output=True, text=True).stdout
     modules = {Path(entry["path"]) for entry in json.loads(scan) if entry.get("path")}
     for module in sorted(path for path in modules if path.is_relative_to(qt / "qml") and not is_unused(path)):
-        shutil.copytree(module, folder / "qml" / module.relative_to(qt / "qml"), dirs_exist_ok=True,
+        shutil.copytree(module, folder / "qt/qml" / module.relative_to(qt / "qml"), dirs_exist_ok=True,
                         ignore=lambda path, names: [n for n in names if (Path(path) / n).is_dir()])
-    for plugin in PLUGINS:
-        if (qt / "plugins" / plugin).is_dir():
-            shutil.copytree(qt / "plugins" / plugin, folder / "plugins" / plugin)
+    for pattern in PLUGINS:
+        found = list((qt / "plugins").glob(pattern))
+        if not found:
+            sys.exit(f"Qt has no {pattern}")
+        for plugin in found:
+            target = folder / "qt/plugins" / plugin.relative_to(qt / "plugins")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(plugin, target)
+    for loaded in LOADED:
+        shutil.copytree(build / loaded, folder / loaded)
 
     ffmpeg = {path for path in libraries(build / identifier, Path("/")) if "/ffmpeg/" in str(path)}
     for library in ffmpeg:
-        shutil.copy2(library, folder / "lib" / library.name)
-    shutil.copy2(build / LICENCE, folder)
-    binaries = [build / identifier, *(qt / part.relative_to(folder) for part in folder.rglob("*.so"))]
+        shutil.copy2(library, folder / "ffmpeg" / library.name)
+    shutil.copy2(build / LICENCE, folder / "ffmpeg")
+    binaries = [build / identifier, *(qt / part.relative_to(folder / "qt") for part in (folder / "qt").rglob("*.so"))]
     for library in {path for binary in binaries for path in libraries(binary, qt)}:
-        shutil.copy2(library, folder / "lib" / library.name)
+        shutil.copy2(library, folder / "qt/lib" / library.name)
 
-    for data in (folder / "lib").glob("libicudata.so.*"):
+    for data in (folder / "qt/lib").glob("libicudata.so.*"):
         subprocess.run([sys.executable, ROOT / "tools/trim_icu.py", data], check=True)
 
-    (folder / "qt.conf").write_text("[Paths]\nPrefix = .\nPlugins = plugins\nQmlImports = qml\n")
-    subprocess.run(["patchelf", "--set-rpath", "$ORIGIN/lib", program], check=True)
+    (folder / "qt.conf").write_text("[Paths]\nPrefix = qt\nPlugins = plugins\nQmlImports = qml\n")
+    known = dict(re.findall(r"^\s+(\S+) \(libc6,x86-64[^)]*\) => (\S+)$",
+                            subprocess.run(["/sbin/ldconfig", "-p"], check=True, capture_output=True, text=True).stdout, re.MULTILINE))
+    add_system(folder, known.get)
     for part in [program, *folder.rglob("*.so*")]:
         subprocess.run(["strip", "--strip-unneeded", part], check=True)
+    point_to_folders(folder)
+    if found := missing(folder):
+        sys.exit("The package lacks " + "; ".join(found))
 
     if found := embedded_browsers(folder):
         sys.exit("The package contains an embedded browser: " + ", ".join(found))
@@ -75,9 +91,7 @@ def main():
 
 # What Debian and Ubuntu bring along. Both names of libraries that were renamed are fine.
 DEPENDS = ("libstdc++6, libasound2t64 | libasound2, libdbus-1-3, libegl1, libfontconfig1, libfreetype6, libgl1, "
-           "libglib2.0-0t64 | libglib2.0-0, libx11-xcb1, libxcb-cursor0, libxcb-icccm4, libxcb-image0, libxcb-keysyms1, "
-           "libxcb-randr0, libxcb-render-util0, libxcb-shape0, libxcb-sync1, libxcb-xfixes0, libxcb-xkb1, libxkbcommon-x11-0, "
-           "libxkbcommon0")
+           "libglib2.0-0t64 | libglib2.0-0, libx11-xcb1, xkb-data")
 
 
 def oldest_libc(folder):

@@ -19,6 +19,13 @@ fn main() {
     let Some(ffmpeg) = env::var_os(&variable).map(PathBuf::from) else {
         panic!("{variable} is not set. First run: eval \"$(bash tools/build_ffmpeg.sh)\"");
     };
+    let variable = format!("VOICE_DIR_{}", target.to_uppercase().replace('-', "_"));
+    println!("cargo:rerun-if-env-changed={variable}");
+    let Ok(voice) = env::var(&variable) else {
+        panic!("{variable} is not set. First run: eval \"$(bash tools/build_voice.sh)\"");
+    };
+    // Only programs for testing look there. Others have the libraries in folders beside them.
+    println!("cargo:rustc-env=IM_VOICE_DIR={voice}");
     let headers = ffmpeg.join("include");
     let mut layer = cc::Build::new();
     if target.ends_with("msvc") {

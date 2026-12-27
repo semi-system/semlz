@@ -244,6 +244,18 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 | [GET /api/message/sticker/personalized/list](http/sticker/message.sticker.personalized.list.json) | Sticker packs of the account | 2026-12-27 | [stickers.rs](../crates/im-chat/src/stickers.rs) |
 | [GET /api/message/sticker/search](http/sticker/message.sticker.search.json) | Finds stickers by words | 2026-12-27 | [stickers.rs](../crates/im-chat/src/stickers.rs) |
 
+### HTTP, service `voice_call`
+
+| Sample | What for | Seen for real | Code |
+|---|---|---|---|
+| [GET /api/voicecall/answer](http/voice_call/voicecall.answer.json) | Picks up, or declines | no | [calls.rs](../crates/im-chat/src/calls.rs) |
+| [GET /api/voicecall/answerack](http/voice_call/voicecall.answerack.json) | Tells whoever picked up that we know | no | [calls.rs](../crates/im-chat/src/calls.rs) |
+| [GET /api/voicecall/cancel](http/voice_call/voicecall.cancel.json) | Gives up before anybody has picked up | no | [calls.rs](../crates/im-chat/src/calls.rs) |
+| [GET /api/voicecall/endcall](http/voice_call/voicecall.endcall.json) | Hangs up | no | [calls.rs](../crates/im-chat/src/calls.rs) |
+| [GET /api/voicecall/request](http/voice_call/voicecall.request.json) | Lets the call ring | no | [calls.rs](../crates/im-chat/src/calls.rs) |
+| [GET /api/voicecall/requestcall](http/voice_call/voicecall.requestcall.json) | Asks for a call, without letting it ring | no | [calls.rs](../crates/im-chat/src/calls.rs) |
+| [GET /api/voicecall/ringring](http/voice_call/voicecall.ringring.json) | Tells the caller that it rings | no | [calls.rs](../crates/im-chat/src/calls.rs) |
+
 ### WebSocket frames
 
 | Sample | What for | Seen for real | Code |

@@ -1,0 +1,26 @@
+{
+  "what": "Picks up, or declines",
+  "seen": null,
+  "request": {
+    "service": "voice_call",
+    "method": "GET",
+    "path": "/api/voicecall/answer",
+    "params": {
+      "callerId": "1000000000000000012",
+      "callId": 100000002,
+      "status": 0,
+      "session_id": "<text 154>",
+      "codec": "<text 74>",
+      "rtpAddress": "<text 18>",
+      "rtcpAddress": "<text 18>",
+      "extendData": "<text 700>",
+      "subCommand": 3,
+      "imei": "<text 69>"
+    }
+  },
+  "response": "",
+  "notes": [
+    "Never sent by us yet. The form comes from the notes of other projects.",
+    "`status`: 0 picks up, 3 declines."
+  ]
+}

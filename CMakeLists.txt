@@ -11,6 +11,11 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
+if(UNIX AND NOT APPLE)
+  # Only what is really used. CMake would add a library for OpenGL that some systems keep in a package of its own.
+  set(OpenGL_GL_PREFERENCE LEGACY)
+  add_link_options(-Wl,--as-needed)
+endif()
 find_package(Qt6 6.10 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2 Test)
 # For the icon beside the clock. Belongs to this very version of Qt.
 set(QT_NO_PRIVATE_MODULE_WARNING ON)
@@ -47,9 +52,21 @@ if(NOT DEFINED ENV{${ffmpeg_variable}})
   set(ENV{${ffmpeg_variable}} "${CMAKE_MATCH_1}")
 endif()
 set(FFMPEG_DIR "$ENV{${ffmpeg_variable}}")
+# The same for the libraries that calls need. They are loaded from folders beside the program.
+string(REPLACE FFMPEG VOICE voice_variable ${ffmpeg_variable})
+if(NOT DEFINED ENV{${voice_variable}})
+  execute_process(COMMAND bash tools/build_voice.sh WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+                  OUTPUT_VARIABLE voice_exports COMMAND_ERROR_IS_FATAL ANY)
+  if(NOT voice_exports MATCHES "${voice_variable}=([^\n]+)")
+    message(FATAL_ERROR "tools/build_voice.sh did not make the libraries for this system")
+  endif()
+  set(ENV{${voice_variable}} "${CMAKE_MATCH_1}")
+endif()
+set(VOICE_DIR "$ENV{${voice_variable}}")
+file(COPY "${VOICE_DIR}/opus" "${VOICE_DIR}/webrtc" DESTINATION "${CMAKE_BINARY_DIR}")
 
 corrosion_import_crate(MANIFEST_PATH Cargo.toml CRATES im-bridge LOCKED FEATURES ${rust_features})
-corrosion_set_env_vars(im_bridge "${ffmpeg_variable}=${FFMPEG_DIR}")
+corrosion_set_env_vars(im_bridge "${ffmpeg_variable}=${FFMPEG_DIR}" "${voice_variable}=${VOICE_DIR}")
 target_link_directories(im_bridge-static INTERFACE "${FFMPEG_DIR}/lib" "${FFMPEG_DIR}/bin")
 # What the libraries of the core need beyond themselves. Corrosion only knows the standard ones.
 target_link_libraries(im_bridge-static INTERFACE avformat avcodec swresample swscale avutil)
@@ -161,7 +178,12 @@ set_target_properties(${APP_ID} PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE
 # Name, version and icon, as Windows shows them.
 if(WIN32)
   enable_language(RC)
+  # Its manifest names the folders that tools/package_windows.py makes, so it only starts from a package.
+  configure_file(packaging/windows.manifest.in windows.manifest @ONLY)
   configure_file(packaging/windows.rc.in windows.rc @ONLY)
+  if(MSVC)
+    target_link_options(${APP_ID} PRIVATE /MANIFEST:NO)
+  endif()
   target_sources(${APP_ID} PRIVATE "${CMAKE_BINARY_DIR}/windows.rc")
 elseif(APPLE)
   target_sources(${APP_ID} PRIVATE packaging/icon.icns)

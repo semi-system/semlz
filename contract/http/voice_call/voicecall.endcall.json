@@ -1,0 +1,19 @@
+{
+  "what": "Hangs up",
+  "seen": null,
+  "request": {
+    "service": "voice_call",
+    "method": "GET",
+    "path": "/api/voicecall/endcall",
+    "params": {
+      "uidTo": "1000000000000000012",
+      "callId": 100000002,
+      "status": 3,
+      "imei": "<text 69>"
+    }
+  },
+  "response": "",
+  "notes": [
+    "Never sent by us yet. The form comes from the notes of other projects."
+  ]
+}

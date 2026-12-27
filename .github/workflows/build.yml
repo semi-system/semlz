@@ -45,6 +45,9 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends ninja-build patchelf icu-devtools libasound2-dev libgl1-mesa-dev \
             libegl1 libxkbcommon-dev libfontconfig1 libdbus-1-3 fonts-noto-core fonts-noto-color-emoji
+          # What the package takes along, see tools/linux_folders.py.
+          sudo apt-get install -y -qq --no-install-recommends libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 \
+            libxcb-render-util0 libxcb-shape0 libxcb-sync1 libxcb-util1 libxcb-xfixes0 libxcb-xkb1 libxkbcommon-x11-0 libgssapi-krb5-2 libbrotli1
 
       - uses: actions/setup-python@v7
         with:
@@ -109,6 +112,17 @@ jobs:
           export FFMPEG_BASE="$(cygpath -u "$GITHUB_WORKSPACE")/ffmpeg"
           bash tools/build_ffmpeg.sh | sed 's/^export //' >> "$(cygpath -u "$GITHUB_ENV")"
 
+      - name: Restore the libraries for calls
+        uses: actions/cache@v6
+        with:
+          path: voice
+          key: voice-${{ matrix.name }}-${{ hashFiles('tools/build_voice.sh', 'crates/im-webrtc/**', 'Cargo.lock') }}
+
+      - name: The libraries for calls
+        run: |
+          if command -v cl >/dev/null; then export PATH="$(dirname "$(command -v cl)"):$PATH"; fi
+          VOICE_BASE="$PWD/voice" bash tools/build_voice.sh | sed 's/^export //' >> "$GITHUB_ENV"
+
       - name: Rust tests
         run: cargo test --workspace --locked --no-fail-fast
 
@@ -141,6 +155,18 @@ jobs:
         if: matrix.name != 'linux'
         run: python tools/package_native.py out "qt/$QT_VERSION/${{ matrix.folder }}" package
 
+      # Nothing but Windows itself is on the path, as on a computer that has never seen any of this.
+      - name: The package starts
+        if: matrix.name == 'windows'
+        shell: pwsh
+        run: |
+          $picture = "$PWD\started.png"
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $env:QT_QPA_PLATFORM = "windows"
+          $program = Start-Process -PassThru "$PWD\package\Semlz.exe" -ArgumentList "--demo", "50,200", "--data", "$PWD\started", "--screenshot", $picture -WorkingDirectory $env:SystemRoot
+          if (-not $program.WaitForExit(60000)) { $program.Kill(); throw "it did not end" }
+          if ($program.ExitCode -or -not (Test-Path $picture)) { throw "it ended with $($program.ExitCode)" }
+
       # The one that was tested has hooks inside that must not ship.
       - name: Package for Linux
         if: matrix.name == 'linux'
@@ -156,6 +182,10 @@ jobs:
           timeout 60 /tmp/Semlz/semlz --demo 50,200 --screenshot package/first-window.png || { mv qt-away qt; exit 1; }
           timeout 60 semlz --demo 50,200 --screenshot /tmp/installed.png || { mv qt-away qt; exit 1; }
           mv qt-away qt
+
+      - name: The package starts on other systems
+        if: matrix.name == 'linux'
+        run: bash tools/test_linux_package.sh package/*.tar.gz
 
       - uses: actions/upload-artifact@v7
         with:

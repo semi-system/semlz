@@ -1,0 +1,24 @@
+[package]
+name = "im-webrtc"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# A dynamic library of its own, which any language can use: see include/webrtc.h and tools/build_voice.sh.
+# Nothing in the workspace depends on it. The other form is for its tests.
+[lib]
+name = "webrtc"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+sonora.workspace = true
+
+# As in the workspace, but an interface for C cannot do without it.
+[lints.rust]
+unsafe_code = "allow"
+
+[lints.clippy]
+dbg_macro = "deny"
+todo = "deny"
