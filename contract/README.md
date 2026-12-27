@@ -205,7 +205,7 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 
 | Sample | What for | Seen for real | Code |
 |---|---|---|---|
-| [GET /api/gid/decrypt](http/profile/gid.decrypt.json) | Turns ids that the phone uses back into the usual ones | no | [transfer.rs](../crates/im-chat/src/transfer.rs) |
+| [GET /api/gid/decrypt](http/profile/gid.decrypt.json) | Turns ids that the phone uses back into the usual ones | 2026-12-27 | [transfer.rs](../crates/im-chat/src/transfer.rs) |
 | [GET /api/social/friend/getfriends](http/profile/social.friend.getfriends.json) | The list of friends | 2026-12-27 | [lib.rs](../crates/im-contacts/src/lib.rs) |
 | [POST /api/social/friend/getprofiles/v2](http/profile/social.friend.getprofiles.v2.json) | Profiles of some people | 2026-12-27 | [people.rs](../crates/im-contacts/src/people.rs) |
 | [POST /api/social/group/members](http/profile/social.group.members.json) | Names and pictures of members of a group | 2026-12-27 | [lib.rs](../crates/im-contacts/src/lib.rs) |
