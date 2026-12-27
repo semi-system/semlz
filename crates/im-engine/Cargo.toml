@@ -6,6 +6,10 @@ rust-version.workspace = true
 publish.workspace = true
 license.workspace = true
 
+[features]
+# For recording `contract/` with the examples.
+record = ["im-transport/record"]
+
 [dependencies]
 getrandom.workspace = true
 im-auth.workspace = true

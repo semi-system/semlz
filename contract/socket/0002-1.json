@@ -1,0 +1,14 @@
+{
+  "what": "Nhịp tim, ta gửi",
+  "seen": null,
+  "code": [
+    "crates/im-chat/src/realtime.rs"
+  ],
+  "sent": {
+    "cmd": 2,
+    "sub": 1,
+    "body": {
+      "eventId": 1700000000001
+    }
+  }
+}

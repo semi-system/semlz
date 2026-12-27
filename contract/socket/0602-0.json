@@ -1,0 +1,26 @@
+{
+  "what": "Ai đang nhập",
+  "seen": null,
+  "code": [
+    "crates/im-chat/src/receipts.rs"
+  ],
+  "request": {
+    "cmd": 602,
+    "sub": 0
+  },
+  "received": {
+    "data": {
+      "actions": [
+        {
+          "act_type": "typing",
+          "act": "typing",
+          "data": "{\"uid\":\"1000000000000000012\",\"ts\":\"1700000000001\"}"
+        }
+      ]
+    },
+    "error_code": 0
+  },
+  "notes": [
+    "Chưa ghi được khung thật."
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "what": "Xóa tin ở phía mình",
+  "seen": "2026-12-27",
+  "request": {
+    "method": "POST",
+    "params": {
+      "cliMsgId": 1700000000485,
+      "imei": "<chuỗi 69>",
+      "msgs": [
+        {
+          "cliMsgId": 1700000000481,
+          "destId": "1000000000000000012",
+          "globalMsgId": 1000000000482,
+          "ownerId": "100000000000000067"
+        }
+      ],
+      "onlyMe": 1,
+      "toid": "1000000000000000012"
+    },
+    "path": "/api/message/delete",
+    "service": "chat"
+  },
+  "response": {
+    "status": 0
+  }
+}

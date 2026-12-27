@@ -1,0 +1,18 @@
+{
+  "what": "Gửi tệp đã tải lên vào nhóm",
+  "seen": null,
+  "request": {
+    "service": "file",
+    "method": "POST",
+    "path": "/api/group/asyncfile/msg",
+    "params": {
+      "grid": "1000000000000000068",
+      "fileId": "100000000356",
+      "fileUrl": "https://x.zdn.vn/x",
+      "fileName": "<chuỗi 11>"
+    }
+  },
+  "notes": [
+    "Như gửi cho một người, với `grid` thay cho `toid`. Chưa gọi thật."
+  ]
+}

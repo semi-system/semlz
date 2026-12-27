@@ -1,0 +1,80 @@
+//! Asks the real service single questions and shows the form of the answers, with everything that
+//! could tell who or what replaced. For finding out how something not yet supported works.
+//! It sends what it is told to: only ask for things that change nothing.
+//!
+//! Usage: ask DATA_FOLDER SERVICE_NAME QUESTIONS.json
+//! with `[{"service": "conversation", "method": "GET", "path": "/api/…", "params": {…}}]`, where
+//! `$imei`, `$uid`, `$friend` and `$group` in the parameters stand for real ones.
+
+use std::path::Path;
+
+use im_auth::{Vault, best_secret_store, refresh};
+use im_model::ConversationKind;
+use im_store::Store;
+use im_transport::{HttpClient, Method, Service, record};
+use serde_json::Value;
+
+fn main() {
+    let arguments: Vec<_> = std::env::args().skip(1).collect();
+    let [folder, service, questions] = &arguments[..] else {
+        println!("usage: ask DATA_FOLDER SERVICE_NAME QUESTIONS.json");
+        return;
+    };
+    if let Some(place) = std::env::var_os("SEMLZ_RECORD") {
+        record::keep_in(Path::new(&place));
+    }
+    let folder = Path::new(folder);
+    let questions = std::fs::read_to_string(questions).expect("the questions");
+    let questions: Vec<Value> = serde_json::from_str(&questions).expect("a list");
+    let id = std::fs::read_dir(folder.join("accounts"))
+        .expect("accounts")
+        .find_map(|entry| entry.ok()?.file_name().to_str()?.parse().ok())
+        .expect("an account");
+    let place = folder.join("accounts").join(format!("{id}"));
+    let vault = Vault::new(&place, id, best_secret_store(service, folder).0);
+    let mut session = vault.load().expect("the key").expect("a session");
+    let store = Store::open(&place.join("store.db"), &vault.db_key().expect("the key"));
+    let store = store.expect("the database");
+    let http = HttpClient::new(&session.profile.user_agent);
+    let runtime = tokio::runtime::Runtime::new().expect("a runtime");
+    runtime.block_on(async {
+        refresh(&http, &mut session)
+            .await
+            .expect("a session that is still good");
+        let known = store.conversations().await.expect("conversations");
+        let one = |kind| {
+            let mut of_kind = known.iter().filter(|c| c.id.kind == kind);
+            of_kind
+                .next()
+                .map(|c| c.id.remote_id.clone())
+                .unwrap_or_default()
+        };
+        let (friend, group) = (one(ConversationKind::Direct), one(ConversationKind::Group));
+        for question in questions {
+            let text = |name: &str| question[name].as_str().unwrap_or_default().to_owned();
+            let service = Service::ALL
+                .into_iter()
+                .find(|s| s.name() == text("service"));
+            let service = service.expect("a known service");
+            let method = if text("method") == "GET" {
+                Method::Get
+            } else {
+                Method::Post
+            };
+            let params = question["params"]
+                .to_string()
+                .replace("$imei", &session.identity.device_id)
+                .replace("$uid", &session.remote_uid)
+                .replace("$friend", &friend)
+                .replace("$group", &group);
+            let params: Value = serde_json::from_str(&params).expect("parameters");
+            let answer = http
+                .call(&session, service, method, &text("path"), Some(&params))
+                .await;
+            match answer {
+                Ok(answer) => println!("{}: {}", text("path"), im_transport::shape(&answer)),
+                Err(error) => println!("{}: {error}", text("path")),
+            }
+        }
+    });
+}

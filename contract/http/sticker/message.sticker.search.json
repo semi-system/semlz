@@ -1,0 +1,23 @@
+{
+  "what": "Tìm nhãn dán theo chữ",
+  "seen": "2026-12-27",
+  "code": [
+    "crates/im-chat/src/stickers.rs"
+  ],
+  "request": {
+    "method": "GET",
+    "params": {
+      "imei": "<chuỗi 69>",
+      "keyword": "<chuỗi 3>"
+    },
+    "path": "/api/message/sticker/search",
+    "service": "sticker"
+  },
+  "response": [
+    {
+      "cate_id": 10451,
+      "sticker_id": 100452,
+      "type": 7
+    }
+  ]
+}

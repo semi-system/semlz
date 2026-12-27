@@ -1,0 +1,91 @@
+{
+  "what": "Tin đã lỡ trong nhóm",
+  "seen": "2026-12-27",
+  "code": [
+    "crates/im-chat/src/realtime.rs"
+  ],
+  "request": {
+    "cmd": 511,
+    "sub": 1
+  },
+  "sent": {
+    "body": {
+      "first": true,
+      "lastId": 1,
+      "preIds": [],
+      "reqId": "req_4"
+    },
+    "cmd": 511,
+    "sub": 1
+  },
+  "received": {
+    "data": {
+      "clearUnreads": [],
+      "delivereds": [],
+      "eesession": [],
+      "groupMsgs": [
+        {
+          "actionId": "1000000000198",
+          "at": 0,
+          "cliMsgId": "1700000000196",
+          "cmd": 511,
+          "content": "<chuỗi 14>",
+          "dName": "<chuỗi 22>",
+          "idTo": "1000000000000000197",
+          "mentions": [
+            {
+              "len": 14,
+              "pos": 0,
+              "type": 0,
+              "uid": "100000000000000067"
+            }
+          ],
+          "msgId": "1000000000198",
+          "msgType": "webchat",
+          "notify": "1",
+          "paramsExt": {
+            "containType": 0,
+            "countUnread": 1,
+            "platformType": 0
+          },
+          "propertyExt": {
+            "color": -1,
+            "ext": "{\"emoji\":{\"content\":0,\"first\":\"\",\"last\":\"\",\"most\":\"\",\"num\":0,\"text\":1,\"uniq\":0},\"msg_warning_type\":0,\"sSrcStr\":\"\",\"sSrcType\":-1}",
+            "size": -1,
+            "subType": 0,
+            "type": -1
+          },
+          "realMsgId": "0",
+          "st": 3,
+          "status": 1,
+          "topOut": "0",
+          "topOutImprTimeOut": "0",
+          "topOutTimeOut": "0",
+          "ts": "1700000000199",
+          "ttl": 0,
+          "uidFrom": "100000000000000155",
+          "uin": "0",
+          "userId": "0"
+        }
+      ],
+      "groupSeens": [],
+      "lastActionId": "1000000000198",
+      "more": 0,
+      "msgs": [],
+      "pageMsgs": [],
+      "queueStatus": {
+        "511_1": {
+          "evict": 0,
+          "ids": [
+            "1000000000198"
+          ],
+          "lastId": "1000000000198"
+        }
+      },
+      "reqId": "req_4",
+      "seens": []
+    },
+    "error_code": 0,
+    "error_message": ""
+  }
+}

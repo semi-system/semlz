@@ -1,0 +1,23 @@
+{
+  "what": "Gửi nhãn dán vào nhóm",
+  "seen": null,
+  "request": {
+    "method": "POST",
+    "params": {
+      "cateId": 10006,
+      "clientId": 99,
+      "grid": "7",
+      "imei": "<chuỗi 11>",
+      "stickerId": 10007,
+      "ttl": 0,
+      "type": 3,
+      "zsource": -1
+    },
+    "path": "/api/group/sticker",
+    "service": "group"
+  },
+  "notes": [
+    "Request lấy từ mã của Semlz khi chạy với máy chủ giả; chưa có response thật.",
+    "Mã hội thoại ngắn (`7`) là của máy chủ giả."
+  ]
+}

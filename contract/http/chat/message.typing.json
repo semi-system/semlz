@@ -1,0 +1,18 @@
+{
+  "what": "Báo đang nhập",
+  "seen": null,
+  "request": {
+    "method": "POST",
+    "params": {
+      "destType": 3,
+      "imei": "<chuỗi 11>",
+      "toid": "7"
+    },
+    "path": "/api/message/typing",
+    "service": "chat"
+  },
+  "notes": [
+    "Request lấy từ mã của Semlz khi chạy với máy chủ giả; chưa có response thật.",
+    "Mã hội thoại ngắn (`7`) là của máy chủ giả."
+  ]
+}

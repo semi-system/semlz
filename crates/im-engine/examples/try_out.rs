@@ -199,6 +199,9 @@ fn main() {
         println!("usage: try_out DATA_FOLDER SERVICE_NAME TEXT [FILE...]");
         return;
     };
+    if let Some(place) = std::env::var_os("SEMLZ_RECORD") {
+        im_transport::record::keep_in(Path::new(&place));
+    }
     let (config, _) = EngineConfig::standard(Path::new(folder), service);
     im_engine::keep_log(&Path::new(folder).join("log.txt"));
     let engine = Engine::new(config, Arc::new(NoWaker)).expect("the data can be opened");

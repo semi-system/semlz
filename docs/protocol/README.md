@@ -12,6 +12,8 @@ nguồn của dự án khác. Khi máy chủ xử sự khác tài liệu, sửa 
 | [messages.md](messages.md) | Gửi chữ, trường của tin đến, nhận diện trùng, thu hồi, trả lời, cảm xúc |
 | [media.md](media.md) | Các loại tin, ảnh, tệp, nhãn dán |
 
+Hình dạng chính xác của từng yêu cầu, phản hồi và khung, kèm mẫu đã ghi, nằm ở [contract](../../contract/README.md).
+
 Mức tin cậy ghi ở từng mục:
 
 - **[thật]** đã thấy chạy với máy chủ thật, theo ghi chép của dự án tham chiếu

@@ -1,0 +1,86 @@
+{
+  "what": "Báo việc xong: ảnh, tệp đã sẵn sàng",
+  "seen": "2026-12-27",
+  "code": [
+    "crates/im-chat/src/realtime.rs",
+    "crates/im-media/src/upload.rs"
+  ],
+  "request": {
+    "cmd": 601,
+    "sub": 0
+  },
+  "received": {
+    "data": {
+      "controls": [
+        {
+          "actionId": "1700000000345",
+          "content": {
+            "act": "photo",
+            "act_type": "photo_success",
+            "data": {
+              "expiredTime": 1700000346,
+              "fileSize": "10347",
+              "hd": "https://x.zdn.vn/x.jpg",
+              "hdSize": "10347",
+              "org": "https://x.zdn.vn/x.jpg",
+              "thumb": "https://x.zdn.vn/x.jpg",
+              "thumbSize": "1348"
+            },
+            "fileId": 100000000332
+          },
+          "controlId": "1000000000349"
+        },
+        {
+          "actionId": "1700000000357",
+          "content": {
+            "act": "file",
+            "act_type": "file_done",
+            "data": {
+              "url": "https://x.zdn.vn/x"
+            },
+            "fileId": 100000000356
+          },
+          "controlId": "1000000000358"
+        },
+        {
+          "actionId": "1700000000363",
+          "content": {
+            "act": "add_media",
+            "act_type": "media_send2me",
+            "data": "{\"client_msg_id\":1700000000354,\"created_time\":1700000000364,\"global_msg_id\":1000000000359,\"id\":100000000365,\"type\":\"file\"}"
+          },
+          "controlId": "1000000000366"
+        }
+      ],
+      "lastActionId": "1700000000345",
+      "more": 0,
+      "queueStatus": {
+        "603_0": {
+          "ids": [
+            "1700000000345",
+            "1700000000350"
+          ],
+          "lastId": "1700000000345"
+        },
+        "603_1": {
+          "ids": [
+            "1000000000349",
+            "1000000000353"
+          ],
+          "lastId": "1000000000349"
+        },
+        "604_0": {
+          "ids": [],
+          "lastId": "0"
+        }
+      },
+      "reactGroups": [],
+      "reacts": []
+    },
+    "error_code": 0,
+    "error_message": ""
+  },
+  "notes": [
+    "`file_done` mang địa chỉ của tệp vừa tải lên, "
+  ]
+}

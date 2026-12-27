@@ -1,0 +1,31 @@
+{
+  "what": "Tải một tệp cho nhóm",
+  "seen": null,
+  "code": [
+    "crates/im-media/src/upload.rs"
+  ],
+  "request": {
+    "method": "POST",
+    "params": {
+      "chunkId": 1,
+      "clientId": 99,
+      "fileName": "<chuỗi 13>",
+      "grid": "7",
+      "imei": "<chuỗi 11>",
+      "isE2EE": 0,
+      "jxl": 0,
+      "totalChunk": 3,
+      "totalSize": 1000001
+    },
+    "path": "/api/group/asyncfile/upload",
+    "query": {
+      "type": 11
+    },
+    "service": "file"
+  },
+  "notes": [
+    "Request lấy từ mã của Semlz khi chạy với máy chủ giả; chưa có response thật.",
+    "Mã hội thoại ngắn (`7`) là của máy chủ giả.",
+    "`type=11` với nhóm."
+  ]
+}

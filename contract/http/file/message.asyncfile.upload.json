@@ -1,0 +1,35 @@
+{
+  "what": "Tải một tệp lên, từng mảnh",
+  "seen": "2026-12-27",
+  "code": [
+    "crates/im-media/src/upload.rs"
+  ],
+  "request": {
+    "method": "POST",
+    "params": {
+      "chunkId": 1,
+      "clientId": 1700000000354,
+      "fileName": "<chuỗi 11>",
+      "imei": "<chuỗi 69>",
+      "isE2EE": 0,
+      "jxl": 0,
+      "toid": "1000000000000000012",
+      "totalChunk": 2,
+      "totalSize": 1000355
+    },
+    "path": "/api/message/asyncfile/upload",
+    "query": {
+      "type": 2
+    },
+    "service": "file"
+  },
+  "response": {
+    "chunkId": 1,
+    "clientFileId": 1700000000354,
+    "fileId": "<chuỗi 2>",
+    "finished": 0
+  },
+  "notes": [
+    "`fileId` là -1 cho đến mảnh cuối. Địa chỉ của tệp đến sau, qua khung 601 với `file_done`."
+  ]
+}

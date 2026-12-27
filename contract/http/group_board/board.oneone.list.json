@@ -1,0 +1,19 @@
+{
+  "what": "Lời nhắc trong cuộc trò chuyện hai người",
+  "seen": null,
+  "request": {
+    "method": "GET",
+    "params": {
+      "imei": "<chuỗi 69>",
+      "objectData": "{\"board_type\":1,\"count\":20,\"last_id\":0,\"last_type\":0,\"page\":1,\"uid\":\"1000000000000000012\"}"
+    },
+    "path": "/api/board/oneone/list",
+    "service": "group_board"
+  },
+  "errors": {
+    "-1": "không có lời nhắc nào (theo nguồn tham chiếu)"
+  },
+  "notes": [
+    "Đã gọi thật ngày 2026-12-27."
+  ]
+}

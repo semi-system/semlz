@@ -1,0 +1,31 @@
+{
+  "what": "Gửi tệp đã tải lên",
+  "seen": "2026-12-27",
+  "request": {
+    "method": "POST",
+    "params": {
+      "checksum": "<chuỗi 32>",
+      "checksumSha": "",
+      "clientId": 1700000000354,
+      "extention": "<chuỗi 3>",
+      "fType": 1,
+      "fdata": "{}",
+      "fileCount": 0,
+      "fileExt": "<chuỗi 3>",
+      "fileId": "100000000356",
+      "fileName": "<chuỗi 11>",
+      "fileSize": "1000355",
+      "fileUrl": "https://x.zdn.vn/x",
+      "imei": "<chuỗi 69>",
+      "toid": "1000000000000000012",
+      "totalSize": 1000355,
+      "ttl": 0,
+      "zsource": -1
+    },
+    "path": "/api/message/asyncfile/msg",
+    "service": "file"
+  },
+  "response": {
+    "msgId": "1000000000359"
+  }
+}

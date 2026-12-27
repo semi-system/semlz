@@ -1,0 +1,105 @@
+{
+  "what": "Những báo việc xong đã lỡ",
+  "seen": "2026-12-27",
+  "code": [
+    "crates/im-chat/src/realtime.rs"
+  ],
+  "request": {
+    "cmd": 603,
+    "sub": 1
+  },
+  "sent": {
+    "body": {
+      "first": true,
+      "lastId": 1,
+      "preIds": [],
+      "reqId": "req_7"
+    },
+    "cmd": 603,
+    "sub": 1
+  },
+  "received": {
+    "data": {
+      "controls": [
+        {
+          "actionId": "1000000000341",
+          "content": {
+            "act": "photo",
+            "act_type": "photo_success",
+            "data": {
+              "expiredTime": 1700000342,
+              "fileSize": "10343",
+              "hd": "https://x.zdn.vn/x.jpg",
+              "hdSize": "10343",
+              "org": "https://x.zdn.vn/x.jpg",
+              "thumb": "https://x.zdn.vn/x.jpg",
+              "thumbSize": "1344"
+            },
+            "fileId": 100000000345
+          },
+          "controlId": "1000000000341"
+        },
+        {
+          "actionId": "1000000000350",
+          "content": {
+            "act": "file",
+            "act_type": "file_done",
+            "data": {
+              "url": "https://x.zdn.vn/x"
+            },
+            "fileId": 100000000351
+          },
+          "controlId": "1000000000350"
+        },
+        {
+          "actionId": "1000000000352",
+          "content": {
+            "act": "add_media",
+            "act_type": "media_send2me",
+            "data": "{\"client_msg_id\":1700000000353,\"created_time\":1700000000354,\"global_msg_id\":1000000000355,\"id\":100000000356,\"type\":\"file\"}"
+          },
+          "controlId": "1000000000352"
+        },
+        {
+          "actionId": "1000000000357",
+          "content": {
+            "act": "join",
+            "act_type": "group",
+            "data": "{\"avt\":null,\"clientId\":0,\"creatorId\":\"100000000000000155\",\"e2ee\":0,\"errorMap\":{},\"extraData\":{},\"fullAvt\":null,\"groupId\":\"1000000000000000197\",\"groupName\":\"<chuỗi 4>\",\"groupSetting\":{\"addMemberOnly\":0,\"banDuration\":0,\"bannFeature\":0,\"blockName\":0,\"dirtyMedia\":0,\"enableMsgHistory\":1,\"joinAppr\":0,\"lockCreatePoll\":0,\"lockCreatePost\":0,\"lockSendMsg\":0,\"lockViewMember\":0,\"setTopicOnly\":0,\"signAdminMsg\":1},\"groupTopic\":null,\"groupType\":1,\"hideGroupInfo\":0,\"info\":{},\"isAdd\":0,\"sourceId\":\"100000000000000155\",\"subType\":1,\"time\":\"1700000000358\",\"totalMembers\":3,\"updateMembers\":[{\"avatar\":\"https://x.zadn.vn/x.jpg\",\"avatar_25\":\"https://x.zadn.vn/x.jpg\",\"dName\":\"<chuỗi 13>\",\"id\":\"100000000000000067\",\"type\":0}],\"version\":\"1700000000360\"}",
+            "flag": 0,
+            "ts": 1700000000358
+          },
+          "controlId": "1000000000357"
+        },
+        {
+          "actionId": "1000000000361",
+          "content": {
+            "act": "remove_member",
+            "act_type": "group",
+            "data": "{\"avt\":null,\"creatorId\":\"100000000000000155\",\"e2ee\":0,\"extraData\":{},\"fullAvt\":null,\"groupId\":\"1000000000000000197\",\"groupName\":\"<chuỗi 4>\",\"groupSetting\":{\"addMemberOnly\":0,\"banDuration\":0,\"bannFeature\":0,\"blockName\":0,\"dirtyMedia\":0,\"enableMsgHistory\":1,\"joinAppr\":0,\"lockCreatePoll\":0,\"lockCreatePost\":0,\"lockSendMsg\":0,\"lockViewMember\":0,\"setTopicOnly\":0,\"signAdminMsg\":1},\"groupTopic\":null,\"groupType\":1,\"hideGroupInfo\":0,\"info\":{},\"isAdd\":0,\"sourceId\":\"100000000000000155\",\"subType\":1,\"time\":\"1700000000362\",\"totalMembers\":2,\"updateMembers\":[{\"avatar\":\"https://x.zadn.vn/x.jpg\",\"avatar_25\":\"https://x.zadn.vn/x.jpg\",\"dName\":\"<chuỗi 12>\",\"id\":\"1000000000000000359\",\"type\":0}],\"version\":\"1700000000363\"}",
+            "flag": 0,
+            "ts": 1700000000362
+          },
+          "controlId": "1000000000361"
+        }
+      ],
+      "lastActionId": "1000000000384",
+      "more": 0,
+      "queueStatus": {
+        "603_1": {
+          "evict": 0,
+          "ids": [
+            "1000000000341",
+            "1000000000346"
+          ],
+          "lastId": "1000000000384"
+        }
+      },
+      "reactGroups": [],
+      "reacts": [],
+      "reqId": "req_7"
+    },
+    "error_code": 0,
+    "error_message": ""
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "what": "Tin mới trong nhóm",
+  "seen": null,
+  "code": [
+    "crates/im-chat/src/realtime.rs"
+  ],
+  "request": {
+    "cmd": 521,
+    "sub": 0
+  },
+  "notes": [
+    "Tin nằm ở `data.groupMsgs`, từng tin như ở 0511-1. Chưa ghi được khung thật."
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "what": "Trạng thái kho lưu trữ đám mây",
+  "seen": "2026-12-27",
+  "code": [
+    "crates/im-chat/src/realtime.rs"
+  ],
+  "request": {
+    "cmd": 621,
+    "sub": 0
+  },
+  "received": {
+    "data": {
+      "data": "{\"mycloudMedia\":{\"auditLocalCloudQueue\":0,\"correctCloudKey\":0,\"forceVerify\":0,\"lastNoiseId\":\"<chuỗi 24>\",\"onboardingCompleted\":0,\"pageSize\":300}}",
+      "error_code": 0,
+      "error_message": "<chuỗi 7>"
+    },
+    "error_code": 0,
+    "error_message": ""
+  },
+  "notes": [
+    "Semlz bỏ qua."
+  ]
+}

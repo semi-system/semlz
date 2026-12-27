@@ -1,0 +1,22 @@
+{
+  "what": "Các bộ nhãn dán",
+  "seen": "2026-12-27",
+  "code": [
+    "crates/im-chat/src/stickers.rs"
+  ],
+  "request": {
+    "method": "GET",
+    "params": null,
+    "path": "/api/message/sticker/category/list/v2",
+    "service": "sticker"
+  },
+  "response": {
+    "cs": "<chuỗi 32>",
+    "data": [],
+    "dataUrl": "http://x.zadn.vn/x",
+    "exCateIds": [
+      10371,
+      10372
+    ]
+  }
+}

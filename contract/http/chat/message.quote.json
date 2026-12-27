@@ -1,0 +1,28 @@
+{
+  "what": "Trả lời một tin",
+  "seen": "2026-12-27",
+  "request": {
+    "method": "POST",
+    "params": {
+      "clientId": 1700000000315,
+      "imei": "<chuỗi 69>",
+      "message": "<chuỗi 22>",
+      "qmsg": "<chuỗi 13>",
+      "qmsgCliId": 1700000000311,
+      "qmsgId": 1000000000312,
+      "qmsgOwner": 100000000000000067,
+      "qmsgTs": 1700000000314,
+      "qmsgType": 1,
+      "toid": "1000000000000000012",
+      "ttl": 0
+    },
+    "path": "/api/message/quote",
+    "service": "chat"
+  },
+  "response": {
+    "msgId": "1000000000316"
+  },
+  "notes": [
+    "`qmsgType` là số ứng với loại tin gốc, `qmsgAttach` là phần đính kèm của tin gốc."
+  ]
+}

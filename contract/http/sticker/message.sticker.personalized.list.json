@@ -1,0 +1,27 @@
+{
+  "what": "Các bộ nhãn dán của tài khoản",
+  "seen": "2026-12-27",
+  "code": [
+    "crates/im-chat/src/stickers.rs"
+  ],
+  "request": {
+    "method": "GET",
+    "params": null,
+    "path": "/api/message/sticker/personalized/list",
+    "service": "sticker"
+  },
+  "response": {
+    "expired_time": 10379,
+    "removeSticker": [
+      {
+        "cate_id": 10380,
+        "sticker_id": 10381
+      }
+    ],
+    "sticker_cates": [
+      10446,
+      10447
+    ],
+    "version": 1700000450
+  }
+}

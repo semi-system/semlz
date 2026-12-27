@@ -1,0 +1,64 @@
+{
+  "what": "Hồ sơ của vài người",
+  "seen": "2026-12-27",
+  "request": {
+    "method": "POST",
+    "params": {
+      "avatar_size": 240,
+      "friend_pversion_map": [
+        "<chuỗi 21>"
+      ],
+      "imei": "<chuỗi 69>",
+      "language": "vi",
+      "phonebook_version": 0,
+      "show_online_status": 1
+    },
+    "path": "/api/social/friend/getprofiles/v2",
+    "service": "profile"
+  },
+  "response": {
+    "changed_profiles": {
+      "1000000000000000012": {
+        "accountStatus": 0,
+        "avatar": "https://x.zadn.vn/x.png",
+        "bgavatar": "",
+        "bizPkg": {
+          "label": null,
+          "pkgId": 0
+        },
+        "cover": "https://x.zadn.vn/x.jpg",
+        "createdTs": 1700000082,
+        "displayName": "<chuỗi 12>",
+        "dob": 0,
+        "gender": 0,
+        "globalId": "<chuỗi 32>",
+        "isActive": 1,
+        "isActivePC": 0,
+        "isActiveWeb": 0,
+        "isBlocked": 0,
+        "isEnterpriseAccount": 0,
+        "isFr": 1,
+        "isValid": 1,
+        "key": 0,
+        "lastActionTime": 1700000000083,
+        "lastUpdateTime": 1700000084,
+        "oaInfo": null,
+        "oa_status": null,
+        "phoneNumber": "",
+        "sdob": "<chuỗi 10>",
+        "status": "",
+        "type": 0,
+        "userId": "1000000000000000012",
+        "userKey": "1000000000000000012",
+        "user_mode": 0,
+        "username": "<chuỗi 12>",
+        "zaloName": "<chuỗi 11>"
+      }
+    },
+    "phonebook_version": 0,
+    "unchanged_profiles": {}
+  },
+  "notes": [
+    "Mỗi mục của `friend_pversion_map` là `<mã>_<phiên bản>`, phiên bản 0 để lấy đủ."
+  ]
+}

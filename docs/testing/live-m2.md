@@ -24,8 +24,10 @@ Từ 2026-12-27, bằng `look` (`crates/im-engine/examples/look.rs`): kéo tin v
 | Nhận tin trả lời | Đạt sau khi sửa: `globalMsgId` của tin gốc có thể là 0 |
 | Người khác thu hồi | Đạt, vẫn giữ nội dung |
 | Tin nhóm, tên nhóm, được nhắc tên | Đạt |
-| Người khác thả cảm xúc | Chưa có lượt nào trong hàng đợi |
-| Trả lời người khác; điện thoại hiện đúng phần trích dẫn | |
-| Người khác thấy cảm xúc, "đã xem", "đang nhập" của ta, và ngược lại | |
+| Người khác thả cảm xúc | Đạt: trái tim hiện sau khoảng 5 giây |
+| Gửi chữ, trả lời, ảnh kèm lời cho người khác | Đạt: điện thoại hiện đúng cả ba và phần trích dẫn |
+| Thấy người khác đã nhận, đã xem | Trượt: tin dừng ở "Đã gửi". Đã sửa cách đọc `deliveredUids`, `seenUids`; chờ thử lại |
+| Người khác thấy cảm xúc, "đã xem", "đang nhập" của ta; ta thấy họ đang nhập | |
+| Mở thẳng một cuộc trò chuyện ngay khi khởi động | Đạt sau khi sửa: trước đó báo chưa có tin nhắn nào |
 | Gửi vào nhóm, nhắc tên trong nhóm | |
 | Ảnh gửi đi hiện thành một nhóm ảnh trên điện thoại | |

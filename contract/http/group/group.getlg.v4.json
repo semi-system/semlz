@@ -1,0 +1,17 @@
+{
+  "what": "Mã và phiên bản của các nhóm đang tham gia",
+  "seen": "2026-12-27",
+  "request": {
+    "method": "GET",
+    "params": null,
+    "path": "/api/group/getlg/v4",
+    "service": "group"
+  },
+  "response": {
+    "gridVerMap": {
+      "1000000000000000197": "1700000000363",
+      "1000000000000000202": "1700000000307"
+    },
+    "version": "1000000000000549"
+  }
+}

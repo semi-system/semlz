@@ -1,0 +1,21 @@
+{
+  "what": "Tắt, bật thông báo của một hội thoại",
+  "seen": null,
+  "request": {
+    "service": "profile",
+    "method": "POST",
+    "path": "/api/social/profile/setmute",
+    "params": {
+      "toid": "1000000000000000012",
+      "duration": -1,
+      "action": 1,
+      "startTime": 1700000001,
+      "muteType": 1,
+      "imei": "<chuỗi 69>"
+    }
+  },
+  "notes": [
+    "Chưa gọi thật: request lấy từ một nguồn tham chiếu.",
+    "`action`: 1 tắt, 3 bật lại. `muteType`: 1 một người, 2 nhóm. `duration` tính bằng giây, -1 là mãi mãi; `startTime` tính bằng giây."
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "what": "Ghim, bỏ ghim hội thoại",
+  "seen": null,
+  "request": {
+    "service": "conversation",
+    "method": "POST",
+    "path": "/api/pinconvers/updatev2",
+    "params": {
+      "actionType": 1,
+      "conversations": [
+        "u1000000000000000012"
+      ]
+    }
+  },
+  "notes": [
+    "Chưa gọi thật: request lấy từ một nguồn tham chiếu.",
+    "`actionType`: 1 ghim, 2 bỏ ghim."
+  ]
+}

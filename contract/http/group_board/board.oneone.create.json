@@ -1,0 +1,17 @@
+{
+  "what": "Tạo lời nhắc cho hai người",
+  "seen": null,
+  "request": {
+    "service": "group_board",
+    "method": "POST",
+    "path": "/api/board/oneone/create",
+    "params": {
+      "objectData": "{\"toUid\":\"1000000000000000012\",\"type\":0,\"color\":-16245706,\"emoji\":\"<chuỗi 1>\",\"startTime\":1700000000001,\"duration\":-1,\"params\":{\"title\":\"<chuỗi 5>\"},\"needPin\":false,\"repeat\":0,\"creatorUid\":\"1000000000000000067\",\"src\":1}",
+      "imei": "<chuỗi 69>"
+    }
+  },
+  "notes": [
+    "Chưa gọi thật: request lấy từ một nguồn tham chiếu.",
+    "`objectData` là chuỗi JSON; `startTime` tính bằng mili giây."
+  ]
+}

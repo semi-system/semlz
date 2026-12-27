@@ -1,0 +1,54 @@
+{
+  "what": "Cảm xúc mới",
+  "seen": "2026-12-27",
+  "code": [
+    "crates/im-chat/src/reactions.rs"
+  ],
+  "request": {
+    "cmd": 612,
+    "sub": 0
+  },
+  "received": {
+    "data": {
+      "controls": [],
+      "lastActionId": "1700000000321",
+      "more": 0,
+      "queueStatus": {
+        "610_0": {
+          "ids": [
+            "1700000000321",
+            "1700000000325"
+          ],
+          "lastId": "1700000000321"
+        },
+        "610_1": {
+          "ids": [
+            "1000000000320",
+            "1000000000324"
+          ],
+          "lastId": "1000000000320"
+        }
+      },
+      "reactGroups": [],
+      "reacts": [
+        {
+          "actionId": "1700000000321",
+          "cliMsgId": "1700000000319",
+          "content": "{\"rIcon\":\"/-heart\",\"rMsg\":[{\"cMsgID\":1700000000311,\"gMsgID\":1000000000312,\"msgType\":1}],\"rType\":5,\"source\":6}",
+          "dName": "<chuỗi 13>",
+          "idTo": "1000000000000000012",
+          "msgId": "1000000000320",
+          "msgType": "chat.reaction",
+          "ts": "1700000000322",
+          "ttl": 0,
+          "uidFrom": "0"
+        }
+      ]
+    },
+    "error_code": 0,
+    "error_message": ""
+  },
+  "notes": [
+    "`content` là chuỗi JSON; `rMsg[0].gMsgID` là tin được thả."
+  ]
+}

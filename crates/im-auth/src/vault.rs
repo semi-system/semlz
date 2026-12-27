@@ -191,6 +191,13 @@ struct Stored {
     sticker: Vec<Url>,
     #[serde(default)]
     reaction: Vec<Url>,
+    #[serde(default)]
+    label: Vec<Url>,
+    #[serde(default)]
+    board: Vec<Url>,
+    /// Not `friend`, which used to mean something else.
+    #[serde(default)]
+    friend_requests: Vec<Url>,
 }
 
 impl From<&AuthorizedSession> for Stored {
@@ -223,6 +230,9 @@ impl From<&AuthorizedSession> for Stored {
             file: urls(Service::File),
             sticker: urls(Service::Sticker),
             reaction: urls(Service::Reaction),
+            label: urls(Service::Label),
+            board: urls(Service::Board),
+            friend_requests: urls(Service::Friend),
         }
     }
 }
@@ -237,6 +247,9 @@ impl Stored {
             (Service::File, self.file),
             (Service::Sticker, self.sticker),
             (Service::Reaction, self.reaction),
+            (Service::Label, self.label),
+            (Service::Board, self.board),
+            (Service::Friend, self.friend_requests),
         ];
         // An older version did not save them all.
         let services = services.map(|(service, urls)| match urls.is_empty() {

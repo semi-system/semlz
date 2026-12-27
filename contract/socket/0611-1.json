@@ -1,0 +1,41 @@
+{
+  "what": "Cảm xúc đã lỡ trong nhóm",
+  "seen": "2026-12-27",
+  "code": [
+    "crates/im-chat/src/reactions.rs"
+  ],
+  "request": {
+    "cmd": 611,
+    "sub": 1
+  },
+  "sent": {
+    "body": {
+      "first": true,
+      "lastId": "1000000000068",
+      "preIds": [],
+      "reqId": "req_6"
+    },
+    "cmd": 611,
+    "sub": 1
+  },
+  "received": {
+    "data": {
+      "clearUnreads": [],
+      "controls": [],
+      "lastActionId": "1000000000304",
+      "more": 0,
+      "queueStatus": {
+        "611_1": {
+          "evict": 0,
+          "ids": [],
+          "lastId": "1000000000304"
+        }
+      },
+      "reactGroups": [],
+      "reacts": [],
+      "reqId": "req_6"
+    },
+    "error_code": 0,
+    "error_message": ""
+  }
+}

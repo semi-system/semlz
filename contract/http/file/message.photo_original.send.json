@@ -1,0 +1,37 @@
+{
+  "what": "Gửi ảnh đã tải lên",
+  "seen": "2026-12-27",
+  "request": {
+    "method": "POST",
+    "params": {
+      "clientId": "1700000000331",
+      "desc": "",
+      "extMsgProp": "{\"groupMediaMsg\":{\"groupLayoutId\":\"1700000000333\"}}",
+      "groupLayoutId": "1700000000333",
+      "hdSize": "10209",
+      "hdUrl": "https://x.zdn.vn/x.jpg",
+      "height": 740,
+      "idInGroup": 0,
+      "imei": "<chuỗi 69>",
+      "isGroupLayout": 1,
+      "jcp": "{\"convertible\":\"<chuỗi 3>\"}",
+      "normalUrl": "https://x.zdn.vn/x.jpg",
+      "photoId": 100000000332,
+      "rawUrl": "https://x.zdn.vn/x.jpg",
+      "thumbUrl": "https://x.zdn.vn/x.jpg",
+      "toid": "1000000000000000012",
+      "totalItemInGroup": 2,
+      "ttl": 0,
+      "width": 1210,
+      "zsource": -1
+    },
+    "path": "/api/message/photo_original/send",
+    "service": "file"
+  },
+  "response": {
+    "msgId": "1000000000334"
+  },
+  "notes": [
+    "Ảnh gửi cùng lúc có chung `groupLayoutId`."
+  ]
+}

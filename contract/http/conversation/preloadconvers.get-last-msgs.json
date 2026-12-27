@@ -1,0 +1,143 @@
+{
+  "what": "Tin gần nhất của mọi hội thoại",
+  "seen": "2026-12-27",
+  "request": {
+    "method": "GET",
+    "params": {
+      "imei": "<chuỗi 69>",
+      "threadIdLocalMsgId": "{}"
+    },
+    "path": "/api/preloadconvers/get-last-msgs",
+    "service": "conversation"
+  },
+  "response": {
+    "clearUnreads": [
+      {
+        "actionId": "",
+        "idTo": "1000000000000000068",
+        "isGroup": 0,
+        "lastMsgId": "1000000000069",
+        "type": 0
+      }
+    ],
+    "clearUnreadsReact": [
+      {
+        "actionId": "0",
+        "idTo": "1000000000000000096",
+        "isGroup": 0,
+        "lastMsgId": "1000000000195",
+        "type": 1
+      }
+    ],
+    "groupMsgs": [
+      {
+        "actionId": "",
+        "at": 0,
+        "cliMsgId": "1700000000196",
+        "cmd": 122,
+        "content": "<chuỗi 14>",
+        "idTo": "1000000000000000197",
+        "mentions": [
+          {
+            "len": 14,
+            "pos": 0,
+            "type": 0,
+            "uid": "100000000000000067"
+          }
+        ],
+        "msgId": "1000000000198",
+        "msgType": "webchat",
+        "notify": "1",
+        "paramsExt": {
+          "containType": 0,
+          "countUnread": 1
+        },
+        "propertyExt": {
+          "color": -1,
+          "ext": "{\"emoji\":{\"content\":0,\"first\":\"\",\"last\":\"\",\"most\":\"\",\"num\":0,\"text\":1,\"uniq\":0},\"msg_warning_type\":0,\"sSrcStr\":\"\",\"sSrcType\":-1}",
+          "size": -1,
+          "subType": 0,
+          "type": -1
+        },
+        "st": 3,
+        "status": 1,
+        "topOut": "0",
+        "topOutImprTimeOut": "0",
+        "topOutTimeOut": "0",
+        "ts": "1700000000199",
+        "ttl": 0,
+        "uidFrom": "100000000000000155",
+        "uin": "0",
+        "userId": "0"
+      }
+    ],
+    "lastActionId": "",
+    "lastActionIdOther": "",
+    "more": 0,
+    "msgs": [
+      {
+        "actionId": "",
+        "at": 5,
+        "cliMsgId": "1700000000200",
+        "cmd": 122,
+        "content": [
+          {
+            "actionType": 0,
+            "clientDelMsgId": 1700000000201,
+            "destId": 1000000000000000012,
+            "globalDelMsgId": 1000000000202,
+            "type": 1,
+            "uidFrom": 100000000000000067,
+            "uidTo": 1000000000000000012
+          }
+        ],
+        "idTo": "1000000000000000012",
+        "msgId": "1000000000203",
+        "msgType": "chat.delete",
+        "notify": "1",
+        "st": 3,
+        "status": 1,
+        "ts": "1700000000204",
+        "ttl": 0,
+        "uidFrom": "0",
+        "uin": "0",
+        "userId": "0"
+      },
+      {
+        "actionId": "",
+        "at": 5,
+        "cliMsgId": "1700000000205",
+        "cmd": 122,
+        "content": {
+          "action": "",
+          "childnumber": 0,
+          "description": "",
+          "href": "https://x.zdn.vn/x.jpg",
+          "params": "{\"convertible\":\"<chuỗi 3>\",\"hd\":\"https://x.zdn.vn/x.jpg\",\"hdSize\":10206,\"height\":740,\"rawUrl\":\"https://x.zdn.vn/x.jpg\",\"width\":1207}",
+          "thumb": "https://x.zdn.vn/x.jpg",
+          "title": "<chuỗi 22>",
+          "type": ""
+        },
+        "idTo": "100000000000000155",
+        "msgId": "1000000000208",
+        "msgType": "chat.photo",
+        "notify": "1",
+        "paramsExt": {
+          "containType": 0,
+          "countUnread": 1
+        },
+        "st": 3,
+        "status": 1,
+        "topOut": "0",
+        "topOutImprTimeOut": "0",
+        "topOutTimeOut": "0",
+        "ts": "1700000000209",
+        "ttl": 0,
+        "uidFrom": "0",
+        "uin": "0",
+        "userId": "0"
+      }
+    ],
+    "pageMsgs": []
+  }
+}

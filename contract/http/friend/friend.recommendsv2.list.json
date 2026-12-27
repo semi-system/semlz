@@ -1,0 +1,24 @@
+{
+  "what": "Gợi ý kết bạn",
+  "seen": "2026-12-27",
+  "request": {
+    "method": "GET",
+    "params": {
+      "imei": "<chuỗi 69>"
+    },
+    "path": "/api/friend/recommendsv2/list",
+    "service": "friend"
+  },
+  "response": {
+    "collapseMsgListConfig": {
+      "collapseId": 0,
+      "collapseXItem": 7,
+      "collapseYItem": 7
+    },
+    "expiredDuration": 10011,
+    "recommItems": []
+  },
+  "notes": [
+    "Danh sách đang trống khi ghi."
+  ]
+}

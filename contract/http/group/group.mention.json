@@ -1,0 +1,23 @@
+{
+  "what": "Gửi chữ có nhắc tên vào nhóm",
+  "seen": null,
+  "request": {
+    "method": "POST",
+    "params": {
+      "clientId": 9,
+      "grid": "7",
+      "imei": "<chuỗi 11>",
+      "language": "vi",
+      "mentionInfo": "[{\"len\":4,\"pos\":0,\"type\":1,\"uid\":\"<chuỗi 2>\"},{\"len\":5,\"pos\":5,\"type\":0,\"uid\":\"1000004\"}]",
+      "message": "<chuỗi 11>",
+      "ttl": 0,
+      "visibility": 0
+    },
+    "path": "/api/group/mention",
+    "service": "group"
+  },
+  "notes": [
+    "Request lấy từ mã của Semlz khi chạy với máy chủ giả; chưa có response thật.",
+    "Mã hội thoại ngắn (`7`) là của máy chủ giả."
+  ]
+}

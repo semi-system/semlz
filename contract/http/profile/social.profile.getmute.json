@@ -1,0 +1,19 @@
+{
+  "what": "Các hội thoại đang tắt thông báo",
+  "seen": "2026-12-27",
+  "request": {
+    "method": "GET",
+    "params": {
+      "imei": "<chuỗi 69>"
+    },
+    "path": "/api/social/profile/getmute",
+    "service": "profile"
+  },
+  "response": {
+    "chatEntries": [],
+    "groupChatEntries": []
+  },
+  "notes": [
+    "Chưa tắt hội thoại nào, nên chưa biết hình dạng của một mục."
+  ]
+}

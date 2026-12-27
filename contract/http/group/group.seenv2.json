@@ -1,0 +1,17 @@
+{
+  "what": "Báo đã xem trong nhóm",
+  "seen": null,
+  "request": {
+    "method": "POST",
+    "params": {
+      "imei": "<chuỗi 11>",
+      "msgInfos": "{\"data\":[{\"at\":0,\"cmd\":0,\"cmi\":\"1001\",\"di\":\"7\",\"gmi\":\"1002\",\"mt\":\"chat.photo\",\"si\":\"1000003\",\"st\":0,\"ts\":5}],\"grid\":\"7\"}"
+    },
+    "path": "/api/group/seenv2",
+    "service": "group"
+  },
+  "notes": [
+    "Request lấy từ mã của Semlz khi chạy với máy chủ giả; chưa có response thật.",
+    "Mã hội thoại ngắn (`7`) là của máy chủ giả."
+  ]
+}

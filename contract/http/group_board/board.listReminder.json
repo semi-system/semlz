@@ -1,0 +1,20 @@
+{
+  "what": "Lời nhắc trong nhóm",
+  "seen": null,
+  "request": {
+    "method": "GET",
+    "params": {
+      "imei": "<chuỗi 69>",
+      "objectData": "{\"board_type\":1,\"count\":20,\"group_id\":\"1000000000000000068\",\"last_id\":0,\"last_type\":0,\"page\":1}"
+    },
+    "path": "/api/board/listReminder",
+    "service": "group_board"
+  },
+  "errors": {
+    "-1": "không có lời nhắc nào (theo nguồn tham chiếu)",
+    "114": "mã nhóm trống"
+  },
+  "notes": [
+    "Đã gọi thật ngày 2026-12-27."
+  ]
+}

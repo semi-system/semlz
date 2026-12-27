@@ -1,0 +1,56 @@
+{
+  "what": "Cảm xúc đã lỡ, trò chuyện hai người",
+  "seen": "2026-12-27",
+  "code": [
+    "crates/im-chat/src/reactions.rs"
+  ],
+  "request": {
+    "cmd": 610,
+    "sub": 1
+  },
+  "sent": {
+    "body": {
+      "first": true,
+      "lastId": "1000000000071",
+      "preIds": [],
+      "reqId": "req_5"
+    },
+    "cmd": 610,
+    "sub": 1
+  },
+  "received": {
+    "data": {
+      "clearUnreads": [],
+      "controls": [],
+      "lastActionId": "1000000000305",
+      "more": 0,
+      "queueStatus": {
+        "610_1": {
+          "evict": 0,
+          "ids": [
+            "1000000000306",
+            "1000000000307"
+          ],
+          "lastId": "1000000000305"
+        }
+      },
+      "reactGroups": [],
+      "reacts": [
+        {
+          "actionId": "1000000000306",
+          "cliMsgId": "1700000000314",
+          "content": "{\"msgSender\":\"100000327\",\"rIcon\":\"/-heart\",\"rMsg\":[{\"cMsgID\":1700000000315,\"gMsgID\":1000000000316,\"msgType\":1},{\"cMsgID\":1700000000205,\"gMsgID\":1000000000208,\"msgType\":32}],\"rType\":5,\"source\":6}",
+          "idTo": "1000000000000000012",
+          "msgId": "1000000000306",
+          "msgType": "chat.reaction",
+          "ts": "1700000000317",
+          "ttl": 0,
+          "uidFrom": "0"
+        }
+      ],
+      "reqId": "req_5"
+    },
+    "error_code": 0,
+    "error_message": ""
+  }
+}

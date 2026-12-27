@@ -1,0 +1,17 @@
+{
+  "what": "Các hội thoại được đánh dấu chưa đọc bằng tay",
+  "seen": "2026-12-27",
+  "request": {
+    "method": "GET",
+    "params": {},
+    "path": "/api/conv/getUnreadMark",
+    "service": "conversation"
+  },
+  "response": {
+    "data": "{\"convsGroup\":[],\"convsUser\":[]}",
+    "status": 0
+  },
+  "notes": [
+    "`data` là chuỗi JSON."
+  ]
+}

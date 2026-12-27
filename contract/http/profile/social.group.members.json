@@ -1,0 +1,18 @@
+{
+  "what": "Tên và ảnh của thành viên nhóm",
+  "seen": null,
+  "request": {
+    "method": "POST",
+    "params": {
+      "friend_pversion_map": [
+        "<chuỗi 6>"
+      ]
+    },
+    "path": "/api/social/group/members",
+    "service": "profile"
+  },
+  "notes": [
+    "Request lấy từ mã của Semlz khi chạy với máy chủ giả; chưa có response thật.",
+    "Mỗi mục của `friend_pversion_map` là `<mã>_<phiên bản>`."
+  ]
+}
