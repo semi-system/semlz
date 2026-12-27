@@ -683,6 +683,14 @@ impl Inner {
                     json!({"href": info["voiceUrl"], "params": params.to_string()}),
                 )
             }
+            "/api/message/forward" if body["msgType"] == 5 => {
+                let info: Value = serde_json::from_str(body["msgInfo"].as_str()?).ok()?;
+                let params = json!({"duration": info["duration"], "width": info["width"], "height": info["height"]});
+                entry(
+                    "chat.video.msg",
+                    json!({"href": info["videoUrl"], "thumb": info["thumbUrl"], "description": info["title"], "params": params.to_string()}),
+                )
+            }
             "/api/message/forward" if body["msgType"] == 6 => {
                 let info: Value = serde_json::from_str(body["msgInfo"].as_str()?).ok()?;
                 let known = &self.users[uid].friends;

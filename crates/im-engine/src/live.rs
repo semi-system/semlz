@@ -8,7 +8,7 @@ use im_auth::{
     new_identity,
 };
 use im_chat::BankCard;
-use im_codec::{Film, Output, Player, Recorder, Sound};
+use im_codec::{Film, FilmFacts, Output, Player, Recorder, Sound};
 use im_contacts::{FriendAct, GroupAct, LabelChange};
 use im_media::{Frame, LocalFile, Picture};
 use im_model::{
@@ -34,6 +34,10 @@ use crate::{Change, ChangeSet, EngineConfig, LoginId, Paging, RequestId};
 
 /// Whoever looks for something finds it among the first ones or uses other words.
 const HITS: usize = 100;
+/// Larger films are sent as files: they are read as a whole to look into them.
+const LARGEST_FILM: u64 = 200 << 20;
+/// The longer side of the first picture of a film, for others to see before they watch it.
+const FIRST_PICTURE: u32 = 720;
 
 /// Real accounts. Only this type and [`Registry`] know that there can be several.
 pub(crate) struct Live {
@@ -313,7 +317,12 @@ impl Live {
             if files.is_empty() {
                 return Err(ErrorCode::Rejected);
             }
-            let messages = messages_with(files, &words, account.next_number());
+            let mut looked = Vec::with_capacity(files.len());
+            for file in files {
+                let film = first_picture(&account, &file).await;
+                looked.push((file, film));
+            }
+            let messages = messages_with(looked, &words, account.next_number());
             if messages.is_empty() {
                 return Err(ErrorCode::Rejected);
             }
@@ -1477,20 +1486,74 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 /// `album` names the pictures among them, if there are several.
-fn messages_with(files: Vec<LocalFile>, words: &str, album: u64) -> Vec<Content> {
-    let count = files.iter().filter(|file| file.picture.is_some()).count() as u32;
+/// Size and length of a film, and the address of its first picture on this machine. `None` for
+/// anything else, also for films of kinds that cannot be read: they go as files.
+async fn first_picture(account: &Account, file: &LocalFile) -> Option<Attachment> {
+    let ending = file.path.extension()?.to_ascii_lowercase();
+    let known = ["mp4", "m4v", "mov"].iter().any(|kind| ending == *kind);
+    if !known || file.size > LARGEST_FILM {
+        return None;
+    }
+    let path = file.path.clone();
+    let looked = spawn_blocking(move || {
+        let FilmFacts { duration_ms, first } = FilmFacts::of(std::fs::read(path).ok()?).ok()?;
+        let (width, height) = (first.width, first.height);
+        let picture = Picture {
+            width,
+            height,
+            pixels: first.pixels,
+        };
+        let jpeg = im_media::to_jpeg(picture, FIRST_PICTURE).ok()?;
+        Some((duration_ms, width, height, jpeg))
+    });
+    let (duration_ms, width, height, jpeg) = looked.await.ok()??;
+    let thumb = format!("{RECORDING}:{}", account.next_number());
+    account.media()?.keep(thumb.clone(), jpeg).await.ok()?;
+    Some(Attachment {
+        thumb,
+        width,
+        height,
+        duration_ms,
+        ..Attachment::default()
+    })
+}
+
+fn messages_with(
+    files: Vec<(LocalFile, Option<Attachment>)>,
+    words: &str,
+    album: u64,
+) -> Vec<Content> {
+    let count = files
+        .iter()
+        .filter(|(file, _)| file.picture.is_some())
+        .count() as u32;
+    let alone = files.len() == 1;
     let words = words.trim();
-    let together = count == 1 && files.len() == 1;
+    let together = alone && (count == 1 || files[0].1.is_some());
     let mut place = 0;
     let mut messages: Vec<_> = files
         .into_iter()
-        .filter_map(|file| {
+        .filter_map(|(file, film)| {
+            let is_film = film.is_some();
             let mut attachment = Attachment {
                 url: Url::from_file_path(&file.path).ok()?.into(),
                 name: file.name.clone(),
                 size: file.size,
-                ..Attachment::default()
+                ..film.unwrap_or_default()
             };
+            let caption = if together {
+                words.to_owned()
+            } else {
+                String::new()
+            };
+            if is_film {
+                return Some(Content {
+                    kind: MessageKind::Video,
+                    body: caption,
+                    attachment: Some(attachment),
+                    ..Content::default()
+                });
+            }
             let Some((width, height)) = file.picture else {
                 return Some(Content {
                     kind: MessageKind::File,
@@ -1508,11 +1571,7 @@ fn messages_with(files: Vec<LocalFile>, words: &str, album: u64) -> Vec<Content>
             }
             Some(Content {
                 kind: MessageKind::Photo,
-                body: if together {
-                    words.to_owned()
-                } else {
-                    String::new()
-                },
+                body: caption,
                 attachment: Some(attachment),
                 ..Content::default()
             })

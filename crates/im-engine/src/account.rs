@@ -841,8 +841,9 @@ impl Account {
         unsent: Unsent,
         session: &AuthorizedSession,
     ) -> Result<Upload, ErrorCode> {
-        let path = match unsent {
-            Unsent::File(path) => path,
+        let (path, first) = match unsent {
+            Unsent::File(path) => (path, None),
+            Unsent::Film(path, first) => (path, Some(first)),
             Unsent::Contact(id) => {
                 let url = code_of(&self.http, session, &id).await?;
                 return Ok(Upload {
@@ -868,10 +869,23 @@ impl Account {
             self.changes.mark(Change::Sending(self.id));
         };
         let to = &delivery.to;
+        let thumb = match first {
+            Some(first) => {
+                let media = self.media().ok_or(ErrorCode::Unavailable)?;
+                let jpeg = media.bytes(first).await?;
+                let number = self.client_ids.next();
+                let first = im_media::upload_picture(&self.http, session, to, number, jpeg).await?;
+                Some(first.url)
+            }
+            None => None,
+        };
         let mut upload =
             im_media::upload(&self.http, session, to, delivery.client_id, &file, progress).await?;
         if upload.url.is_empty() {
             upload.url = self.address_of(&upload.id).await?.url;
+        }
+        if let Some(thumb) = thumb {
+            upload.thumb = thumb;
         }
         Ok(upload)
     }
@@ -1032,6 +1046,8 @@ impl Account {
                 url: if has_best { &upload.best } else { &upload.url }.clone(),
                 thumb: if has_best && content.kind == MessageKind::Photo {
                     upload.url.clone()
+                } else if content.kind == MessageKind::Video {
+                    upload.thumb.clone()
                 } else {
                     String::new()
                 },
@@ -1304,6 +1320,8 @@ impl Account {
 /// What is only on this machine and has to be uploaded before the message is sent.
 enum Unsent {
     File(PathBuf),
+    /// With the address of its first picture in [`Media`].
+    Film(PathBuf, String),
     /// Its address in [`Media`].
     Recording(String),
     /// The id of someone whose code has to be fetched.
@@ -1311,13 +1329,18 @@ enum Unsent {
 }
 
 fn unsent(content: &Content) -> Option<Unsent> {
-    let address = &content.attachment.as_ref()?.url;
+    let attachment = content.attachment.as_ref()?;
+    let address = &attachment.url;
     let url = Url::parse(address).ok()?;
     if content.kind == MessageKind::Contact {
         let id = url.fragment()?.strip_prefix("uid=")?;
         return Some(Unsent::Contact(id.to_owned()));
     }
     match url.scheme() {
+        "file" if content.kind == MessageKind::Video => {
+            let path = url.to_file_path().ok()?;
+            Some(Unsent::Film(path, attachment.thumb.clone()))
+        }
         "file" => url.to_file_path().ok().map(Unsent::File),
         RECORDING => Some(Unsent::Recording(address.clone())),
         _ => None,

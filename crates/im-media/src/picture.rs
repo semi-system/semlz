@@ -116,6 +116,23 @@ pub fn decode(bytes: &[u8], frame: Frame) -> Result<Picture, PictureError> {
     })
 }
 
+/// As a JPEG no wider or higher than `side`. The pixels are as in [`Picture`]; whatever is transparent
+/// becomes black.
+pub fn to_jpeg(picture: Picture, side: u32) -> Result<Vec<u8>, PictureError> {
+    let whole = image::RgbaImage::from_raw(picture.width, picture.height, picture.pixels);
+    let mut whole = DynamicImage::from(whole.ok_or(PictureError::Unreadable)?);
+    if whole.width() > side || whole.height() > side {
+        whole = whole.thumbnail(side, side);
+    }
+    let mut bytes = Vec::new();
+    let encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, 85);
+    whole
+        .to_rgb8()
+        .write_with_encoder(encoder)
+        .map_err(reason)?;
+    Ok(bytes)
+}
+
 /// Makes everything outside of the rounded corners transparent, with soft edges.
 fn round_corners(pixels: &mut [u8], width: u32, height: u32, radius: f64) {
     let radius = radius.min(f64::from(width.min(height)) / 2.0);

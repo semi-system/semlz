@@ -51,7 +51,7 @@ checked in a group made for testing on 2026-12-27.
 
 ## Task 5: videos are sent as videos
 
-- [ ] First picture, size and length come from `im-codec`; what cannot be read goes as a file, as today.
+- [x] First picture, size and length come from `im-codec`; what cannot be read goes as a file, as today.
 
 ## Task 6: history
 
