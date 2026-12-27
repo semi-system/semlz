@@ -1,6 +1,6 @@
 use im_model::{
     Attachment, Content, ConversationId, ConversationKind, MessageKind, MessageRow, MessageState,
-    Reached,
+    ONLY_NUMBERED_HERE, Reached,
 };
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
@@ -54,6 +54,11 @@ pub(crate) fn apply(
             {
                 changed.push(message.conversation);
             }
+            continue;
+        }
+        if message.server_id.starts_with(ONLY_NUMBERED_HERE)
+            && is_known_by_sender(db, conversation, &message)?
+        {
             continue;
         }
         if has_server_id(db, conversation, &message.server_id)? {
@@ -268,6 +273,21 @@ fn fill_in(
     save_extras(db, row, message)?;
     find_latest(db, conversation)?;
     Ok(true)
+}
+
+/// Whether the message is here under the number that its sender gave it. The time narrows the search down.
+fn is_known_by_sender(
+    db: &Connection,
+    conversation: i64,
+    message: &IncomingMessage,
+) -> Result<bool, StoreError> {
+    const DAY_MS: i64 = 24 * 3600 * 1000;
+    let mut query = db.prepare_cached(
+        "SELECT 1 FROM messages WHERE conversation = ?1 AND ts_ms BETWEEN ?2 AND ?3 AND client_id = ?4",
+    )?;
+    let number = message.client_id.map(u64::cast_signed);
+    let (from, to) = (message.ts_ms - DAY_MS, message.ts_ms + DAY_MS);
+    Ok(query.exists(params![conversation, from, to, number])?)
 }
 
 fn has_server_id(db: &Connection, conversation: i64, server_id: &str) -> Result<bool, StoreError> {

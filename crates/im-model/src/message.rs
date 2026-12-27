@@ -164,6 +164,23 @@ pub struct MessageRow {
     pub styles: Vec<Style>,
 }
 
+/// Stands before the number of the sender where the server has given none, as with some messages from the
+/// phone. Such a message can be shown, but others cannot be told about it.
+pub const ONLY_NUMBERED_HERE: char = 'c';
+
+impl MessageRow {
+    /// Whether the server knows it, so that others can find it.
+    pub fn is_at_server(&self) -> bool {
+        self.id_at_server().is_some()
+    }
+
+    /// Under which the server knows it.
+    pub fn id_at_server(&self) -> Option<String> {
+        let id = self.server_id.clone();
+        id.filter(|id| !id.starts_with(ONLY_NUMBERED_HERE))
+    }
+}
+
 /// What the server said about a file that was uploaded. It takes this to send the message.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Upload {

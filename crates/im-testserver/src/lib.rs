@@ -22,6 +22,7 @@ use tokio::sync::mpsc;
 use url::Url;
 
 mod phone;
+mod releases;
 pub use phone::PhoneSays;
 
 /// Looks like a code but cannot be read.
@@ -1333,9 +1334,10 @@ fn acquaint(user: &mut User, path: &str, body: &Value) -> Option<Value> {
             }
         }
         "/api/social/friend/getprofiles/v2" => {
-            let asked = body["friend_pversion_map"][0].as_str().unwrap();
-            let id = asked.split('_').next().unwrap();
-            json!({"error_code": 0, "data": {"changed_profiles": {id: about(user, id)}}})
+            let asked = body["friend_pversion_map"].as_array().unwrap().iter();
+            let asked = asked.filter_map(|entry| entry.as_str()?.split('_').next());
+            let found = asked.map(|id| (id.to_owned(), about(user, id)));
+            json!({"error_code": 0, "data": {"changed_profiles": Value::Object(found.collect())}})
         }
         "/api/friend/recommendsv2/list" => {
             let items = user.received.iter().map(|(id, words)| {
@@ -1358,7 +1360,7 @@ fn acquaint(user: &mut User, path: &str, body: &Value) -> Option<Value> {
             let ids: Vec<String> =
                 serde_json::from_str(body["globalUids"].as_str().unwrap()).unwrap();
             let real = |id: &String| (id.clone(), json!(id.strip_prefix("noise-")));
-            json!({"error_code": 0, "data": Value::Object(ids.iter().map(real).collect())})
+            json!({"error_code": 0, "data": {"data": Value::Object(ids.iter().map(real).collect())}})
         }
         "/api/friend/group/related" => {
             let ids: Vec<String> =

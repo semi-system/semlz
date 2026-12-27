@@ -8,6 +8,7 @@
 #include "Preferences.h"
 #include "ScreenGrab.h"
 #include "RegisterTypes.h"
+#include "Updater.h"
 
 #include <QClipboard>
 #include <QDir>
@@ -1248,6 +1249,38 @@ private slots:
         QVERIFY(world.click(u"sure removeNote"_s));
         QVERIFY(world.click(u"yes removeNote"_s));
         QTRY_COMPARE(world.find(u"board"_s)->property("count").toInt(), 1);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void aNewVersionIsOfferedAndFetched()
+    {
+        World world;
+        Updater &updater = Updater::instance();
+        updater.start(world.core.get(), u"0.1.0"_s, u"-test-setup"_s, world.ownFolder.filePath(u"update"_s));
+        QSignalSpy ready(&updater, &Updater::ready);
+        QVERIFY(world.open());
+        QVERIFY(world.click(u"section-settings"_s));
+        QVERIFY(world.click(u"page about"_s));
+        QVERIFY(world.click(u"lookForUpdate"_s));
+        QTRY_COMPARE(updater.state(), Updater::Current);
+        world.core->tellFakeServer(u"publish"_s, u"0.2.0"_s);
+        QVERIFY(world.click(u"lookForUpdate"_s));
+        QTRY_COMPARE(updater.state(), Updater::Available);
+        world.picture(u"update-settings"_s);
+        QVERIFY(world.click(u"section-chats"_s));
+        QTRY_VERIFY(world.find(u"updateCard"_s));
+        world.picture(u"update"_s);
+        QVERIFY(world.click(u"laterUpdate"_s));
+        QTRY_VERIFY(!world.find(u"updateCard"_s));
+
+        updater.start(world.core.get(), u"0.1.0"_s, u"-test-setup"_s, world.ownFolder.filePath(u"update"_s));
+        world.core->tellFakeServer(u"publish"_s, u"0.3.0"_s);
+        updater.look();
+        QVERIFY(world.click(u"getUpdate"_s));
+        QTRY_COMPARE(ready.size(), 1);
+        QFile installer(ready[0][0].toString());
+        QVERIFY(installer.open(QIODevice::ReadOnly));
+        QCOMPARE(installer.readAll(), QByteArray("an installer"));
         QCOMPARE(world.warnings, QStringList());
     }
 

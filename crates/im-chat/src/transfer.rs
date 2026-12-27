@@ -7,7 +7,7 @@ use std::time::Duration;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use im_crypto::transfer::{Field, TransferKey, TransferSession, fields, pieces};
-use im_model::ErrorCode;
+use im_model::{ErrorCode, ONLY_NUMBERED_HERE};
 use im_store::IncomingMessage;
 use im_transport::{AuthorizedSession, HttpClient, Method, Service};
 use serde_json::{Map, Value, json};
@@ -142,6 +142,7 @@ impl Phone<'_> {
             let read = read.await.ok().flatten().ok_or(ErrorCode::Internal)?;
             let named = read.iter().flat_map(Told::ids).map(str::to_owned).collect();
             self.learn(&mut ids, named).await?;
+            log_kinds(&read);
             let read = understand(&read, &ids, &self.session.remote_uid);
             messages += u32::try_from(read.len()).unwrap_or(0);
             keep.send(read).map_err(|_| ErrorCode::Internal)?;
@@ -316,7 +317,7 @@ impl Phone<'_> {
             let answer = answer.await?;
             for one in some {
                 // Without an answer it stays unknown, and is not asked about again.
-                known.insert(one.clone(), id(&answer[one]).unwrap_or_default());
+                known.insert(one.clone(), id(&answer["data"][one]).unwrap_or_default());
             }
         }
         Ok(())
@@ -364,6 +365,29 @@ fn unpack(packed: &[u8]) -> Option<Vec<u8>> {
     (plain.len() as u64 <= most).then_some(plain)
 }
 
+/// What kinds of messages there are, and what they lack, but nothing of what they say.
+fn log_kinds(told: &[Told]) {
+    let mut kinds = BTreeMap::new();
+    for one in told {
+        let entry = &one.entry;
+        let lacks = |name: &'static str| if id(&entry[name]).is_none() { name } else { "" };
+        let shape = if entry["content"].is_object() {
+            "object"
+        } else {
+            "text"
+        };
+        let kind = format!(
+            "{} {shape} {}{}{}",
+            entry["msgType"].as_str().unwrap_or("none"),
+            lacks("msgId"),
+            lacks("cliMsgId"),
+            if one.sender.is_empty() { "sender" } else { "" }
+        );
+        *kinds.entry(kind).or_insert(0) += 1;
+    }
+    log::info!("{} messages told: {kinds:?}", told.len());
+}
+
 /// Records inside of `record` at that place.
 fn inner(record: &[u8], place: u64) -> impl Iterator<Item = Option<&[u8]>> {
     fields(record).filter_map(move |field| match field {
@@ -407,6 +431,13 @@ struct Told {
 }
 
 impl Told {
+    /// Of a contact card.
+    fn introduced(&self) -> Option<&str> {
+        let content = &self.entry["content"];
+        let is_card = content["action"] == "recommened.user";
+        is_card.then(|| content["params"].as_str()).flatten()
+    }
+
     /// Everyone it names.
     fn ids(&self) -> impl Iterator<Item = &str> {
         let owner = self.entry["quote"]["ownerId"].as_str();
@@ -414,6 +445,7 @@ impl Told {
         let mentions = mentions.filter_map(|mention| mention["uid"].as_str());
         [&*self.conversation, &*self.sender]
             .into_iter()
+            .chain(self.introduced())
             .chain(owner)
             .chain(mentions.filter(|id| *id != "-1"))
     }
@@ -487,19 +519,24 @@ fn read_messages(chunk: &[u8], into: &mut Vec<Told>) -> Option<()> {
 
 fn read_message(record: &[u8]) -> Option<(Value, String)> {
     let mut sender = String::new();
-    let mut entry = json!({"dName": ""});
+    // Numbers that are 0 are left out.
+    let mut entry = json!({"dName": "", "msgType": "webchat"});
     let mut content = Value::Null;
+    let mut cards = Vec::new();
     for field in fields(record) {
         match field.ok()? {
             (1, Field::Bytes(text)) => sender = String::from_utf8_lossy(text).into_owned(),
             (2, Field::Number(number)) => entry["cliMsgId"] = json!(number),
-            (4, Field::Number(number)) => entry["msgType"] = json!(type_name(number)),
+            (4, Field::Number(number)) => {
+                let kind = kind_of(number).map(|(name, _)| name.to_owned());
+                entry["msgType"] = json!(kind.unwrap_or_else(|| format!("phone {number}")));
+            }
             (5, Field::Number(number)) => entry["ts"] = json!(number),
             (6, Field::Number(number)) => entry["msgId"] = json!(number.cast_signed()),
             (7, Field::Bytes(text)) => content = json!(String::from_utf8_lossy(text)),
             (8, Field::Bytes(more)) => {
-                if let Some(attached) = inner(more, 1).next() {
-                    entry["attached"] = to_json(attached?, ATTACHED)?;
+                for card in inner(more, 1) {
+                    cards.push(to_json(card?, ATTACHED)?);
                 }
                 let mut mentions = Vec::new();
                 for mention in inner(more, 2) {
@@ -509,41 +546,72 @@ fn read_message(record: &[u8]) -> Option<(Value, String)> {
                     entry["mentions"] = Value::Array(mentions);
                 }
                 if let Some(quote) = inner(more, 4).next() {
-                    entry["quote"] = to_json(quote?, QUOTED)?;
+                    let mut quote = to_json(quote?, QUOTED)?;
+                    let kind = quote["cliMsgType"].as_u64().unwrap_or(0);
+                    quote["cliMsgType"] = json!(kind_of(kind).map_or(1, |(_, usual)| usual));
+                    entry["quote"] = quote;
                 }
             }
             _ => {}
         }
     }
-    let mut attached = entry["attached"].take();
+    if id(&entry["msgId"]).is_none_or(|id| id.starts_with('-')) {
+        // Better with the number of its sender than not at all.
+        entry["msgId"] = json!(format!("{ONLY_NUMBERED_HERE}{}", entry["cliMsgId"]));
+    }
+    if entry["msgType"] == OF_AN_OFFICE {
+        let text = |card: &Value, name: &str| card[name].as_str().unwrap_or_default().to_owned();
+        let titles: Vec<_> = cards.iter().map(|card| text(card, "title")).collect();
+        let first = cards.first().cloned().unwrap_or_default();
+        let has_page = text(&first, "href").starts_with("http");
+        entry["msgType"] = json!(if has_page { "chat.link" } else { "chat.ecard" });
+        cards = vec![json!({
+            "title": titles.join("\n"), "href": first["href"], "thumb": first["thumb"],
+            "description": first["description"],
+        })];
+    }
+    if entry["msgType"] == "chat.undo" {
+        // What was taken back stands in its own place.
+        cards = vec![json!({"globalMsgId": entry["msgId"], "cliMsgId": entry["cliMsgId"]})];
+    }
     // What stands beside a picture is in the message itself.
-    if attached.is_object() {
-        if attached["title"].as_str().is_none_or(str::is_empty) && !unfold(&content).is_object() {
-            attached["title"] = content.clone();
+    if let Some(mut card) = cards.into_iter().next() {
+        if card["title"].as_str().is_none_or(str::is_empty) && !unfold(&content).is_object() {
+            card["title"] = content.clone();
         }
-        content = attached;
+        content = card;
+    } else if entry["msgType"] == "chat.ecard" && content.is_string() {
+        content = json!({"title": content});
     }
     entry["content"] = content;
     Some((entry, sender))
 }
 
-/// See the table in docs/protocol/media.md.
-fn type_name(number: u64) -> String {
-    let name = match number {
-        1 => "webchat",
-        31 => "chat.voice",
-        32 => "chat.photo",
-        36 => "chat.sticker",
-        37 => "chat.doodle",
-        38 => "chat.recommended",
-        40 => "chat.link",
-        44 => "chat.video.msg",
-        46 => "share.file",
-        49 => "chat.gif",
-        other => return format!("type {other}"),
-    };
-    name.to_owned()
+/// The phone counts the kinds in its own way: see docs/protocol/transfer.md. Beside the usual name is the
+/// number that the server has for it where a message is quoted.
+fn kind_of(number: u64) -> Option<(&'static str, u32)> {
+    Some(match number {
+        0 => ("webchat", 1),
+        2 => ("chat.doodle", 37),
+        3 | 4 | 31 => ("chat.photo", 32),
+        6 => ("chat.voice", 31),
+        10 => ("chat.sticker", 36),
+        12 => ("chat.recommended", 38),
+        15 => (OF_AN_OFFICE, 1),
+        18 => ("chat.location.new", 1),
+        19 => ("chat.video.msg", 44),
+        20 | 21 => ("chat.ecard", 1),
+        22 => ("share.file", 46),
+        23 => ("chat.gif", 49),
+        24 | 53 => ("chat.webcontent", 1),
+        26 => ("group.poll", 1),
+        36 => ("chat.undo", 1),
+        _ => return None,
+    })
 }
+
+/// Cards of companies: several, each with a title and an address.
+const OF_AN_OFFICE: &str = "chat.list.action";
 
 /// Puts the usual ids in, and reads the messages like all others. Those whose place nobody knows are
 /// left out.
@@ -568,6 +636,9 @@ fn understand(
         });
         if let Some(owner) = entry["quote"]["ownerId"].as_str().and_then(real) {
             entry["quote"]["ownerId"] = json!(owner);
+        }
+        if let Some(person) = one.introduced().and_then(real) {
+            entry["content"]["params"] = json!(person);
         }
         for mention in entry["mentions"].as_array_mut().into_iter().flatten() {
             if let Some(uid) = mention["uid"].as_str().and_then(real) {
@@ -625,14 +696,14 @@ mod tests {
         ];
         let person = [
             text(1, "oneone/noise-anh"),
-            message("noise-me", 11, 1, "Đi đâu?", b""),
-            message("noise-anh", 12, 32, "Biển", &bytes(1, &photo.concat())),
+            message("noise-me", 11, 0, "Đi đâu?", b""),
+            message("noise-anh", 12, 3, "Biển", &bytes(1, &photo.concat())),
             message("noise-anh", 13, 99, "?", b""),
         ];
         let group = [
             text(1, "group/noise-9"),
-            message("noise-anh", 14, 1, "@Tôi @All ừ", &more.concat()),
-            message("nobody", 15, 1, "x", b""),
+            message("noise-anh", 14, 0, "@Tôi @All ừ", &more.concat()),
+            message("nobody", 15, 0, "x", b""),
         ];
         let chunk = [
             number(1, 1),
@@ -680,5 +751,60 @@ mod tests {
         // Damaged records are noticed.
         let whole = chunk.concat();
         assert!(read_messages(&whole[..whole.len() - 1], &mut Vec::new()).is_none());
+    }
+    /// One message of a person, as it would come from the server.
+    fn read_one(id: u64, kind: u64, content: &str, cards: &[&[Vec<u8>]]) -> IncomingMessage {
+        let cards: Vec<u8> = cards
+            .iter()
+            .flat_map(|card| bytes(1, &card.concat()))
+            .collect();
+        let record = message("noise-anh", id, kind, content, &cards);
+        let chunk = bytes(2, &[text(1, "oneone/noise-anh"), record].concat());
+        let mut told = Vec::new();
+        read_messages(&chunk, &mut told).unwrap();
+        let ids = [("noise-me", "1"), ("noise-anh", "2"), ("noise-vy", "3")];
+        let ids = ids.map(|(a, b)| (a.to_owned(), b.to_owned())).into();
+        understand(&told, &ids, "1").remove(0)
+    }
+
+    #[test]
+    fn the_phone_has_numbers_of_its_own_for_kinds() {
+        let title = |title: &str| text(5, title);
+        let page = |url: &str| text(6, url);
+        let sticker = [number(9, 11), number(10, 2100), text(1, "7")];
+        let read = read_one(5, 10, "", &[&sticker]);
+        assert_eq!(read.attachment.unwrap().sticker.unwrap().id, 2100);
+        let place = [text(4, r#"{"lat":21.0,"lo":"105.8"}"#), text(8, "Hà Nội")];
+        assert_eq!(read_one(5, 18, "", &[&place]).kind, MessageKind::Location);
+        let file = [
+            title("a.pdf"),
+            page("https://f.zdn.vn/a"),
+            text(4, r#"{"fileSize":"9"}"#),
+        ];
+        assert_eq!(read_one(5, 22, "", &[&file]).kind, MessageKind::File);
+        let person = [text(3, "recommened.user"), title("Vy"), text(4, "noise-vy")];
+        let card = read_one(5, 12, "", &[&person]).attachment.unwrap();
+        assert!(card.url.ends_with("#uid=3"), "{}", card.url);
+        let offers = [
+            &[title("Khuyến mãi"), page("https://shop.vn/a")][..],
+            &[title("Hàng mới")],
+        ];
+        let office = read_one(5, 15, "", &offers);
+        assert_eq!(
+            (office.kind, &*office.body),
+            (MessageKind::Link, "Khuyến mãi\nHàng mới")
+        );
+        let told = read_one(5, 20, "Vy đã vào nhóm", &[]);
+        assert_eq!(
+            (told.kind, &*told.body),
+            (MessageKind::Notice, "Vy đã vào nhóm")
+        );
+        let gone = read_one(5, 36, "", &[]);
+        assert_eq!(gone.recalls.unwrap().server_id.as_deref(), Some("5"));
+    }
+
+    #[test]
+    fn a_message_without_a_number_of_the_server_keeps_that_of_its_sender() {
+        assert_eq!(read_one(0, 0, "a", &[]).server_id, "c1");
     }
 }

@@ -161,6 +161,13 @@ mod ffi {
         full: bool,
     }
 
+    struct ReleaseItem {
+        /// Empty if there is nothing newer.
+        version: String,
+        notes: String,
+        page: String,
+    }
+
     enum HistoryStep {
         /// Nothing is being brought in.
         Idle,
@@ -638,6 +645,10 @@ mod ffi {
         fn recording_state(self: &Core) -> RecorderItem;
         fn cancel_recording(self: &Core);
         fn send_recording(self: &Core, account: &str, conversation: &str) -> u64;
+        fn look_for_update(self: &Core, current: &str) -> u64;
+        fn take_release(self: &Core, request: u64) -> ReleaseItem;
+        /// The file of the version found last whose name ends like that. `take_path` tells where it is.
+        fn fetch_update(self: &Core, ending: &str, folder: &str) -> u64;
         /// Brings in what the phone has since then. `Progress` with this request tells that `history_step`
         /// has moved on.
         fn bring_history(self: &Core, account: &str, from_ms: i64) -> u64;
@@ -1342,6 +1353,28 @@ impl Core {
         self.account_command(account, |engine, account| {
             engine.read_voice(account, local_id)
         })
+    }
+
+    fn look_for_update(&self, current: &str) -> RequestId {
+        guard(|| self.engine.look_for_update(current)).unwrap_or_default()
+    }
+
+    fn take_release(&self, request: RequestId) -> ffi::ReleaseItem {
+        let release = guard(|| self.engine.take_release(request))
+            .flatten()
+            .flatten();
+        let (version, notes, page) = release.map_or_else(Default::default, |release| {
+            (release.version, release.notes, release.page)
+        });
+        ffi::ReleaseItem {
+            version,
+            notes,
+            page,
+        }
+    }
+
+    fn fetch_update(&self, ending: &str, folder: &str) -> RequestId {
+        guard(|| self.engine.fetch_update(ending, Path::new(folder))).unwrap_or_default()
     }
 
     fn bring_history(&self, account: &str, from_ms: i64) -> RequestId {

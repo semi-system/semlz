@@ -14,6 +14,7 @@
 #include "Preferences.h"
 #include "RegisterTypes.h"
 #include "Tray.h"
+#include "Updater.h"
 
 #include <QCommandLineParser>
 #include <QDir>
@@ -21,6 +22,7 @@
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QLockFile>
+#include <QProcess>
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
 #include <QQuickWindow>
@@ -45,6 +47,19 @@ static int showNotice(QGuiApplication &app, const QString &message, const QStrin
 
 // What another start of the application says to the running one. Without a word it only wants it to be seen.
 static const QByteArray QUIT = "quit";
+
+// The last argument may have spaces, but the installer wants it without marks around it.
+static bool startInstaller(const QString &installer, const QStringList &arguments)
+{
+    QProcess process;
+    process.setProgram(installer);
+#if defined(Q_OS_WIN)
+    process.setNativeArguments(arguments.join(u' '));
+#else
+    process.setArguments(arguments);
+#endif
+    return process.startDetached();
+}
 
 // Accounts with their keys first, then whatever else is in the folder.
 static int eraseEverything(QGuiApplication &app, const QString &folder, std::unique_ptr<QLockFile> lock)
@@ -252,6 +267,25 @@ int main(int argc, char *argv[])
             messages.setConversationKey(newsKey);
             show();
         });
+    }
+
+    if (!parser.isSet(demo) && !passive) {
+        // Only what the installer has put there can be replaced by the next one.
+        const QDir place(app.applicationDirPath());
+#if defined(Q_OS_WIN)
+        const QString ending = place.exists(u"uninstall.exe"_s) ? u"-windows-x86_64-setup.exe"_s : QString();
+#else
+        const QString ending;
+#endif
+        const QString downloads = QStandardPaths::writableLocation(QStandardPaths::TempLocation) + u'/' + app.applicationName() + u"-update"_s;
+        Updater &updater = Updater::instance();
+        updater.start(core.get(), app.applicationVersion(), ending, downloads);
+        QObject::connect(&updater, &Updater::ready, &app, [&](const QString &installer) {
+            const QStringList how{u"/S"_s, u"/UPDATE"_s, u"/D="_s + QDir::toNativeSeparators(place.absolutePath())};
+            if (startInstaller(installer, how))
+                app.quit();
+        });
+        updater.keepLooking();
     }
 
     const bool startHidden = parser.isSet(hidden) && tray && tray->available() && !accounts.current().isEmpty();

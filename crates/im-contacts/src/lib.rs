@@ -19,7 +19,8 @@ pub use groups::{
     GroupAct, act as group_act, create as create_group, join, load_group, look_at_link,
 };
 pub use people::{
-    FriendAct, act as befriend, find_by_phone, groups_with, profile, requests as friend_requests,
+    FriendAct, act as befriend, find_by_phone, groups_with, names_of, profile,
+    requests as friend_requests,
 };
 
 const GROUPS_PER_REQUEST: usize = 50;

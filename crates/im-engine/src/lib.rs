@@ -39,6 +39,7 @@ pub use im_model::{
     PollOption, PollRules, Reminder, Repeat, Role,
 };
 pub use im_store::Shared;
+pub use im_update::{Release, Updates};
 pub use live::BoardAct;
 use live::{Fetched, Knock, Live, Method, Reminding};
 pub use logbook::keep_log;
@@ -61,6 +62,8 @@ pub struct EngineConfig {
     pub http: HttpClient,
     /// Where voice messages are heard and recorded.
     pub sound: Output,
+    /// Where newer versions are.
+    pub updates: Updates,
 }
 
 impl EngineConfig {
@@ -81,6 +84,7 @@ impl EngineConfig {
             profile,
             secrets,
             sound: Output::Loudspeaker,
+            updates: Updates::new(service),
         };
         (config, in_file)
     }
@@ -641,6 +645,26 @@ impl Engine {
             Fetched::Reminders(reminders) => Some(reminders),
             _ => None,
         }
+    }
+
+    /// Asks where the application comes from whether there is a newer version than this one. Collect it with
+    /// [`Self::take_release`].
+    pub fn look_for_update(&self, current: &str) -> RequestId {
+        self.command(|live, request| live.look_for_update(request, current))
+    }
+
+    /// The inner one is `None` if there is nothing newer.
+    pub fn take_release(&self, request: RequestId) -> Option<Option<Release>> {
+        match self.live()?.take_result(request)? {
+            Fetched::Release(release) => Some(release.map(|release| *release)),
+            _ => None,
+        }
+    }
+
+    /// Fetches the file of the version found last whose name ends like that, once its signature has been
+    /// checked. [`Self::take_path`] tells where it is, and [`Self::progress`] how much of it.
+    pub fn fetch_update(&self, ending: &str, folder: &Path) -> RequestId {
+        self.command(|live, request| live.fetch_update(request, ending, folder))
     }
 
     /// Brings in what the phone has since then. Someone has to agree there. `Change::Progress` with this

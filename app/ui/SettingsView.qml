@@ -392,6 +392,29 @@ Item {
                 detail: Words.of("settings.about.detail")
             }
             SettingRow {
+                title: Words.of("update.title")
+                detail: Updater.state === Updater.Looking ? Words.of("update.looking")
+                        : Updater.state === Updater.Current ? Words.of("update.current")
+                        : Updater.state === Updater.Failed ? Words.of("update.failed")
+                        : Updater.version !== "" ? Words.of("update.available", { app: Application.displayName, version: Updater.version }) : ""
+                ActionButton {
+                    objectName: "lookForUpdate"
+                    enabled: ![Updater.Looking, Updater.Fetching, Updater.Ready].includes(Updater.state)
+                    text: Words.of("update.look")
+                    onClicked: Updater.look()
+                }
+            }
+            SettingRow {
+                title: Words.of("update.daily")
+                detail: Words.of("update.dailyDetail")
+                ToggleSwitch {
+                    objectName: "lookForUpdates"
+                    checked: Preferences.lookForUpdates
+                    Accessible.name: parent.title ?? Words.of("update.daily")
+                    onToggled: Preferences.lookForUpdates = checked
+                }
+            }
+            SettingRow {
                 title: Words.of("settings.licence")
                 detail: Words.of("settings.licence.detail")
             }

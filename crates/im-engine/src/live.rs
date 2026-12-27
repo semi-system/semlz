@@ -17,6 +17,7 @@ use im_model::{
     Person, Poll, PollRules, Reminder, Repeat, StickerId, StickerPack,
 };
 use im_transport::AuthorizedSession;
+use im_update::Release;
 use tokio::runtime::{Builder, Runtime};
 use tokio::sync::watch;
 use tokio::task::spawn_blocking;
@@ -52,6 +53,8 @@ struct Shared {
     registry: Mutex<Registry>,
     accounts: Mutex<Vec<Arc<Account>>>,
     logins: Mutex<HashMap<LoginId, Login>>,
+    /// The newer version that was found last.
+    release: Mutex<Option<Release>>,
     /// Pictures and files that are on their way or wait to be collected.
     jobs: Mutex<HashMap<RequestId, Job>>,
     gates: Arc<Gates>,
@@ -118,6 +121,7 @@ pub(crate) enum Fetched {
     Person(Option<Person>),
     Requests(FriendRequests),
     Group(Box<GroupInfo>),
+    Release(Option<Box<Release>>),
     Created(ConversationId),
 }
 
@@ -188,6 +192,7 @@ impl Live {
             changing: tokio::sync::Mutex::default(),
             view,
             wanted: Mutex::default(),
+            release: Mutex::default(),
             door: Door::default(),
             player,
             recorder,
@@ -765,6 +770,26 @@ impl Live {
         });
     }
 
+    pub(crate) fn look_for_update(&self, request: RequestId, current: &str) {
+        let current = current.to_owned();
+        self.start_common_job(request, async move |shared| {
+            let release = shared.config.updates.look(&current).await?;
+            lock(&shared.release).clone_from(&release);
+            Ok(Fetched::Release(release.map(Box::new)))
+        });
+    }
+
+    pub(crate) fn fetch_update(&self, request: RequestId, ending: &str, folder: &Path) {
+        let (ending, folder) = (ending.to_owned(), folder.to_owned());
+        self.start_common_job(request, async move |shared| {
+            let release = lock(&shared.release).clone().ok_or(ErrorCode::NotFound)?;
+            let progress = |done, all| shared.progressed(request, done, all);
+            let updates = &shared.config.updates;
+            let path = updates.download(&release, &ending, &folder, progress);
+            Ok(Fetched::Path(path.await?))
+        });
+    }
+
     pub(crate) fn account(&self, account: &AccountId) -> Option<Arc<Account>> {
         self.shared.find(account)
     }
@@ -1164,6 +1189,14 @@ impl Live {
         let Some(account) = self.shared.find(account) else {
             return self.shared.done(request, Err(ErrorCode::NotFound));
         };
+        self.start_common_job(request, move |shared| run(shared, account));
+    }
+
+    /// One that belongs to no account.
+    fn start_common_job<F>(&self, request: RequestId, run: impl FnOnce(Arc<Shared>) -> F)
+    where
+        F: Future<Output = Result<Fetched, ErrorCode>> + Send + 'static,
+    {
         let cancel = CancellationToken::new();
         let job = Job {
             cancel: cancel.clone(),
@@ -1172,7 +1205,7 @@ impl Live {
         };
         lock(&self.shared.jobs).insert(request, job);
         let shared = self.shared.clone();
-        let work = run(shared.clone(), account);
+        let work = run(shared.clone());
         self.spawn(async move {
             let Some(result) = cancel.run_until_cancelled(work).await else {
                 return;

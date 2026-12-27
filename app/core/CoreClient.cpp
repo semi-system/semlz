@@ -803,6 +803,22 @@ quint64 CoreClient::readVoice(const QString &account, qint64 localId)
     return (*d->core)->read_voice(Utf8(account), localId);
 }
 
+quint64 CoreClient::lookForUpdate(const QString &current)
+{
+    return (*d->core)->look_for_update(Utf8(current));
+}
+
+NewVersion CoreClient::takeRelease(quint64 request)
+{
+    const ffi::ReleaseItem item = (*d->core)->take_release(request);
+    return {.version = toQt(item.version), .notes = toQt(item.notes), .page = toQt(item.page)};
+}
+
+quint64 CoreClient::fetchUpdate(const QString &ending, const QString &folder)
+{
+    return (*d->core)->fetch_update(Utf8(ending), Utf8(folder));
+}
+
 quint64 CoreClient::bringHistory(const QString &account, qint64 from)
 {
     return (*d->core)->bring_history(Utf8(account), from);

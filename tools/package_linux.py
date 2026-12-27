@@ -11,6 +11,7 @@ import sys
 from pathlib import Path
 
 from check_package import embedded_browsers
+from make_installer import PAGE, version
 from package_windows import LICENCE, branding
 from qt_parts import is_unused
 
@@ -54,6 +55,9 @@ def main():
     for library in {path for binary in binaries for path in libraries(binary, qt)}:
         shutil.copy2(library, folder / "lib" / library.name)
 
+    for data in (folder / "lib").glob("libicudata.so.*"):
+        subprocess.run([sys.executable, ROOT / "tools/trim_icu.py", data], check=True)
+
     (folder / "qt.conf").write_text("[Paths]\nPrefix = .\nPlugins = plugins\nQmlImports = qml\n")
     subprocess.run(["patchelf", "--set-rpath", "$ORIGIN/lib", program], check=True)
     for part in [program, *folder.rglob("*.so*")]:
@@ -65,7 +69,51 @@ def main():
     print(f"{size / 1048576:.0f} MB in {folder}")
     # An archive keeps the permission to run, which a plain folder loses on its way through CI.
     shutil.make_archive(str(output / f"{name}-linux-x86_64"), "gztar", output, name)
+    make_deb(folder, output, name, identifier)
     shutil.rmtree(folder)
+
+
+# What Debian and Ubuntu bring along. Both names of libraries that were renamed are fine.
+DEPENDS = ("libc6 (>= 2.35), libstdc++6, libasound2t64 | libasound2, libdbus-1-3, libegl1, libfontconfig1, libfreetype6, libgl1, "
+           "libglib2.0-0t64 | libglib2.0-0, libx11-xcb1, libxcb-cursor0, libxcb-icccm4, libxcb-image0, libxcb-keysyms1, "
+           "libxcb-randr0, libxcb-render-util0, libxcb-shape0, libxcb-sync1, libxcb-xfixes0, libxcb-xkb1, libxkbcommon-x11-0, "
+           "libxkbcommon0")
+
+
+def make_deb(folder, output, name, identifier):
+    """A package for Debian, Ubuntu and what comes from them."""
+    root = output / "deb"
+    home = root / "opt" / identifier
+    home.parent.mkdir(parents=True)
+    shutil.copytree(folder, home, symlinks=True)
+    (root / "usr/bin").mkdir(parents=True)
+    (root / "usr/bin" / identifier).symlink_to(f"/opt/{identifier}/{identifier}")
+    icons = root / "usr/share/icons/hicolor/256x256/apps"
+    icons.mkdir(parents=True)
+    shutil.copy2(ROOT / "packaging/icon.png", icons / f"{identifier}.png")
+    entries = root / "usr/share/applications"
+    entries.mkdir(parents=True)
+    entry = (ROOT / "packaging/linux.desktop.in").read_text(encoding="utf-8")
+    (entries / f"{identifier}.desktop").write_text(
+        entry.replace("@NAME@", name).replace("@ID@", identifier), encoding="utf-8")
+    about = root / "usr/share/doc" / identifier
+    about.mkdir(parents=True)
+    shutil.copy2(ROOT / "LICENSE", about / "copyright")
+    size = sum(path.stat().st_size for path in root.rglob("*") if path.is_file() and not path.is_symlink())
+    control = root / "DEBIAN"
+    control.mkdir()
+    (control / "control").write_text(
+        f"Package: {identifier}\nVersion: {version()}\nArchitecture: amd64\nSection: net\nPriority: optional\n"
+        f"Maintainer: {name} <noreply@{identifier}.invalid>\nHomepage: {PAGE}\nInstalled-Size: {size // 1024}\nDepends: {DEPENDS}\n"
+        "Description: An unofficial messenger for Zalo accounts\n Not affiliated with or endorsed by VNG or Zalo.\n",
+        encoding="utf-8")
+    for path in root.rglob("*"):  # Folders on other systems' disks lose these.
+        if not path.is_symlink():
+            path.chmod(0o755 if path.is_dir() or path.name == identifier or ".so" in path.name else 0o644)
+    target = output / f"{identifier}_{version()}_amd64.deb"
+    subprocess.run(["dpkg-deb", "--root-owner-group", "-Zxz", "--build", root, target], check=True, stdout=subprocess.DEVNULL)
+    shutil.rmtree(root)
+    print(f"{target.stat().st_size / 1048576:.0f} MB in {target}")
 
 
 if __name__ == "__main__":

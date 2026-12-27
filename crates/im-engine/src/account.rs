@@ -351,6 +351,13 @@ impl Account {
         im_contacts::fetch_members(&self.http, &*self.session()?, group).await
     }
 
+    pub(crate) async fn names_of(&self, people: &[String]) -> Vec<(String, String)> {
+        match self.session() {
+            Ok(session) => im_contacts::names_of(&self.http, &session, people).await,
+            Err(_) => Vec::new(),
+        }
+    }
+
     /// Messages from before, which are no news.
     pub(crate) async fn keep_old(&self, messages: Vec<IncomingMessage>) -> Result<(), ErrorCode> {
         let store = self.store().ok_or(ErrorCode::Internal)?;
@@ -1172,7 +1179,7 @@ impl Account {
     pub(crate) async fn react(&self, local_id: i64, icon: String) -> Result<(), ErrorCode> {
         let session = self.session()?;
         let (store, conversation, row) = self.message(local_id).await?;
-        let server_id = row.server_id.ok_or(ErrorCode::Rejected)?;
+        let server_id = row.id_at_server().ok_or(ErrorCode::Rejected)?;
         im_chat::send_reaction(
             &self.http,
             &session,
@@ -1203,7 +1210,8 @@ impl Account {
     pub(crate) async fn recall(&self, local_id: i64) -> Result<(), ErrorCode> {
         let session = self.session()?;
         let (store, conversation, row) = self.message(local_id).await?;
-        let (true, Some(server_id), Some(client_id)) = (row.outgoing, row.server_id, row.client_id)
+        let (true, Some(server_id), Some(client_id)) =
+            (row.outgoing, row.id_at_server(), row.client_id)
         else {
             return Err(ErrorCode::Rejected);
         };
@@ -1229,7 +1237,7 @@ impl Account {
             return Err(ErrorCode::Rejected);
         }
         // What never reached the server is only here.
-        if let Some(server_id) = row.server_id {
+        if let Some(server_id) = row.id_at_server() {
             let session = self.session()?;
             let owner = if row.outgoing {
                 &session.remote_uid
@@ -1287,7 +1295,7 @@ impl Account {
         let Ok(Some(latest)) = store.latest_incoming(id, until).await else {
             return;
         };
-        let Some(server_id) = latest.server_id.clone() else {
+        let Some(server_id) = latest.id_at_server() else {
             return;
         };
         let told = || self.told.lock().unwrap_or_else(PoisonError::into_inner);
@@ -1388,6 +1396,7 @@ fn internal(_: StoreError) -> ErrorCode {
 /// Only a message that others can find by both of its ids can be answered.
 async fn quote(store: &Store, to: &ConversationId, original: i64, me: &Me) -> Option<Quote> {
     let (conversation, row) = store.message(original).await.ok()??;
+    let server_id = row.id_at_server()?;
     if conversation != *to {
         return None;
     }
@@ -1398,7 +1407,7 @@ async fn quote(store: &Store, to: &ConversationId, original: i64, me: &Me) -> Op
     };
     Some(Quote {
         kind: row.kind,
-        server_id: row.server_id?,
+        server_id,
         client_id: row.client_id?.to_string(),
         sender_id,
         sender_name,

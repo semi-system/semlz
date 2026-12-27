@@ -16,8 +16,8 @@ pub use conversation::{Contact, ConversationId, ConversationKind, ConversationSu
 pub use error::ErrorCode;
 pub use group::{GroupInfo, GroupSetting, Member, Role};
 pub use message::{
-    Attachment, Content, END_TO_END, Mention, MessageKind, MessageRow, MessageState, Quote,
-    Reached, Reaction, StickerId, StickerPack, Style, Upload,
+    Attachment, Content, END_TO_END, Mention, MessageKind, MessageRow, MessageState,
+    ONLY_NUMBERED_HERE, Quote, Reached, Reaction, StickerId, StickerPack, Style, Upload,
 };
 pub use name::{OWN_NOTES, clean_name};
 pub use person::{FriendRequest, FriendRequests, Gender, Person};

@@ -122,6 +122,7 @@ qt_add_library(app_models STATIC
   app/models/VoicePlayer.cpp app/models/VoicePlayer.h
   app/models/VoiceRecorder.cpp app/models/VoiceRecorder.h
   app/models/SharedModel.cpp app/models/SharedModel.h
+  app/models/Updater.cpp app/models/Updater.h
   app/models/TimeText.cpp app/models/TimeText.h
   app/models/RowModel.h app/models/RowSync.h)
 target_include_directories(app_models PUBLIC app/models)
@@ -131,7 +132,7 @@ set_source_files_properties(app/ui/Theme.qml app/ui/Words.qml PROPERTIES QT_QML_
 set(qml_files)
 foreach(file ActionButton Avatar Badge BankCard ChatView Composer ContactList CutView ConversationList ConversationMenu FileCard FilmViewer FormatBar DetailsPanel HistoryCard Icon LabelsDialog LanguageButton ListTabs LockScreen PasscodeDialog NoteDialog PersonCard PollCard PollDialog IconButton Login Main MentionList MenuList
              MessageList MessageMenu MovingSticker Notice PictureGrid PictureViewer PopupMenu Question Rail RecipientDialog ReactionPill ReminderCard ReminderDialog ReminderStrip RequestList Root ScreenCutter SearchResults Segmented SendDialog SendingRing SettingRow SettingsView Skeleton StatusBanner SureButton StickerPanel TextInputField
-             RecordingBar OverlayButton Theme TickBox Toast ToggleSwitch VoiceCard Words)
+             RecordingBar OverlayButton Theme TickBox Toast ToggleSwitch UpdateCard VoiceCard Words)
   set_source_files_properties(app/ui/${file}.qml PROPERTIES QT_RESOURCE_ALIAS ${file}.qml)
   list(APPEND qml_files app/ui/${file}.qml)
 endforeach()

@@ -203,11 +203,15 @@ Rectangle {
             conversations: view.conversations
             onLabelsChosen: labelsDialog.active = true
         }
+        UpdateCard {
+            id: update
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+        }
         ConversationList {
             id: conversationList
             objectName: "conversations"
             visible: !view.atPeople && !view.finding
-            anchors { left: parent.left; right: parent.right; top: tabs.bottom; bottom: parent.bottom }
+            anchors { left: parent.left; right: parent.right; top: tabs.bottom; bottom: update.top }
             model: view.conversations
             conversations: view.conversations
             currentKey: view.messages.conversationKey

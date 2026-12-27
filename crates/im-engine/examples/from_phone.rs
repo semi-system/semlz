@@ -4,6 +4,7 @@
 //!
 //! Usage: from_phone DATA_FOLDER SERVICE_NAME DAYS SECONDS_TO_WAIT
 
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
@@ -27,7 +28,7 @@ fn main() {
     }
     let (days, seconds): (u64, u64) = (days.parse().expect("days"), seconds.parse().expect("s"));
     let (config, _) = EngineConfig::standard(Path::new(folder), service);
-    im_engine::keep_log(Path::new(folder));
+    im_engine::keep_log(&Path::new(folder).join("log.txt"));
     let engine = Engine::new(config, Arc::new(NoWaker)).expect("an engine");
     let account = engine.accounts()[0];
     let start = Instant::now();
@@ -51,7 +52,19 @@ fn main() {
             {
                 let count = engine.take_size(request);
                 println!("{result:?}, {count:?} messages");
-                println!("{} conversations", engine.conversations(&account).len());
+                let conversations = engine.conversations(&account);
+                println!("{} conversations", conversations.len());
+                let (mut kinds, mut nameless) = (BTreeMap::new(), 0);
+                for conversation in conversations.iter() {
+                    let open = engine.open_conversation(&account, &conversation.id);
+                    std::thread::sleep(Duration::from_millis(60));
+                    let _ = open;
+                    for row in engine.message_window(&account, &conversation.id).iter() {
+                        *kinds.entry(format!("{:?}", row.kind)).or_insert(0) += 1;
+                        nameless += i32::from(row.sender_name.is_empty() && !row.outgoing);
+                    }
+                }
+                println!("{kinds:?}, {nameless} without a name");
                 return;
             }
         }

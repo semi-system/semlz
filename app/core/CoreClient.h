@@ -83,6 +83,13 @@ struct Person
     bool received = false; // Of a request: by them, or else by us.
 };
 
+struct NewVersion
+{
+    QString version; // empty if there is nothing newer
+    QString notes;
+    QString page;
+};
+
 // How far the transfer from the phone has got.
 struct HistoryState
 {
@@ -494,6 +501,11 @@ public:
     // Closes the microphone and sends what was said.
     quint64 sendRecording(const QString &account, const QString &conversationKey);
     // What everyone in the conversation is reminded of. All three end with the list as it is then; works once.
+    // Whether there is a newer version of the application than this one.
+    quint64 lookForUpdate(const QString &current);
+    NewVersion takeRelease(quint64 request);
+    // The file of the version found last whose name ends like that. takePath tells where it is.
+    quint64 fetchUpdate(const QString &ending, const QString &folder);
     // Brings in what the phone has since then. `progressed` with this request tells that it has moved on.
     quint64 bringHistory(const QString &account, qint64 from);
     HistoryState historyState(const QString &account) const;
