@@ -33,6 +33,9 @@ struct LoginStatus
     bool again = false;     // the code has changed and has to be scanned once more
 };
 
+// The same order as in the engine's MessageKind.
+enum class MessageKind { Text, Unsupported, Photo, Sticker, File, Voice, Video, Gif, Link };
+
 struct ConversationRow
 {
     QString key;
@@ -41,6 +44,7 @@ struct ConversationRow
     bool previewOutgoing = false;
     QString previewSender;
     bool previewRecalled = false;
+    MessageKind previewKind = MessageKind::Text;
     qint64 timestamp = 0;
     quint32 unread = 0;
 
@@ -55,6 +59,41 @@ struct ContactRow
     bool operator==(const ContactRow &) const = default;
 };
 
+// Whatever is not text. Fields that do not apply are empty or 0.
+struct Attachment
+{
+    QString url;
+    QString thumb;
+    QString name;
+    quint64 size = 0;
+    quint32 width = 0;
+    quint32 height = 0;
+    quint32 durationMs = 0;
+    QString album; // the same for pictures that were sent together
+    quint32 albumPlace = 0;
+
+    bool operator==(const Attachment &) const = default;
+};
+
+struct Quote
+{
+    QString id; // empty if nothing is quoted
+    MessageKind kind = MessageKind::Text;
+    QString senderName;
+    QString text;
+
+    bool operator==(const Quote &) const = default;
+};
+
+struct Reaction
+{
+    QString icon; // the server's code
+    quint32 count = 0;
+    bool mine = false;
+
+    bool operator==(const Reaction &) const = default;
+};
+
 struct MessageRow
 {
     enum State { Sending, Sent, Failed, Uncertain };
@@ -65,9 +104,14 @@ struct MessageRow
     QString body;
     qint64 timestamp = 0;
     bool outgoing = false;
-    bool supported = true;
+    MessageKind kind = MessageKind::Text;
     State state = Sent;
     bool recalled = false; // then `body` is what it said, or empty if that is not known
+    bool onServer = true;    // so that others can find it
+    bool answerable = true;
+    Attachment attachment;
+    Quote quote;
+    QList<Reaction> reactions;
 
     bool operator==(const MessageRow &) const = default;
 };
@@ -110,7 +154,13 @@ public:
     quint64 loadOlder(const QString &account, const QString &conversationKey);
     quint64 loadNewer(const QString &account, const QString &conversationKey);
 
-    quint64 sendText(const QString &account, const QString &conversationKey, const QString &text);
+    // `replyTo` is the local id of the message that is answered, or 0.
+    quint64 sendText(const QString &account, const QString &conversationKey, const QString &text,
+                     qint64 replyTo = 0);
+    // An empty icon takes back all of our reactions to the message.
+    quint64 react(const QString &account, qint64 localId, const QString &icon);
+    quint64 recall(const QString &account, qint64 localId);
+    quint64 hide(const QString &account, qint64 localId);
     quint64 retrySend(const QString &account, qint64 localId);
     quint64 markRead(const QString &account, const QString &conversationKey);
 

@@ -3,7 +3,9 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use im_auth::{LoginState, PhoneLogin, Vault, login_with_password, login_with_qr, new_identity};
-use im_model::{AccountId, Contact, ConversationId, ConversationSummary, ErrorCode, MessageRow};
+use im_model::{
+    AccountId, Contact, Content, ConversationId, ConversationSummary, ErrorCode, MessageRow,
+};
 use im_transport::AuthorizedSession;
 use tokio::runtime::{Builder, Runtime};
 use tokio::sync::watch;
@@ -127,20 +129,21 @@ impl Live {
         }
     }
 
-    pub(crate) fn send_text(
+    pub(crate) fn send(
         &self,
         request: RequestId,
         account: &AccountId,
         to: &ConversationId,
-        text: String,
+        content: Content,
+        reply_to: Option<i64>,
     ) {
         let result = match self.shared.find(account) {
             None => Err(ErrorCode::NotFound),
-            Some(_) if text.trim().is_empty() => Err(ErrorCode::Rejected),
             Some(account) => account.send(Outgoing::New {
                 request,
                 to: to.clone(),
-                text,
+                content: Box::new(content),
+                reply_to,
             }),
         };
         self.shared.failed(request, result);
@@ -152,6 +155,30 @@ impl Live {
             Some(account) => account.send(Outgoing::Retry { request, local_id }),
         };
         self.shared.failed(request, result);
+    }
+
+    pub(crate) fn react(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        local_id: i64,
+        icon: String,
+    ) {
+        self.with_account(request, account, async move |_, account| {
+            account.react(local_id, icon).await
+        });
+    }
+
+    pub(crate) fn recall(&self, request: RequestId, account: &AccountId, local_id: i64) {
+        self.with_account(request, account, async move |_, account| {
+            account.recall(local_id).await
+        });
+    }
+
+    pub(crate) fn hide(&self, request: RequestId, account: &AccountId, local_id: i64) {
+        self.with_account(request, account, async move |_, account| {
+            account.hide(local_id).await
+        });
     }
 
     pub(crate) fn mark_read(&self, request: RequestId, account: &AccountId, id: &ConversationId) {
@@ -329,8 +356,9 @@ impl Shared {
         )
     }
 
+    /// Goes through the view, so that whatever the command changed there is visible first.
     fn done(&self, request: RequestId, result: Result<(), ErrorCode>) {
-        self.changes.mark(Change::CommandDone { request, result });
+        self.view.answer(request, result);
     }
 
     /// For commands that are answered elsewhere if they succeed.

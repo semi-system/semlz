@@ -20,7 +20,16 @@ Item {
         refresh: "M19.5 13a7.7 7.7 0 1 1-2-6.2L20 9M20 4.5V9h-4.5",
         out: "M14 4H5v16h9M10 12h11M17 8l4 4l-4 4",
         close: "M6 6l12 12M18 6L6 18",
-        tick: "M5 12.5l4.5 4.5L19 7.5"
+        tick: "M5 12.5l4.5 4.5L19 7.5",
+        file: "M7 3h7l5 5v11.5a1.5 1.5 0 0 1-1.5 1.5h-10.500a1.5 1.5 0 0 1-1.5-1.5v-15A1.5 1.5 0 0 1 7 3zM14 3v5h5",
+        play: "M8 5l11 7l-11 7z",
+        film: "M4 5h16v14H4zM8 5v14M16 5v14M4 9.500h4M4 14.500h4M16 9.500h4M16 14.500h4",
+        link: "M10 14a4 4 0 0 0 6 .5l3-3a4 4 0 0 0-5.700-5.700l-1.300 1.300M14 10a4 4 0 0 0-6-.5l-3 3a4 4 0 0 0 5.700 5.700l1.300-1.300",
+        reply: "M9.500 6L4 11.500L9.500 17M4 11.500h9.500a6.500 6.500 0 0 1 6.500 6.500",
+        copy: "M9 9h11v11H9zM15 9V4H4v11h5",
+        undo: "M8.500 4.500L4 9l4.500 4.500M4 9h10.500a5.500 5.500 0 0 1 0 11H9",
+        trash: "M4 7h16M9 7V4h6v3M6.500 7l1 13h9l1-13M10 11v5.500M14 11v5.500",
+        more: "M12 5.500v.1M12 12v.1M12 18.500v.1"
     })
 
     implicitWidth: size
@@ -36,7 +45,7 @@ Item {
         ShapePath {
             strokeColor: icon.color
             strokeWidth: 1.8
-            fillColor: icon.name === "send" ? icon.color : "transparent"
+            fillColor: ["send", "play"].includes(icon.name) ? icon.color : "transparent"
             capStyle: ShapePath.RoundCap
             joinStyle: ShapePath.RoundJoin
             PathSvg { path: icon.paths[icon.name] ?? "" }

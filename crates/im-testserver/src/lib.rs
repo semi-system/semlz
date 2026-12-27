@@ -71,6 +71,15 @@ struct User {
     queue: Vec<Value>,
 }
 
+impl User {
+    /// Sends a frame to every open connection.
+    fn tell(&mut self, cmd: u16, data: &Value) {
+        let frame = encode_frame(cmd, 0, &json!({"error_code": 0, "data": data}));
+        self.sockets
+            .retain(|socket| socket.send(Message::binary(frame.clone())).is_ok());
+    }
+}
+
 /// One request of a signed-in user.
 #[derive(Clone, Debug)]
 pub struct Request {
@@ -159,7 +168,21 @@ impl TestServer {
 
     /// Someone writes to the user. Returns the message's id.
     pub fn push(&self, uid: &str, from: &str, text: &str) -> String {
-        self.shared.lock().deliver(uid, from, uid, None, text)
+        self.push_other(uid, from, "webchat", json!(text))
+    }
+
+    /// Someone sends the user anything at all. Returns the message's id.
+    pub fn push_other(&self, uid: &str, from: &str, kind: &str, content: Value) -> String {
+        let entry = json!({"msgType": kind, "content": content});
+        self.shared.lock().deliver(uid, from, uid, entry)
+    }
+
+    /// Someone reacts to a message, or takes that back if `icon` is empty.
+    pub fn react(&self, uid: &str, from: &str, message: &str, icon: &str) {
+        let mut state = self.shared.lock();
+        let content = json!({"rMsg": [{"gMsgID": message.parse::<u64>().unwrap()}], "rIcon": icon,
+            "rType": if icon.is_empty() { -1 } else { 1 }});
+        state.deliver_reaction(uid, from, uid, &content.to_string());
     }
 
     /// Someone takes back a message they wrote to the user.
@@ -173,9 +196,7 @@ impl TestServer {
         });
         let user = state.users.get_mut(uid).unwrap();
         user.queue.push(event.clone());
-        let frame = encode_frame(501, 0, &json!({"error_code": 0, "data": {"msgs": [event]}}));
-        user.sockets
-            .retain(|socket| socket.send(Message::binary(frame.clone())).is_ok());
+        user.tell(501, &json!({"msgs": [event]}));
     }
 
     pub fn expire(&self, uid: &str) {
@@ -307,14 +328,7 @@ impl Shared {
 
 impl Inner {
     /// Stores a message in `owner`'s queue and sends it to their open sockets.
-    fn deliver(
-        &mut self,
-        owner: &str,
-        from: &str,
-        to: &str,
-        client_id: Option<&Value>,
-        text: &str,
-    ) -> String {
+    fn deliver(&mut self, owner: &str, from: &str, to: &str, entry: Value) -> String {
         self.next_id += 1;
         let id = (500_000 + self.next_id).to_string();
         let user = self.users.get_mut(owner).unwrap();
@@ -323,19 +337,56 @@ impl Inner {
             .iter()
             .find(|(uid, _)| uid == from)
             .map_or("", |(_, name)| name);
-        let message = json!({
-            "msgId": id, "cliMsgId": client_id.unwrap_or(&json!(self.next_id)), "uidFrom": from, "idTo": to,
-            "dName": name, "ts": 1_766_700_000_000_u64 + self.next_id, "msgType": "webchat", "content": text,
+        let mut message = json!({
+            "msgId": id, "cliMsgId": self.next_id, "uidFrom": from, "idTo": to,
+            "dName": name, "ts": 1_766_700_000_000_u64 + self.next_id,
         });
+        let fields = message.as_object_mut().unwrap();
+        fields.extend(entry.as_object().unwrap().clone());
         user.queue.push(message.clone());
-        let frame = encode_frame(
-            501,
-            0,
-            &json!({"error_code": 0, "data": {"msgs": [message]}}),
-        );
-        user.sockets
-            .retain(|socket| socket.send(Message::binary(frame.clone())).is_ok());
+        user.tell(501, &json!({"msgs": [message]}));
         id
+    }
+
+    fn deliver_reaction(&mut self, owner: &str, from: &str, to: &str, content: &str) {
+        self.next_id += 1;
+        let entry = json!({"msgId": self.next_id.to_string(), "uidFrom": from, "idTo": to,
+            "ts": 1_766_700_000_000_u64 + self.next_id, "content": content});
+        let user = self.users.get_mut(owner).unwrap();
+        user.tell(612, &json!({"reacts": [entry]}));
+    }
+
+    /// Carries out what a user asks for. `None` if there is no such request.
+    fn act(&mut self, uid: &str, path: &str, body: &Value) -> Option<Value> {
+        let to = body["toid"].as_str().unwrap_or_default().to_owned();
+        let entry = |kind: &str, content: Value| json!({"cliMsgId": body["clientId"], "msgType": kind, "content": content});
+        let entry = match path {
+            "/api/message/sms" => entry("webchat", body["message"].clone()),
+            "/api/message/quote" => {
+                let mut entry = entry("webchat", body["message"].clone());
+                entry["quote"] = json!({"globalMsgId": body["qmsgId"], "cliMsgId": body["qmsgCliId"],
+                    "ownerId": body["qmsgOwner"], "fromD": "", "msg": body["qmsg"], "cliMsgType": body["qmsgType"]});
+                entry
+            }
+            "/api/message/sticker" => entry(
+                "chat.sticker",
+                json!({"id": body["stickerId"], "catId": body["cateId"], "type": body["type"]}),
+            ),
+            "/api/message/undo" => {
+                let target =
+                    json!({"globalMsgId": body["msgId"], "cliMsgId": body["cliMsgIdUndo"]});
+                self.deliver(uid, "0", &to, entry("chat.undo", target));
+                return Some(json!({}));
+            }
+            "/api/message/reaction" => {
+                let content = body["react_list"][0]["message"].as_str()?.to_owned();
+                self.deliver_reaction(uid, "0", &to, &content);
+                return Some(json!({}));
+            }
+            "/api/message/delete" => return Some(json!({})),
+            _ => return None,
+        };
+        Some(json!({"msgId": self.deliver(uid, "0", &to, entry)}))
     }
 }
 
@@ -470,7 +521,8 @@ async fn login_info(
         &cipher,
         &json!({"error_code": 0, "data": {
             "uid": uid, "display_name": state.users[&uid].name, "send2me_id": "1000999", "zpw_enk": key_of(&uid), "zpw_ws": [socket],
-            "zpw_service_map_v3": {"profile": here, "conversation": here, "chat": here, "group": here},
+            "zpw_service_map_v3": {"profile": here, "conversation": here, "chat": here, "group": here,
+                "file": here, "sticker": here, "reaction": here},
         }}),
     )
 }
@@ -533,23 +585,21 @@ async fn service(
                     };
                     json!({"msgs": last, "groupMsgs": []})
                 }
-                "/api/message/sms" => {
-                    if let Some(code) = user.refuse {
+                path => {
+                    let (refuse, swallow) = (user.refuse, user.swallow);
+                    lose = swallow || user.drop_replies;
+                    if let Some(code) = refuse {
                         return sealed_with(&key, &json!({"error_code": code}));
                     }
-                    let swallow = user.swallow;
-                    lose = swallow || user.drop_replies;
-                    let (to, text) = (
-                        body["toid"].as_str().unwrap(),
-                        body["message"].as_str().unwrap(),
-                    );
                     if swallow {
                         json!({})
                     } else {
-                        json!({"msgId": state.deliver(&uid, "0", to, Some(&body["clientId"]), text)})
+                        match state.act(&uid, path, &body) {
+                            Some(data) => data,
+                            None => return StatusCode::NOT_FOUND.into_response(),
+                        }
                     }
                 }
-                _ => return StatusCode::NOT_FOUND.into_response(),
             };
             json!({"error_code": 0, "data": data})
         };

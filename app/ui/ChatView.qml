@@ -168,6 +168,16 @@ Rectangle {
                 canSend: composer.ready
                 onRetryChosen: localId => view.messages.retry(localId)
                 onRevealChosen: (localId, shown) => view.messages.reveal(localId, shown)
+                onReplyChosen: localId => composer.answering = view.messages.quoted(localId)
+                onReactionChosen: (localId, icon) => view.messages.react(localId, icon)
+                onCopyChosen: localId => view.messages.copy(localId)
+                onRecallChosen: localId => view.messages.recall(localId)
+                onHideChosen: localId => {
+                    hideQuestion.localId = localId;
+                    hideQuestion.active = true;
+                    hideQuestion.item.open();
+                }
+                onLinkChosen: url => Qt.openUrlExternally(url)
                 onCheckChosen: localId => {
                     checkQuestion.localId = localId;
                     checkQuestion.active = true;
@@ -195,7 +205,7 @@ Rectangle {
                 ready: !view.ended
                 placeholder: ready ? "Nhập tin nhắn tới " + view.title : "Đăng nhập lại để gửi tin"
                 onSubmitted: text => {
-                    view.messages.send(text);
+                    view.messages.send(text, composer.answering?.localId ?? 0);
                     list.jumpToNewest();
                 }
             }
@@ -224,6 +234,32 @@ Rectangle {
                     onClicked: {
                         view.messages.retry(checkQuestion.localId);
                         check.close();
+                    }
+                }
+            ]
+        }
+    }
+    Loader {
+        id: hideQuestion
+        property var localId
+        active: false
+        sourceComponent: Question {
+            id: hiding
+            title: "Xóa tin này ở phía bạn?"
+            message: "Tin sẽ mất trên máy này và các thiết bị khác của bạn. Người khác vẫn thấy tin."
+            onClosed: hideQuestion.active = false
+            buttons: [
+                ActionButton {
+                    text: "Hủy"
+                    onClicked: hiding.close()
+                },
+                ActionButton {
+                    objectName: "confirmHide"
+                    kind: "danger"
+                    text: "Xóa"
+                    onClicked: {
+                        view.messages.hide(hideQuestion.localId);
+                        hiding.close();
                     }
                 }
             ]

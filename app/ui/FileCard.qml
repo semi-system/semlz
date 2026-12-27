@@ -1,0 +1,51 @@
+import QtQuick
+
+// A file, a sound or a page inside a bubble.
+Item {
+    id: card
+
+    property string icon: "file"
+    property string title
+    property string detail
+    property real room
+
+    implicitWidth: Math.min(room, 56 + Math.max(titleText.implicitWidth, detailText.implicitWidth))
+    implicitHeight: 44
+
+    Rectangle {
+        width: 44
+        height: 44
+        radius: 9
+        color: Theme.accent
+
+        Icon {
+            anchors.centerIn: parent
+            name: card.icon
+            color: Theme.accentText
+        }
+    }
+    Column {
+        anchors { left: parent.left; leftMargin: 56; right: parent.right; verticalCenter: parent.verticalCenter }
+        spacing: 2
+
+        Text {
+            id: titleText
+            width: parent.width
+            text: card.title
+            textFormat: Text.PlainText
+            elide: Text.ElideMiddle
+            color: Theme.text
+            font { pixelSize: 15; weight: Font.DemiBold }
+        }
+        Text {
+            id: detailText
+            visible: text !== ""
+            width: parent.width
+            text: card.detail
+            textFormat: Text.PlainText
+            elide: Text.ElideRight
+            color: Theme.dim
+            font.pixelSize: 13
+        }
+    }
+}

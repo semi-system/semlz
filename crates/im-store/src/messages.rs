@@ -1,13 +1,21 @@
-use im_model::{ConversationId, ConversationKind, MessageKind, MessageRow, MessageState};
+use im_model::{Content, ConversationId, ConversationKind, MessageKind, MessageRow, MessageState};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
+use crate::content::{self, kind_from, kind_number, save_attachment, save_quote};
 use crate::conversations::{find, find_or_create};
 use crate::fold::fold;
+use crate::reactions;
 use crate::{IncomingMessage, Recalled, StoreError};
 
 const COLUMNS: &str =
     "m.id, m.server_id, m.client_id, m.sender_id, m.sender_name, m.body, m.kind, m.ts_ms,
     m.outgoing, m.state, m.recalled";
+
+/// A query for whole messages, up to where conditions follow. `source` calls them `m`.
+fn select(source: &str) -> String {
+    let (columns, joins) = (content::COLUMNS, content::JOINS);
+    format!("SELECT {COLUMNS}, {columns} FROM {source} {joins} ")
+}
 
 pub(crate) fn state_number(state: MessageState) -> i64 {
     match state {
@@ -29,6 +37,9 @@ pub(crate) fn apply(
             return Err(StoreError::InvalidMessage);
         }
         let conversation = find_or_create(db, &message.conversation)?;
+        if is_hidden(db, conversation, &message)? {
+            continue;
+        }
         if let Some(target) = &message.recalls {
             if recall(db, conversation, target, &message)?
                 && !changed.contains(&message.conversation)
@@ -61,6 +72,19 @@ pub(crate) fn apply(
         }
     }
     Ok(changed)
+}
+
+/// Whether the message, or the one it takes back, was removed here by the person.
+fn is_hidden(
+    db: &Connection,
+    conversation: i64,
+    message: &IncomingMessage,
+) -> Result<bool, StoreError> {
+    let target = message.recalls.as_ref();
+    let server_id = target.map_or(Some(&message.server_id), |target| target.server_id.as_ref());
+    let mut query =
+        db.prepare_cached("SELECT 1 FROM hidden WHERE conversation = ?1 AND server_id = ?2")?;
+    Ok(query.exists(params![conversation, server_id])?)
 }
 
 /// Marks the message as taken back and keeps what it said. Whether anything changed.
@@ -102,6 +126,8 @@ fn recall(
                 body: String::new(),
                 raw: None,
                 kind: MessageKind::Text,
+                attachment: None,
+                quote: None,
                 ..event.clone()
             };
             let row = insert(db, conversation, &gap)?;
@@ -151,11 +177,12 @@ fn fill_in(
     let row: Option<i64> = db
         .prepare_cached(
             "SELECT id FROM messages
-             WHERE conversation = ?1 AND server_id = ?2 AND recalled = 1 AND body = ''",
+             WHERE conversation = ?1 AND server_id = ?2 AND recalled = 1 AND body = '' AND kind = 0",
         )?
         .query_row(params![conversation, message.server_id], |row| row.get(0))
         .optional()?;
-    let Some(row) = row.filter(|_| !message.body.is_empty()) else {
+    let Some(row) = row.filter(|_| !message.body.is_empty() || message.kind != MessageKind::Text)
+    else {
         return Ok(false);
     };
     db.prepare_cached(
@@ -171,6 +198,7 @@ fn fill_in(
         message.sender_name,
         row
     ])?;
+    save_extras(db, row, message)?;
     find_latest(db, conversation)?;
     Ok(true)
 }
@@ -206,7 +234,8 @@ fn adopt_time(
 fn find_latest(db: &Connection, conversation: i64) -> Result<(), StoreError> {
     db.prepare_cached(
         "UPDATE conversations SET (last_message, last_ts_ms, preview) =
-             (SELECT id, ts_ms, body FROM messages WHERE conversation = ?1 ORDER BY ts_ms DESC, id DESC LIMIT 1)
+             (SELECT m.id, coalesce(m.ts_ms, 0), coalesce(m.body, '') FROM (SELECT ?1 AS c)
+              LEFT JOIN messages m ON m.conversation = c ORDER BY m.ts_ms DESC, m.id DESC LIMIT 1)
          WHERE id = ?1",
     )?
     .execute([conversation])?;
@@ -224,17 +253,25 @@ fn confirm(
     };
     let mut update = db.prepare_cached(
         "UPDATE messages SET server_id = ?1, state = ?2, ts_ms = ?3
-         WHERE conversation = ?4 AND client_id = ?5 AND outgoing = 1 AND server_id IS NULL",
+         WHERE conversation = ?4 AND client_id = ?5 AND outgoing = 1 AND server_id IS NULL RETURNING id",
     )?;
     let sent = state_number(MessageState::Sent);
-    let changed = update.execute(params![
-        message.server_id,
-        sent,
-        message.ts_ms,
-        conversation,
-        client_id.cast_signed()
-    ])?;
-    Ok(changed > 0)
+    let row = update.query_row(
+        params![
+            message.server_id,
+            sent,
+            message.ts_ms,
+            conversation,
+            client_id.cast_signed()
+        ],
+        |row| row.get(0),
+    );
+    let Some(row) = row.optional()? else {
+        return Ok(false);
+    };
+    // Addresses are only known now. Our own quote names the person better than the copy does.
+    save_attachment(db, row, message.attachment.as_ref())?;
+    Ok(true)
 }
 
 fn insert(
@@ -262,13 +299,19 @@ fn insert(
         !message.live,
     ])?;
     let row = db.last_insert_rowid();
-    if message.kind == MessageKind::Text {
+    if message.kind != MessageKind::Unsupported {
         index_text(db, row, &message.body)?;
     }
+    save_extras(db, row, message)?;
     Ok(row)
 }
 
-fn index_text(db: &Connection, row: i64, body: &str) -> Result<(), StoreError> {
+fn save_extras(db: &Connection, row: i64, message: &IncomingMessage) -> Result<(), StoreError> {
+    save_attachment(db, row, message.attachment.as_ref())?;
+    save_quote(db, row, message.quote.as_ref())
+}
+
+pub(crate) fn index_text(db: &Connection, row: i64, body: &str) -> Result<(), StoreError> {
     db.prepare_cached("INSERT INTO messages_text (rowid, body) VALUES (?1, ?2)")?
         .execute(params![row, fold(body)])?;
     Ok(())
@@ -329,7 +372,7 @@ pub(crate) fn insert_outgoing(
     db: &Connection,
     id: &ConversationId,
     client_id: u64,
-    body: &str,
+    content: &Content,
     ts_ms: i64,
 ) -> Result<i64, StoreError> {
     let conversation = find_or_create(db, id)?;
@@ -345,14 +388,16 @@ pub(crate) fn insert_outgoing(
     .execute(params![
         conversation,
         client_id.cast_signed(),
-        body,
-        kind_number(MessageKind::Text),
+        content.body,
+        kind_number(content.kind),
         ts_ms,
         state_number(MessageState::Sending),
     ])?;
     let row = db.last_insert_rowid();
-    index_text(db, row, body)?;
-    set_latest(db, conversation, row, ts_ms, body)?;
+    index_text(db, row, &content.body)?;
+    save_attachment(db, row, content.attachment.as_ref())?;
+    save_quote(db, row, content.quote.as_ref())?;
+    set_latest(db, conversation, row, ts_ms, &content.body)?;
     Ok(row)
 }
 
@@ -395,14 +440,101 @@ pub(crate) fn window(
         return Ok(Vec::new());
     };
     let (ts_ms, row) = before.unwrap_or((i64::MAX, i64::MAX));
-    let mut query = db.prepare_cached(&format!(
-        "SELECT {COLUMNS} FROM messages m WHERE m.conversation = ?1 AND (m.ts_ms, m.id) < (?2, ?3)
-         ORDER BY m.ts_ms DESC, m.id DESC LIMIT ?4"
-    ))?;
+    let mut query = db.prepare_cached(
+        &(select("messages m")
+            + "WHERE m.conversation = ?1 AND (m.ts_ms, m.id) < (?2, ?3)
+         ORDER BY m.ts_ms DESC, m.id DESC LIMIT ?4"),
+    )?;
     let rows = query.query_map(params![conversation, ts_ms, row, as_limit(limit)], read_row)?;
     let mut rows: Vec<_> = rows.collect::<Result<_, _>>()?;
     rows.reverse();
+    add_reactions(db, conversation, &mut rows)?;
     Ok(rows)
+}
+
+fn add_reactions(
+    db: &Connection,
+    conversation: i64,
+    rows: &mut [MessageRow],
+) -> Result<(), StoreError> {
+    for row in rows {
+        if let Some(server_id) = &row.server_id {
+            row.reactions = reactions::of(db, conversation, server_id)?;
+        }
+    }
+    Ok(())
+}
+
+/// One message and where it is.
+pub(crate) fn one(
+    db: &Connection,
+    row: i64,
+) -> Result<Option<(ConversationId, MessageRow)>, StoreError> {
+    let query = select("messages m") + "WHERE m.id = ?1";
+    let found = db
+        .prepare_cached(&query)?
+        .query_row([row], read_row)
+        .optional()?;
+    let Some(message) = found else {
+        return Ok(None);
+    };
+    Ok(Some((conversation_of(db, row)?, message)))
+}
+
+pub(crate) fn by_server_id(
+    db: &Connection,
+    id: &ConversationId,
+    server_id: &str,
+) -> Result<Option<MessageRow>, StoreError> {
+    let Some(conversation) = find(db, id)? else {
+        return Ok(None);
+    };
+    let query = select("messages m") + "WHERE m.conversation = ?1 AND m.server_id = ?2";
+    let mut query = db.prepare_cached(&query)?;
+    let found = query.query_row(params![conversation, server_id], read_row);
+    Ok(found.optional()?)
+}
+
+fn conversation_of(db: &Connection, row: i64) -> Result<ConversationId, StoreError> {
+    let mut query = db.prepare_cached(
+        "SELECT c.kind, c.remote_id FROM messages m JOIN conversations c ON c.id = m.conversation
+         WHERE m.id = ?1",
+    )?;
+    let id = query.query_row([row], |row| {
+        Ok(ConversationId {
+            kind: crate::conversations::kind_from(row.get(0)?),
+            remote_id: row.get(1)?,
+        })
+    })?;
+    Ok(id)
+}
+
+pub(crate) fn mark_recalled(db: &Connection, row: i64) -> Result<(), StoreError> {
+    db.prepare_cached("UPDATE messages SET recalled = 1 WHERE id = ?1")?
+        .execute([row])?;
+    Ok(())
+}
+
+/// Removes a message here for good. Returns where it was, or `None` if there is no such message.
+pub(crate) fn hide(db: &Connection, row: i64) -> Result<Option<ConversationId>, StoreError> {
+    let known: Option<(i64, Option<String>)> = db
+        .prepare_cached("SELECT conversation, server_id FROM messages WHERE id = ?1")?
+        .query_row([row], |row| Ok((row.get(0)?, row.get(1)?)))
+        .optional()?;
+    let Some((conversation, server_id)) = known else {
+        return Ok(None);
+    };
+    let id = conversation_of(db, row)?;
+    if let Some(server_id) = server_id {
+        db.prepare_cached(
+            "INSERT OR IGNORE INTO hidden (conversation, server_id) VALUES (?1, ?2)",
+        )?
+        .execute(params![conversation, server_id])?;
+    }
+    db.execute("DELETE FROM messages_text WHERE rowid = ?1", [row])?;
+    db.execute("DELETE FROM messages WHERE id = ?1", [row])?;
+    find_latest(db, conversation)?;
+    Ok(Some(id))
 }
 
 pub(crate) fn search(
@@ -410,10 +542,10 @@ pub(crate) fn search(
     expression: &str,
     limit: usize,
 ) -> Result<Vec<MessageRow>, StoreError> {
-    let mut query = db.prepare_cached(&format!(
-        "SELECT {COLUMNS} FROM messages_text t JOIN messages m ON m.id = t.rowid
-         WHERE messages_text MATCH ?1 ORDER BY m.ts_ms DESC, m.id DESC LIMIT ?2"
-    ))?;
+    let mut query = db.prepare_cached(
+        &(select("messages_text t JOIN messages m ON m.id = t.rowid")
+            + "WHERE messages_text MATCH ?1 ORDER BY m.ts_ms DESC, m.id DESC LIMIT ?2"),
+    )?;
     let rows = query.query_map(params![expression, as_limit(limit)], read_row)?;
     Ok(rows.collect::<Result<_, _>>()?)
 }
@@ -434,11 +566,10 @@ fn read_row(row: &Row<'_>) -> rusqlite::Result<MessageRow> {
         sender_id: row.get(3)?,
         sender_name: row.get(4)?,
         body: row.get(5)?,
-        kind: if row.get::<_, i64>(6)? == 0 {
-            MessageKind::Text
-        } else {
-            MessageKind::Unsupported
-        },
+        kind: kind_from(row.get(6)?),
+        attachment: content::read_attachment(row, 11)?,
+        quote: content::read_quote(row, 11)?,
+        reactions: Vec::new(),
         ts_ms: row.get(7)?,
         outgoing: row.get(8)?,
         state: match row.get::<_, i64>(9)? {
@@ -449,13 +580,6 @@ fn read_row(row: &Row<'_>) -> rusqlite::Result<MessageRow> {
         },
         recalled: row.get(10)?,
     })
-}
-
-fn kind_number(kind: MessageKind) -> i64 {
-    match kind {
-        MessageKind::Text => 0,
-        MessageKind::Unsupported => 1,
-    }
 }
 
 fn as_limit(limit: usize) -> i64 {
@@ -471,22 +595,25 @@ pub(crate) fn window_after(
     let Some(conversation) = find(db, id)? else {
         return Ok(Vec::new());
     };
-    let mut query = db.prepare_cached(&format!(
-        "SELECT {COLUMNS} FROM messages m WHERE m.conversation = ?1 AND (m.ts_ms, m.id) > (?2, ?3)
-         ORDER BY m.ts_ms, m.id LIMIT ?4"
-    ))?;
+    let mut query = db.prepare_cached(
+        &(select("messages m")
+            + "WHERE m.conversation = ?1 AND (m.ts_ms, m.id) > (?2, ?3)
+         ORDER BY m.ts_ms, m.id LIMIT ?4"),
+    )?;
     let rows = query.query_map(
         params![conversation, after.0, after.1, as_limit(limit)],
         read_row,
     )?;
-    Ok(rows.collect::<Result<_, _>>()?)
+    let mut rows: Vec<_> = rows.collect::<Result<_, _>>()?;
+    add_reactions(db, conversation, &mut rows)?;
+    Ok(rows)
 }
 
 pub(crate) fn retry(
     db: &Connection,
     row: i64,
     client_id: u64,
-) -> Result<Option<(ConversationId, String)>, StoreError> {
+) -> Result<Option<(ConversationId, Content)>, StoreError> {
     let changed = db
         .prepare_cached(
             "UPDATE messages SET client_id = ?1, state = ?2
@@ -502,18 +629,16 @@ pub(crate) fn retry(
     if changed == 0 {
         return Ok(None);
     }
-    let mut query = db.prepare_cached(
-        "SELECT c.kind, c.remote_id, m.body FROM messages m JOIN conversations c ON c.id = m.conversation
-         WHERE m.id = ?1",
-    )?;
-    let message = query.query_row([row], |row| {
-        let id = ConversationId {
-            kind: crate::conversations::kind_from(row.get(0)?),
-            remote_id: row.get(1)?,
+    let found = one(db, row)?;
+    Ok(found.map(|(id, message)| {
+        let content = Content {
+            kind: message.kind,
+            body: message.body,
+            attachment: message.attachment,
+            quote: message.quote,
         };
-        Ok((id, row.get(2)?))
-    })?;
-    Ok(Some(message))
+        (id, content)
+    }))
 }
 
 pub(crate) fn interrupt_sends(db: &Connection, in_flight: Option<u64>) -> Result<(), StoreError> {

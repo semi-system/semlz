@@ -7,10 +7,74 @@ pub enum MessageState {
     Uncertain,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum MessageKind {
+    #[default]
     Text,
     Unsupported,
+    Photo,
+    Sticker,
+    File,
+    Voice,
+    Video,
+    Gif,
+    Link,
+}
+
+/// What a message says, without who said it and when.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Content {
+    pub kind: MessageKind,
+    /// The text, the words that came with a picture, or the name of a file.
+    pub body: String,
+    pub attachment: Option<Attachment>,
+    pub quote: Option<Quote>,
+}
+
+/// Whatever is not text. Fields that do not apply are empty or 0.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Attachment {
+    pub url: String,
+    /// A small picture that stands for it.
+    pub thumb: String,
+    /// The name of a file, or the title of a page.
+    pub name: String,
+    pub size: u64,
+    pub width: u32,
+    pub height: u32,
+    pub duration_ms: u32,
+    /// Pictures that were sent together have the same one.
+    pub album: String,
+    pub album_place: u32,
+    pub sticker: Option<StickerId>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct StickerId {
+    pub id: u32,
+    pub category: u32,
+    /// The server's `type`, which has to be sent back as it came.
+    pub style: u32,
+}
+
+/// The message that is being answered.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Quote {
+    /// Of the original.
+    pub kind: MessageKind,
+    pub server_id: String,
+    pub client_id: String,
+    pub sender_id: String,
+    pub sender_name: String,
+    pub text: String,
+}
+
+/// How many people reacted with the same icon, named by the server's code for it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Reaction {
+    pub icon: String,
+    pub count: u32,
+    pub mine: bool,
 }
 
 /// One row of an open conversation.
@@ -23,6 +87,9 @@ pub struct MessageRow {
     pub sender_name: String,
     pub body: String,
     pub kind: MessageKind,
+    pub attachment: Option<Attachment>,
+    pub quote: Option<Quote>,
+    pub reactions: Vec<Reaction>,
     pub ts_ms: i64,
     pub outgoing: bool,
     pub state: MessageState,

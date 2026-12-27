@@ -51,7 +51,9 @@ fn nothing_stays_on_its_way_once_the_session_has_ended() {
         .delay_replies("1000001", Duration::from_secs(60));
     world.server.swallow_messages("1000001", true);
     for text in ["một", "hai", "ba"] {
-        let request = world.engine().send_text(&account, &with(ANH), text.into());
+        let request = world
+            .engine()
+            .send_text(&account, &with(ANH), text.into(), None);
         world.answer(request).unwrap();
     }
     wait("the first request", || {
@@ -90,12 +92,12 @@ fn a_message_typed_while_the_application_still_connects_is_shown_at_once() {
     });
     let mut request = world
         .engine()
-        .send_text(&account, &with(ANH), "quan trọng".into());
+        .send_text(&account, &with(ANH), "quan trọng".into(), None);
     // The session starts a moment after its database is open.
     while world.answer(request) == Err(ErrorCode::SessionExpired) {
         request = world
             .engine()
-            .send_text(&account, &with(ANH), "quan trọng".into());
+            .send_text(&account, &with(ANH), "quan trọng".into(), None);
     }
     assert_eq!(world.info(account).status, AccountStatus::Connecting);
     let rows = || world.engine().message_window(&account, &with(ANH));

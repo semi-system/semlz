@@ -1,3 +1,5 @@
+use crate::MessageKind;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum ConversationKind {
     Direct,
@@ -24,6 +26,8 @@ pub struct ConversationSummary {
     pub id: ConversationId,
     pub title: String,
     pub preview: String,
+    /// Tells what to show when the preview is empty, as with a picture without words.
+    pub preview_kind: MessageKind,
     /// Whether the latest message is our own, and otherwise who wrote it.
     pub preview_outgoing: bool,
     pub preview_sender: String,

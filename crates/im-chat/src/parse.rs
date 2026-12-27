@@ -2,8 +2,7 @@ use im_model::{ConversationId, ConversationKind, MessageKind};
 use im_store::{IncomingMessage, Recalled};
 use serde_json::Value;
 
-const UNSUPPORTED: &str = "Tin nhắn chưa được hỗ trợ";
-const END_TO_END: &str = "Tin nhắn mã hóa đầu cuối chưa được hỗ trợ";
+use crate::content;
 
 /// Reads `msgs` and `groupMsgs`: see "Tin đến" in docs/protocol/messages.md. Entries that make
 /// no sense are left out. `live` tells newly arrived messages from history.
@@ -42,7 +41,7 @@ fn parse(
         (ConversationKind::Direct, false) => sender.clone()?,
         _ => id(&entry["idTo"])?,
     };
-    let (message_kind, body) = content(entry);
+    let content = content::read(entry);
     Some(IncomingMessage {
         conversation: ConversationId { kind, remote_id },
         server_id,
@@ -51,9 +50,11 @@ fn parse(
             .filter(|n| *n > 0),
         sender_id: sender.unwrap_or_else(|| self_uid.to_owned()),
         sender_name: entry["dName"].as_str().unwrap_or_default().to_owned(),
-        raw: (message_kind == MessageKind::Unsupported).then(|| entry.to_string()),
-        kind: message_kind,
-        body,
+        raw: (content.kind == MessageKind::Unsupported).then(|| entry.to_string()),
+        kind: content.kind,
+        body: content.body,
+        attachment: content.attachment,
+        quote: content.quote,
         ts_ms: number(&entry["ts"])?,
         outgoing,
         live,
@@ -66,10 +67,7 @@ fn recalls(entry: &Value) -> Option<Recalled> {
     if entry["msgType"] != "chat.undo" {
         return None;
     }
-    let content = match entry["content"].as_str() {
-        Some(text) => &serde_json::from_str(text).ok()?,
-        None => &entry["content"],
-    };
+    let content = content::unfold(&entry["content"]);
     let first = |names: &[&str]| names.iter().find_map(|name| id(&content[*name]));
     let server_id = first(&["globalMsgId", "msgId", "realMsgId", "undoMsgId", "srcMsgId"]);
     let client_id = first(&["cliMsgId", "clientId"]).and_then(|id| id.parse().ok());
@@ -77,18 +75,6 @@ fn recalls(entry: &Value) -> Option<Recalled> {
         server_id,
         client_id,
     })
-}
-
-fn content(entry: &Value) -> (MessageKind, String) {
-    if number(&entry["isE2EE"]).unwrap_or(0) != 0 {
-        return (MessageKind::Unsupported, END_TO_END.into());
-    }
-    let content = &entry["content"];
-    // With a quote or a mention the text moves into `title`.
-    match content.as_str().or_else(|| content["title"].as_str()) {
-        Some(text) if entry["msgType"] == "webchat" => (MessageKind::Text, text.to_owned()),
-        _ => (MessageKind::Unsupported, UNSUPPORTED.into()),
-    }
 }
 
 /// Ids arrive as text or as numbers; zero stands for "none", or for ourselves.

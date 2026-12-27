@@ -1236,6 +1236,7 @@ dependencies = [
  "im-model",
  "im-testserver",
  "log",
+ "serde_json",
 ]
 
 [[package]]

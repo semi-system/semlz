@@ -114,6 +114,11 @@ impl Vault {
         stored.restore().map(Some)
     }
 
+    /// The key for pictures and files kept beside the database.
+    pub fn media_key(&self) -> Result<Zeroizing<[u8; 32]>, VaultError> {
+        self.derive(b"media")
+    }
+
     /// Signs out on this machine. The database and its key stay.
     pub fn forget_session(&self) -> Result<(), VaultError> {
         for name in [SESSION_FILE, TEMPORARY_FILE] {
@@ -180,6 +185,12 @@ struct Stored {
     conversation: Vec<Url>,
     chat: Vec<Url>,
     group: Vec<Url>,
+    #[serde(default)]
+    file: Vec<Url>,
+    #[serde(default)]
+    sticker: Vec<Url>,
+    #[serde(default)]
+    reaction: Vec<Url>,
 }
 
 impl From<&AuthorizedSession> for Stored {
@@ -209,6 +220,9 @@ impl From<&AuthorizedSession> for Stored {
             conversation: urls(Service::Conversation),
             chat: urls(Service::Chat),
             group: urls(Service::Group),
+            file: urls(Service::File),
+            sticker: urls(Service::Sticker),
+            reaction: urls(Service::Reaction),
         }
     }
 }
@@ -220,7 +234,15 @@ impl Stored {
             (Service::Conversation, self.conversation),
             (Service::Chat, self.chat),
             (Service::Group, self.group),
+            (Service::File, self.file),
+            (Service::Sticker, self.sticker),
+            (Service::Reaction, self.reaction),
         ];
+        // An older version did not save them all.
+        let services = services.map(|(service, urls)| match urls.is_empty() {
+            true => (service, vec![crate::info::fallback(service)]),
+            false => (service, urls),
+        });
         Ok(AuthorizedSession {
             remote_uid: self.uid,
             display_name: self.name,

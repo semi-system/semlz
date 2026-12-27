@@ -13,6 +13,12 @@ ListView {
     signal retryChosen(var localId)
     signal checkChosen(var localId)
     signal revealChosen(var localId, bool shown)
+    signal replyChosen(var localId)
+    signal reactionChosen(var localId, string icon)
+    signal copyChosen(var localId)
+    signal recallChosen(var localId)
+    signal hideChosen(var localId)
+    signal linkChosen(string url)
 
     readonly property real toOldest: contentY - originY
     readonly property real toNewest: originY + contentHeight - contentY - height
@@ -93,13 +99,35 @@ ListView {
         required property bool recalled
         required property bool revealed
         required property bool revealable
+        required property int kind
+        required property string attachmentName
+        required property string attachmentDetail
+        required property string url
+        required property string quoteName
+        required property string quoteText
+        required property var reactions
+        required property bool onServer
+        required property bool answerable
         readonly property bool hidden: recalled && !revealed
         readonly property bool settled: messageState === MessageList.Sent
         readonly property bool troubled: messageState === MessageList.Failed || messageState === MessageList.Uncertain
         readonly property real start: day ? 40 : 0
+        readonly property bool hasCard: !hidden && [MessageModel.File, MessageModel.Voice, MessageModel.Link].includes(kind)
+        readonly property real below: reactions.length > 0 ? 14 : 0
+
+        function openMenu(x, y) {
+            menu.message = {
+                localId: localId, outgoing: outgoing, onServer: onServer, answerable: answerable, recalled: recalled,
+                sending: messageState === MessageList.Sending, words: body !== "" && !hidden && supported,
+                mine: reactions.filter(reaction => reaction.mine).map(reaction => reaction.icon)
+            };
+            menu.place = mapToItem(list, x, y);
+            menu.active = false;
+            menu.active = true;
+        }
 
         width: ListView.view.width
-        height: foot.visible ? foot.y + foot.height : bubble.y + bubble.height
+        height: foot.visible ? foot.y + foot.height : bubble.y + bubble.height + below
 
         Rectangle {
             visible: row.day !== ""
@@ -143,20 +171,83 @@ ListView {
             id: bubble
 
             readonly property real room: Math.min(row.width * 0.72, 560) - 28
+            readonly property bool menuFor: menu.active && menu.message.localId === row.localId
 
             x: row.outgoing ? row.width - width - 20 : 62
             y: sender.visible ? sender.y + sender.height + 4 : row.start + (row.firstInGroup ? 10 : 3)
-            width: Math.min(bodyText.implicitWidth, room) + 28
-            height: bodyText.height + 18
+            width: Math.min(Math.max(bodyText.visible ? bodyText.implicitWidth : 0, quote.item?.implicitWidth ?? 0, card.item?.implicitWidth ?? 0), room) + 28
+            height: (card.active ? card.y + card.height : bodyText.y + bodyText.height) + 9
             radius: 16
             color: row.hidden ? "transparent" : row.outgoing ? Theme.outgoing : Theme.incoming
-            border { width: row.recalled ? 1 : 0; color: Theme.line }
+            border { width: row.recalled || menuFor ? 1 : 0; color: menuFor ? Theme.accent : Theme.line }
             opacity: row.messageState === MessageList.Sending ? 0.65 : 1
 
-            Text {
-                id: bodyText
+            Loader {
+                id: quote
+                active: row.quoteText !== "" && !row.hidden
                 x: 14
                 y: 9
+                height: active ? 44 : 0
+                sourceComponent: Item {
+                    implicitWidth: Math.min(bubble.room, 12 + Math.max(quoteName.implicitWidth, quoteText.implicitWidth))
+
+                    Rectangle {
+                        width: 3
+                        height: 36
+                        radius: 1.5
+                        color: Theme.accent
+                    }
+                    Text {
+                        id: quoteName
+                        x: 12
+                        width: bubble.width - 40
+                        text: row.quoteName || Theme.unnamed
+                        textFormat: Text.PlainText
+                        elide: Text.ElideRight
+                        color: Theme.text
+                        font { pixelSize: 13; weight: Font.DemiBold }
+                    }
+                    Text {
+                        id: quoteText
+                        x: 12
+                        y: 18
+                        width: bubble.width - 40
+                        text: row.quoteText
+                        textFormat: Text.PlainText
+                        elide: Text.ElideRight
+                        color: Theme.dim
+                        font.pixelSize: 13
+                    }
+                }
+            }
+            Loader {
+                id: card
+                active: row.hasCard
+                x: 14
+                y: 9 + quote.height + (row.kind === MessageModel.Link ? bodyText.height + 8 : 0)
+                height: active ? 44 : 0
+                sourceComponent: FileCard {
+                    icon: row.kind === MessageModel.Voice ? "play" : row.kind === MessageModel.Link ? "link" : "file"
+                    title: row.attachmentName || row.attachmentDetail
+                    detail: row.attachmentName ? row.attachmentDetail : ""
+                    room: bubble.room
+                    width: bubble.width - 28
+
+                    TapHandler {
+                        enabled: row.kind === MessageModel.Link
+                        onTapped: list.linkChosen(row.url)
+                    }
+                    HoverHandler {
+                        enabled: row.kind === MessageModel.Link
+                        cursorShape: Qt.PointingHandCursor
+                    }
+                }
+            }
+            Text {
+                id: bodyText
+                visible: text !== ""
+                x: 14
+                y: 9 + quote.height
                 width: bubble.room
                 text: row.body
                 textFormat: Text.PlainText
@@ -165,10 +256,49 @@ ListView {
                 font { pixelSize: 15; italic: !row.supported || row.hidden }
             }
         }
+        Loader {
+            active: row.reactions.length > 0
+            x: row.outgoing ? bubble.x + 10 : bubble.x + bubble.width - width - 10
+            y: bubble.y + bubble.height - 10
+            sourceComponent: ReactionPill {
+                reactions: row.reactions
+                onChosen: row.openMenu(bubble.x + bubble.width / 2, bubble.y + bubble.height)
+            }
+        }
+        HoverHandler {
+            id: over
+            enabled: !list.moving
+        }
+        TapHandler {
+            acceptedButtons: Qt.RightButton
+            onTapped: point => row.openMenu(point.position.x, point.position.y)
+        }
+        Loader {
+            active: over.hovered || bubble.menuFor
+            x: row.outgoing ? bubble.x - 38 : bubble.x + bubble.width + 8
+            y: bubble.y + (bubble.height - 30) / 2
+            sourceComponent: AbstractButton {
+                id: more
+                objectName: "more"
+                width: 30
+                height: 30
+                text: "Tùy chọn cho tin nhắn"
+                onClicked: row.openMenu(row.outgoing ? bubble.x : bubble.x + bubble.width, bubble.y + bubble.height)
+                background: Rectangle {
+                    radius: 15
+                    color: more.hovered || more.visualFocus ? Theme.hover : "transparent"
+                }
+                Icon {
+                    anchors.centerIn: parent
+                    name: "more"
+                    size: 18
+                }
+            }
+        }
         Item {
             id: foot
             visible: row.lastInGroup || !row.settled || row.recalled
-            y: bubble.y + bubble.height + 4
+            y: bubble.y + bubble.height + 4 + row.below
             width: row.width
             height: 18
 
@@ -241,6 +371,31 @@ ListView {
             }
         }
     }
+
+    // Created when asked for and gone when closed.
+    Loader {
+        id: menu
+        property var message: ({ localId: undefined })
+        property point place
+        parent: list
+        active: false
+        sourceComponent: MessageMenu {
+            id: popup
+            message: menu.message
+            ready: list.canSend
+            // Beside the message, but inside the window.
+            x: Math.max(8, Math.min(list.width - width - 8, menu.message.outgoing ? menu.place.x - width : menu.place.x))
+            y: menu.place.y + 4 + height > list.height ? Math.max(8, menu.place.y - height - 4) : menu.place.y + 4
+            visible: true
+            onClosed: menu.active = false
+            onReplyChosen: list.replyChosen(menu.message.localId)
+            onReactionChosen: icon => list.reactionChosen(menu.message.localId, icon)
+            onCopyChosen: list.copyChosen(menu.message.localId)
+            onRecallChosen: list.recallChosen(menu.message.localId)
+            onHideChosen: list.hideChosen(menu.message.localId)
+        }
+    }
+    onMovementStarted: menu.active = false
 
     AbstractButton {
         objectName: "toNewest"

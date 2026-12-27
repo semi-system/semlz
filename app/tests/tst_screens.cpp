@@ -452,6 +452,87 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void aMessageCanBeAnsweredReactedToAndRemoved()
+    {
+        World world;
+        QVERIFY(world.open());
+        world.core->tellFakeServer(u"send other"_s, u"share.file:{\"title\":\"Lịch trình Đà Lạt.pdf\",\"href\":\"https://f.zdn.vn/1\",\"params\":{\"fileSize\":880640}}"_s);
+        world.core->tellFakeServer(u"react"_s, u"/-heart"_s);
+        QTRY_COMPARE(world.messages.rowCount(), 2);
+        QTRY_VERIFY(world.find(u"reactions"_s));
+
+        // Answering: chosen from the menu, given up with Escape, chosen again and sent.
+        const auto openMenu = [&] {
+            const QQuickItem *list = world.find(u"messageList"_s);
+            const QPoint place = list->mapToScene({200, list->height() - 60}).toPoint();
+            QTest::mouseMove(&world.view, place);
+            QTest::mouseClick(&world.view, Qt::RightButton, {}, place);
+            return QTest::qWaitFor([&] { return world.find(u"menu reply"_s) != nullptr; });
+        };
+        QVERIFY(openMenu());
+        QVERIFY(!world.find(u"menu recall"_s));
+        world.picture(u"menu"_s);
+        QVERIFY(world.click(u"menu reply"_s));
+        QTRY_COMPARE(world.text(u"answering"_s), u"Trả lời Đỗ Ngọc Ánh"_s);
+        QTRY_COMPARE(world.view.focusObject(), world.find(u"input"_s));
+        world.press(Qt::Key_Escape);
+        QTRY_VERIFY(!world.find(u"answering"_s));
+        QVERIFY(openMenu());
+        QVERIFY(world.click(u"menu reply"_s));
+        QTRY_VERIFY(world.find(u"answering"_s));
+        world.insert(u"Đẹp quá, chỗ này ở đâu vậy?"_s);
+        world.press(Qt::Key_Return);
+        QTRY_COMPARE(world.messages.rowCount(), 3);
+        QCOMPARE(world.messages.index(0).data(MessageModel::QuoteTextRole), u"Tệp: Lịch trình Đà Lạt.pdf"_s);
+        QTRY_COMPARE(world.newestState(), int(MessageRow::Sent));
+        QVERIFY(!world.find(u"answering"_s));
+
+        // Our own message: a reaction, taking it back, and removing it.
+        QVERIFY(openMenu());
+        QVERIFY(world.find(u"menu recall"_s));
+        QVERIFY(world.click(u"react /-strong"_s));
+        const auto reactions = [&] { return world.messages.index(0).data(MessageModel::ReactionsRole).toList(); };
+        QTRY_COMPARE(reactions().size(), 1);
+        QVERIFY(reactions()[0].toMap()[u"mine"_s].toBool());
+        world.picture(u"rich"_s);
+        QVERIFY(openMenu());
+        QVERIFY(world.click(u"react /-strong"_s));
+        QTRY_COMPARE(reactions().size(), 0);
+        QVERIFY(openMenu());
+        QVERIFY(world.click(u"menu recall"_s));
+        QTRY_VERIFY(world.messages.index(0).data(MessageModel::RecalledRole).toBool());
+        QTRY_VERIFY(!world.find(u"messageMenu"_s));
+        const QQuickItem *list = world.find(u"messageList"_s);
+        QTest::mouseClick(&world.view, Qt::RightButton, {}, list->mapToScene({200, list->height() - 60}).toPoint());
+        QTRY_VERIFY(world.find(u"menu hide"_s));
+        QVERIFY(!world.find(u"menu reply"_s));
+        QVERIFY(world.click(u"menu hide"_s));
+        QVERIFY(world.click(u"confirmHide"_s));
+        QTRY_COMPARE(world.messages.rowCount(), 2);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void anActionTheServerRefusesIsExplained()
+    {
+        World world;
+        QVERIFY(world.open());
+        world.core->tellFakeServer(u"refuse"_s, u"1"_s);
+        world.messages.react(world.messages.index(0).data(MessageModel::LocalIdRole).toLongLong(), u"/-heart"_s);
+        QTRY_COMPARE(world.text(u"toast"_s), u"Không thả được cảm xúc. Hãy thử lại."_s);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void anAnswerIsForgottenWhenAnotherConversationIsOpened()
+    {
+        World world;
+        QVERIFY(world.open());
+        world.find(u"composer"_s)->setProperty("answering", world.messages.quoted(world.messages.index(0).data(MessageModel::LocalIdRole).toLongLong()));
+        QTRY_VERIFY(world.find(u"answering"_s));
+        world.messages.setConversationKey(u"d:1000003"_s);
+        QTRY_VERIFY(!world.find(u"answering"_s));
+        QCOMPARE(world.warnings, QStringList());
+    }
+
     void anUnclearMessageAsksBeforeSendingAgain()
     {
         World world;

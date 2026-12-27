@@ -35,6 +35,14 @@ Item {
                        : "Vẫn chưa mở được dữ liệu của tài khoản.");
         }
     }
+    Connections {
+        target: root.messages
+        function onActionFailed(action) {
+            toast.show(action === MessageModel.Recalling ? "Không thu hồi được tin này. Có thể tin đã gửi quá lâu."
+                       : action === MessageModel.Hiding ? "Không xóa được tin này. Hãy thử lại."
+                       : "Không thả được cảm xúc. Hãy thử lại.");
+        }
+    }
     Loader {
         anchors.fill: parent
         active: !root.atLogin

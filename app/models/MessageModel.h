@@ -24,7 +24,13 @@ class MessageModel : public RowModel
 public:
     enum Role { LocalIdRole = Qt::UserRole, BodyRole, SenderNameRole, TimestampRole, TimeRole,
                 OutgoingRole, StateRole, SupportedRole, FirstInGroupRole, LastInGroupRole, DayRole,
-                RecalledRole, RevealedRole, RevealableRole };
+                RecalledRole, RevealedRole, RevealableRole, KindRole, NameRole, DetailRole, UrlRole,
+                QuoteNameRole, QuoteTextRole, ReactionsRole, OnServerRole, AnswerableRole };
+    // The same order as MessageKind.
+    enum Kind { Text, Unsupported, Photo, Sticker, File, Voice, Video, Gif, Link };
+    Q_ENUM(Kind)
+    enum Action { Reacting, Recalling, Hiding };
+    Q_ENUM(Action)
 
     explicit MessageModel(CoreClient *core = nullptr, QObject *parent = nullptr);
 
@@ -37,8 +43,16 @@ public:
     void setReading(bool reading);
 
     // Spaces around the text are dropped, and nothing is sent if nothing is left.
-    Q_INVOKABLE void send(const QString &text);
+    // `replyTo` is the message that is answered, or 0.
+    Q_INVOKABLE void send(const QString &text, qint64 replyTo = 0);
     Q_INVOKABLE void retry(qint64 localId);
+    // Adds our reaction with this icon, or takes back all of ours if it is one of them.
+    Q_INVOKABLE void react(qint64 localId, const QString &icon);
+    Q_INVOKABLE void recall(qint64 localId);
+    Q_INVOKABLE void hide(qint64 localId);
+    Q_INVOKABLE void copy(qint64 localId) const;
+    // What an answer to this message shows of it: `localId`, `name` and `text`.
+    Q_INVOKABLE QVariantMap quoted(qint64 localId) const;
 
     // Names the open conversation among those of all accounts. Empty if none is open.
     Q_PROPERTY(QString draftName READ draftName NOTIFY conversationKeyChanged)
@@ -75,12 +89,16 @@ signals:
     // The text did not even get into the conversation. It has been put before the draft of the
     // conversation it belongs to; whoever shows that draft has to add it.
     void sendFailed(const QString &conversation, const QString &text);
+    void actionFailed(MessageModel::Action action);
     // Around every update of the rows, for a view that has to stay at the newest message.
     void aboutToUpdate();
     void updated();
 
 private:
     void open();
+    const MessageRow *find(qint64 localId) const;
+    bool isRevealed(const MessageRow &row) const;
+    QString textOf(const MessageRow &row) const;
     void markRead();
     // How a row looks because of its neighbours.
     struct Place
@@ -105,6 +123,7 @@ private:
         QString text;
     };
     QHash<quint64, Sending> m_sending;
+    QHash<quint64, Action> m_actions;
     QHash<QString, QString> m_drafts;
     QSet<qint64> m_revealed;
     bool m_reading = false;

@@ -1,0 +1,211 @@
+use im_model::{Attachment, Content, MessageKind, Quote, StickerId};
+use serde_json::Value;
+use url::Url;
+
+use crate::parse::{id, number};
+
+const UNSUPPORTED: &str = "Tin nhắn chưa được hỗ trợ";
+const END_TO_END: &str = "Tin nhắn mã hóa đầu cuối chưa được hỗ trợ";
+/// Used when a sticker does not name its type.
+const STICKER_STYLE: u32 = 7;
+
+/// Reads what an entry of `msgs` says: see docs/protocol/media.md.
+pub(crate) fn read(entry: &Value) -> Content {
+    let quote = quote(&entry["quote"]);
+    if number(&entry["isE2EE"]).unwrap_or(0) != 0 {
+        return Content {
+            quote,
+            ..unsupported(END_TO_END)
+        };
+    }
+    let body = &entry["content"];
+    let kind = entry["msgType"].as_str().unwrap_or_default();
+    let content = if matches!(kind, "webchat" | "chat.text") {
+        // With a quote or a mention the text moves into `title`.
+        let text = body.as_str().or_else(|| body["title"].as_str());
+        text.map(|text| Content {
+            body: text.into(),
+            ..Content::default()
+        })
+    } else {
+        rich(kind, &unfold(body))
+    };
+    Content {
+        quote,
+        ..content.unwrap_or_else(|| unsupported(UNSUPPORTED))
+    }
+}
+
+/// Reads the stored original of a message again, which an earlier version could not show.
+pub fn parse_stored(raw: &str) -> Option<Content> {
+    let content = read(&serde_json::from_str(raw).ok()?);
+    (content.kind != MessageKind::Unsupported).then_some(content)
+}
+
+fn unsupported(why: &str) -> Content {
+    Content {
+        kind: MessageKind::Unsupported,
+        body: why.into(),
+        ..Content::default()
+    }
+}
+
+/// Objects also come as text that contains them.
+pub(crate) fn unfold(value: &Value) -> Value {
+    match value.as_str() {
+        Some(text) => serde_json::from_str(text).unwrap_or_default(),
+        None => value.clone(),
+    }
+}
+
+fn rich(kind: &str, content: &Value) -> Option<Content> {
+    let params = unfold(&content["params"]);
+    let text = |name: &str| content[name].as_str().unwrap_or_default().trim().to_owned();
+    let size = |name: &str| small(&params[name]);
+    let first = |candidates: &[&Value]| candidates.iter().find_map(|value| address(value));
+    let url = first(&[
+        &content["href"],
+        &content["normalUrl"],
+        &content["hdUrl"],
+        &content["oriUrl"],
+    ]);
+    let mut attachment = Attachment {
+        thumb: first(&[&content["thumb"], &content["thumbUrl"]]).unwrap_or_default(),
+        width: size("width"),
+        height: size("height"),
+        duration_ms: size("duration"),
+        ..Attachment::default()
+    };
+    let (kind, body) = match kind {
+        "chat.photo" | "chat.doodle" => {
+            attachment.url = first(&[&params["hd"], &content["hdUrl"]]).or_else(|| url.clone())?;
+            attachment.album = id(&params["group_layout_id"]).unwrap_or_default();
+            attachment.album_place = size("id_in_group");
+            let words = [text("title"), text("description")];
+            let caption = words.into_iter().find(|words| !words.is_empty());
+            let is_file_name =
+                |words: &String| url.as_ref().is_some_and(|url| url.ends_with(&**words));
+            let caption = caption.filter(|words| !is_file_name(words));
+            (MessageKind::Photo, caption.unwrap_or_default())
+        }
+        "chat.sticker" => {
+            let sticker = StickerId {
+                id: Some(small(&content["id"])).filter(|id| *id != 0)?,
+                category: small(&content["catId"]),
+                style: Some(small(&content["type"]))
+                    .filter(|n| *n != 0)
+                    .unwrap_or(STICKER_STYLE),
+            };
+            attachment.url = sticker_url(sticker.id);
+            attachment.sticker = Some(sticker);
+            (MessageKind::Sticker, String::new())
+        }
+        "share.file" | "chat.file" => {
+            attachment.url = url?;
+            attachment.size = ["fileSize", "totalSize"]
+                .iter()
+                .find_map(|name| number(&params[*name]))
+                .map_or(0, |size| size.max(0).unsigned_abs());
+            attachment.name = file_name(&text("title"), params["fileExt"].as_str());
+            (MessageKind::File, attachment.name.clone())
+        }
+        "chat.voice" => {
+            attachment.url = address(&params["m4a"]).or(url)?;
+            (MessageKind::Voice, String::new())
+        }
+        "chat.video" | "chat.video.msg" => {
+            attachment.url = url?;
+            (MessageKind::Video, text("description"))
+        }
+        "chat.gif" => {
+            attachment.url = url?;
+            (MessageKind::Gif, String::new())
+        }
+        "chat.link" | "chat.recommended" => {
+            let action = content["action"].as_str().unwrap_or_default();
+            // The same type also carries contact cards and notices about calls.
+            if !matches!(action, "" | "recommened.link") {
+                return None;
+            }
+            attachment.url = url?;
+            let title = params["mediaTitle"].as_str().unwrap_or_default().trim();
+            attachment.name = title.to_owned();
+            let words = Some(text("title")).filter(|words| !words.is_empty());
+            (
+                MessageKind::Link,
+                words.unwrap_or_else(|| attachment.url.clone()),
+            )
+        }
+        _ => return None,
+    };
+    Some(Content {
+        kind,
+        body,
+        attachment: Some(attachment),
+        quote: None,
+    })
+}
+
+pub fn sticker_url(id: u32) -> String {
+    format!("https://zalo-api.zadn.vn/api/emoticon/sticker/webpc?eid={id}&size=130")
+}
+
+fn quote(value: &Value) -> Option<Quote> {
+    let quote = unfold(value);
+    let text = |name: &str| quote[name].as_str().unwrap_or_default().to_owned();
+    Some(Quote {
+        kind: kind_from(small(&quote["cliMsgType"])),
+        server_id: id(&quote["globalMsgId"])?,
+        client_id: id(&quote["cliMsgId"]).unwrap_or_default(),
+        sender_id: id(&quote["ownerId"]).unwrap_or_default(),
+        sender_name: text("fromD"),
+        text: text("msg"),
+    })
+}
+
+/// Only what could be opened safely counts as an address.
+fn address(value: &Value) -> Option<String> {
+    let url = Url::parse(value.as_str()?.trim()).ok()?;
+    matches!(url.scheme(), "http" | "https").then(|| url.into())
+}
+
+fn small(value: &Value) -> u32 {
+    number(value)
+        .and_then(|n| u32::try_from(n).ok())
+        .unwrap_or(0)
+}
+
+fn file_name(name: &str, extension: Option<&str>) -> String {
+    let extension = extension.unwrap_or_default().trim_start_matches('.');
+    let ending = format!(".{}", extension.to_lowercase());
+    if extension.is_empty() || name.to_lowercase().ends_with(&ending) {
+        name.to_owned()
+    } else {
+        format!("{name}.{extension}")
+    }
+}
+
+/// Numbers that stand for kinds in quotes: see "Loại tin" in docs/protocol/media.md. The first
+/// of several is the one we send.
+const KINDS: [(u32, MessageKind); 10] = [
+    (1, MessageKind::Text),
+    (31, MessageKind::Voice),
+    (32, MessageKind::Photo),
+    (37, MessageKind::Photo),
+    (36, MessageKind::Sticker),
+    (38, MessageKind::Link),
+    (40, MessageKind::Link),
+    (44, MessageKind::Video),
+    (46, MessageKind::File),
+    (49, MessageKind::Gif),
+];
+
+pub(crate) fn kind_number(kind: MessageKind) -> u32 {
+    let entry = KINDS.iter().find(|(_, other)| *other == kind);
+    entry.map_or(1, |(number, _)| *number)
+}
+
+fn kind_from(number: u32) -> MessageKind {
+    let entry = KINDS.iter().find(|(other, _)| *other == number);
+    entry.map_or(MessageKind::Text, |(_, kind)| *kind)
+}

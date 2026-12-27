@@ -22,7 +22,7 @@ fn a_message_is_visible_before_the_server_answers() {
         .answer(
             world
                 .engine()
-                .send_text(&account, &with(ANH), "Chào Ánh".into()),
+                .send_text(&account, &with(ANH), "Chào Ánh".into(), None),
         )
         .unwrap();
 
@@ -51,7 +51,7 @@ fn once_a_send_is_answered_the_message_is_in_the_window() {
     world.open(account, &with(ANH));
     for n in 1..=60 {
         let text = format!("dòng {n}");
-        let request = world.engine().send_text(&account, &with(ANH), text);
+        let request = world.engine().send_text(&account, &with(ANH), text, None);
         let answer = Change::CommandDone {
             request,
             result: Ok(()),
@@ -72,7 +72,9 @@ fn messages_arrive_in_the_order_they_were_typed() {
     let account = world.sign_in("1000001");
     let texts: Vec<_> = (0..30).map(|n| format!("dòng {n}")).collect();
     for text in &texts {
-        world.engine().send_text(&account, &with(ANH), text.clone());
+        world
+            .engine()
+            .send_text(&account, &with(ANH), text.clone(), None);
     }
     wait("all to be sent", || {
         world.server.sent_by("1000001").len() == 30
@@ -92,7 +94,11 @@ fn a_refused_message_can_be_sent_again() {
     world.open(account, &with(ANH));
     world.server.refuse_messages("1000001", Some(1));
     world
-        .answer(world.engine().send_text(&account, &with(ANH), "x".into()))
+        .answer(
+            world
+                .engine()
+                .send_text(&account, &with(ANH), "x".into(), None),
+        )
         .unwrap();
     wait("the refusal", || {
         state(&world, account, 0) == MessageState::Failed
@@ -122,7 +128,11 @@ fn an_unclear_result_is_not_resent_and_settled_by_the_echo() {
     // The server's own copy is held back as well, by cutting the connection first.
     world.server.drop_sockets("1000001");
     world
-        .answer(world.engine().send_text(&account, &with(ANH), "x".into()))
+        .answer(
+            world
+                .engine()
+                .send_text(&account, &with(ANH), "x".into(), None),
+        )
         .unwrap();
     wait("a result", || {
         state(&world, account, 0) != MessageState::Sending
@@ -143,7 +153,11 @@ fn stopping_while_sending_leaves_the_result_open() {
         .delay_replies("1000001", Duration::from_secs(30));
     world.server.drop_sockets("1000001");
     world
-        .answer(world.engine().send_text(&account, &with(ANH), "x".into()))
+        .answer(
+            world
+                .engine()
+                .send_text(&account, &with(ANH), "x".into(), None),
+        )
         .unwrap();
     world.answer(world.engine().sign_out(&account)).unwrap();
     assert_eq!(
@@ -166,7 +180,7 @@ fn blank_messages_are_refused() {
     let account = world.sign_in("1000001");
     let request = world
         .engine()
-        .send_text(&account, &with(ANH), " \n ".into());
+        .send_text(&account, &with(ANH), " \n ".into(), None);
     assert_eq!(world.answer(request), Err(ErrorCode::Rejected));
     assert!(world.engine().conversations(&account).is_empty());
 }

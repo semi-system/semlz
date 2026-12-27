@@ -28,7 +28,7 @@ fn the_log_tells_what_happened_but_no_secrets() {
         world.server.push(uid, ANH, "nội dung đến bí mật");
         world
             .engine()
-            .send_text(&account, &with(ANH), "nội dung gửi bí mật".into());
+            .send_text(&account, &with(ANH), "nội dung gửi bí mật".into(), None);
         wait("sending", || !world.server.sent_by(uid).is_empty());
         wait("both messages", || {
             world.open(account, &with(ANH)).len() == 2
