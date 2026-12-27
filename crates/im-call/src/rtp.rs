@@ -86,7 +86,25 @@ pub struct Packet<'a> {
     pub sequence: u16,
     pub timestamp: u32,
     pub source: u32,
+    /// Counts everything that the other side sends, sound and pictures alike.
+    pub counter: Option<u16>,
     pub payload: &'a [u8],
+}
+
+/// Among the parts of an extension, of which each says in one byte what it is and how long less one.
+fn counter_in(mut parts: &[u8]) -> Option<u16> {
+    while let [head, rest @ ..] = parts {
+        if *head == 0 {
+            parts = rest; // Between two of them.
+            continue;
+        }
+        let length = usize::from(head & 0x0F) + 1;
+        if head >> 4 == EXTENSION[4] >> 4 {
+            return Some(u16::from_be_bytes(*rest.first_chunk()?));
+        }
+        parts = rest.get(length..)?;
+    }
+    None
 }
 
 /// `None` if this is no such packet, or there is nothing in it.
@@ -97,9 +115,16 @@ pub fn read(packet: &[u8]) -> Option<Packet<'_>> {
         return None;
     }
     let mut rest = packet.get(HEADER + 4 * usize::from(first & 0x0F)..)?;
+    let mut counter = None;
     if first & 0x10 != 0 {
         let [_, _, high, low] = *rest.first_chunk()?;
-        rest = rest.get(4 + 4 * usize::from(u16::from_be_bytes([high, low]))..)?;
+        let end = 4 + 4 * usize::from(u16::from_be_bytes([high, low]));
+        counter = rest
+            .get(..end)?
+            .starts_with(&EXTENSION[..2])
+            .then(|| counter_in(&rest[4..end]))
+            .flatten();
+        rest = rest.get(end..)?;
     }
     if first & 0x20 != 0 {
         let padding = usize::from(*rest.last()?);
@@ -112,6 +137,7 @@ pub fn read(packet: &[u8]) -> Option<Packet<'_>> {
         sequence: u16::from_be_bytes([s0, s1]),
         timestamp: u32::from_be_bytes([t0, t1, t2, t3]),
         source: u32::from_be_bytes([a, b, c, d]),
+        counter,
         payload: rest,
     })
 }

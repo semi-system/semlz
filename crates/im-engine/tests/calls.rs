@@ -63,6 +63,7 @@ fn a_friend_is_called_and_talks() {
     let relay = world.server.relay();
     wait("sound", || relay.sounds.load(SeqCst) > 20);
     wait("a report", || relay.reports.load(SeqCst) > 0);
+    wait("arrivals", || relay.acknowledged.load(SeqCst) > 3);
     assert!(state(&world).level > 0);
     world.engine().mute_call(true);
     wait("silence", || {

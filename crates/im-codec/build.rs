@@ -6,18 +6,20 @@ use std::path::{Path, PathBuf};
 
 const LIBRARIES: [&str; 5] = ["avformat", "avcodec", "swresample", "swscale", "avutil"];
 
-const SOURCES: [&str; 5] = [
+const SOURCES: [&str; 6] = [
     "src/source.c",
     "src/sound.c",
     "src/voice.c",
     "src/film.c",
     "src/sight.c",
+    "src/coder.c",
 ];
 
 fn main() {
     let target = env::var("TARGET").expect("set by cargo");
     let variable = format!("FFMPEG_DIR_{}", target.to_uppercase().replace('-', "_"));
     println!("cargo:rerun-if-changed=src/source.h");
+    println!("cargo:rerun-if-changed=openh264");
     println!("cargo:rerun-if-env-changed={variable}");
     for source in SOURCES {
         println!("cargo:rerun-if-changed={source}");

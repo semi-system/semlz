@@ -26,6 +26,8 @@ pub struct FakeRelay {
     pub registered: AtomicU32,
     pub sounds: AtomicU32,
     pub reports: AtomicU32,
+    /// Those that tell which packets have come.
+    pub acknowledged: AtomicU32,
     pub left: AtomicU32,
     /// What the camera at the other end shows, again and again. The first of them stands by itself.
     pub camera: Mutex<Vec<Vec<u8>>>,
@@ -123,6 +125,10 @@ impl FakeRelay {
                     TOKEN,
                     "with the token of the relay"
                 );
+                if *kind == 5 && inner[1] == 205 && inner[0] & 0x1F == 15 {
+                    count(&self.acknowledged);
+                    return None;
+                }
                 count(if *kind == 3 {
                     &self.sounds
                 } else {

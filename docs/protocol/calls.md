@@ -45,6 +45,10 @@ up, and two bytes stand before each piece: `1C 80` the first, `1C 00` those betw
 
 The other side expects a sender report every few seconds; without one it shows a bad connection. It asks for lost packets with type 205, format 1.
 
+Five times a second we tell it by type 205, format 15 (transport-wide congestion control), which numbers of the extension have come and when, in the reports about the sound. A phone only sends its picture with a higher
+rate once it knows how fast the way is: without this, one sent 8 or 9 pictures a second over a way that lost nothing. **[live, 2026-12-28; that this is the reason is not confirmed yet]** To find out, it also sends packets of payload type 100, which have the numbers
+of pictures and nothing to see.
+
 `srtpMode` is 0 in everything that was seen: the sound is not encrypted on its way to the relay or there.
 
 ## Asking, ringing, answering

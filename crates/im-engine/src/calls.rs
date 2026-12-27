@@ -5,6 +5,7 @@ use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use im_call::feedback::Arrivals;
 use im_call::order::{Next, Order as Queue};
 use im_call::relay::{self, FromRelay, Parties};
 use im_call::{rtcp, rtp};
@@ -41,6 +42,7 @@ const WEAK_AFTER: Duration = Duration::from_secs(3);
 /// Of 256. One in ten is what can be heard.
 const WEAK_LOSS: u8 = 26;
 const ECHOES: u32 = 7;
+const ACKNOWLEDGE_EVERY: Duration = Duration::from_millis(200);
 /// How many packets can be asked for again: two seconds of them.
 const KEPT: usize = 100;
 /// How often a device that is missing is looked for.
@@ -589,6 +591,10 @@ impl Course {
         talk.mute(muted);
         let mut frames = every(FRAME);
         let mut reports = every(REPORT_EVERY);
+        // Tells them how fast the way is, or they send their picture as if it were slow.
+        let mut arrivals = Arrivals::default();
+        let mut acknowledges = every(ACKNOWLEDGE_EVERY);
+        let begun = Instant::now();
         let mut pings = every(PING_EVERY);
         let mut heard = Instant::now();
         let mut looks = every(LOOK_EVERY);
@@ -647,7 +653,19 @@ impl Course {
                         lines.sounds, lines.reports, lines.again, lines.lost, lines.queue.delay_ms(), sight.pictures, sight.wholes_asked, way.unknown
                     );
                 }
+                _ = acknowledges.tick() => {
+                    let them = lines.received.source().unwrap_or(0);
+                    while let Some(report) = arrivals.report(lines.sender.source(), them) {
+                        way.send(relay::report, &report).await;
+                    }
+                }
                 packet = way.receive() => {
+                    if let Received::Media(packet) = &packet
+                        && let Some(counter) = rtp::read(packet).and_then(|packet| packet.counter)
+                    {
+                        let now = u64::try_from(begun.elapsed().as_micros()).unwrap_or(0);
+                        arrivals.note(counter, now);
+                    }
                     let was_sound = match packet {
                         Received::Media(packet) if sight.take(&packet) => false,
                         Received::Media(packet) => lines.take(&packet),

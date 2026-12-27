@@ -9,6 +9,7 @@ eval "$(bash tools/build_openssl.sh)"
 eval "$(bash tools/build_ffmpeg.sh)"
 eval "$(bash tools/build_voice.sh)"
 eval "$(bash tools/build_ocr.sh)"
+eval "$(python3 tools/fetch_openh264.py)"
 logs=$(mktemp -d)
 trap 'rm -rf "$logs"' EXIT
 

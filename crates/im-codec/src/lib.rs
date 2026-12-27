@@ -1,6 +1,7 @@
 //! Films, and sound: from the bytes of a voice message to the loudspeaker, and from the microphone to such bytes.
 //! FFmpeg does the decoding and encoding. Calls have two libraries of their own, see `speech`.
 
+mod coder;
 mod film;
 mod player;
 mod recorder;
@@ -10,6 +11,7 @@ mod sound;
 mod speech;
 mod talk;
 
+pub use coder::{CodedPicture, NotCoded, OpenH264, Pace, PictureCoder, i420_size};
 pub use film::{Film, FilmFacts, FilmPicture, FilmState};
 pub use player::{Output, Player, PlayerState, Unavailable};
 pub use recorder::{NotEncoded, Recorder, RecorderState, Recording, has_microphone};
