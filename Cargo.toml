@@ -46,6 +46,8 @@ image = { version = "0.25", default-features = false, features = ["gif", "jpeg",
 log = { version = "0.4", features = ["std"] }
 keyring = { version = "3", default-features = false, features = ["apple-native", "windows-native", "async-secret-service", "async-io", "crypto-rust"] }
 md-5 = "0.10"
+lzma-rust2 = { version = "0.27", default-features = false, features = ["optimization", "std", "xz"] }
+rsa = { version = "0.10", features = ["pkcs1v15"] }
 qrcodegen = "1.8"
 ruzstd = "0.8"
 rqrr = { version = "0.9", default-features = false }
