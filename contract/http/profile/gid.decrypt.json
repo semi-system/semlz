@@ -1,6 +1,6 @@
 {
   "what": "Turns ids that the phone uses back into the usual ones",
-  "seen": null,
+  "seen": "2026-12-27",
   "request": {
     "service": "profile",
     "method": "GET",
@@ -10,10 +10,12 @@
     }
   },
   "response": {
-    "<text 32>": "1000000000000000012"
+    "data": {
+      "<text 32>": "1000000000000000012"
+    }
   },
   "notes": [
-    "The request is what Semlz sends to the fake server; there is no real answer yet.",
+    "The answer has another `data` inside.",
     "Up to 50 at a time."
   ]
 }

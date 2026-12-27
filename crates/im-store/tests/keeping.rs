@@ -1,0 +1,149 @@
+//! Conversations that are hidden, and messages that go away by themselves.
+
+mod common;
+
+use common::{direct, echo, fixture, message, text};
+use im_model::{Arrangement, ConversationId, Hidden};
+use im_store::{IncomingMessage, Store};
+
+const DAY_MS: i64 = 24 * 3600 * 1000;
+/// Far from now, so that nothing ends while a test runs.
+const LATER_MS: i64 = 4_000_000_000_000;
+
+fn hiding(conversations: Vec<ConversationId>, pin: &str) -> Arrangement {
+    Arrangement {
+        hidden: Some(Hidden {
+            pin: pin.into(),
+            conversations,
+        }),
+        ..Arrangement::default()
+    }
+}
+
+fn living(id: &ConversationId, lifetime_ms: i64) -> Arrangement {
+    Arrangement {
+        lifetimes: Some(vec![(id.clone(), lifetime_ms)]),
+        ..Arrangement::default()
+    }
+}
+
+fn for_a_day(message: IncomingMessage) -> IncomingMessage {
+    IncomingMessage {
+        lifetime_ms: DAY_MS,
+        ..message
+    }
+}
+
+async fn words(store: &Store, id: &ConversationId) -> Vec<String> {
+    let rows = store.window(id, None, 50).await.unwrap();
+    rows.into_iter().map(|row| row.body).collect()
+}
+
+#[tokio::test]
+async fn what_is_hidden_is_only_found_by_those_who_look_inside() {
+    let f = fixture();
+    let (a, b) = (direct("7"), direct("8"));
+    let news = vec![message(&a, "1", 1, "kín"), message(&b, "2", 2, "kín")];
+    f.store.apply(news, None).await.unwrap();
+    f.store
+        .arrange(hiding(vec![a.clone()], "digest"))
+        .await
+        .unwrap();
+    let list = f.store.conversations().await.unwrap();
+    let hidden: Vec<_> = list.iter().map(|c| (&c.id, c.hidden)).collect();
+    assert_eq!(hidden, [(&b, false), (&a, true)]);
+    assert_eq!(f.store.hidden_pin().await.unwrap(), "digest");
+
+    let everywhere = f.store.search("kin", None, 10).await.unwrap();
+    assert_eq!(
+        everywhere.iter().map(|(id, _)| id).collect::<Vec<_>>(),
+        [&b]
+    );
+    let inside = f.store.search("kin", Some(&a), 10).await.unwrap();
+    assert_eq!(inside.len(), 1);
+
+    f.store.arrange(Arrangement::default()).await.unwrap();
+    assert!(f.store.conversations().await.unwrap()[1].hidden);
+    f.store.arrange(hiding(vec![], "")).await.unwrap();
+    assert!(!f.store.conversations().await.unwrap()[1].hidden);
+    assert_eq!(f.store.hidden_pin().await.unwrap(), "");
+}
+
+#[tokio::test]
+async fn a_message_with_a_lifetime_goes_when_it_is_over() {
+    let f = fixture();
+    let a = direct("7");
+    let news = vec![
+        message(&a, "1", LATER_MS, "ở lại"),
+        for_a_day(message(&a, "2", LATER_MS + 1, "đi")),
+    ];
+    f.store.apply(news.clone(), None).await.unwrap();
+    let rows = f.store.window(&a, None, 50).await.unwrap();
+    let ends: Vec<_> = rows.iter().map(|row| row.expires_ms).collect();
+    let end = LATER_MS + 1 + DAY_MS;
+    assert_eq!(ends, [0, end]);
+    assert_eq!(f.store.next_expiry().await.unwrap(), Some(end));
+
+    assert!(f.store.expire(end - 1).await.unwrap().is_empty());
+    assert_eq!(f.store.expire(end).await.unwrap(), std::slice::from_ref(&a));
+    assert_eq!(words(&f.store, &a).await, ["ở lại"]);
+    let summary = f.store.conversations().await.unwrap().remove(0);
+    assert_eq!((&*summary.preview, summary.unread), ("ở lại", 1));
+    assert!(f.store.search("di", None, 10).await.unwrap().is_empty());
+    assert_eq!(f.store.next_expiry().await.unwrap(), None);
+}
+
+#[tokio::test]
+async fn what_is_already_over_does_not_come_back() {
+    let f = fixture();
+    let a = direct("7");
+    let old = for_a_day(message(&a, "1", 1_000, "đã hết"));
+    let changed = f.store.apply(vec![old], None).await.unwrap();
+    assert!(changed.is_empty());
+    assert!(words(&f.store, &a).await.is_empty());
+}
+
+#[tokio::test]
+async fn our_own_messages_live_as_long_as_the_conversation_says() {
+    let f = fixture();
+    let a = direct("7");
+    let send = async |client_id, body: &str| {
+        let content = text(body);
+        let row = f.store.insert_outgoing(&a, client_id, &content, LATER_MS);
+        let (_, row) = f.store.message(row.await.unwrap()).await.unwrap().unwrap();
+        row
+    };
+    assert_eq!(send(1, "trước").await.expires_ms, 0);
+    f.store.arrange(living(&a, DAY_MS)).await.unwrap();
+    let list = f.store.conversations().await.unwrap();
+    assert_eq!(list[0].lifetime_ms, DAY_MS);
+    let sent = send(2, "sau").await;
+    assert_eq!(sent.expires_ms, sent.ts_ms + DAY_MS);
+
+    // The server's copy knows the time better.
+    let copy = IncomingMessage {
+        ts_ms: LATER_MS + 500,
+        ..for_a_day(echo(&a, "9", 2, "sau"))
+    };
+    f.store.apply(vec![copy], None).await.unwrap();
+    let rows = f.store.window(&a, None, 50).await.unwrap();
+    assert_eq!(rows[1].expires_ms, LATER_MS + 500 + DAY_MS);
+
+    f.store.arrange(living(&direct("8"), DAY_MS)).await.unwrap();
+    assert_eq!(f.store.conversations().await.unwrap()[0].lifetime_ms, 0);
+}
+
+#[tokio::test]
+async fn an_older_database_learns_about_both() {
+    let f = fixture();
+    let a = direct("7");
+    let news = vec![message(&a, "1", 1, "cũ")];
+    f.store.apply(news, None).await.unwrap();
+    f.store.close().await.unwrap();
+    let path = f.folder.path().join("store.db");
+    im_store::testing::back_to_version_8(&path, &f.key);
+    let store = Store::open(&path, &f.key).unwrap();
+    let summary = store.conversations().await.unwrap().remove(0);
+    assert_eq!((summary.hidden, summary.lifetime_ms), (false, 0));
+    assert_eq!(store.hidden_pin().await.unwrap(), "");
+}

@@ -304,7 +304,9 @@ QList<ConversationRow> CoreClient::conversations(const QString &account) const
                      .marked = item.marked,
                      .pinned = item.pinned,
                      .mutedUntil = item.muted_until_ms,
-                     .label = item.label});
+                     .label = item.label,
+                     .hidden = item.hidden,
+                     .lifetime = item.lifetime_ms});
     }
     return rows;
 }
@@ -527,6 +529,31 @@ quint64 CoreClient::setMarked(const QString &account, const QString &conversatio
     return (*d->core)->set_marked(Utf8(account), Utf8(conversationKey), marked);
 }
 
+quint64 CoreClient::setHidden(const QString &account, const QString &conversationKey, bool hidden)
+{
+    return (*d->core)->set_hidden(Utf8(account), Utf8(conversationKey), hidden);
+}
+
+quint64 CoreClient::setHiddenPin(const QString &account, const QString &old, const QString &fresh)
+{
+    return (*d->core)->set_hidden_pin(Utf8(account), Utf8(old), Utf8(fresh));
+}
+
+bool CoreClient::hasHiddenPin(const QString &account) const
+{
+    return (*d->core)->has_hidden_pin(Utf8(account));
+}
+
+bool CoreClient::opensHidden(const QString &account, const QString &digits) const
+{
+    return (*d->core)->opens_hidden(Utf8(account), Utf8(digits));
+}
+
+quint64 CoreClient::setLifetime(const QString &account, const QString &conversationKey, qint64 lifetime)
+{
+    return (*d->core)->set_lifetime(Utf8(account), Utf8(conversationKey), lifetime);
+}
+
 quint64 CoreClient::clearConversation(const QString &account, const QString &conversationKey)
 {
     return (*d->core)->clear_conversation(Utf8(account), Utf8(conversationKey));
@@ -613,6 +640,53 @@ quint64 CoreClient::findPerson(const QString &account, const QString &phone)
 quint64 CoreClient::loadPerson(const QString &account, const QString &id)
 {
     return (*d->core)->load_person(Utf8(account), Utf8(id));
+}
+
+quint64 CoreClient::loadQuickMessages(const QString &account)
+{
+    return (*d->core)->load_quick_messages(Utf8(account));
+}
+
+quint64 CoreClient::saveQuickMessage(const QString &account, const QuickMessage &message)
+{
+    return (*d->core)->save_quick_message(Utf8(account), message.id, Utf8(message.keyword), Utf8(message.text));
+}
+
+quint64 CoreClient::removeQuickMessage(const QString &account, qint64 id)
+{
+    return (*d->core)->remove_quick_message(Utf8(account), id);
+}
+
+QList<QuickMessage> CoreClient::takeQuickMessages(quint64 request)
+{
+    QList<QuickMessage> messages;
+    for (const ffi::QuickItem &item : (*d->core)->take_quick_messages(request))
+        messages.append({.id = item.id, .keyword = toQt(item.keyword), .text = toQt(item.text)});
+    return messages;
+}
+
+quint64 CoreClient::loadMe(const QString &account)
+{
+    return (*d->core)->load_me(Utf8(account));
+}
+
+quint64 CoreClient::changeWhoIAm(const QString &account, const QString &name, const QString &birthday, Person::Gender gender)
+{
+    return (*d->core)->change_who_i_am(Utf8(account), Utf8(name), Utf8(birthday),
+                                       gender == Person::Male     ? ffi::Gender::Male
+                                       : gender == Person::Female ? ffi::Gender::Female
+                                                                  : ffi::Gender::Unknown);
+}
+
+quint64 CoreClient::changeAboutMe(const QString &account, const QString &words)
+{
+    return (*d->core)->change_about_me(Utf8(account), Utf8(words));
+}
+
+quint64 CoreClient::changeMyPicture(const QString &account, const QByteArray &jpeg, int side)
+{
+    const rust::Slice<const uint8_t> bytes(reinterpret_cast<const uint8_t *>(jpeg.constData()), size_t(jpeg.size()));
+    return (*d->core)->change_my_picture(Utf8(account), bytes, uint32_t(side));
 }
 
 Person CoreClient::takePerson(quint64 request)
@@ -801,6 +875,22 @@ quint64 CoreClient::sendRecording(const QString &account, const QString &convers
 quint64 CoreClient::readVoice(const QString &account, qint64 localId)
 {
     return (*d->core)->read_voice(Utf8(account), localId);
+}
+
+quint64 CoreClient::lookForUpdate(const QString &current)
+{
+    return (*d->core)->look_for_update(Utf8(current));
+}
+
+NewVersion CoreClient::takeRelease(quint64 request)
+{
+    const ffi::ReleaseItem item = (*d->core)->take_release(request);
+    return {.version = toQt(item.version), .notes = toQt(item.notes), .page = toQt(item.page)};
+}
+
+quint64 CoreClient::fetchUpdate(const QString &ending, const QString &folder)
+{
+    return (*d->core)->fetch_update(Utf8(ending), Utf8(folder));
 }
 
 quint64 CoreClient::bringHistory(const QString &account, qint64 from)

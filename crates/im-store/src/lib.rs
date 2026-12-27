@@ -19,8 +19,9 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use im_model::{
-    Attachment, Contact, Content, ConversationId, ConversationKind, ConversationSummary, Label,
-    Mention, MessageKind, MessageRow, MessageState, Quote, StickerId, Style,
+    Arrangement, Attachment, Contact, Content, ConversationId, ConversationKind,
+    ConversationSummary, Label, Mention, MessageKind, MessageRow, MessageState, Quote, StickerId,
+    Style,
 };
 use rusqlite::{Connection, ErrorCode};
 
@@ -55,6 +56,8 @@ pub struct IncomingMessage {
     pub live: bool,
     /// Not a message, but the wish to take one back.
     pub recalls: Option<Recalled>,
+    /// After which it goes away by itself, or 0.
+    pub lifetime_ms: i64,
 }
 
 /// Names a message in one or both of the usual ways.
@@ -416,29 +419,50 @@ impl Store {
     }
 
     /// How the conversations are arranged. What is `None` stays as it is.
-    pub async fn arrange(
-        &self,
-        pinned: Option<Vec<ConversationId>>,
-        muted: Option<Vec<(ConversationId, i64)>>,
-        labels: Option<Vec<(Label, Vec<ConversationId>)>>,
-        marked: Option<Vec<ConversationId>>,
-    ) -> Result<(), StoreError> {
+    pub async fn arrange(&self, news: Arrangement) -> Result<(), StoreError> {
         self.write(move |db| {
             let transaction = db.transaction()?;
-            if let Some(pinned) = pinned {
+            if let Some(pinned) = news.pinned {
                 conversations::set_pinned(&transaction, &pinned)?;
             }
-            if let Some(muted) = muted {
+            if let Some(muted) = news.muted {
                 conversations::set_muted(&transaction, &muted)?;
             }
-            if let Some(labels) = labels {
+            if let Some(labels) = news.labels {
                 conversations::set_labels(&transaction, &labels)?;
             }
-            if let Some(marked) = marked {
+            if let Some(marked) = news.marked {
                 conversations::set_marked(&transaction, &marked)?;
+            }
+            if let Some(hidden) = news.hidden {
+                conversations::set_hidden(&transaction, &hidden)?;
+            }
+            if let Some(lifetimes) = news.lifetimes {
+                conversations::set_lifetimes(&transaction, &lifetimes)?;
             }
             transaction.commit()?;
             Ok(())
+        })
+        .await
+    }
+
+    /// The digits for hidden conversations as the server keeps them, or empty.
+    pub async fn hidden_pin(&self) -> Result<String, StoreError> {
+        self.read(conversations::hidden_pin).await
+    }
+
+    /// When the next message goes away by itself.
+    pub async fn next_expiry(&self) -> Result<Option<i64>, StoreError> {
+        self.read(messages::next_expiry).await
+    }
+
+    /// Removes the messages whose time is over. Returns where they were.
+    pub async fn expire(&self, now_ms: i64) -> Result<Vec<ConversationId>, StoreError> {
+        self.write(move |db| {
+            let transaction = db.transaction()?;
+            let changed = messages::expire(&transaction, now_ms)?;
+            transaction.commit()?;
+            Ok(changed)
         })
         .await
     }

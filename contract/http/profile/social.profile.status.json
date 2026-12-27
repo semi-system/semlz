@@ -1,0 +1,16 @@
+{
+  "what": "Changes the few words about us",
+  "seen": "2026-12-27",
+  "request": {
+    "method": "POST",
+    "params": {
+      "status": ""
+    },
+    "path": "/api/social/profile/status",
+    "service": "profile"
+  },
+  "response": "",
+  "notes": [
+    "Empty words take them away."
+  ]
+}

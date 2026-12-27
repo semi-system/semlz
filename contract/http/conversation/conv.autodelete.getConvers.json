@@ -11,6 +11,6 @@
     "convers": []
   },
   "notes": [
-    "There was no such conversation yet, so the form of an entry is unknown."
+    "There was no such conversation yet. Others describe an entry as `{destId, isGroup, ttl, createdAt}`."
   ]
 }

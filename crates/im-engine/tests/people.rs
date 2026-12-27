@@ -3,8 +3,8 @@
 mod common;
 
 use common::{ANH, World, wait, with};
-use im_engine::FriendAct;
-use im_model::{AccountId, ErrorCode, FriendRequests, Person};
+use im_engine::{FriendAct, OwnChange};
+use im_model::{AccountId, ErrorCode, FriendRequests, Gender, Person};
 
 const ME: &str = "1000001";
 const VY: &str = "1000009";
@@ -115,4 +115,37 @@ fn a_friend_is_renamed_blocked_and_removed() {
         (with(ANH), "Đỗ Ngọc Ánh"),
         "the messages stay"
     );
+}
+
+#[test]
+fn our_own_profile_is_read_and_changed() {
+    let (mut world, account) = start();
+    let answer = |world: &World, request| {
+        let answer = world.answer(request);
+        answer.map(|()| world.engine().take_person(request).unwrap().unwrap())
+    };
+    let me = answer(&world, world.engine().load_me(&account)).unwrap();
+    assert_eq!((&*me.own_name, &*me.birthday), ("An", "01/02/1990"));
+
+    let who = OwnChange::Who {
+        name: "An Nguyễn".into(),
+        birthday: "3/4/1991".into(),
+        gender: Gender::Female,
+    };
+    let me = answer(&world, world.engine().change_me(&account, who)).unwrap();
+    assert_eq!((&*me.birthday, me.gender), ("03/04/1991", Gender::Female));
+    assert_eq!(world.info(account).display_name, "An Nguyễn");
+    let words = OwnChange::About("Đi vắng".into());
+    let me = answer(&world, world.engine().change_me(&account, words)).unwrap();
+    assert_eq!(me.about, "Đi vắng");
+    let picture = OwnChange::Picture(vec![1, 2, 3], 640);
+    let me = answer(&world, world.engine().change_me(&account, picture)).unwrap();
+    assert!(me.avatar.ends_with("own-picture"), "{}", me.avatar);
+
+    world.server.refuse_messages(ME, Some(1));
+    let words = OwnChange::About("Không".into());
+    let refused = answer(&world, world.engine().change_me(&account, words));
+    assert_eq!(refused, Err(ErrorCode::Rejected));
+    world.restart();
+    assert_eq!(world.info(account).display_name, "An Nguyễn");
 }

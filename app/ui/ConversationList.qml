@@ -11,6 +11,7 @@ ListView {
     signal chosen(string key)
     signal clearChosen(string key)
     signal labelsChosen()
+    signal pinNeeded(string key)
 
     clip: true
     reuseItems: true
@@ -32,6 +33,8 @@ ListView {
         required property bool muted
         required property int label
         required property string labelColor
+        required property bool hidden
+        required property int lifetime
         readonly property string shownTitle: title || Theme.unnamed
         readonly property bool current: key === list.currentKey
         readonly property int news: current && list.reading ? 0 : unread
@@ -49,7 +52,7 @@ ListView {
         TapHandler {
             acceptedButtons: Qt.RightButton
             onTapped: point => {
-                menu.conversation = { key: row.key, pinned: row.pinned, muted: row.muted, label: row.label, unread: row.news > 0 || row.marked };
+                menu.conversation = { key: row.key, pinned: row.pinned, muted: row.muted, label: row.label, hidden: row.hidden, lifetime: row.lifetime, unread: row.news > 0 || row.marked };
                 menu.place = row.mapToItem(list, point.position);
                 menu.active = false;
                 menu.active = true;
@@ -148,6 +151,7 @@ ListView {
             onClosed: menu.active = false
             onClearChosen: list.clearChosen(conversation.key)
             onLabelsChosen: list.labelsChosen()
+            onPinNeeded: list.pinNeeded(conversation.key)
         }
     }
 }

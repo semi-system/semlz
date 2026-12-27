@@ -125,7 +125,7 @@ impl Names {
             let people = people.map(|one| (one.id.remote_id.clone(), one.name.clone()));
             self.known.extend(people);
         }
-        for message in messages {
+        for message in &mut *messages {
             if message.outgoing || !message.sender_name.is_empty() {
                 continue;
             }
@@ -141,6 +141,27 @@ impl Names {
                     self.known.entry(id).or_insert(name);
                 }
             }
+            if let Some(name) = self.known.get(&message.sender_id) {
+                message.sender_name.clone_from(name);
+            }
+        }
+        // Strangers and companies are in no list.
+        let nameless =
+            |message: &&mut IncomingMessage| !message.outgoing && message.sender_name.is_empty();
+        let mut unknown: Vec<_> = messages
+            .iter_mut()
+            .filter(nameless)
+            .map(|message| message.sender_id.clone())
+            .filter(|id| !self.known.contains_key(id))
+            .collect();
+        unknown.sort_unstable();
+        unknown.dedup();
+        let found = account.names_of(&unknown).await;
+        self.known.extend(found);
+        for id in unknown {
+            self.known.entry(id).or_default(); // Asked once is enough.
+        }
+        for message in messages.iter_mut().filter(nameless) {
             if let Some(name) = self.known.get(&message.sender_id) {
                 message.sender_name.clone_from(name);
             }

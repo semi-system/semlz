@@ -1,7 +1,7 @@
 # Messages from the phone
 
 The server keeps no history for desktop clients. The official one asks the phone, which encrypts what it has, uploads it in batches, and tells their addresses. Put
-together from two other clients on 2026-12-27. The phone was reached that day and asked its owner; what comes after a yes has not been seen by Semlz yet.
+together from two other clients, and seen working with a real phone on 2026-12-27.
 
 ## Asking
 
@@ -54,9 +54,19 @@ is the session id, `session_aad` little endian, `01`, and the salt.
 What comes out is compressed with zstd, and then protobuf again:
 
 - Conversations: `{1 platform, 2 [{1 id, 2 kind (1 person, 2 group), 3 answered by us, 4 last time, 5 last server id, 6 last client id}]}`
-- Messages: `{1 platform, 2 [{1 partition, 2 [message]}]}`, a message being `{1 sender, 2 client id, 3 status, 4 type, 5 time, 6 server id, 7 content, 8 meta}`, where `type` is the number from
-  [messages.md](messages.md), and `meta` `{1 [attachment], 2 [mention], 3 reference, 4 quote, 5 properties, 6 ttl}`. An attachment has the fields of `content` in messages: `{1 type, 3 action,
+- Messages: `{1 platform, 2 [{1 partition, 2 [message]}]}`, a message being `{1 sender, 2 client id, 3 status, 4 type, 5 time, 6 server id, 7 content, 8 meta}`, where `type` is a number of the
+  phone's own, see below, and `meta` `{1 [attachment], 2 [mention], 3 reference, 4 quote, 5 properties, 6 ttl}`. An attachment has the fields of `content` in messages: `{1 type, 3 action,
   4 params, 5 title, 6 href, 7 thumb, 8 description, 9 catId, 10 id, 11 childnumber}`; a mention `{1 uid, 2 pos, 3 len, 4 type}`; a quote `{1 attach, 2 owner, 3 time, 4 name, 5 client id,
   6 server id, 7 text, 8 type}`.
 
-People and groups have other ids in here. `GET /api/gid/decrypt` of the service `profile` turns up to 50 at a time back: `{globalUids: "[…]"}`, JSON as text. The id −1 in mentions is everyone.
+The kinds, which are not the numbers of the server; a kind of 0 is left out of the record like every 0:
+
+| | | | | | |
+|---|---|---|---|---|---|
+| 0 text | 2 drawing | 3, 4, 31 picture | 6 recording | 10 sticker | 12 link or contact card |
+| 15 cards of a company, several attachments | 18 place, with `lat` and `lo` | 19 video | 20 something that happened | 21 reminder or notice | 22 file |
+| 23 GIF | 24, 53 drawn by the service | 26 poll | 33 deleted | 36 recalled, in its own place | |
+
+A third of the messages of one phone had no server id (**[live]**, 2026-12-27). They are kept under the client id, and left out if a message with the same one is there already.
+
+People and groups have other ids in here. `GET /api/gid/decrypt` of the service `profile` turns up to 50 at a time back: `{globalUids: "[…]"}`, JSON as text; the answer has another `data` inside. The id −1 in mentions is everyone.

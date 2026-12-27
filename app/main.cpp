@@ -14,6 +14,7 @@
 #include "Preferences.h"
 #include "RegisterTypes.h"
 #include "Tray.h"
+#include "Updater.h"
 
 #include <QCommandLineParser>
 #include <QDir>
@@ -21,6 +22,7 @@
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QLockFile>
+#include <QProcess>
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
 #include <QQuickWindow>
@@ -41,6 +43,39 @@ static int showNotice(QGuiApplication &app, const QString &message, const QStrin
     engine.loadFromModule("App", "Notice");
     app.exec();
     return 1;
+}
+
+// What another start of the application says to the running one. Without a word it only wants it to be seen.
+static const QByteArray QUIT = "quit";
+
+// The last argument may have spaces, but the installer wants it without marks around it.
+static bool startInstaller(const QString &installer, const QStringList &arguments)
+{
+    QProcess process;
+    process.setProgram(installer);
+#if defined(Q_OS_WIN)
+    process.setNativeArguments(arguments.join(u' '));
+#else
+    process.setArguments(arguments);
+#endif
+    return process.startDetached();
+}
+
+// Accounts with their keys first, then whatever else is in the folder.
+static int eraseEverything(QGuiApplication &app, const QString &folder, std::unique_ptr<QLockFile> lock)
+{
+    if (const std::unique_ptr<CoreClient> core = CoreClient::open(folder)) {
+        const quint64 request = core->forgetPasscode();
+        QObject::connect(core.get(), &CoreClient::commandDone, &app, [&](quint64 done, int errorCode) {
+            if (done == request)
+                app.exit(errorCode ? 1 : 0);
+        });
+        QTimer::singleShot(30'000, &app, [&] { app.exit(1); });
+        if (const int failed = app.exec())
+            return failed;
+    }
+    lock.reset(); // It is in there as well.
+    return QDir(folder).removeRecursively() ? 0 : 1;
 }
 
 int main(int argc, char *argv[])
@@ -66,7 +101,9 @@ int main(int argc, char *argv[])
     const QCommandLineOption bench(u"bench"_s, u"Measure the performance, write it down and quit."_s, u"file"_s);
     const QCommandLineOption screen(u"screen"_s, u"Open on this display, counted from 1."_s, u"number"_s);
     const QCommandLineOption hidden(u"hidden"_s, u"Begin in the system tray."_s);
-    parser.addOptions({demo, data, open, screenshot, theme, bench, screen, hidden});
+    const QCommandLineOption quit(u"quit"_s, u"End the running application."_s);
+    const QCommandLineOption erase(u"erase"_s, u"Delete everything on this computer: accounts, messages and settings."_s);
+    parser.addOptions({demo, data, open, screenshot, theme, bench, screen, hidden, quit, erase});
     parser.process(app);
 
     std::unique_ptr<CoreClient> core;
@@ -87,13 +124,26 @@ int main(int argc, char *argv[])
         lock = std::make_unique<QLockFile>(QDir(folder).filePath(u"running.lock"_s));
         lock->setStaleLockTime(0); // Only a crash leaves one behind, and then its process is gone.
         const QString address = QStringLiteral(APP_ID) + QString::number(qHash(QDir(folder).canonicalPath()), 16);
+        const bool leaves = parser.isSet(quit) || parser.isSet(erase);
         if (!lock->tryLock()) {
             QLocalSocket running;
             running.connectToServer(address);
-            if (running.waitForConnected(2000))
-                return 0; // It comes to the front.
-            return showNotice(app, words(u"start.running"_s), parser.value(theme));
+            if (running.waitForConnected(2000)) {
+                if (!leaves)
+                    return 0; // It comes to the front.
+                running.write(QUIT);
+                running.waitForBytesWritten(2000);
+                running.disconnectFromServer();
+            }
+            if (!leaves)
+                return showNotice(app, words(u"start.running"_s), parser.value(theme));
+            if (!lock->tryLock(15'000))
+                return 1;
         }
+        if (parser.isSet(erase))
+            return eraseEverything(app, folder, std::move(lock));
+        if (leaves)
+            return 0;
         QLocalServer::removeServer(address);
         callers.setSocketOptions(QLocalServer::UserAccessOption);
         callers.listen(address);
@@ -172,8 +222,15 @@ int main(int argc, char *argv[])
         QObject::connect(tray.get(), &Tray::openChosen, &app, show);
         QObject::connect(tray.get(), &Tray::quitChosen, &app, &QCoreApplication::quit);
         QObject::connect(&callers, &QLocalServer::newConnection, &app, [&] {
-            delete callers.nextPendingConnection();
-            show();
+            QLocalSocket *caller = callers.nextPendingConnection();
+            QObject::connect(caller, &QLocalSocket::disconnected, &app, [&, caller] {
+                const bool leave = caller->readAll() == QUIT;
+                caller->deleteLater();
+                if (leave)
+                    app.quit();
+                else
+                    show();
+            });
         });
         setAutoStart(choices.startWithSystem());
     }
@@ -210,6 +267,25 @@ int main(int argc, char *argv[])
             messages.setConversationKey(newsKey);
             show();
         });
+    }
+
+    if (!parser.isSet(demo) && !passive) {
+        // Only what the installer has put there can be replaced by the next one.
+        const QDir place(app.applicationDirPath());
+#if defined(Q_OS_WIN)
+        const QString ending = place.exists(u"uninstall.exe"_s) ? u"-windows-x86_64-setup.exe"_s : QString();
+#else
+        const QString ending;
+#endif
+        const QString downloads = QStandardPaths::writableLocation(QStandardPaths::TempLocation) + u'/' + app.applicationName() + u"-update"_s;
+        Updater &updater = Updater::instance();
+        updater.start(core.get(), app.applicationVersion(), ending, downloads);
+        QObject::connect(&updater, &Updater::ready, &app, [&](const QString &installer) {
+            const QStringList how{u"/S"_s, u"/UPDATE"_s, u"/D="_s + QDir::toNativeSeparators(place.absolutePath())};
+            if (startInstaller(installer, how))
+                app.quit();
+        });
+        updater.keepLooking();
     }
 
     const bool startHidden = parser.isSet(hidden) && tray && tray->available() && !accounts.current().isEmpty();

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=@NAME@
+Comment=An unofficial messenger for Zalo accounts
+Comment[vi]=Ứng dụng nhắn tin không chính thức cho tài khoản Zalo
+Exec=@ID@
+Icon=@ID@
+Terminal=false
+Categories=Network;InstantMessaging;
+StartupWMClass=@ID@

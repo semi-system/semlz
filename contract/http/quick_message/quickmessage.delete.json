@@ -1,0 +1,21 @@
+{
+  "what": "Removes prepared texts",
+  "seen": "2026-12-27",
+  "request": {
+    "method": "GET",
+    "params": {
+      "itemIds": [
+        2
+      ]
+    },
+    "path": "/api/quickmessage/delete",
+    "service": "quick_message"
+  },
+  "response": {
+    "itemIds": [
+      2
+    ],
+    "version": 5
+  },
+  "notes": []
+}

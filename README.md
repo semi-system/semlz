@@ -16,16 +16,17 @@ The project is under development, and nothing has been released yet.
 - An interface in English or Vietnamese, or in a language of your own
 - Received, seen and typing; what others learn can be switched off
 - Seeing what a recalled message said, if it had reached this computer
+- Friends and groups: finding, asking, approving, roles, settings and links; polls and notes
+- Older messages from the phone, after someone agrees there
 - Search that ignores accents, pins, labels, silenced conversations
 - Staying in the system tray; light and dark
 
-Not yet: calls, managing groups, syncing history from the phone, end-to-end encrypted
-conversations.
+Not yet: calls, end-to-end encrypted conversations.
 
 ## Privacy
 
 Messages, pictures and sessions stay on your computer and are encrypted; the keys are in the system's key store. Semlz has no servers of its own, collects nothing
-and only connects to the servers of the service. The log holds no messages, names or user ids.
+and only connects to the servers of the service, and once a day to GitHub to look for a new version, which can be switched off. The log holds no messages, names or user ids.
 
 ## Building
 

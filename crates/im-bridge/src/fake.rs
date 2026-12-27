@@ -44,6 +44,7 @@ pub(crate) fn start(waker: Arc<dyn Waker>, data_dir: &Path) -> Result<Core, Erro
         http: server.client(),
         secrets: Arc::new(FileSecrets::new(data_dir)),
         sound: im_engine::Output::Nowhere,
+        updates: server.updates(),
         ..config
     };
     let mut core = Core::new(Engine::new(config, waker)?, false);
@@ -93,6 +94,11 @@ pub(crate) fn tell(server: &TestServer, action: &str, argument: &str) {
             let (part, name) = argument.split_once(':').expect("a name");
             let link = format!("https://zalo.me/g/{part}");
             server.offer_group(ME, &link, "9000007", name, part.starts_with("wait"));
+        }
+        // `<version>`, with something that calls itself an installer
+        "publish" => {
+            let name = format!("Semlz-{argument}-test-setup");
+            server.publish(argument, &name, b"an installer");
         }
         // Whether the phone of the user hands its messages over: `yes`, `no`, or `asking` for ever.
         "phone" => {

@@ -10,6 +10,8 @@ PopupMenu {
     property string page
     signal clearChosen()
     signal labelsChosen()
+    // There are no digits yet that would show it again.
+    signal pinNeeded()
 
     readonly property string key: conversation.key
     readonly property var main: [
@@ -21,12 +23,21 @@ PopupMenu {
             ? { name: "read", icon: "tick", text: Words.of("chats.markRead"), run: () => conversations.setUnread(key, false) }
             : { name: "unread", icon: "chat", text: Words.of("chats.markUnread"), run: () => conversations.setUnread(key, true) },
         { name: "label", icon: "tag", text: Words.of("chats.label"), stays: true, run: () => menu.page = "label" },
+        { name: "lifetime", icon: "clock", text: Words.of("chats.lifetime"), stays: true, run: () => menu.page = "lifetime" },
+        conversation.hidden
+            ? { name: "unhide", icon: "lock", text: Words.of("chats.unhide"), run: () => conversations.setHidden(key, false) }
+            : { name: "hide", icon: "lock", text: Words.of("chats.hide"), run: () => conversations.hasHiddenPin() ? conversations.setHidden(key, true) : menu.pinNeeded() },
         { name: "clear", icon: "trash", text: Words.of("chats.clear"), danger: true, run: () => menu.clearChosen() }
     ]
     readonly property var silence: [
         ["hour", Words.of("chats.muteFor.hour"), ConversationModel.Hour], ["fourHours", Words.of("chats.muteFor.fourHours"), ConversationModel.FourHours],
         ["morning", Words.of("chats.muteFor.morning"), ConversationModel.UntilMorning], ["always", Words.of("chats.muteFor.always"), ConversationModel.Always]
     ].map(choice => ({ name: "mute " + choice[0], icon: "clock", text: choice[1], run: () => conversations.mute(key, choice[2]) }))
+    readonly property var lifetimes: [0, 1, 7, 14].map(days => ({
+        name: "lifetime " + days, icon: "clock", ticked: days === conversation.lifetime,
+        text: days === 0 ? Words.of("chats.lifetime.none") : Words.of("chats.lifetime.days", { count: days }),
+        run: () => conversations.setLifetime(key, days)
+    }))
     readonly property var labels: conversations.labels.map(label => ({
         name: "label " + label.id, icon: "tag", ink: label.color, text: label.name, ticked: label.id === conversation.label,
         // Choosing the one it has takes it away.
@@ -34,5 +45,5 @@ PopupMenu {
     })).concat([{ name: "edit labels", icon: "sliders", text: Words.of("labels.edit"), run: () => menu.labelsChosen() }])
 
     objectName: "conversationMenu"
-    actions: page === "mute" ? silence : page === "label" ? labels : main
+    actions: page === "mute" ? silence : page === "lifetime" ? lifetimes : page === "label" ? labels : main
 }

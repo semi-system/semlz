@@ -111,8 +111,10 @@ qt_add_library(app_models STATIC
   app/models/MessageModel.cpp app/models/MessageModel.h
   app/models/Names.cpp app/models/Names.h
   app/models/Notifier.cpp app/models/Notifier.h
+  app/models/OwnProfile.cpp app/models/OwnProfile.h
   app/models/People.cpp app/models/People.h
   app/models/Preferences.cpp app/models/Preferences.h
+  app/models/QuickMessages.cpp app/models/QuickMessages.h
   app/models/RecipientModel.cpp app/models/RecipientModel.h
   app/models/ReminderModel.cpp app/models/ReminderModel.h
   app/models/ScreenGrab.cpp app/models/ScreenGrab.h
@@ -122,6 +124,8 @@ qt_add_library(app_models STATIC
   app/models/VoicePlayer.cpp app/models/VoicePlayer.h
   app/models/VoiceRecorder.cpp app/models/VoiceRecorder.h
   app/models/SharedModel.cpp app/models/SharedModel.h
+  app/models/SquareJpeg.cpp app/models/SquareJpeg.h
+  app/models/Updater.cpp app/models/Updater.h
   app/models/TimeText.cpp app/models/TimeText.h
   app/models/RowModel.h app/models/RowSync.h)
 target_include_directories(app_models PUBLIC app/models)
@@ -129,9 +133,9 @@ target_link_libraries(app_models PUBLIC app_core Qt6::Gui Qt6::Qml Qt6::Quick)
 
 set_source_files_properties(app/ui/Theme.qml app/ui/Words.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set(qml_files)
-foreach(file ActionButton Avatar Badge BankCard ChatView Composer ContactList CutView ConversationList ConversationMenu FileCard FilmViewer FormatBar DetailsPanel HistoryCard Icon LabelsDialog LanguageButton ListTabs LockScreen PasscodeDialog NoteDialog PersonCard PollCard PollDialog IconButton Login Main MentionList MenuList
-             MessageList MessageMenu MovingSticker Notice PictureGrid PictureViewer PopupMenu Question Rail RecipientDialog ReactionPill ReminderCard ReminderDialog ReminderStrip RequestList Root ScreenCutter SearchResults Segmented SendDialog SendingRing SettingRow SettingsView Skeleton StatusBanner SureButton StickerPanel TextInputField
-             RecordingBar OverlayButton Theme TickBox Toast ToggleSwitch VoiceCard Words)
+foreach(file ActionButton Avatar Badge BankCard ChatView Composer ContactList CutView ConversationList ConversationMenu FileCard FilmViewer FormatBar DetailsPanel HiddenDoor HiddenPinDialog HistoryCard Icon LabelsDialog LanguageButton ListTabs LockScreen OwnProfileDialog PasscodeDialog NoteDialog PersonCard PollCard PollDialog IconButton Login Main MentionList MenuList
+             MessageList MessageMenu MovingSticker Notice PictureGrid PictureViewer PopupMenu Question QuickDialog QuickList Rail RecipientDialog ReactionPill ReminderCard ReminderDialog ReminderStrip RequestList Root ScreenCutter SearchResults Segmented SendDialog SendingRing SettingRow SettingsView Skeleton StatusBanner SureButton StickerPanel TextInputField
+             RecordingBar OverlayButton Theme TickBox Toast ToggleSwitch UpdateCard VoiceCard Words)
   set_source_files_properties(app/ui/${file}.qml PROPERTIES QT_RESOURCE_ALIAS ${file}.qml)
   list(APPEND qml_files app/ui/${file}.qml)
 endforeach()
@@ -154,6 +158,19 @@ set_target_properties(${APP_ID} PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE
   MACOSX_BUNDLE_INFO_PLIST "${CMAKE_SOURCE_DIR}/cmake/Info.plist.in" MACOSX_BUNDLE_BUNDLE_NAME "${APP_NAME}"
   MACOSX_BUNDLE_GUI_IDENTIFIER "io.github.semi-system.${APP_ID}"
   MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}" MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}")
+# Name, version and icon, as Windows shows them.
+if(WIN32)
+  enable_language(RC)
+  configure_file(packaging/windows.rc.in windows.rc @ONLY)
+  target_sources(${APP_ID} PRIVATE "${CMAKE_BINARY_DIR}/windows.rc")
+elseif(APPLE)
+  target_sources(${APP_ID} PRIVATE packaging/icon.icns)
+  set_source_files_properties(packaging/icon.icns PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+endif()
+# For tools/make_icons.py.
+add_executable(make_icons EXCLUDE_FROM_ALL packaging/make_icons.cpp app/platform/AppIcon.cpp)
+target_include_directories(make_icons PRIVATE app/platform)
+target_link_libraries(make_icons PRIVATE Qt6::Gui)
 target_compile_definitions(${APP_ID} PRIVATE
   APP_ID="${APP_ID}" APP_NAME="${APP_NAME}" APP_VERSION="${PROJECT_VERSION}")
 
@@ -179,4 +196,6 @@ app_test(tst_ui app_models)
 if(NOT WIN32 AND NOT APPLE)
   add_test(NAME starts COMMAND ${APP_ID} --demo 50,200 --screenshot "${CMAKE_BINARY_DIR}/started.png")
   set_tests_properties(starts PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_FORCE_STDERR_LOGGING=1" TIMEOUT 30)
+  add_test(NAME ends COMMAND bash "${CMAKE_SOURCE_DIR}/app/tests/ends.sh" "$<TARGET_FILE:${APP_ID}>")
+  set_tests_properties(ends PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_FORCE_STDERR_LOGGING=1" TIMEOUT 60)
 endif()

@@ -35,7 +35,9 @@ fn parse(
     // The service itself sends what happens to a poll, and says inside who did it.
     let who = (entry["msgType"] == "group.poll")
         .then(|| content::unfold(&content::unfold(&entry["content"])["params"])["uid"].take());
-    let sender = who.as_ref().and_then(id).or_else(|| id(&entry["uidFrom"]));
+    let is_plain = |uid: &String| uid.bytes().all(|byte| byte.is_ascii_digit());
+    let who = who.as_ref().and_then(id).filter(is_plain);
+    let sender = who.or_else(|| id(&entry["uidFrom"]));
     let outgoing = sender.as_deref().is_none_or(|uid| uid == self_uid);
     if outgoing && entry["uidFrom"].is_null() {
         return None; // Without a sender nobody can tell whose message it is.
@@ -64,6 +66,7 @@ fn parse(
         outgoing,
         live,
         recalls: recalls(entry),
+        lifetime_ms: number(&entry["ttl"]).unwrap_or(0).max(0),
     })
 }
 

@@ -80,6 +80,16 @@ allowed: **[unclear]**; if the server refuses, we report it.
 If it is deleted on another device, a `chat.delete` message carries the array `content: [{globalDelMsgId, clientDelMsgId, uidFrom, uidTo}]`.
 Semlz ignores it: what is on this computer is only deleted when the user deletes it here.
 
+## Messages that delete themselves
+
+A conversation can have a lifetime, `/api/conv/autodelete/*` in the service `conversation`. It holds for messages sent from then on: whoever sends one repeats it as `ttl`, in ms, and the message
+is over at `ts + ttl`. We remove it then, and do not take it in if it arrives later than that. Only reading the lifetimes has been tried with the real server; see the notes in the contract.
+
+## Hidden conversations
+
+`/api/hiddenconvers/*` keeps the list and the digits for all devices. The server goes on delivering their messages like all others, so hiding is up to the client. The digits arrive as an unsalted
+MD5, which anyone with the list could undo at once: they keep out eyes, not attackers. They are never logged.
+
 ## Replying
 
 `POST {chat}/api/message/quote` or `{group}/api/group/quote`. **[live for one person, 2026-12-27; groups after the notes of ctdozlite]**

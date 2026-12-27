@@ -9,14 +9,15 @@ use im_auth::{
 };
 use im_chat::BankCard;
 use im_codec::{Film, FilmFacts, Output, Player, Recorder, Sound};
-use im_contacts::{FriendAct, GroupAct, LabelChange};
+use im_contacts::{FriendAct, GroupAct, LabelChange, OwnChange};
 use im_media::{Frame, LocalFile, Picture};
 use im_model::{
     AccountId, Attachment, BoardItem, Contact, Content, ConversationId, ConversationKind,
     ConversationSummary, ErrorCode, FriendRequests, GroupInfo, Label, MessageKind, MessageRow,
-    Person, Poll, PollRules, Reminder, Repeat, StickerId, StickerPack,
+    Person, Poll, PollRules, QuickMessage, Reminder, Repeat, StickerId, StickerPack,
 };
 use im_transport::AuthorizedSession;
+use im_update::Release;
 use tokio::runtime::{Builder, Runtime};
 use tokio::sync::watch;
 use tokio::task::spawn_blocking;
@@ -52,6 +53,8 @@ struct Shared {
     registry: Mutex<Registry>,
     accounts: Mutex<Vec<Arc<Account>>>,
     logins: Mutex<HashMap<LoginId, Login>>,
+    /// The newer version that was found last.
+    release: Mutex<Option<Release>>,
     /// Pictures and files that are on their way or wait to be collected.
     jobs: Mutex<HashMap<RequestId, Job>>,
     gates: Arc<Gates>,
@@ -107,6 +110,7 @@ pub(crate) enum Fetched {
     Size(u64),
     Settings(AccountSettings),
     Reminders(Vec<Reminder>),
+    Quick(Vec<QuickMessage>),
     Board(Vec<BoardItem>),
     Poll(Box<Poll>),
     /// How loud a recording is from beginning to end.
@@ -118,7 +122,15 @@ pub(crate) enum Fetched {
     Person(Option<Person>),
     Requests(FriendRequests),
     Group(Box<GroupInfo>),
+    Release(Option<Box<Release>>),
     Created(ConversationId),
+}
+
+/// What to do about the texts that the user has prepared.
+pub(crate) enum Quick {
+    Look,
+    Save(QuickMessage),
+    Remove(i64),
 }
 
 /// What somebody wants at the locked door.
@@ -188,6 +200,7 @@ impl Live {
             changing: tokio::sync::Mutex::default(),
             view,
             wanted: Mutex::default(),
+            release: Mutex::default(),
             door: Door::default(),
             player,
             recorder,
@@ -449,6 +462,30 @@ impl Live {
         });
     }
 
+    pub(crate) fn load_me(&self, request: RequestId, account: &AccountId) {
+        self.start_job(request, account, async move |shared, account| {
+            let session = account.session()?;
+            let me = im_contacts::me(&account.http, &session).await?;
+            shared
+                .rename(&account, &session.remote_uid, &me.own_name)
+                .await;
+            Ok(Fetched::Person(Some(me)))
+        });
+    }
+
+    pub(crate) fn change_me(&self, request: RequestId, account: &AccountId, change: OwnChange) {
+        self.start_job(request, account, async move |shared, account| {
+            let session = account.session()?;
+            let number = account.next_number();
+            im_contacts::change_me(&account.http, &session, number, &change).await?;
+            let me = im_contacts::me(&account.http, &session).await?;
+            shared
+                .rename(&account, &session.remote_uid, &me.own_name)
+                .await;
+            Ok(Fetched::Person(Some(me)))
+        });
+    }
+
     pub(crate) fn load_person(&self, request: RequestId, account: &AccountId, id: &str) {
         let id = id.to_owned();
         self.start_job(request, account, async move |_, account| {
@@ -578,6 +615,45 @@ impl Live {
         let id = id.clone();
         self.with_account(request, account, async move |_, account| {
             account.set_marked(&id, marked).await
+        });
+    }
+
+    pub(crate) fn set_hidden(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        id: &ConversationId,
+        hidden: bool,
+    ) {
+        let id = id.clone();
+        self.with_account(request, account, async move |_, account| {
+            account.set_hidden(&id, hidden).await
+        });
+    }
+
+    pub(crate) fn set_hidden_pin(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        old: &str,
+        new: &str,
+    ) {
+        let (old, new) = (old.to_owned(), new.to_owned());
+        self.with_account(request, account, async move |_, account| {
+            account.set_hidden_pin(&old, &new).await
+        });
+    }
+
+    pub(crate) fn set_lifetime(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        id: &ConversationId,
+        lifetime_ms: i64,
+    ) {
+        let id = id.clone();
+        self.with_account(request, account, async move |_, account| {
+            account.set_lifetime(&id, lifetime_ms).await
         });
     }
 
@@ -762,6 +838,41 @@ impl Live {
             }
             let reminders = im_chat::reminders(http, &session, &of).await?;
             Ok(Fetched::Reminders(reminders))
+        });
+    }
+
+    pub(crate) fn quick_messages(&self, request: RequestId, account: &AccountId, what: Quick) {
+        self.start_job(request, account, async move |_, account| {
+            let (http, session) = (&account.http, account.session()?);
+            match what {
+                Quick::Look => {}
+                Quick::Save(message) => {
+                    im_chat::save_quick_message(http, &session, &message).await?;
+                }
+                Quick::Remove(id) => im_chat::remove_quick_message(http, &session, id).await?,
+            }
+            let messages = im_chat::quick_messages(http, &session).await?;
+            Ok(Fetched::Quick(messages))
+        });
+    }
+
+    pub(crate) fn look_for_update(&self, request: RequestId, current: &str) {
+        let current = current.to_owned();
+        self.start_common_job(request, async move |shared| {
+            let release = shared.config.updates.look(&current).await?;
+            lock(&shared.release).clone_from(&release);
+            Ok(Fetched::Release(release.map(Box::new)))
+        });
+    }
+
+    pub(crate) fn fetch_update(&self, request: RequestId, ending: &str, folder: &Path) {
+        let (ending, folder) = (ending.to_owned(), folder.to_owned());
+        self.start_common_job(request, async move |shared| {
+            let release = lock(&shared.release).clone().ok_or(ErrorCode::NotFound)?;
+            let progress = |done, all| shared.progressed(request, done, all);
+            let updates = &shared.config.updates;
+            let path = updates.download(&release, &ending, &folder, progress);
+            Ok(Fetched::Path(path.await?))
         });
     }
 
@@ -1164,6 +1275,14 @@ impl Live {
         let Some(account) = self.shared.find(account) else {
             return self.shared.done(request, Err(ErrorCode::NotFound));
         };
+        self.start_common_job(request, move |shared| run(shared, account));
+    }
+
+    /// One that belongs to no account.
+    fn start_common_job<F>(&self, request: RequestId, run: impl FnOnce(Arc<Shared>) -> F)
+    where
+        F: Future<Output = Result<Fetched, ErrorCode>> + Send + 'static,
+    {
         let cancel = CancellationToken::new();
         let job = Job {
             cancel: cancel.clone(),
@@ -1172,7 +1291,7 @@ impl Live {
         };
         lock(&self.shared.jobs).insert(request, job);
         let shared = self.shared.clone();
-        let work = run(shared.clone(), account);
+        let work = run(shared.clone());
         self.spawn(async move {
             let Some(result) = cancel.run_until_cancelled(work).await else {
                 return;
@@ -1240,6 +1359,19 @@ impl Shared {
             .iter()
             .find(|account| account.id == *id)
             .cloned()
+    }
+
+    /// Our own name, as it is now.
+    async fn rename(self: &Arc<Self>, account: &Account, uid: &str, name: &str) {
+        if name.is_empty() || account.info().display_name == name {
+            return;
+        }
+        account.set_name(name);
+        self.changes.mark(Change::Accounts);
+        let (shared, id) = (self.clone(), account.id);
+        let (uid, name) = (uid.to_owned(), name.to_owned());
+        // If this fails, the name is learned again the next time.
+        let _ = spawn_blocking(move || lock(&shared.registry).put(id, &uid, &name)).await;
     }
 
     fn account(&self, id: AccountId, name: String) -> Arc<Account> {

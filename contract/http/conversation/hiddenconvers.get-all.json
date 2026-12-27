@@ -10,10 +10,15 @@
     "service": "conversation"
   },
   "response": {
-    "pin": null,
-    "threads": []
+    "pin": "<text 32>",
+    "threads": [
+      {
+        "is_group": 0,
+        "thread_id": "1000000000000000012"
+      }
+    ]
   },
   "notes": [
-    "There was no such conversation yet, so the form of an entry is unknown."
+    "`pin` is null as long as none was ever chosen, and empty after `reset`. Otherwise it is the MD5 of the four digits in hexadecimal digits."
   ]
 }

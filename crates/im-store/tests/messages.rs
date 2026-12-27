@@ -805,3 +805,24 @@ async fn contacts_are_sorted_by_given_name() {
     assert_eq!(order, ["Lê An", "Đỗ Ngọc Ánh", "đức", "Trần Thị Yến"]);
     assert!(f.store.conversations().await.unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn a_message_without_a_number_of_the_server_comes_only_once() {
+    let f = fixture();
+    let a = direct("7");
+    let numbered = |server_id: &str, client_id, body: &str| IncomingMessage {
+        client_id: Some(client_id),
+        ..message(&a, server_id, 5, body)
+    };
+    let known = vec![numbered("1", 70, "một")];
+    f.store.apply(known, None).await.unwrap();
+    let old = || vec![numbered("c70", 70, "một"), numbered("c71", 71, "hai")];
+    f.store.apply(old(), None).await.unwrap();
+    f.store.apply(old(), None).await.unwrap();
+    let rows = f.store.window(&a, None, 9).await.unwrap();
+    let texts: Vec<_> = rows
+        .iter()
+        .map(|row| (&*row.body, row.is_at_server()))
+        .collect();
+    assert_eq!(texts, [("một", true), ("hai", false)]);
+}

@@ -5,7 +5,7 @@ use rusqlite::{Connection, OpenFlags};
 
 use crate::{DbKey, StoreError, messages};
 
-const VERSION: u32 = 8;
+const VERSION: u32 = 9;
 
 /// The first version. Later ones are made from it by `UPGRADES`, also in new files.
 const CREATE: &str = "
@@ -57,9 +57,10 @@ CREATE TABLE cursors (
 /// `delivered_ms` and `seen_ms` tell how far the other person has got.
 /// `hidden` names messages that were removed here and must not return, and `facts` holds single values.
 /// `listed` tells whether the person is a friend, or we are in the group. The names of others stay.
+/// `lifetime_ms` is how long new messages of a conversation stay, `expires_ms` when one of them goes.
 /// What is not later than `cleared_ms` was removed here by the person and stays away.
 /// `pinned` is the place among the pinned ones, starting at 1, or 0.
-const UPGRADES: [&str; 7] = [
+const UPGRADES: [&str; 8] = [
     "
 ALTER TABLE messages ADD COLUMN recalled INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE messages ADD COLUMN quiet INTEGER NOT NULL DEFAULT 0;
@@ -150,6 +151,13 @@ CREATE TABLE styles (
 ",
     "
 ALTER TABLE conversations ADD COLUMN listed INTEGER NOT NULL DEFAULT 1;
+",
+    "
+ALTER TABLE conversations ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE conversations ADD COLUMN lifetime_ms INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE messages ADD COLUMN expires_ms INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX messages_expiring ON messages (expires_ms) WHERE expires_ms > 0;
+CREATE TABLE hidden_pin (pin TEXT NOT NULL) STRICT;
 ",
 ];
 

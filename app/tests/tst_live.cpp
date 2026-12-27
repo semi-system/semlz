@@ -1,5 +1,6 @@
 #include "AccountController.h"
 #include "ConversationModel.h"
+#include "Language.h"
 #include "LoginController.h"
 #include "MessageModel.h"
 #include "Notifier.h"
@@ -115,6 +116,34 @@ private slots:
         QTRY_VERIFY(muted(0)); // It has moved to the top.
         QTest::qWait(600);
         QCOMPARE(arrived.size(), 0);
+        QCOMPARE(notifier.unread(), before - 1);
+    }
+
+    void newsFromAHiddenConversationSayNothingAboutIt()
+    {
+        World world;
+        QVERIFY(world.open());
+        world.core->tellFakeServer(u"write"_s, u"1000003:một"_s);
+        const auto isListed = [&] {
+            const auto rows = world.conversations.match(world.conversations.index(0), ConversationModel::KeyRole, u"d:1000003"_s);
+            return !rows.isEmpty();
+        };
+        QTRY_VERIFY(isListed());
+        const QString account = world.accounts.current();
+        QSignalSpy done(world.core.get(), &CoreClient::commandDone);
+        world.core->setHiddenPin(account, {}, u"1234"_s);
+        QTRY_COMPARE(done.size(), 1);
+        Notifier notifier(world.core.get());
+        const int before = notifier.unread();
+        QSignalSpy arrived(&notifier, &Notifier::arrived);
+        world.conversations.setHidden(u"d:1000003"_s, true);
+        QTRY_VERIFY(!isListed());
+        QCOMPARE(notifier.unread(), before - 1);
+        world.core->tellFakeServer(u"write"_s, u"1000003:bí mật"_s);
+        QTRY_COMPARE(arrived.size(), 1);
+        QCOMPARE(arrived[0][1].toString(), u"d:1000003"_s);
+        QCOMPARE(arrived[0][2].toString(), QString());
+        QCOMPARE(arrived[0][3].toString(), words(u"news.hidden"_s));
         QCOMPARE(notifier.unread(), before - 1);
     }
 

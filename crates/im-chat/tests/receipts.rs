@@ -143,6 +143,7 @@ async fn telling_names_the_latest_message() {
         state: MessageState::Sent,
         recalled: false,
         reached: Default::default(),
+        expires_ms: 0,
         mentions: vec![],
         styles: vec![],
     };
@@ -201,6 +202,7 @@ async fn names_in_a_group_call_people() {
             content: &content,
             quoted: None,
             upload: None,
+            lifetime_ms: 0,
         };
         send(&client(), &session, &message).await;
     }

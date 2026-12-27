@@ -1,0 +1,36 @@
+{
+  "what": "Changes a prepared text",
+  "seen": "2026-12-27",
+  "request": {
+    "method": "GET",
+    "params": {
+      "itemId": 2,
+      "keyword": "<text 4>",
+      "message": {
+        "params": "",
+        "title": "<text 14>"
+      },
+      "type": 0
+    },
+    "path": "/api/quickmessage/update",
+    "service": "quick_message"
+  },
+  "response": {
+    "item": {
+      "createdTime": 1700000000068,
+      "id": 2,
+      "keyword": "<text 4>",
+      "lastModified": 1700000000069,
+      "media": null,
+      "message": {
+        "params": "",
+        "title": "<text 14>"
+      },
+      "type": 0
+    },
+    "version": 4
+  },
+  "notes": [
+    "Refused with 114 without an id."
+  ]
+}

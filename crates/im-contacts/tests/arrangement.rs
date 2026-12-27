@@ -1,8 +1,11 @@
 mod common;
 
 use common::{Answer, client, start};
-use im_contacts::{fetch_arrangement, mute, set_label, set_pinned};
-use im_model::{ConversationId, ConversationKind, ErrorCode};
+use im_contacts::{
+    fetch_arrangement, mute, pin_as_kept, set_hidden, set_hidden_pin, set_label, set_lifetime,
+    set_pinned,
+};
+use im_model::{ConversationId, ConversationKind, ErrorCode, Hidden};
 use serde_json::{Value, json};
 
 const PINS: &str = "/api/pinconvers/list";
@@ -11,6 +14,12 @@ const MUTES: &str = "/api/social/profile/getmute";
 const MUTE: &str = "/api/social/profile/setmute";
 const LABELS: &str = "/api/convlabel/get";
 const LABEL: &str = "/api/convlabel/update";
+const HIDDEN: &str = "/api/hiddenconvers/get-all";
+const HIDE: &str = "/api/hiddenconvers/add-remove";
+const PIN_CODE: &str = "/api/hiddenconvers/update-pin";
+const LIFETIMES: &str = "/api/conv/autodelete/getConvers";
+const LIVE: &str = "/api/conv/autodelete/updateConvers";
+const DAY_MS: i64 = 24 * 3600 * 1000;
 
 fn person(id: &str) -> ConversationId {
     ConversationId {
@@ -161,5 +170,95 @@ async fn a_label_moves_and_everything_else_goes_back_as_it_came() {
         fake.bodies(LABEL).len(),
         2,
         "a list that was not understood is never written"
+    );
+}
+
+#[tokio::test]
+async fn hidden_conversations_and_their_digits_are_read() {
+    let (fake, session) = start().await;
+    fake.answer(
+        HIDDEN,
+        Answer::Data(json!({"pin": "ab12", "threads": [
+            {"thread_id": "7", "is_group": 0}, {"thread_id": "9", "is_group": 1}, {"is_group": 1}]})),
+    );
+    let hidden = fetch_arrangement(&client(), &session).await.hidden;
+    let expected = Hidden {
+        pin: "ab12".into(),
+        conversations: vec![person("7"), group("9")],
+    };
+    assert_eq!(hidden, Some(expected));
+    // As it is before the first digits are chosen.
+    fake.answer(HIDDEN, Answer::Data(json!({"pin": null, "threads": []})));
+    let hidden = fetch_arrangement(&client(), &session).await.hidden;
+    assert_eq!(hidden, Some(Hidden::default()));
+    // An answer in another form is no reason to show everything.
+    fake.answer(HIDDEN, Answer::Data(json!({"pin": "ab12"})));
+    let hidden = fetch_arrangement(&client(), &session).await.hidden;
+    assert_eq!(hidden, None);
+}
+
+#[tokio::test]
+async fn hiding_and_showing_again_say_what_the_server_expects() {
+    let (fake, session) = start().await;
+    fake.answer(HIDE, Answer::Data(json!("")));
+    fake.answer(
+        HIDDEN,
+        Answer::Data(json!({"pin": "ab12", "threads": [{"thread_id": "9", "is_group": 1}]})),
+    );
+    let hidden = set_hidden(&client(), &session, &group("9"), true)
+        .await
+        .unwrap();
+    assert_eq!(hidden.conversations, [group("9")]);
+    set_hidden(&client(), &session, &person("7"), false)
+        .await
+        .unwrap();
+    let device = &session.identity.device_id;
+    assert_eq!(
+        fake.bodies(HIDE),
+        [
+            json!({"add_threads": r#"[{"is_group":1,"thread_id":"9"}]"#, "del_threads": "[]", "imei": device}),
+            json!({"add_threads": "[]", "del_threads": r#"[{"is_group":0,"thread_id":"7"}]"#, "imei": device}),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn only_four_digits_open_what_is_hidden() {
+    let (fake, session) = start().await;
+    fake.answer(PIN_CODE, Answer::Data(json!("")));
+    let kept = "81dc9bdb52d04dc20036dbd8313ed055";
+    fake.answer(HIDDEN, Answer::Data(json!({"pin": kept, "threads": []})));
+    let hidden = set_hidden_pin(&client(), &session, "1234").await.unwrap();
+    assert_eq!(pin_as_kept("1234"), Some(hidden.pin));
+    for wrong in ["", "123", "12345", "12a4", "١٢٣٤"] {
+        assert_eq!(pin_as_kept(wrong), None, "{wrong}");
+        let refused = set_hidden_pin(&client(), &session, wrong).await;
+        assert_eq!(refused, Err(ErrorCode::Rejected), "{wrong}");
+    }
+    let sent = fake.bodies(PIN_CODE);
+    assert_eq!((sent.len(), &sent[0]["new_pin"]), (1, &json!(kept)));
+}
+
+#[tokio::test]
+async fn lifetimes_are_read_and_set() {
+    let (fake, session) = start().await;
+    fake.answer(LIVE, Answer::Data(json!("")));
+    fake.answer(
+        LIFETIMES,
+        Answer::Data(json!({"convers": [
+            {"destId": "7", "isGroup": false, "ttl": DAY_MS, "createdAt": 1},
+            {"destId": 9, "isGroup": true, "ttl": 7 * DAY_MS, "createdAt": 1},
+            {"destId": "8", "isGroup": false, "ttl": 0, "createdAt": 1}, {}]})),
+    );
+    let expected = [(person("7"), DAY_MS), (group("9"), 7 * DAY_MS)];
+    let read = fetch_arrangement(&client(), &session).await.lifetimes;
+    assert_eq!(read.unwrap(), expected);
+    let after = set_lifetime(&client(), &session, &group("9"), 7 * DAY_MS)
+        .await
+        .unwrap();
+    assert_eq!(after, expected);
+    assert_eq!(
+        fake.bodies(LIVE),
+        [json!({"threadId": "9", "isGroup": 1, "ttl": 7 * DAY_MS, "clientLang": "vi"})]
     );
 }

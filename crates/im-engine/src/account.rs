@@ -8,13 +8,12 @@ use im_auth::{Vault, refresh};
 use im_chat::Heard;
 use im_chat::realtime::{self, LinkState, ReadyFile, RealtimeEvent, Settings};
 use im_chat::{ClientIds, SendOutcome, parse_stored, preload, send};
-use im_contacts::{
-    Arrangement, Directory, FriendAct, LabelChange, code_of, fetch_arrangement, fetch_directory,
-};
+use im_contacts::{Directory, FriendAct, LabelChange, code_of, fetch_arrangement, fetch_directory};
 use im_media::LocalFile;
 use im_model::{
-    AccountId, Attachment, Contact, Content, ConversationId, ConversationKind, ConversationSummary,
-    ErrorCode, GroupInfo, Label, MessageKind, MessageRow, MessageState, OWN_NOTES, Quote, Upload,
+    AccountId, Arrangement, Attachment, Contact, Content, ConversationId, ConversationKind,
+    ConversationSummary, ErrorCode, GroupInfo, Label, MessageKind, MessageRow, MessageState,
+    OWN_NOTES, Quote, Upload,
 };
 use im_store::{IncomingMessage, ReactionEvent, Store, StoreError};
 use im_transport::{AuthorizedSession, HttpClient};
@@ -35,6 +34,8 @@ use crate::{Change, ChangeSet, RequestId};
 const STOP_WITHIN: Duration = Duration::from_secs(5);
 const READY_WITHIN: Duration = Duration::from_secs(30);
 const HEARD_WITHIN: Duration = Duration::from_secs(40);
+/// How long to wait before looking again whether a message has reached its end. The clock may be set.
+const LOOK_AGAIN: Duration = Duration::from_secs(600);
 /// To be raised whenever messages can be shown that an earlier version could not.
 const READER: u32 = 4;
 
@@ -81,12 +82,17 @@ pub(crate) struct Account {
     pub(crate) stickers: Stickers,
     /// The last message in each conversation of which others know that we have seen it.
     rearranged: tokio::sync::Notify,
+    /// There may be a message that ends earlier than all others.
+    ending: tokio::sync::Notify,
     /// Friends or groups came, went or changed.
     acquainted: tokio::sync::Notify,
     /// Held while the labels are read, changed and written.
     labelling: tokio::sync::Mutex<()>,
     /// How often something was arranged from here. Held while the lists are written.
     arranged: tokio::sync::Mutex<u64>,
+    /// Held while the lists are read from the database and shown, so that an older reading never replaces
+    /// a newer one.
+    reloading: tokio::sync::Mutex<()>,
     told: Mutex<HashMap<ConversationId, String>>,
     pub(crate) history: History,
     /// The messages whose requests are on their way, or 0: one of text and one with a file.
@@ -108,6 +114,8 @@ struct State {
     conversations: Arc<Vec<ConversationSummary>>,
     contacts: Arc<Vec<Contact>>,
     labels: Arc<Vec<Label>>,
+    /// The digits for what is hidden, as the server keeps them. Empty if there are none.
+    hidden_pin: String,
     running: Option<Running>,
     media: Option<Arc<Media>>,
     /// Present while the server can be asked for something.
@@ -176,6 +184,7 @@ impl Account {
             conversations: Arc::default(),
             contacts: Arc::default(),
             labels: Arc::default(),
+            hidden_pin: String::new(),
             running: None,
             media: None,
             session: None,
@@ -193,9 +202,11 @@ impl Account {
             client_ids,
             stickers: Stickers::default(),
             rearranged: tokio::sync::Notify::new(),
+            ending: tokio::sync::Notify::new(),
             acquainted: tokio::sync::Notify::new(),
             labelling: tokio::sync::Mutex::default(),
             arranged: tokio::sync::Mutex::default(),
+            reloading: tokio::sync::Mutex::default(),
             told: Mutex::default(),
             history: History::default(),
             in_flight: Default::default(),
@@ -299,6 +310,82 @@ impl Account {
         .await
     }
 
+    pub(crate) fn has_hidden_pin(&self) -> bool {
+        !self.lock().hidden_pin.is_empty()
+    }
+
+    pub(crate) fn opens_hidden(&self, digits: &str) -> bool {
+        let pin = im_contacts::pin_as_kept(digits);
+        pin.is_some_and(|pin| pin == self.lock().hidden_pin)
+    }
+
+    pub(crate) async fn set_hidden(
+        &self,
+        id: &ConversationId,
+        hidden: bool,
+    ) -> Result<(), ErrorCode> {
+        let session = self.session()?;
+        if hidden && !self.has_hidden_pin() {
+            return Err(ErrorCode::NotFound);
+        }
+        let hidden = im_contacts::set_hidden(&self.http, &session, id, hidden).await?;
+        let hidden = Some(hidden);
+        self.arrange(Arrangement {
+            hidden,
+            ..Arrangement::default()
+        })
+        .await
+    }
+
+    pub(crate) async fn set_hidden_pin(&self, old: &str, new: &str) -> Result<(), ErrorCode> {
+        let session = self.session()?;
+        if self.has_hidden_pin() && !self.opens_hidden(old) {
+            return Err(ErrorCode::Rejected);
+        }
+        let hidden = im_contacts::set_hidden_pin(&self.http, &session, new).await?;
+        let hidden = Some(hidden);
+        self.arrange(Arrangement {
+            hidden,
+            ..Arrangement::default()
+        })
+        .await
+    }
+
+    pub(crate) async fn set_lifetime(
+        &self,
+        id: &ConversationId,
+        lifetime_ms: i64,
+    ) -> Result<(), ErrorCode> {
+        let session = self.session()?;
+        let lifetimes = im_contacts::set_lifetime(&self.http, &session, id, lifetime_ms).await?;
+        let lifetimes = Some(lifetimes);
+        self.arrange(Arrangement {
+            lifetimes,
+            ..Arrangement::default()
+        })
+        .await
+    }
+
+    /// Removes messages at the end of their time, for as long as the account works.
+    async fn keep_ending(&self, store: &Store) {
+        loop {
+            let left = match store.next_expiry().await {
+                Ok(Some(end_ms)) => u64::try_from(end_ms - now_ms()).unwrap_or(0),
+                _ => u64::MAX,
+            };
+            if left == 0 {
+                let changed = store.expire(now_ms()).await.unwrap_or_default();
+                if !changed.is_empty() {
+                    self.refresh_views(changed).await;
+                    continue;
+                }
+            }
+            // At least a moment, should the database refuse.
+            let wait = Duration::from_millis(left).clamp(Duration::from_millis(100), LOOK_AGAIN);
+            let _ = timeout(wait, self.ending.notified()).await;
+        }
+    }
+
     pub(crate) async fn befriend(&self, person: &str, act: FriendAct) -> Result<(), ErrorCode> {
         let session = self.session()?;
         im_contacts::befriend(&self.http, &session, person, &act).await?;
@@ -351,6 +438,13 @@ impl Account {
         im_contacts::fetch_members(&self.http, &*self.session()?, group).await
     }
 
+    pub(crate) async fn names_of(&self, people: &[String]) -> Vec<(String, String)> {
+        match self.session() {
+            Ok(session) => im_contacts::names_of(&self.http, &session, people).await,
+            Err(_) => Vec::new(),
+        }
+    }
+
     /// Messages from before, which are no news.
     pub(crate) async fn keep_old(&self, messages: Vec<IncomingMessage>) -> Result<(), ErrorCode> {
         let store = self.store().ok_or(ErrorCode::Internal)?;
@@ -387,10 +481,7 @@ impl Account {
 
     async fn write_arrangement(&self, news: Arrangement) -> Result<(), ErrorCode> {
         let store = self.store().ok_or(ErrorCode::Internal)?;
-        store
-            .arrange(news.pinned, news.muted, news.labels, news.marked)
-            .await
-            .map_err(internal)?;
+        store.arrange(news).await.map_err(internal)?;
         self.reload().await;
         Ok(())
     }
@@ -398,6 +489,7 @@ impl Account {
     /// Reads the names again and announces them if they are different.
     async fn reload_contacts(&self) {
         let Some(store) = self.store() else { return };
+        let _guard = self.reloading.lock().await;
         let Ok(contacts) = store.contacts().await else {
             return;
         };
@@ -455,6 +547,7 @@ impl Account {
         let (store, media) = opened.ok_or(ErrorCode::Unavailable)?;
         self.lock().media = Some(Arc::new(media));
         let _ = store.reparse(READER, parse_stored).await;
+        let _ = store.expire(now_ms()).await;
         self.lock().store = Some(store);
         self.reload().await;
         self.reload_contacts().await;
@@ -517,6 +610,7 @@ impl Account {
         // What is typed appears at once, even if connecting takes long.
         tokio::join!(
             self.accept(orders, lines, store, &me),
+            self.keep_ending(store),
             self.connect(
                 session,
                 stored,
@@ -604,6 +698,7 @@ impl Account {
 
     /// Turns what the connection reports into what the interface sees.
     async fn follow(&self, mut news: mpsc::Receiver<RealtimeEvent>) {
+        let mut was_online = false;
         while let Some(event) = news.recv().await {
             let mut changed = Vec::new();
             let mut next = Some(event);
@@ -614,7 +709,12 @@ impl Account {
                         self.set_status(AccountStatus::Connecting)
                     }
                     RealtimeEvent::Link(LinkState::Online) => {
-                        self.set_status(AccountStatus::Online)
+                        self.set_status(AccountStatus::Online);
+                        // Nobody told us what was rearranged elsewhere while we were away. The first
+                        // time everything is asked for anyway.
+                        if std::mem::replace(&mut was_online, true) {
+                            self.rearranged.notify_one();
+                        }
                     }
                     RealtimeEvent::Link(LinkState::Offline { .. }) => {
                         self.set_status(AccountStatus::Offline)
@@ -1053,6 +1153,7 @@ impl Account {
             content,
             quoted: quoted.as_ref(),
             upload,
+            lifetime_ms: self.lifetime_in(to),
         };
         let outcome = send(&self.http, session, &message).await;
         let (state, server_id) = match &outcome {
@@ -1085,6 +1186,12 @@ impl Account {
         if outcome == SendOutcome::Rejected(ErrorCode::SessionExpired) {
             self.expire();
         }
+    }
+
+    fn lifetime_in(&self, id: &ConversationId) -> i64 {
+        let conversations = self.conversations();
+        let summary = conversations.iter().find(|c| c.id == *id);
+        summary.map_or(0, |c| c.lifetime_ms)
     }
 
     /// How far the file of a message has got, or `None` if it is not on its way.
@@ -1172,7 +1279,7 @@ impl Account {
     pub(crate) async fn react(&self, local_id: i64, icon: String) -> Result<(), ErrorCode> {
         let session = self.session()?;
         let (store, conversation, row) = self.message(local_id).await?;
-        let server_id = row.server_id.ok_or(ErrorCode::Rejected)?;
+        let server_id = row.id_at_server().ok_or(ErrorCode::Rejected)?;
         im_chat::send_reaction(
             &self.http,
             &session,
@@ -1203,7 +1310,8 @@ impl Account {
     pub(crate) async fn recall(&self, local_id: i64) -> Result<(), ErrorCode> {
         let session = self.session()?;
         let (store, conversation, row) = self.message(local_id).await?;
-        let (true, Some(server_id), Some(client_id)) = (row.outgoing, row.server_id, row.client_id)
+        let (true, Some(server_id), Some(client_id)) =
+            (row.outgoing, row.id_at_server(), row.client_id)
         else {
             return Err(ErrorCode::Rejected);
         };
@@ -1229,7 +1337,7 @@ impl Account {
             return Err(ErrorCode::Rejected);
         }
         // What never reached the server is only here.
-        if let Some(server_id) = row.server_id {
+        if let Some(server_id) = row.id_at_server() {
             let session = self.session()?;
             let owner = if row.outgoing {
                 &session.remote_uid
@@ -1287,7 +1395,7 @@ impl Account {
         let Ok(Some(latest)) = store.latest_incoming(id, until).await else {
             return;
         };
-        let Some(server_id) = latest.server_id.clone() else {
+        let Some(server_id) = latest.id_at_server() else {
             return;
         };
         let told = || self.told.lock().unwrap_or_else(PoisonError::into_inner);
@@ -1320,14 +1428,21 @@ impl Account {
     /// Reads the conversation list again and announces it if it is different.
     pub(crate) async fn reload(&self) {
         let Some(store) = self.store() else { return };
-        let (Ok(list), Ok(labels)) = (store.conversations().await, store.labels().await) else {
+        let _guard = self.reloading.lock().await;
+        let (Ok(list), Ok(labels), Ok(hidden_pin)) = (
+            store.conversations().await,
+            store.labels().await,
+            store.hidden_pin().await,
+        ) else {
             return;
         };
+        self.ending.notify_one();
         let (changed, unread_changed) = {
             let mut state = self.lock();
             let old = std::mem::replace(&mut state.conversations, Arc::new(list));
             let relabelled = *state.labels != labels;
             state.labels = Arc::new(labels);
+            state.hidden_pin = hidden_pin;
             (
                 relabelled || old != state.conversations,
                 unread(&old) != unread(&state.conversations),
@@ -1388,6 +1503,7 @@ fn internal(_: StoreError) -> ErrorCode {
 /// Only a message that others can find by both of its ids can be answered.
 async fn quote(store: &Store, to: &ConversationId, original: i64, me: &Me) -> Option<Quote> {
     let (conversation, row) = store.message(original).await.ok()??;
+    let server_id = row.id_at_server()?;
     if conversation != *to {
         return None;
     }
@@ -1398,7 +1514,7 @@ async fn quote(store: &Store, to: &ConversationId, original: i64, me: &Me) -> Op
     };
     Some(Quote {
         kind: row.kind,
-        server_id: row.server_id?,
+        server_id,
         client_id: row.client_id?.to_string(),
         sender_id,
         sender_name,
@@ -1406,12 +1522,12 @@ async fn quote(store: &Store, to: &ConversationId, original: i64, me: &Me) -> Op
     })
 }
 
-/// Without those that the user has silenced.
+/// Without those that the user has silenced or hidden.
 fn unread(conversations: &[ConversationSummary]) -> u32 {
     let now = now_ms();
     conversations
         .iter()
-        .filter(|c| c.muted_until_ms <= now)
+        .filter(|c| c.muted_until_ms <= now && !c.hidden)
         .map(|c| c.unread)
         .fold(0, u32::saturating_add)
 }

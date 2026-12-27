@@ -22,6 +22,7 @@ use tokio::sync::mpsc;
 use url::Url;
 
 mod phone;
+mod releases;
 pub use phone::PhoneSays;
 
 /// Looks like a code but cannot be read.
@@ -113,6 +114,15 @@ struct User {
     /// By the list they are in, with the time.
     marked: Vec<(String, String, i64)>,
     hides_seen: bool,
+    /// Prepared texts, and how many there have ever been.
+    quick: (Vec<Value>, usize),
+    /// Our own profile: birthday, gender, words and picture.
+    own: (String, i64, String, String),
+    /// The digits as they are sent, and the conversations behind them.
+    hidden_pin: Value,
+    hidden: Vec<Value>,
+    /// As in `contract/http/conversation/conv.autodelete.getConvers.json`.
+    lifetimes: Vec<Value>,
     /// What is made out in recordings.
     words: Option<String>,
     asked: usize,
@@ -327,6 +337,23 @@ impl TestServer {
     pub fn push_other(&self, uid: &str, from: &str, kind: &str, content: Value) -> String {
         let entry = json!({"msgType": kind, "content": content});
         self.shared.lock().deliver(uid, from, uid, entry)
+    }
+
+    /// Someone sends a text that goes away after so many ms from now.
+    pub fn push_passing(&self, uid: &str, from: &str, text: &str, lifetime_ms: u64) {
+        let now = std::time::UNIX_EPOCH.elapsed().unwrap().as_millis();
+        let entry = json!({"msgType": "webchat", "content": text, "ttl": lifetime_ms,
+            "ts": u64::try_from(now).unwrap()});
+        self.shared.lock().deliver(uid, from, uid, entry);
+    }
+
+    /// How long the texts of the user are meant to stay.
+    pub fn sent_lifetimes(&self, uid: &str) -> Vec<i64> {
+        let requests = self.requests();
+        let sent = requests
+            .iter()
+            .filter(|r| r.cookie_user == uid && r.path == "/api/message/sms");
+        sent.map(|r| r.body["ttl"].as_i64().unwrap()).collect()
     }
 
     /// Someone reacts to a message, or takes that back if `icon` is empty.
@@ -930,9 +957,36 @@ fn remind(user: &mut User, path: &str, body: &Value) -> Option<Value> {
     })
 }
 
+/// Prepared texts. There is room for two.
+fn prepare(user: &mut User, path: &str, body: &Value) -> Option<Value> {
+    let item = |id: &Value| json!({"id": id, "keyword": body["keyword"], "type": 0, "media": null, "message": body["message"]});
+    let (list, made) = &mut user.quick;
+    match path {
+        "/api/quickmessage/list" => {}
+        "/api/quickmessage/create" if list.len() == 2 => return Some(json!({"error_code": 821})),
+        "/api/quickmessage/create" => {
+            *made += 1;
+            list.push(item(&json!(made)));
+        }
+        "/api/quickmessage/update" => {
+            let id = &body["itemId"];
+            let known = list.iter_mut().find(|entry| entry["id"] == *id)?;
+            *known = item(id);
+        }
+        "/api/quickmessage/delete" => {
+            let gone = body["itemIds"].as_array().unwrap();
+            list.retain(|entry| !gone.contains(&entry["id"]));
+        }
+        _ => return None,
+    }
+    Some(json!({"error_code": 0, "data": {"items": list, "cursor": 1, "version": 1}}))
+}
+
 /// Pins, silence and labels.
 fn arrange(user: &mut User, path: &str, body: &Value) -> Option<Value> {
-    let changes = path.contains("/update") || path.ends_with("/setmute");
+    let changes = ["/update", "/setmute", "/profile/status", "/add-remove"]
+        .iter()
+        .any(|part| path.contains(part));
     if changes && user.refuse.is_some() {
         return None;
     }
@@ -974,6 +1028,29 @@ fn arrange(user: &mut User, path: &str, body: &Value) -> Option<Value> {
             user.hides_seen = body["display_seen_status"] == 0;
             json!("")
         }
+        "/api/social/profile/me-v2" => {
+            let (birthday, gender, words, picture) = &user.own;
+            let birthday = if birthday.is_empty() {
+                "01/02/1990"
+            } else {
+                birthday
+            };
+            json!({"profile": {"userId": "1000001", "displayName": user.name, "zaloName": user.name, "sdob": birthday,
+                "gender": gender, "status": words, "avatar": picture, "phoneNumber": "84900000001",
+                "bizPkg": {"label": null, "pkgId": 0}}})
+        }
+        "/api/social/profile/update" => {
+            let profile: Value = serde_json::from_str(body["profile"].as_str().unwrap()).unwrap();
+            let date: Vec<_> = profile["dob"].as_str().unwrap().split('-').collect();
+            user.name = profile["name"].as_str().unwrap().into();
+            user.own.0 = format!("{}/{}/{}", date[2], date[1], date[0]);
+            user.own.1 = profile["gender"].as_i64().unwrap();
+            json!("")
+        }
+        "/api/social/profile/status" => {
+            user.own.2 = body["status"].as_str().unwrap().into();
+            json!("")
+        }
         "/api/conv/addUnreadMark" => {
             let marks: Value = serde_json::from_str(body["param"].as_str().unwrap()).unwrap();
             for list in ["convsUser", "convsGroup"] {
@@ -1003,6 +1080,32 @@ fn arrange(user: &mut User, path: &str, body: &Value) -> Option<Value> {
             };
             let lists = json!({"convsUser": of("convsUser"), "convsGroup": of("convsGroup")});
             json!({"data": lists.to_string(), "status": 0})
+        }
+        "/api/hiddenconvers/get-all" => {
+            json!({"pin": user.hidden_pin, "threads": user.hidden})
+        }
+        "/api/hiddenconvers/update-pin" => {
+            user.hidden_pin = body["new_pin"].clone();
+            json!("")
+        }
+        "/api/hiddenconvers/add-remove" => {
+            let list = |name: &str| -> Vec<Value> {
+                serde_json::from_str(body[name].as_str().unwrap()).unwrap()
+            };
+            user.hidden.extend(list("add_threads"));
+            let gone = list("del_threads");
+            user.hidden.retain(|entry| !gone.contains(entry));
+            json!("")
+        }
+        "/api/conv/autodelete/getConvers" => json!({"convers": user.lifetimes}),
+        "/api/conv/autodelete/updateConvers" => {
+            user.lifetimes
+                .retain(|entry| entry["destId"] != body["threadId"]);
+            if body["ttl"] != 0 {
+                user.lifetimes.push(json!({"destId": body["threadId"],
+                    "isGroup": body["isGroup"] == 1, "ttl": body["ttl"], "createdAt": 1}));
+            }
+            json!("")
         }
         "/api/convlabel/update" => {
             user.labels = body["labelData"].as_str().unwrap().into();
@@ -1333,9 +1436,10 @@ fn acquaint(user: &mut User, path: &str, body: &Value) -> Option<Value> {
             }
         }
         "/api/social/friend/getprofiles/v2" => {
-            let asked = body["friend_pversion_map"][0].as_str().unwrap();
-            let id = asked.split('_').next().unwrap();
-            json!({"error_code": 0, "data": {"changed_profiles": {id: about(user, id)}}})
+            let asked = body["friend_pversion_map"].as_array().unwrap().iter();
+            let asked = asked.filter_map(|entry| entry.as_str()?.split('_').next());
+            let found = asked.map(|id| (id.to_owned(), about(user, id)));
+            json!({"error_code": 0, "data": {"changed_profiles": Value::Object(found.collect())}})
         }
         "/api/friend/recommendsv2/list" => {
             let items = user.received.iter().map(|(id, words)| {
@@ -1358,7 +1462,7 @@ fn acquaint(user: &mut User, path: &str, body: &Value) -> Option<Value> {
             let ids: Vec<String> =
                 serde_json::from_str(body["globalUids"].as_str().unwrap()).unwrap();
             let real = |id: &String| (id.clone(), json!(id.strip_prefix("noise-")));
-            json!({"error_code": 0, "data": Value::Object(ids.iter().map(real).collect())})
+            json!({"error_code": 0, "data": {"data": Value::Object(ids.iter().map(real).collect())}})
         }
         "/api/friend/group/related" => {
             let ids: Vec<String> =
@@ -1451,6 +1555,7 @@ async fn service(
         let user = state.users.get_mut(&uid).unwrap();
         let reminded = listen(user, &path, &body)
             .or_else(|| remind(user, &path, &body))
+            .or_else(|| prepare(user, &path, &body))
             .or_else(|| acquaint(user, &path, &body))
             .or_else(|| gather(user, &uid, &path, &body))
             .or_else(|| state.put_up(&uid, &path, &body));
@@ -1530,17 +1635,25 @@ async fn service(
                     }
                     if swallow {
                         json!({})
-                    } else if path == "/api/group/upavatar" {
+                    } else if path == "/api/group/upavatar" || path == "/api/profile/upavatar" {
                         let head = String::from_utf8_lossy(&raw[..200.min(raw.len())]).into_owned();
                         assert!(head.contains("name=\"fileContent\""), "{head}");
                         // The picture is between the first empty line and the last boundary.
                         let start =
                             raw.windows(4).position(|four| four == b"\r\n\r\n").unwrap() + 4;
                         let end = raw.windows(4).rposition(|four| four == b"\r\n--").unwrap();
-                        let url = shared.at("files/group-picture");
+                        let name = if path.starts_with("/api/group") {
+                            "group-picture"
+                        } else {
+                            "own-picture"
+                        };
+                        let url = shared.at(&format!("files/{name}"));
                         let picture = raw[start..end].to_vec();
-                        state.files.insert("group-picture".into(), picture);
+                        state.files.insert(name.into(), picture);
                         let user = state.users.get_mut(&uid).unwrap();
+                        if name == "own-picture" {
+                            user.own.3.clone_from(&url);
+                        }
                         let group = user.groups.iter_mut();
                         for group in group.filter(|group| body["grid"] == group.id) {
                             group.avatar = url.to_string();

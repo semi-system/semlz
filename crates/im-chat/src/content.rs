@@ -248,14 +248,18 @@ fn rich(kind: &str, content: &Value) -> Option<Content> {
             });
         }
         "chat.location.new" | "chat.location" => {
-            let degrees = |name: &str, limit: f64| {
-                let value = &params[name];
-                let value = value
-                    .as_f64()
-                    .or_else(|| value.as_str()?.trim().parse().ok())?;
-                (value.abs() <= limit).then_some(value)
+            let degrees = |names: [&str; 2], limit: f64| {
+                let value = names.iter().find_map(|name| {
+                    let value = &params[*name];
+                    value
+                        .as_f64()
+                        .or_else(|| value.as_str()?.trim().parse().ok())
+                });
+                value.filter(|value| value.abs() <= limit)
             };
-            let (north, east) = (degrees("latitude", 90.0)?, degrees("longitude", 180.0)?);
+            // The phone has shorter names for them.
+            let north = degrees(["latitude", "lat"], 90.0)?;
+            let east = degrees(["longitude", "lo"], 180.0)?;
             attachment.url =
                 format!("https://www.google.com/maps/search/?api=1&query={north},{east}");
             attachment.name = text("description");

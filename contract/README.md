@@ -91,10 +91,13 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 | Sample | What for | Seen for real | Code |
 |---|---|---|---|
 | [POST /api/conv/addUnreadMark](http/conversation/conv.addUnreadMark.json) | Marks conversations as unread by hand | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
-| [GET /api/conv/autodelete/getConvers](http/conversation/conv.autodelete.getConvers.json) | Conversations whose messages delete themselves | 2026-12-27 | not used yet |
+| [GET /api/conv/autodelete/getConvers](http/conversation/conv.autodelete.getConvers.json) | Conversations whose messages delete themselves | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
+| [POST /api/conv/autodelete/updateConvers](http/conversation/conv.autodelete.updateConvers.json) | Sets how long new messages of a conversation stay | no | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
 | [GET /api/conv/getUnreadMark](http/conversation/conv.getUnreadMark.json) | Conversations marked as unread by hand | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
 | [POST /api/conv/removeUnreadMark](http/conversation/conv.removeUnreadMark.json) | Takes marks away | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
-| [GET /api/hiddenconvers/get-all](http/conversation/hiddenconvers.get-all.json) | Hidden conversations and their PIN | 2026-12-27 | not used yet |
+| [POST /api/hiddenconvers/add-remove](http/conversation/hiddenconvers.add-remove.json) | Hides conversations, or shows them again | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
+| [GET /api/hiddenconvers/get-all](http/conversation/hiddenconvers.get-all.json) | Hidden conversations and their PIN | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
+| [GET /api/hiddenconvers/update-pin](http/conversation/hiddenconvers.update-pin.json) | Chooses the PIN for hidden conversations | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
 | [GET /api/pinconvers/list](http/conversation/pinconvers.list.json) | Pinned conversations | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
 | [POST /api/pinconvers/updatev2](http/conversation/pinconvers.updatev2.json) | Pins or unpins a conversation | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
 | [GET /api/preloadconvers/get-last-msgs](http/conversation/preloadconvers.get-last-msgs.json) | The latest message of every conversation | 2026-12-27 | [history.rs](../crates/im-chat/src/history.rs) |
@@ -117,6 +120,7 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 | [POST /api/message/photo_original/send](http/file/message.photo_original.send.json) | Sends an uploaded picture | 2026-12-27 | [send.rs](../crates/im-chat/src/send.rs) |
 | [POST /api/message/photo_original/upload](http/file/message.photo_original.upload.json) | Uploads a picture, piece by piece | 2026-12-27 | [upload.rs](../crates/im-media/src/upload.rs) |
 | [POST /api/message/voice/upload](http/file/message.voice.upload.json) | Uploads a recording | 2026-12-27 | not used yet |
+| [POST /api/profile/upavatar](http/file/profile.upavatar.json) | Changes our own picture | no | [own.rs](../crates/im-contacts/src/own.rs) |
 
 ### HTTP, service `friend`
 
@@ -205,12 +209,24 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 
 | Sample | What for | Seen for real | Code |
 |---|---|---|---|
-| [GET /api/gid/decrypt](http/profile/gid.decrypt.json) | Turns ids that the phone uses back into the usual ones | no | [transfer.rs](../crates/im-chat/src/transfer.rs) |
+| [GET /api/gid/decrypt](http/profile/gid.decrypt.json) | Turns ids that the phone uses back into the usual ones | 2026-12-27 | [transfer.rs](../crates/im-chat/src/transfer.rs) |
 | [GET /api/social/friend/getfriends](http/profile/social.friend.getfriends.json) | The list of friends | 2026-12-27 | [lib.rs](../crates/im-contacts/src/lib.rs) |
 | [POST /api/social/friend/getprofiles/v2](http/profile/social.friend.getprofiles.v2.json) | Profiles of some people | 2026-12-27 | [people.rs](../crates/im-contacts/src/people.rs) |
 | [POST /api/social/group/members](http/profile/social.group.members.json) | Names and pictures of members of a group | 2026-12-27 | [lib.rs](../crates/im-contacts/src/lib.rs) |
 | [GET /api/social/profile/getmute](http/profile/social.profile.getmute.json) | Silenced conversations | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
+| [GET /api/social/profile/me-v2](http/profile/social.profile.me-v2.json) | Our own profile | 2026-12-27 | [own.rs](../crates/im-contacts/src/own.rs) |
 | [POST /api/social/profile/setmute](http/profile/social.profile.setmute.json) | Silences a conversation, or no longer | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
+| [POST /api/social/profile/status](http/profile/social.profile.status.json) | Changes the few words about us | 2026-12-27 | [own.rs](../crates/im-contacts/src/own.rs) |
+| [POST /api/social/profile/update](http/profile/social.profile.update.json) | Changes our name, birthday and gender | 2026-12-27 | [own.rs](../crates/im-contacts/src/own.rs) |
+
+### HTTP, service `quick_message`
+
+| Sample | What for | Seen for real | Code |
+|---|---|---|---|
+| [GET /api/quickmessage/create](http/quick_message/quickmessage.create.json) | Prepares a text | 2026-12-27 | [quick.rs](../crates/im-chat/src/quick.rs) |
+| [GET /api/quickmessage/delete](http/quick_message/quickmessage.delete.json) | Removes prepared texts | 2026-12-27 | [quick.rs](../crates/im-chat/src/quick.rs) |
+| [GET /api/quickmessage/list](http/quick_message/quickmessage.list.json) | Texts that the user has prepared | 2026-12-27 | [quick.rs](../crates/im-chat/src/quick.rs) |
+| [GET /api/quickmessage/update](http/quick_message/quickmessage.update.json) | Changes a prepared text | 2026-12-27 | [quick.rs](../crates/im-chat/src/quick.rs) |
 
 ### HTTP, service `reaction`
 

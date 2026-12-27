@@ -1,20 +1,10 @@
 //! How the user has arranged the conversations: pinned, silenced, labelled. See
 //! `contract/http/{conversation,profile,label}`.
 
-use im_model::{ConversationId, ConversationKind, ErrorCode, Label};
+use im_model::{Arrangement, ConversationId, ConversationKind, ErrorCode, Hidden, Label};
 use im_transport::{AuthorizedSession, HttpClient, Method, Service, ServiceError, shape};
+use md5::{Digest, Md5};
 use serde_json::{Value, json};
-
-/// What the server could not tell is missing.
-#[derive(Debug, Default, PartialEq)]
-pub struct Arrangement {
-    /// The first one belongs at the top.
-    pub pinned: Option<Vec<ConversationId>>,
-    pub muted: Option<Vec<(ConversationId, i64)>>,
-    pub labels: Option<Vec<(Label, Vec<ConversationId>)>>,
-    /// Those that the user has marked as unread.
-    pub marked: Option<Vec<ConversationId>>,
-}
 
 /// Something about a label itself. Colours are written as `#rrggbb`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -24,18 +14,23 @@ pub enum LabelChange {
     Remove(i64),
 }
 
+/// What the server could not tell is missing.
 pub async fn fetch_arrangement(http: &HttpClient, session: &AuthorizedSession) -> Arrangement {
-    let (pinned, muted, labels, marked) = tokio::join!(
+    let (pinned, muted, labels, marked, hidden, lifetimes) = tokio::join!(
         pinned(http, session),
         muted(http, session),
         labels(http, session),
-        marked(http, session)
+        marked(http, session),
+        hidden(http, session),
+        lifetimes(http, session)
     );
     Arrangement {
         pinned: pinned.ok(),
         muted: muted.ok(),
         labels: labels.ok(),
         marked: marked.ok(),
+        hidden: hidden.ok(),
+        lifetimes: lifetimes.ok(),
     }
 }
 
@@ -205,6 +200,145 @@ pub async fn set_marked(
     )
     .await?;
     Ok(marked(http, session).await?)
+}
+
+/// Hides a conversation on all devices, or no longer. Returns everything that is hidden afterwards.
+pub async fn set_hidden(
+    http: &HttpClient,
+    session: &AuthorizedSession,
+    id: &ConversationId,
+    is_hidden: bool,
+) -> Result<Hidden, ErrorCode> {
+    let is_group = u8::from(id.kind == ConversationKind::Group);
+    let this = json!([{"thread_id": id.remote_id, "is_group": is_group}]).to_string();
+    let none = "[]".to_owned();
+    let (add, remove) = if is_hidden {
+        (this, none)
+    } else {
+        (none, this)
+    };
+    let body = json!({
+        "add_threads": add, "del_threads": remove, "imei": session.identity.device_id,
+    });
+    let path = "/api/hiddenconvers/add-remove";
+    http.call(
+        session,
+        Service::Conversation,
+        Method::Post,
+        path,
+        Some(&body),
+    )
+    .await?;
+    Ok(hidden(http, session).await?)
+}
+
+/// The form in which the server keeps the four digits. `None` if these are not four digits.
+pub fn pin_as_kept(digits: &str) -> Option<String> {
+    let is_pin = digits.len() == 4 && digits.bytes().all(|byte| byte.is_ascii_digit());
+    is_pin.then(|| {
+        let sum = Md5::digest(digits.as_bytes());
+        sum.iter().map(|byte| format!("{byte:02x}")).collect()
+    })
+}
+
+/// Chooses the four digits that show hidden conversations, on all devices.
+pub async fn set_hidden_pin(
+    http: &HttpClient,
+    session: &AuthorizedSession,
+    digits: &str,
+) -> Result<Hidden, ErrorCode> {
+    let pin = pin_as_kept(digits).ok_or(ErrorCode::Rejected)?;
+    let body = json!({"new_pin": pin, "imei": session.identity.device_id});
+    let path = "/api/hiddenconvers/update-pin";
+    http.call(
+        session,
+        Service::Conversation,
+        Method::Get,
+        path,
+        Some(&body),
+    )
+    .await?;
+    Ok(hidden(http, session).await?)
+}
+
+/// From now on, messages in the conversation go away for everyone after so many ms, or stay if 0.
+/// Returns the lifetimes in all conversations afterwards.
+pub async fn set_lifetime(
+    http: &HttpClient,
+    session: &AuthorizedSession,
+    id: &ConversationId,
+    lifetime_ms: i64,
+) -> Result<Vec<(ConversationId, i64)>, ErrorCode> {
+    let body = json!({
+        "threadId": id.remote_id, "isGroup": u8::from(id.kind == ConversationKind::Group),
+        "ttl": lifetime_ms, "clientLang": "vi",
+    });
+    let path = "/api/conv/autodelete/updateConvers";
+    http.call(
+        session,
+        Service::Conversation,
+        Method::Post,
+        path,
+        Some(&body),
+    )
+    .await?;
+    Ok(lifetimes(http, session).await?)
+}
+
+async fn hidden(http: &HttpClient, session: &AuthorizedSession) -> Result<Hidden, ServiceError> {
+    let body = json!({"imei": session.identity.device_id});
+    let path = "/api/hiddenconvers/get-all";
+    let data = http
+        .call(
+            session,
+            Service::Conversation,
+            Method::Get,
+            path,
+            Some(&body),
+        )
+        .await?;
+    // Taking a list that was not understood for an empty one would show what nobody should see.
+    let list = data["threads"].as_array().ok_or(ServiceError::Protocol)?;
+    let conversations = list.iter().filter_map(|entry| {
+        let kind = kind_of(number(&entry["is_group"]) == Some(1));
+        crate::id(kind, &entry["thread_id"])
+    });
+    Ok(Hidden {
+        pin: crate::text(&data["pin"]).unwrap_or_default(),
+        conversations: conversations.collect(),
+    })
+}
+
+async fn lifetimes(
+    http: &HttpClient,
+    session: &AuthorizedSession,
+) -> Result<Vec<(ConversationId, i64)>, ServiceError> {
+    let path = "/api/conv/autodelete/getConvers";
+    let body = json!({});
+    let data = http
+        .call(
+            session,
+            Service::Conversation,
+            Method::Get,
+            path,
+            Some(&body),
+        )
+        .await?;
+    let list = data["convers"].as_array().ok_or(ServiceError::Protocol)?;
+    let read = list.iter().filter_map(|entry| {
+        let kind = kind_of(entry["isGroup"] == true || entry["isGroup"] == 1);
+        let lifetime_ms = number(&entry["ttl"]).filter(|ms| *ms > 0)?;
+        Some((crate::id(kind, &entry["destId"])?, lifetime_ms))
+    });
+    Ok(read.collect())
+}
+
+fn kind_of(is_group: bool) -> ConversationKind {
+    if is_group {
+        ConversationKind::Group
+    } else {
+        ConversationKind::Direct
+    }
 }
 
 async fn marked(

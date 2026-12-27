@@ -1,0 +1,22 @@
+{
+  "what": "Sets how long new messages of a conversation stay",
+  "seen": null,
+  "request": {
+    "method": "POST",
+    "params": {
+      "clientLang": "<text 2>",
+      "isGroup": 1,
+      "threadId": "1000000000000000068",
+      "ttl": 10000015
+    },
+    "path": "/api/conv/autodelete/updateConvers",
+    "service": "conversation"
+  },
+  "errors": {
+    "275": ""
+  },
+  "notes": [
+    "`ttl` in ms: 0, or 1, 7 or 14 days.",
+    "Refused with 160 for one's own notes, and with 275 in a group in which we are only a member. Never accepted yet, so the answer is unknown."
+  ]
+}

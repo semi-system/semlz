@@ -44,6 +44,40 @@ pub struct ConversationSummary {
     /// Until then nothing here is worth a notification. In the past if the user wants them.
     pub muted_until_ms: i64,
     pub label: Option<i64>,
+    /// Only shown to someone who knows the digits.
+    pub hidden: bool,
+    /// How long new messages stay, or 0 for ever.
+    pub lifetime_ms: i64,
+}
+
+/// How the user has arranged the conversations. What is `None` is not known, or stays as it is.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Arrangement {
+    /// The first one belongs at the top.
+    pub pinned: Option<Vec<ConversationId>>,
+    /// Until when, in ms.
+    pub muted: Option<Vec<(ConversationId, i64)>>,
+    pub labels: Option<Vec<(Label, Vec<ConversationId>)>>,
+    /// Those that the user has marked as unread.
+    pub marked: Option<Vec<ConversationId>>,
+    pub hidden: Option<Hidden>,
+    /// How long new messages stay in these, in ms.
+    pub lifetimes: Option<Vec<(ConversationId, i64)>>,
+}
+
+/// Conversations that only show to someone who knows four digits.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct Hidden {
+    /// The digits as the server keeps them, see docs/protocol/messages.md. Empty if there are none.
+    pub pin: String,
+    pub conversations: Vec<ConversationId>,
+}
+
+/// It takes no time to find the digits, so they are not for any log.
+impl std::fmt::Debug for Hidden {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Hidden({} conversations)", self.conversations.len())
+    }
 }
 
 /// What the user files conversations under.

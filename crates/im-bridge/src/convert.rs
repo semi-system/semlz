@@ -44,6 +44,8 @@ pub(crate) fn conversation_item(summary: &ConversationSummary) -> ffi::Conversat
         pinned: summary.pinned,
         muted_until_ms: summary.muted_until_ms,
         label: summary.label.unwrap_or(0),
+        hidden: summary.hidden,
+        lifetime_ms: summary.lifetime_ms,
     }
 }
 
@@ -235,8 +237,8 @@ pub(crate) fn message_item(row: &MessageRow) -> ffi::MessageItem {
         ts_ms: row.ts_ms,
         outgoing: row.outgoing,
         kind: kind_item(row.kind),
-        on_server: row.server_id.is_some(),
-        answerable: row.server_id.is_some() && row.client_id.is_some(),
+        on_server: row.is_at_server(),
+        answerable: row.is_at_server() && row.client_id.is_some(),
         reached: match row.reached {
             Reached::Server => ffi::Reached::Server,
             Reached::Device => ffi::Reached::Device,

@@ -19,12 +19,14 @@ class ConversationModel : public RowModel
     // Changes with every update. Read it to have `titleOf` looked up again.
     // Each with `id`, `name` and `color`.
     Q_PROPERTY(QVariantList labels READ labels NOTIFY labelsChanged)
-    // Empty for all conversations, "unread", or the id of a label.
+    // Empty for all conversations, "unread", "hidden", or the id of a label.
     Q_PROPERTY(QString filter READ filter WRITE setFilter NOTIFY filterChanged)
+    // Whether someone has shown that they know the digits.
+    Q_PROPERTY(bool hiddenOpen READ hiddenOpen NOTIFY updated)
     Q_PROPERTY(int revision READ revision NOTIFY updated)
 
 public:
-    enum Role { KeyRole = Qt::UserRole, TitleRole, PreviewRole, TimestampRole, TimeRole, UnreadRole, AvatarRole, PinnedRole, MutedRole, LabelRole, LabelColorRole, MarkedRole };
+    enum Role { KeyRole = Qt::UserRole, TitleRole, PreviewRole, TimestampRole, TimeRole, UnreadRole, AvatarRole, PinnedRole, MutedRole, LabelRole, LabelColorRole, MarkedRole, HiddenRole, LifetimeRole };
     enum Silence { NotAtAll, Hour, FourHours, UntilMorning, Always };
     Q_ENUM(Silence)
 
@@ -38,6 +40,20 @@ public:
     QVariantList labels() const;
     QString filter() const { return m_filter; }
     void setFilter(const QString &filter);
+
+    bool hiddenOpen() const { return m_hiddenOpen; }
+    // Shows what is hidden if these are the digits for it. Whether they are.
+    Q_INVOKABLE bool openHidden(const QString &digits);
+    Q_INVOKABLE void closeHidden();
+    // Whether nobody may see it right now.
+    Q_INVOKABLE bool isCovered(const QString &key) const;
+    Q_INVOKABLE bool hasHiddenPin() const;
+    // Ends with `pinSaved` or `pinRefused`.
+    Q_INVOKABLE void setHiddenPin(const QString &old, const QString &fresh);
+    Q_INVOKABLE void setHidden(const QString &key, bool hidden);
+    // How many days new messages stay there, or 0 for ever.
+    Q_INVOKABLE void setLifetime(const QString &key, int days);
+    Q_INVOKABLE int lifetimeOf(const QString &key) const;
 
     Q_INVOKABLE void setPinned(const QString &key, bool pinned);
     // Shows it as unread until it is opened, or as read.
@@ -59,7 +75,7 @@ public:
     Q_INVOKABLE bool isMuted(const QString &key) const;
     // For an Avatar. Empty if there is no picture.
     Q_INVOKABLE QString avatarOf(const QString &key) const;
-    // Of all, whatever the filter.
+    // Whatever the filter, but without those that are covered.
     QStringList allKeys() const;
 
     void setRows(const QList<ConversationRow> &rows);
@@ -76,6 +92,9 @@ signals:
     void filterChanged();
     // The server did not accept a change.
     void changeFailed();
+    void lifetimeRefused();
+    void pinSaved();
+    void pinRefused(bool wrong);
 
 private:
     void refresh();
@@ -88,6 +107,9 @@ private:
     QList<LabelRow> m_labels;
     QString m_filter;
     QSet<quint64> m_asked;
+    QSet<quint64> m_lifetimes;
+    quint64 m_pinRequest = 0;
+    bool m_hiddenOpen = false;
     QTimer m_silenceEnds;
     QString m_account;
     int m_revision = 0;

@@ -53,6 +53,8 @@ struct ConversationRow
     bool pinned = false;
     qint64 mutedUntil = 0; // no notifications until then
     qint64 label = 0;      // the id of its label, or 0
+    bool hidden = false;   // only for someone who knows the digits
+    qint64 lifetime = 0;   // how long new messages stay, in ms, or 0 for ever
 
     bool operator==(const ConversationRow &) const = default;
 };
@@ -63,6 +65,14 @@ struct VoiceState
     bool playing = false;
     quint32 position = 0; // in ms, like the next
     quint32 duration = 0;
+};
+
+// A prepared text, and the word that finds it.
+struct QuickMessage
+{
+    qint64 id = 0;
+    QString keyword;
+    QString text;
 };
 
 struct Person
@@ -81,6 +91,13 @@ struct Person
     bool isBlocked = false;
     QString words; // said with a request
     bool received = false; // Of a request: by them, or else by us.
+};
+
+struct NewVersion
+{
+    QString version; // empty if there is nothing newer
+    QString notes;
+    QString page;
 };
 
 // How far the transfer from the phone has got.
@@ -400,7 +417,14 @@ public:
     quint64 retrySend(const QString &account, qint64 localId);
     // `tell` lets the others know that we have seen their messages.
     quint64 markRead(const QString &account, const QString &conversationKey, bool tell = true);
-    // These three change the conversation on every device.
+    quint64 setHidden(const QString &account, const QString &conversationKey, bool hidden);
+    // Four digits show what is hidden. `old` is empty if there were none.
+    quint64 setHiddenPin(const QString &account, const QString &old, const QString &fresh);
+    bool hasHiddenPin(const QString &account) const;
+    bool opensHidden(const QString &account, const QString &digits) const;
+    // New messages stay for so many ms, or for ever if 0.
+    quint64 setLifetime(const QString &account, const QString &conversationKey, qint64 lifetime);
+    // These two change the conversation on every device.
     quint64 setPinned(const QString &account, const QString &conversationKey, bool pinned);
     quint64 setMarked(const QString &account, const QString &conversationKey, bool marked);
     // Removes its messages from this machine only.
@@ -414,6 +438,11 @@ public:
     quint64 setLabel(const QString &account, const QString &conversationKey, qint64 label);
     // Lets the others know that we are writing. Not to be called at every letter.
     quint64 tellTyping(const QString &account, const QString &conversationKey);
+    // All three are collected with takeQuickMessages. A new one if `id` is 0.
+    quint64 loadQuickMessages(const QString &account);
+    quint64 saveQuickMessage(const QString &account, const QuickMessage &message);
+    quint64 removeQuickMessage(const QString &account, qint64 id);
+    QList<QuickMessage> takeQuickMessages(quint64 request);
     // Collect them with the same request number. Works once.
     quint64 loadAccountSettings(const QString &account);
     // Those codes of `commandDone` that somebody has to tell apart. The same as in the engine.
@@ -437,6 +466,11 @@ public:
     // Looks for someone by their whole phone number. The answers of both are collected with takePerson.
     quint64 findPerson(const QString &account, const QString &phone);
     quint64 loadPerson(const QString &account, const QString &id);
+    // What others see of us. All of these are collected with takePerson too. The birthday is written like 01/02/1990.
+    quint64 loadMe(const QString &account);
+    quint64 changeWhoIAm(const QString &account, const QString &name, const QString &birthday, Person::Gender gender);
+    quint64 changeAboutMe(const QString &account, const QString &words);
+    quint64 changeMyPicture(const QString &account, const QByteArray &jpeg, int side);
     Person takePerson(quint64 request);
     // Those that we got, then those that we sent.
     quint64 loadFriendRequests(const QString &account);
@@ -494,6 +528,11 @@ public:
     // Closes the microphone and sends what was said.
     quint64 sendRecording(const QString &account, const QString &conversationKey);
     // What everyone in the conversation is reminded of. All three end with the list as it is then; works once.
+    // Whether there is a newer version of the application than this one.
+    quint64 lookForUpdate(const QString &current);
+    NewVersion takeRelease(quint64 request);
+    // The file of the version found last whose name ends like that. takePath tells where it is.
+    quint64 fetchUpdate(const QString &ending, const QString &folder);
     // Brings in what the phone has since then. `progressed` with this request tells that it has moved on.
     quint64 bringHistory(const QString &account, qint64 from);
     HistoryState historyState(const QString &account) const;

@@ -136,7 +136,7 @@ impl Phone {
                     bytes(1, &noise(sender)),
                     number(2, 70 + place as u64),
                     number(3, 5),
-                    number(4, 1),
+                    // Text is 0, and what is 0 is left out.
                     number(5, ts.unsigned_abs()),
                     number(6, 80 + place as u64),
                     bytes(7, text.as_bytes()),

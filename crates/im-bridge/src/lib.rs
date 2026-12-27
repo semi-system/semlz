@@ -11,10 +11,12 @@ use std::sync::{Arc, Once};
 use cxx::UniquePtr;
 use im_engine::{
     BoardAct, Engine, EngineConfig, Frame, FriendAct, FriendRequest, GroupAct, GroupSetting,
-    LabelChange, LoginId, PhoneLogin, PollRules, Repeat, RequestId, Shared, StickerChoice,
-    TransferStep, Waker, keep_log, sticker_url,
+    LabelChange, LoginId, OwnChange, PhoneLogin, PollRules, Repeat, RequestId, Shared,
+    StickerChoice, TransferStep, Waker, keep_log, sticker_url,
 };
-use im_model::{AccountId, ConversationId, ErrorCode, Label, Mention, StickerId, Style};
+use im_model::{
+    AccountId, ConversationId, ErrorCode, Gender, Label, Mention, QuickMessage, StickerId, Style,
+};
 
 use convert::{
     account_item, board_entry, change_item, contact_item, conversation_item, group_item, hit_item,
@@ -41,6 +43,10 @@ mod ffi {
         muted_until_ms: i64,
         /// The id of its label, or 0.
         label: i64,
+        /// Only to be shown to someone who knows the digits.
+        hidden: bool,
+        /// How long new messages stay, or 0 for ever.
+        lifetime_ms: i64,
     }
 
     struct VoiceItem {
@@ -161,6 +167,13 @@ mod ffi {
         full: bool,
     }
 
+    struct ReleaseItem {
+        /// Empty if there is nothing newer.
+        version: String,
+        notes: String,
+        page: String,
+    }
+
     enum HistoryStep {
         /// Nothing is being brought in.
         Idle,
@@ -216,6 +229,13 @@ mod ffi {
         creator: String,
         ours: bool,
         created_ms: i64,
+    }
+
+    /// A prepared text.
+    struct QuickItem {
+        id: i64,
+        keyword: String,
+        text: String,
     }
 
     struct ReminderItem {
@@ -540,6 +560,19 @@ mod ffi {
         /// `phone` has to be a whole number. The answer is collected with `take_person`.
         fn find_person(self: &Core, account: &str, phone: &str) -> u64;
         fn load_person(self: &Core, account: &str, id: &str) -> u64;
+        /// What others see of us. These four are collected with `take_person` too.
+        fn load_me(self: &Core, account: &str) -> u64;
+        /// The birthday is written like `01/02/1990`.
+        fn change_who_i_am(
+            self: &Core,
+            account: &str,
+            name: &str,
+            birthday: &str,
+            gender: Gender,
+        ) -> u64;
+        fn change_about_me(self: &Core, account: &str, words: &str) -> u64;
+        /// A square JPEG with sides of so many pixels.
+        fn change_my_picture(self: &Core, account: &str, jpeg: &[u8], side: u32) -> u64;
         fn take_person(self: &Core, request: u64) -> PersonItem;
         fn load_friend_requests(self: &Core, account: &str) -> u64;
         fn take_friend_requests(self: &Core, request: u64) -> Vec<PersonItem>;
@@ -595,6 +628,13 @@ mod ffi {
         fn mark_read(self: &Core, account: &str, conversation: &str, tell: bool) -> u64;
         fn set_pinned(self: &Core, account: &str, conversation: &str, pinned: bool) -> u64;
         fn set_marked(self: &Core, account: &str, conversation: &str, marked: bool) -> u64;
+        fn set_hidden(self: &Core, account: &str, conversation: &str, hidden: bool) -> u64;
+        /// Four digits. `old` is empty if there were none.
+        fn set_hidden_pin(self: &Core, account: &str, old: &str, fresh: &str) -> u64;
+        fn has_hidden_pin(self: &Core, account: &str) -> bool;
+        fn opens_hidden(self: &Core, account: &str, digits: &str) -> bool;
+        /// New messages stay for so many ms, or for ever if 0.
+        fn set_lifetime(self: &Core, account: &str, conversation: &str, lifetime_ms: i64) -> u64;
         /// Removes its messages from this machine only.
         fn clear_conversation(self: &Core, account: &str, conversation: &str) -> u64;
         /// A new one if `id` is 0. The colour is written as `#rrggbb`.
@@ -638,6 +678,10 @@ mod ffi {
         fn recording_state(self: &Core) -> RecorderItem;
         fn cancel_recording(self: &Core);
         fn send_recording(self: &Core, account: &str, conversation: &str) -> u64;
+        fn look_for_update(self: &Core, current: &str) -> u64;
+        fn take_release(self: &Core, request: u64) -> ReleaseItem;
+        /// The file of the version found last whose name ends like that. `take_path` tells where it is.
+        fn fetch_update(self: &Core, ending: &str, folder: &str) -> u64;
         /// Brings in what the phone has since then. `Progress` with this request tells that `history_step`
         /// has moved on.
         fn bring_history(self: &Core, account: &str, from_ms: i64) -> u64;
@@ -680,6 +724,18 @@ mod ffi {
         ) -> u64;
         fn remove_reminder(self: &Core, account: &str, conversation: &str, id: &str) -> u64;
         fn take_reminders(self: &Core, request: u64) -> Vec<ReminderItem>;
+        /// All three are collected with `take_quick_messages`.
+        fn load_quick_messages(self: &Core, account: &str) -> u64;
+        /// A new one if `id` is 0.
+        fn save_quick_message(
+            self: &Core,
+            account: &str,
+            id: i64,
+            keyword: &str,
+            text: &str,
+        ) -> u64;
+        fn remove_quick_message(self: &Core, account: &str, id: i64) -> u64;
+        fn take_quick_messages(self: &Core, request: u64) -> Vec<QuickItem>;
         fn load_bank_card(self: &Core, account: &str, url: &str) -> u64;
         fn take_bank_card(self: &Core, request: u64) -> BankCardItem;
         fn load_account_settings(self: &Core, account: &str) -> u64;
@@ -936,6 +992,39 @@ impl Core {
         self.account_command(account, |engine, account| engine.load_person(account, id))
     }
 
+    fn load_me(&self, account: &str) -> RequestId {
+        self.account_command(account, Engine::load_me)
+    }
+
+    fn change_who_i_am(
+        &self,
+        account: &str,
+        name: &str,
+        birthday: &str,
+        gender: ffi::Gender,
+    ) -> RequestId {
+        let change = OwnChange::Who {
+            name: name.into(),
+            birthday: birthday.into(),
+            gender: match gender {
+                ffi::Gender::Male => Gender::Male,
+                ffi::Gender::Female => Gender::Female,
+                _ => Gender::Unknown,
+            },
+        };
+        self.account_command(account, |engine, account| engine.change_me(account, change))
+    }
+
+    fn change_about_me(&self, account: &str, words: &str) -> RequestId {
+        let change = OwnChange::About(words.into());
+        self.account_command(account, |engine, account| engine.change_me(account, change))
+    }
+
+    fn change_my_picture(&self, account: &str, jpeg: &[u8], side: u32) -> RequestId {
+        let change = OwnChange::Picture(jpeg.to_vec(), side);
+        self.account_command(account, |engine, account| engine.change_me(account, change))
+    }
+
     fn take_person(&self, request: RequestId) -> ffi::PersonItem {
         let person = guard(|| self.engine.take_person(request))
             .flatten()
@@ -1157,6 +1246,34 @@ impl Core {
         })
     }
 
+    fn set_hidden(&self, account: &str, conversation: &str, hidden: bool) -> RequestId {
+        self.command(account, conversation, |engine, account, id| {
+            engine.set_hidden(account, id, hidden)
+        })
+    }
+
+    fn set_hidden_pin(&self, account: &str, old: &str, fresh: &str) -> RequestId {
+        self.account_command(account, |engine, account| {
+            engine.set_hidden_pin(account, old, fresh)
+        })
+    }
+
+    fn has_hidden_pin(&self, account: &str) -> bool {
+        let account = account.parse().ok();
+        account.is_some_and(|account| self.engine.has_hidden_pin(&account))
+    }
+
+    fn opens_hidden(&self, account: &str, digits: &str) -> bool {
+        let account = account.parse().ok();
+        account.is_some_and(|account| self.engine.opens_hidden(&account, digits))
+    }
+
+    fn set_lifetime(&self, account: &str, conversation: &str, lifetime_ms: i64) -> RequestId {
+        self.command(account, conversation, |engine, account, id| {
+            engine.set_lifetime(account, id, lifetime_ms)
+        })
+    }
+
     fn clear_conversation(&self, account: &str, conversation: &str) -> RequestId {
         self.command(account, conversation, Engine::clear_conversation)
     }
@@ -1344,6 +1461,28 @@ impl Core {
         })
     }
 
+    fn look_for_update(&self, current: &str) -> RequestId {
+        guard(|| self.engine.look_for_update(current)).unwrap_or_default()
+    }
+
+    fn take_release(&self, request: RequestId) -> ffi::ReleaseItem {
+        let release = guard(|| self.engine.take_release(request))
+            .flatten()
+            .flatten();
+        let (version, notes, page) = release.map_or_else(Default::default, |release| {
+            (release.version, release.notes, release.page)
+        });
+        ffi::ReleaseItem {
+            version,
+            notes,
+            page,
+        }
+    }
+
+    fn fetch_update(&self, ending: &str, folder: &str) -> RequestId {
+        guard(|| self.engine.fetch_update(ending, Path::new(folder))).unwrap_or_default()
+    }
+
     fn bring_history(&self, account: &str, from_ms: i64) -> RequestId {
         self.account_command(account, |engine, account| {
             engine.bring_history(account, from_ms)
@@ -1455,6 +1594,38 @@ impl Core {
 
     fn remove_note(&self, account: &str, group: &str, note: &str) -> RequestId {
         self.board_act(account, group, BoardAct::RemoveNote(note.into()))
+    }
+
+    fn load_quick_messages(&self, account: &str) -> RequestId {
+        self.account_command(account, Engine::load_quick_messages)
+    }
+
+    fn save_quick_message(&self, account: &str, id: i64, keyword: &str, text: &str) -> RequestId {
+        let message = QuickMessage {
+            id,
+            keyword: keyword.into(),
+            text: text.into(),
+        };
+        self.account_command(account, |engine, account| {
+            engine.save_quick_message(account, message)
+        })
+    }
+
+    fn remove_quick_message(&self, account: &str, id: i64) -> RequestId {
+        self.account_command(account, |engine, account| {
+            engine.remove_quick_message(account, id)
+        })
+    }
+
+    fn take_quick_messages(&self, request: RequestId) -> Vec<ffi::QuickItem> {
+        let messages = guard(|| self.engine.take_quick_messages(request)).flatten();
+        let messages = messages.unwrap_or_default().into_iter();
+        let items = messages.map(|message| ffi::QuickItem {
+            id: message.id,
+            keyword: message.keyword,
+            text: message.text,
+        });
+        items.collect()
     }
 
     fn load_reminders(&self, account: &str, conversation: &str) -> RequestId {

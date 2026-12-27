@@ -28,6 +28,9 @@ class Preferences : public QObject
     // Whether closing the window only puts the application away.
     Q_PROPERTY(bool stayInTray MEMBER m_stayInTray NOTIFY changed)
 
+    // Whether to ask once a day if there is a newer version.
+    Q_PROPERTY(bool lookForUpdates MEMBER m_lookForUpdates NOTIFY changed)
+
     Q_PROPERTY(bool notify MEMBER m_notify NOTIFY changed)
     // Whether notifications show who wrote what.
     Q_PROPERTY(bool notifyContent MEMBER m_notifyContent NOTIFY changed)
@@ -60,6 +63,7 @@ public:
     int frameRate() const { return m_frameRate; }
     bool startWithSystem() const { return m_startWithSystem; }
     bool stayInTray() const { return m_stayInTray; }
+    bool lookForUpdates() const { return m_lookForUpdates; }
     bool notify() const { return m_notify; }
     int lockAfter() const { return m_lockAfter; }
     bool notifyContent() const { return m_notifyContent; }
@@ -78,6 +82,7 @@ private:
     int m_frameRate = 0;
     bool m_startWithSystem = false;
     bool m_stayInTray = true;
+    bool m_lookForUpdates = true;
     bool m_notify = true;
     bool m_notifyContent = true;
     bool m_enterSends = true;

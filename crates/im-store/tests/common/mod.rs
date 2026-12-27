@@ -55,6 +55,7 @@ pub fn message(
         raw: None,
         live: true,
         recalls: None,
+        lifetime_ms: 0,
     }
 }
 

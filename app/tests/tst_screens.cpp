@@ -8,6 +8,7 @@
 #include "Preferences.h"
 #include "ScreenGrab.h"
 #include "RegisterTypes.h"
+#include "Updater.h"
 
 #include <QClipboard>
 #include <QDir>
@@ -733,6 +734,177 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void aHiddenConversationOpensWithFourDigits()
+    {
+        World world;
+        QVERIFY(world.open());
+        const auto openMenu = [&](int row) {
+            const QQuickItem *list = world.find(u"conversations"_s);
+            QTest::mouseClick(&world.view, Qt::RightButton, {}, list->mapToScene({120, 34 + row * 70.0}).toPoint());
+            return QTest::qWaitFor([&] { return world.find(u"menu pin"_s) != nullptr; });
+        };
+        QCOMPARE(world.messages.conversationKey(), u"d:1000002"_s);
+        QVERIFY(openMenu(0));
+        QVERIFY(world.click(u"menu hide"_s));
+        QTRY_VERIFY(world.find(u"hiddenPinDialog"_s) || world.find(u"newDigits"_s));
+        QVERIFY(world.click(u"newDigits"_s));
+        world.insert(u"1234"_s);
+        QVERIFY(world.click(u"sameDigits"_s));
+        world.insert(u"1235"_s);
+        QVERIFY(!world.find(u"saveDigits"_s)->isEnabled());
+        world.find(u"sameDigits"_s)->setProperty("text", u"1234"_s);
+        world.picture(u"hidden-choose"_s);
+        QVERIFY(world.click(u"saveDigits"_s));
+        QTRY_COMPARE(world.conversations.rowCount(), 1);
+
+        // It was open, so now there is something in front of it.
+        QTRY_VERIFY(world.find(u"hiddenDigits"_s));
+        QVERIFY(!world.messages.reading());
+        world.picture(u"hidden-door"_s);
+        QVERIFY(world.click(u"hiddenDigits"_s));
+        world.insert(u"9999"_s);
+        QTRY_VERIFY(world.find(u"digitsRefused"_s));
+        world.find(u"hiddenDigits"_s)->setProperty("text", QString());
+        QVERIFY(world.click(u"search"_s));
+        world.insert(u"1234"_s);
+        QTRY_COMPARE(world.conversations.filter(), u"hidden"_s);
+        QTRY_VERIFY(!world.find(u"hiddenDigits"_s));
+        QCOMPARE(world.conversations.rowCount(), 1);
+        QCOMPARE(world.conversations.index(0).data(ConversationModel::KeyRole), u"d:1000002"_s);
+        world.picture(u"hidden-open"_s);
+
+        QVERIFY(world.click(u"changeHiddenPin"_s));
+        QVERIFY(world.click(u"oldDigits"_s));
+        world.insert(u"1111"_s);
+        QVERIFY(world.click(u"newDigits"_s));
+        world.insert(u"5678"_s);
+        QVERIFY(world.click(u"sameDigits"_s));
+        world.insert(u"5678"_s);
+        QVERIFY(world.click(u"saveDigits"_s));
+        QTRY_COMPARE(world.text(u"digitsProblem"_s), u"Mã không đúng."_s);
+        world.find(u"oldDigits"_s)->setProperty("text", u"1234"_s);
+        QVERIFY(world.click(u"saveDigits"_s));
+        QTRY_VERIFY(!world.find(u"saveDigits"_s));
+
+        QVERIFY(world.click(u"closeHidden"_s));
+        QTRY_VERIFY(world.find(u"hiddenDigits"_s));
+        QVERIFY(world.conversations.openHidden(u"5678"_s));
+        world.view.grabWindow(); // The rows on the screen only follow with the next frame.
+        QVERIFY(openMenu(0));
+        QVERIFY(world.click(u"menu unhide"_s));
+        QTRY_COMPARE(world.conversations.rowCount(), 0);
+        QVERIFY(world.click(u"closeHidden"_s));
+        QTRY_COMPARE(world.conversations.rowCount(), 2);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void messagesDisappearAfterSomeDays()
+    {
+        World world;
+        QVERIFY(world.open());
+        const auto openMenu = [&] {
+            const QQuickItem *list = world.find(u"conversations"_s);
+            QTest::mouseClick(&world.view, Qt::RightButton, {}, list->mapToScene({120, 34}).toPoint());
+            return QTest::qWaitFor([&] { return world.find(u"menu lifetime"_s) != nullptr; });
+        };
+        QVERIFY(openMenu());
+        QVERIFY(world.click(u"menu lifetime"_s));
+        QTRY_VERIFY(world.find(u"menu lifetime 7"_s));
+        world.picture(u"lifetime-menu"_s);
+        QVERIFY(world.click(u"menu lifetime 7"_s));
+        QTRY_COMPARE(world.text(u"lifetime"_s), u"Tin nhắn mới tự xóa sau 7 ngày"_s);
+        world.picture(u"lifetime"_s);
+        world.core->tellFakeServer(u"refuse"_s, u"275"_s);
+        QTRY_VERIFY(!world.find(u"menu lifetime 7"_s));
+        QVERIFY(openMenu());
+        QVERIFY(world.click(u"menu lifetime"_s));
+        QVERIFY(world.click(u"menu lifetime 1"_s));
+        QTRY_VERIFY(world.text(u"toast"_s).startsWith(u"Không bật được ở đây."_s));
+        QCOMPARE(world.conversations.lifetimeOf(u"d:1000002"_s), 7);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void ourOwnProfileIsChanged()
+    {
+        World world;
+        QVERIFY(world.open());
+        QVERIFY(world.click(u"me"_s));
+        QVERIFY(world.click(u"editOwn"_s));
+        const auto field = [&](const QString &name) { return world.find(name)->property("text").toString(); };
+        QTRY_VERIFY(world.find(u"ownBirthday"_s));
+        QTRY_COMPARE(field(u"ownBirthday"_s), u"01/02/1990"_s);
+        world.picture(u"own-profile"_s);
+        world.find(u"ownBirthday"_s)->setProperty("text", u"31/02/1990"_s);
+        QTRY_VERIFY(!world.find(u"saveOwn"_s)->isEnabled());
+        world.find(u"ownBirthday"_s)->setProperty("text", u"3/4/1991"_s);
+        world.find(u"ownName"_s)->setProperty("text", u"Minh Anh"_s);
+        world.find(u"ownWords"_s)->setProperty("text", u"Đi vắng"_s);
+        QVERIFY(world.click(u"option 2"_s));
+        world.core->tellFakeServer(u"refuse"_s, u"1"_s);
+        QVERIFY(world.click(u"saveOwn"_s));
+        QTRY_VERIFY(world.text(u"ownProblem"_s).startsWith(u"Không lưu được."_s));
+        QCOMPARE(field(u"ownWords"_s), u"Đi vắng"_s);
+        world.core->tellFakeServer(u"refuse"_s, {});
+        QVERIFY(world.click(u"saveOwn"_s));
+        QTRY_VERIFY(!world.find(u"saveOwn"_s));
+        QTRY_COMPARE(world.accounts.name(), u"Minh Anh"_s);
+
+        QVERIFY(world.click(u"me"_s));
+        QVERIFY(world.click(u"editOwn"_s));
+        QTRY_VERIFY(world.find(u"ownBirthday"_s));
+        QTRY_COMPARE(field(u"ownBirthday"_s), u"03/04/1991"_s);
+        QCOMPARE(field(u"ownWords"_s), u"Đi vắng"_s);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void preparedTextsAreMadeAndUsed()
+    {
+        World world;
+        QVERIFY(world.open());
+        const auto written = [&] { return world.find(u"input"_s)->property("text").toString(); };
+        QVERIFY(world.click(u"input"_s));
+        world.insert(u"/"_s);
+        QVERIFY(world.click(u"editQuick"_s));
+        QTRY_VERIFY(world.find(u"quickWord"_s));
+        const auto add = [&](const QString &word, const QString &text) {
+            world.find(u"quickWord"_s)->setProperty("text", word);
+            world.find(u"quickText"_s)->setProperty("text", text);
+            return world.click(u"saveQuick"_s);
+        };
+        QVERIFY(add(u"chào"_s, u"Chào bạn,\nmình đây"_s));
+        QTRY_VERIFY(world.find(u"quick entry chào"_s));
+        QTRY_COMPARE(world.find(u"quickWord"_s)->property("text").toString(), QString());
+        QVERIFY(add(u"camon"_s, u"Cảm ơn bạn nhé"_s));
+        QTRY_VERIFY(world.find(u"quick entry camon"_s));
+        QTRY_COMPARE(world.find(u"quickWord"_s)->property("text").toString(), QString());
+        world.picture(u"quick-dialog"_s);
+        QVERIFY(add(u"ba"_s, u"Hết chỗ"_s));
+        QTRY_VERIFY(world.text(u"quickProblem"_s).startsWith(u"Không lưu được."_s));
+        QVERIFY(world.click(u"quick entry camon"_s));
+        QTRY_COMPARE(world.find(u"quickText"_s)->property("text").toString(), u"Cảm ơn bạn nhé"_s);
+        QVERIFY(add(u"camon"_s, u"Cảm ơn nhiều"_s));
+        QTRY_COMPARE(world.find(u"quickWord"_s)->property("text").toString(), QString());
+        QVERIFY(world.click(u"closeQuick"_s));
+        QTRY_VERIFY(!world.find(u"quickWord"_s));
+
+        QTRY_VERIFY(world.find(u"quick camon"_s));
+        world.picture(u"quick-list"_s);
+        world.press(Qt::Key_C);
+        world.press(Qt::Key_A);
+        QTRY_VERIFY(!world.find(u"quick chào"_s));
+        world.press(Qt::Key_Return);
+        QTRY_COMPARE(written(), u"Cảm ơn nhiều"_s);
+        QVERIFY(!world.find(u"quickMessages"_s));
+        QCOMPARE(world.messages.rowCount(), 1);
+
+        world.find(u"input"_s)->setProperty("text", u"/"_s);
+        QVERIFY(world.click(u"editQuick"_s));
+        QVERIFY(world.click(u"sure remove quick camon"_s));
+        QVERIFY(world.click(u"yes remove quick camon"_s));
+        QTRY_VERIFY(!world.find(u"quick entry camon"_s));
+        QCOMPARE(world.warnings, QStringList());
+    }
+
     void labelsAreEdited()
     {
         World world;
@@ -1248,6 +1420,38 @@ private slots:
         QVERIFY(world.click(u"sure removeNote"_s));
         QVERIFY(world.click(u"yes removeNote"_s));
         QTRY_COMPARE(world.find(u"board"_s)->property("count").toInt(), 1);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void aNewVersionIsOfferedAndFetched()
+    {
+        World world;
+        Updater &updater = Updater::instance();
+        updater.start(world.core.get(), u"0.1.0"_s, u"-test-setup"_s, world.ownFolder.filePath(u"update"_s));
+        QSignalSpy ready(&updater, &Updater::ready);
+        QVERIFY(world.open());
+        QVERIFY(world.click(u"section-settings"_s));
+        QVERIFY(world.click(u"page about"_s));
+        QVERIFY(world.click(u"lookForUpdate"_s));
+        QTRY_COMPARE(updater.state(), Updater::Current);
+        world.core->tellFakeServer(u"publish"_s, u"0.2.0"_s);
+        QVERIFY(world.click(u"lookForUpdate"_s));
+        QTRY_COMPARE(updater.state(), Updater::Available);
+        world.picture(u"update-settings"_s);
+        QVERIFY(world.click(u"section-chats"_s));
+        QTRY_VERIFY(world.find(u"updateCard"_s));
+        world.picture(u"update"_s);
+        QVERIFY(world.click(u"laterUpdate"_s));
+        QTRY_VERIFY(!world.find(u"updateCard"_s));
+
+        updater.start(world.core.get(), u"0.1.0"_s, u"-test-setup"_s, world.ownFolder.filePath(u"update"_s));
+        world.core->tellFakeServer(u"publish"_s, u"0.3.0"_s);
+        updater.look();
+        QVERIFY(world.click(u"getUpdate"_s));
+        QTRY_COMPARE(ready.size(), 1);
+        QFile installer(ready[0][0].toString());
+        QVERIFY(installer.open(QIODevice::ReadOnly));
+        QCOMPARE(installer.readAll(), QByteArray("an installer"));
         QCOMPARE(world.warnings, QStringList());
     }
 

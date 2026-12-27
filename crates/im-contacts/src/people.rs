@@ -73,6 +73,32 @@ pub async fn profile(
     read_person(&data["changed_profiles"][id]).ok_or(ErrorCode::NotFound)
 }
 
+/// The names of people who are no friends, as far as they can be had. Those of friends are known already.
+pub async fn names_of(
+    http: &HttpClient,
+    session: &AuthorizedSession,
+    people: &[String],
+) -> Vec<(String, String)> {
+    const TOGETHER: usize = 50;
+    let mut names = Vec::new();
+    for some in people.chunks(TOGETHER) {
+        let versions: Vec<_> = some.iter().map(|id| format!("{id}_0")).collect();
+        let body = json!({
+            "phonebook_version": 0, "friend_pversion_map": versions, "avatar_size": AVATAR_SIZE,
+            "language": "vi", "show_online_status": 1, "imei": session.identity.device_id,
+        });
+        let path = "/api/social/friend/getprofiles/v2";
+        let answer = http.call(session, Service::Profile, Method::Post, path, Some(&body));
+        let data = answer.await.unwrap_or_default();
+        let found = some.iter().filter_map(|id| {
+            let person = read_person(&data["changed_profiles"][id])?;
+            Some((id.clone(), person.name))
+        });
+        names.extend(found.filter(|(_, name)| !name.is_empty()));
+    }
+    names
+}
+
 /// The ids of groups that someone is in as well. They are extra, so failing to get them does no harm.
 pub async fn groups_with(http: &HttpClient, session: &AuthorizedSession, id: &str) -> Vec<String> {
     let body = json!({
@@ -202,7 +228,7 @@ pub(crate) async fn aliases(
 }
 
 /// The service writes the same things in two ways.
-fn read_person(value: &Value) -> Option<Person> {
+pub(crate) fn read_person(value: &Value) -> Option<Person> {
     let text = |names: [&str; 2]| names.iter().find_map(|name| crate::text(&value[*name]));
     let id = ["userId", "uid"].iter().find_map(|name| {
         crate::id(im_model::ConversationKind::Direct, &value[*name]).map(|id| id.remote_id)

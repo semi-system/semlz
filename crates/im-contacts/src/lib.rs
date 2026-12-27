@@ -2,6 +2,7 @@
 
 mod arrangement;
 mod groups;
+mod own;
 mod people;
 
 use std::collections::HashMap;
@@ -11,15 +12,17 @@ use im_transport::{AuthorizedSession, HttpClient, Method, Service, ServiceError,
 use serde_json::{Map, Value, json};
 
 pub use arrangement::{
-    Arrangement, LabelChange, change_label, fetch_arrangement, mute, set_label, set_marked,
-    set_pinned,
+    LabelChange, change_label, fetch_arrangement, mute, pin_as_kept, set_hidden, set_hidden_pin,
+    set_label, set_lifetime, set_marked, set_pinned,
 };
 
 pub use groups::{
     GroupAct, act as group_act, create as create_group, join, load_group, look_at_link,
 };
+pub use own::{OwnChange, change_me, me};
 pub use people::{
-    FriendAct, act as befriend, find_by_phone, groups_with, profile, requests as friend_requests,
+    FriendAct, act as befriend, find_by_phone, groups_with, names_of, profile,
+    requests as friend_requests,
 };
 
 const GROUPS_PER_REQUEST: usize = 50;

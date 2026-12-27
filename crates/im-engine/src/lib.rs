@@ -21,7 +21,7 @@ use im_auth::{SecretStore, best_secret_store};
 pub use im_chat::sticker_url;
 use im_model::{
     AccountId, Attachment, Contact, Content, ConversationId, ConversationSummary, ErrorCode, Label,
-    Mention, MessageKind, MessageRow, StickerId, StickerPack, Style,
+    Mention, MessageKind, MessageRow, QuickMessage, StickerId, StickerPack, Style,
 };
 use im_transport::{HttpClient, SessionProfile};
 use url::Url;
@@ -32,15 +32,16 @@ use demo::DemoSource;
 pub use im_auth::{AccountSettings, FileSecrets, LoginState, PhoneLogin};
 pub use im_chat::{BankCard, TransferStep};
 pub use im_codec::{Film, FilmPicture, FilmState, Output, PlayerState, RecorderState};
-pub use im_contacts::{FriendAct, GroupAct, LabelChange};
+pub use im_contacts::{FriendAct, GroupAct, LabelChange, OwnChange};
 pub use im_media::{Frame, Picture};
 pub use im_model::{
     BoardItem, FriendRequest, FriendRequests, GroupInfo, GroupSetting, Member, Note, Person, Poll,
     PollOption, PollRules, Reminder, Repeat, Role,
 };
 pub use im_store::Shared;
+pub use im_update::{Release, Updates};
 pub use live::BoardAct;
-use live::{Fetched, Knock, Live, Method, Reminding};
+use live::{Fetched, Knock, Live, Method, Quick, Reminding};
 pub use logbook::keep_log;
 pub use stickers::StickerChoice;
 
@@ -61,6 +62,8 @@ pub struct EngineConfig {
     pub http: HttpClient,
     /// Where voice messages are heard and recorded.
     pub sound: Output,
+    /// Where newer versions are.
+    pub updates: Updates,
 }
 
 impl EngineConfig {
@@ -81,6 +84,7 @@ impl EngineConfig {
             profile,
             secrets,
             sound: Output::Loudspeaker,
+            updates: Updates::new(service),
         };
         (config, in_file)
     }
@@ -447,6 +451,17 @@ impl Engine {
         self.command(|live, request| live.load_person(request, account, id))
     }
 
+    /// What others see of us, to be collected with [`Self::take_person`].
+    pub fn load_me(&self, account: &AccountId) -> RequestId {
+        self.command(|live, request| live.load_me(request, account))
+    }
+
+    /// Afterwards [`Self::take_person`] has what others see from then on. Fails with `Rejected` if the
+    /// server does not want it like that.
+    pub fn change_me(&self, account: &AccountId, change: OwnChange) -> RequestId {
+        self.command(|live, request| live.change_me(request, account, change))
+    }
+
     /// The inner one is `None` if nobody can be found by that number.
     pub fn take_person(&self, request: RequestId) -> Option<Option<Person>> {
         match self.live()?.take_result(request)? {
@@ -534,6 +549,42 @@ impl Engine {
     /// Shows a conversation as unread on every device until it is opened.
     pub fn set_marked(&self, account: &AccountId, id: &ConversationId, marked: bool) -> RequestId {
         self.command(|live, request| live.set_marked(request, account, id, marked))
+    }
+
+    /// Hides a conversation on every device, or no longer. Fails with `NotFound` as long as there are no
+    /// digits to find it again.
+    pub fn set_hidden(&self, account: &AccountId, id: &ConversationId, hidden: bool) -> RequestId {
+        self.command(|live, request| live.set_hidden(request, account, id, hidden))
+    }
+
+    /// Chooses the four digits that show what is hidden, on every device. Fails with `Rejected` if
+    /// `old` are not the present ones, or `new` are not four digits.
+    pub fn set_hidden_pin(&self, account: &AccountId, old: &str, new: &str) -> RequestId {
+        self.command(|live, request| live.set_hidden_pin(request, account, old, new))
+    }
+
+    pub fn has_hidden_pin(&self, account: &AccountId) -> bool {
+        let account = self.live().and_then(|live| live.account(account));
+        account.is_some_and(|account| account.has_hidden_pin())
+    }
+
+    /// Whether these are the digits that show what is hidden.
+    pub fn opens_hidden(&self, account: &AccountId, digits: &str) -> bool {
+        let account = self.live().and_then(|live| live.account(account));
+        account.is_some_and(|account| account.opens_hidden(digits))
+    }
+
+    /// New messages in the conversation go away for everyone after so many ms, or stay if 0.
+    pub fn set_lifetime(
+        &self,
+        account: &AccountId,
+        id: &ConversationId,
+        lifetime_ms: i64,
+    ) -> RequestId {
+        if lifetime_ms < 0 {
+            return self.reject(ErrorCode::Rejected);
+        }
+        self.command(|live, request| live.set_lifetime(request, account, id, lifetime_ms))
     }
 
     /// Removes the messages of a conversation from this machine. The others and other devices
@@ -641,6 +692,49 @@ impl Engine {
             Fetched::Reminders(reminders) => Some(reminders),
             _ => None,
         }
+    }
+
+    /// Texts that the user has prepared. Collect them with [`Self::take_quick_messages`].
+    pub fn load_quick_messages(&self, account: &AccountId) -> RequestId {
+        self.command(|live, request| live.quick_messages(request, account, Quick::Look))
+    }
+
+    /// A new one if its id is 0. Fails with `Rejected` if there is no room for more. Collect the new list
+    /// with [`Self::take_quick_messages`].
+    pub fn save_quick_message(&self, account: &AccountId, message: QuickMessage) -> RequestId {
+        self.command(|live, request| live.quick_messages(request, account, Quick::Save(message)))
+    }
+
+    /// Collect the new list with [`Self::take_quick_messages`].
+    pub fn remove_quick_message(&self, account: &AccountId, id: i64) -> RequestId {
+        self.command(|live, request| live.quick_messages(request, account, Quick::Remove(id)))
+    }
+
+    pub fn take_quick_messages(&self, request: RequestId) -> Option<Vec<QuickMessage>> {
+        match self.live()?.take_result(request)? {
+            Fetched::Quick(messages) => Some(messages),
+            _ => None,
+        }
+    }
+
+    /// Asks where the application comes from whether there is a newer version than this one. Collect it with
+    /// [`Self::take_release`].
+    pub fn look_for_update(&self, current: &str) -> RequestId {
+        self.command(|live, request| live.look_for_update(request, current))
+    }
+
+    /// The inner one is `None` if there is nothing newer.
+    pub fn take_release(&self, request: RequestId) -> Option<Option<Release>> {
+        match self.live()?.take_result(request)? {
+            Fetched::Release(release) => Some(release.map(|release| *release)),
+            _ => None,
+        }
+    }
+
+    /// Fetches the file of the version found last whose name ends like that, once its signature has been
+    /// checked. [`Self::take_path`] tells where it is, and [`Self::progress`] how much of it.
+    pub fn fetch_update(&self, ending: &str, folder: &Path) -> RequestId {
+        self.command(|live, request| live.fetch_update(request, ending, folder))
     }
 
     /// Brings in what the phone has since then. Someone has to agree there. `Change::Progress` with this
