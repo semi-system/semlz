@@ -43,7 +43,12 @@ Item {
                        : action === MessageModel.Hiding ? Words.of("message.failed.hide")
                        : action === MessageModel.SendingFiles ? Words.of("message.failed.files")
                        : action === MessageModel.Saving ? Words.of("message.failed.save")
+                       : action === MessageModel.Forwarding ? Words.of("message.failed.forward")
+                       : action === MessageModel.SendingContact ? Words.of("message.failed.contact")
                        : Words.of("message.failed.react"));
+        }
+        function onForwarded() {
+            toast.show(Words.of("forward.done"));
         }
     }
     Connections {
@@ -72,6 +77,8 @@ Item {
                                                    : trouble === VoicePlayer.NoWords ? Words.of("voice.noWords")
                                                    : trouble === VoicePlayer.CannotRead ? Words.of("voice.cannotRead")
                                                    : Words.of("voice.cannotPlay"))
+            onRecordingTroubled: trouble => toast.show(Words.of(trouble === VoiceRecorder.NoMicrophone ? "voice.noMicrophone"
+                                                                : trouble === VoiceRecorder.TooShort ? "voice.tooShort" : "voice.notSent"))
             onReminderRefused: toast.show(Words.of("reminder.failed"))
             onSignedOutHere: root.askToLogIn("")
         }

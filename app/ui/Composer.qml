@@ -17,12 +17,16 @@ Item {
     signal picturesWanted()
     signal filesWanted()
     signal reminderWanted()
+    signal contactWanted()
     // Something other than text is to be pasted.
     signal filesPasted(var urls)
 
+    signal recordingTroubled(int trouble)
+
     property string shown
 
-    readonly property real fieldHeight: Math.max(44, Math.min(160, input.implicitHeight))
+    readonly property bool recording: recorder.active
+    readonly property real fieldHeight: recording ? 44 : Math.max(44, Math.min(160, input.implicitHeight))
     implicitHeight: fieldHeight + 24 + (answering ? 60 : 0) + (tools.visible ? 40 : 0)
 
     onConversationChanged: {
@@ -63,6 +67,8 @@ Item {
     function submit() {
         if (!ready)
             return;
+        if (recording)
+            return recorder.send();
         // The word that an input method is still putting together belongs to the message.
         Qt.inputMethod.commit();
         const at = input.cursorPosition;
@@ -76,6 +82,11 @@ Item {
         answering = null;
     }
 
+    readonly property VoiceRecorder recorder: VoiceRecorder {
+        messages: composer.drafts
+        onFailed: trouble => composer.recordingTroubled(trouble)
+        onActiveChanged: if (!active) composer.focusInput()
+    }
     Loader {
         id: names
         active: input.callStart >= 0 && composer.drafts.members.length > 0
@@ -135,6 +146,20 @@ Item {
             drawing: "clip"
             text: Words.of("composer.sendFiles")
             onClicked: composer.filesWanted()
+        }
+        IconButton {
+            objectName: "record"
+            drawing: "microphone"
+            text: Words.of("voice.record")
+            ink: composer.recording ? Theme.accent : Theme.dim
+            enabled: !composer.recording
+            onClicked: recorder.start()
+        }
+        IconButton {
+            objectName: "sendContact"
+            drawing: "card"
+            text: Words.of("composer.sendContact")
+            onClicked: composer.contactWanted()
         }
         IconButton {
             objectName: "remind"
@@ -199,7 +224,17 @@ Item {
             }
         }
     }
+    Loader {
+        active: composer.recording
+        anchors.fill: field
+        sourceComponent: RecordingBar {
+            recorder: composer.recorder
+            Component.onCompleted: forceActiveFocus()
+        }
+    }
     Rectangle {
+        id: field
+        visible: !composer.recording
         anchors { left: parent.left; right: sendButton.left; bottom: parent.bottom; bottomMargin: 12; leftMargin: 16; rightMargin: 10 }
         height: composer.fieldHeight
         radius: 22
@@ -291,7 +326,7 @@ Item {
         height: 44
         text: Words.of("app.send")
         focusPolicy: Qt.TabFocus
-        enabled: composer.ready && (input.text.trim() !== "" || input.preeditText !== "")
+        enabled: composer.ready && (composer.recording || input.text.trim() !== "" || input.preeditText !== "")
         onClicked: composer.submit()
         background: Rectangle {
             radius: 22

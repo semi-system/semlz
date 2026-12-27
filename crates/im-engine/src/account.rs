@@ -6,9 +6,9 @@ use std::time::Duration;
 
 use im_auth::{Vault, refresh};
 use im_chat::Heard;
-use im_chat::realtime::{self, LinkState, RealtimeEvent, Settings};
+use im_chat::realtime::{self, LinkState, ReadyFile, RealtimeEvent, Settings};
 use im_chat::{ClientIds, SendOutcome, parse_stored, preload, send};
-use im_contacts::{Arrangement, fetch_arrangement, fetch_directory};
+use im_contacts::{Arrangement, code_of, fetch_arrangement, fetch_directory};
 use im_media::LocalFile;
 use im_model::{
     AccountId, Attachment, Contact, Content, ConversationId, ConversationSummary, ErrorCode, Label,
@@ -24,7 +24,7 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use url::Url;
 
-use crate::media::{Gates, Media};
+use crate::media::{Gates, Media, RECORDING};
 use crate::stickers::Stickers;
 use crate::view::View;
 use crate::{Change, ChangeSet, RequestId};
@@ -86,7 +86,7 @@ pub(crate) struct Account {
     /// Files that wait for their turn or are being uploaded, by the local id of the message.
     transfers: Mutex<HashMap<i64, Transfer>>,
     /// Addresses of uploaded files that nobody has asked for yet.
-    ready: watch::Sender<Vec<(String, String)>>,
+    ready: watch::Sender<Vec<ReadyFile>>,
     /// What the service has made out in recordings.
     heard: watch::Sender<Vec<Heard>>,
     state: Mutex<State>,
@@ -508,12 +508,12 @@ impl Account {
                             self.changes.mark(Change::Typing(self.id, place));
                         }
                     }
-                    RealtimeEvent::FileReady { file_id, url } => self.ready.send_modify(|ready| {
+                    RealtimeEvent::FileReady(file) => self.ready.send_modify(|ready| {
                         // Those of other devices are never asked for.
                         if ready.len() >= 50 {
                             ready.remove(0);
                         }
-                        ready.push((file_id, url));
+                        ready.push(file);
                     }),
                 }
                 next = news.try_recv().ok();
@@ -606,7 +606,7 @@ impl Account {
             };
             let result = match message {
                 Ok(Some((local_id, to, content))) => {
-                    let has_file = local_file(&content).is_some();
+                    let has_file = unsent(&content).is_some();
                     if has_file {
                         let all = content.attachment.as_ref().map_or(0, |file| file.size);
                         let cancel = CancellationToken::new();
@@ -660,7 +660,7 @@ impl Account {
         store: &Store,
     ) {
         while let Some(delivery) = waiting.recv().await {
-            let Some(path) = local_file(&delivery.content) else {
+            let Some(unsent) = unsent(&delivery.content) else {
                 self.send_out(&delivery, None, &self.in_flight[1], session, store)
                     .await;
                 continue;
@@ -668,7 +668,7 @@ impl Account {
             let local_id = delivery.local_id;
             let cancel = self.transfers().get(&local_id).map(|t| t.cancel.clone());
             let cancel = cancel.unwrap_or_default();
-            let uploading = self.upload(&delivery, path, session);
+            let uploading = self.upload(&delivery, unsent, session);
             let uploaded = cancel.run_until_cancelled(uploading).await;
             self.transfers().remove(&local_id);
             match uploaded {
@@ -694,9 +694,23 @@ impl Account {
     async fn upload(
         &self,
         delivery: &Delivery,
-        path: PathBuf,
+        unsent: Unsent,
         session: &AuthorizedSession,
     ) -> Result<Upload, ErrorCode> {
+        let path = match unsent {
+            Unsent::File(path) => path,
+            Unsent::Contact(id) => {
+                let url = code_of(&self.http, session, &id).await?;
+                return Ok(Upload {
+                    id,
+                    url,
+                    ..Upload::default()
+                });
+            }
+            Unsent::Recording(address) => {
+                return self.upload_recording(delivery, address, session).await;
+            }
+        };
         let look = spawn_blocking(move || LocalFile::look(&path)).await;
         let file = look.map_err(|_| ErrorCode::Internal)??;
         if (delivery.content.kind == MessageKind::Photo) != file.picture.is_some() {
@@ -713,9 +727,78 @@ impl Account {
         let mut upload =
             im_media::upload(&self.http, session, to, delivery.client_id, &file, progress).await?;
         if upload.url.is_empty() {
-            upload.url = self.address_of(&upload.id).await?;
+            upload.url = self.address_of(&upload.id).await?.url;
         }
         Ok(upload)
+    }
+
+    async fn upload_recording(
+        &self,
+        delivery: &Delivery,
+        address: String,
+        session: &AuthorizedSession,
+    ) -> Result<Upload, ErrorCode> {
+        let media = self.media().ok_or(ErrorCode::Unavailable)?;
+        let bytes = media.bytes(address).await?;
+        let duration = delivery
+            .content
+            .attachment
+            .as_ref()
+            .map_or(0, |voice| voice.duration_ms);
+        let (to, client_id) = (&delivery.to, delivery.client_id);
+        let mut upload =
+            im_media::upload_voice(&self.http, session, to, client_id, bytes, duration).await?;
+        if upload.best.is_empty() {
+            let ready = self.address_of(&upload.id).await?;
+            (upload.url, upload.best) = (ready.url, ready.best);
+        }
+        if upload.url.is_empty() {
+            upload.url.clone_from(&upload.best);
+        }
+        Ok(upload)
+    }
+
+    /// What somebody else is to get of a message, or `None` if it cannot be passed on.
+    pub(crate) async fn to_pass_on(&self, local_id: i64) -> Result<Content, ErrorCode> {
+        let (_, _, row) = self.message(local_id).await?;
+        if row.recalled {
+            return Err(ErrorCode::Rejected);
+        }
+        let text = |body: String| Content {
+            body,
+            ..Content::default()
+        };
+        let Some(mut file) = row.attachment else {
+            let is_text = row.kind == MessageKind::Text && !row.body.trim().is_empty();
+            return is_text.then(|| text(row.body)).ok_or(ErrorCode::Rejected);
+        };
+        (file.album, file.album_place, file.album_count) = Default::default();
+        let is_served = file.url.starts_with("http");
+        match row.kind {
+            MessageKind::Link if row.body.contains(&file.url) => Ok(text(row.body)),
+            MessageKind::Link => Ok(text(
+                format!("{}\n{}", row.body, file.url).trim().to_owned(),
+            )),
+            MessageKind::File if file.checksum.is_empty() => Err(ErrorCode::Rejected),
+            MessageKind::Photo
+            | MessageKind::Video
+            | MessageKind::File
+            | MessageKind::Voice
+            | MessageKind::Sticker
+            | MessageKind::Contact
+                if is_served =>
+            {
+                // The words of a recording are only ours.
+                let words = row.kind != MessageKind::Voice;
+                Ok(Content {
+                    kind: row.kind,
+                    body: if words { row.body } else { String::new() },
+                    attachment: Some(file),
+                    ..Content::default()
+                })
+            }
+            _ => Err(ErrorCode::Rejected),
+        }
     }
 
     /// Asks what was said in a voice message and keeps it with the message.
@@ -748,15 +831,15 @@ impl Account {
     }
 
     /// Waits until the server has told where an uploaded file is. It may have done so already.
-    async fn address_of(&self, file_id: &str) -> Result<String, ErrorCode> {
+    async fn address_of(&self, file_id: &str) -> Result<ReadyFile, ErrorCode> {
         let mut ready = self.ready.subscribe();
-        let is_it = |(id, _): &(String, String)| id == file_id;
+        let is_it = |file: &ReadyFile| file.file_id == file_id;
         let found = ready.wait_for(|ready| ready.iter().any(is_it));
         let found = timeout(READY_WITHIN, found).await;
         let found = found.map_err(|_| ErrorCode::Timeout)?;
         let ready = found.map_err(|_| ErrorCode::Internal)?;
-        let url = ready.iter().find(|entry| is_it(entry));
-        Ok(url.map(|(_, url)| url.clone()).unwrap_or_default())
+        let file = ready.iter().find(|file| is_it(file));
+        file.cloned().ok_or(ErrorCode::Internal)
     }
 
     async fn send_out(
@@ -791,17 +874,19 @@ impl Account {
             SendOutcome::Rejected(_) => (MessageState::Failed, None),
             SendOutcome::Uncertain => (MessageState::Uncertain, None),
         };
+        let upload = upload.filter(|_| content.kind != MessageKind::Contact);
         if let (MessageState::Sent, Some(upload), Some(file)) = (state, upload, &content.attachment)
         {
             // The file on this machine may go away, the one at the server stays.
             let has_best = !upload.best.is_empty();
             let served = Attachment {
                 url: if has_best { &upload.best } else { &upload.url }.clone(),
-                thumb: if has_best {
+                thumb: if has_best && content.kind == MessageKind::Photo {
                     upload.url.clone()
                 } else {
                     String::new()
                 },
+                checksum: upload.checksum.clone(),
                 ..file.clone()
             };
             let _ = store.set_attachment(*local_id, served).await;
@@ -1062,12 +1147,27 @@ impl Account {
     }
 }
 
-/// The file on this machine that has to be uploaded first, if there is one.
-fn local_file(content: &Content) -> Option<PathBuf> {
-    let url = Url::parse(&content.attachment.as_ref()?.url).ok()?;
-    (url.scheme() == "file")
-        .then(|| url.to_file_path().ok())
-        .flatten()
+/// What is only on this machine and has to be uploaded before the message is sent.
+enum Unsent {
+    File(PathBuf),
+    /// Its address in [`Media`].
+    Recording(String),
+    /// The id of someone whose code has to be fetched.
+    Contact(String),
+}
+
+fn unsent(content: &Content) -> Option<Unsent> {
+    let address = &content.attachment.as_ref()?.url;
+    let url = Url::parse(address).ok()?;
+    if content.kind == MessageKind::Contact {
+        let id = url.fragment()?.strip_prefix("uid=")?;
+        return Some(Unsent::Contact(id.to_owned()));
+    }
+    match url.scheme() {
+        "file" => url.to_file_path().ok().map(Unsent::File),
+        RECORDING => Some(Unsent::Recording(address.clone())),
+        _ => None,
+    }
 }
 
 struct Me {

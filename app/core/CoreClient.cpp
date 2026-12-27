@@ -545,6 +545,77 @@ void CoreClient::stopVoice()
     (*d->core)->stop_voice();
 }
 
+quint64 CoreClient::forward(const QString &account, qint64 localId, const QStringList &conversationKeys)
+{
+    rust::Vec<rust::String> keys;
+    for (const QString &key : conversationKeys)
+        keys.push_back(rust::String(key.toStdString()));
+    return (*d->core)->forward(Utf8(account), localId, std::move(keys));
+}
+
+quint64 CoreClient::sendContact(const QString &account, const QString &conversationKey, const QString &person)
+{
+    return (*d->core)->send_contact(Utf8(account), Utf8(conversationKey), Utf8(person));
+}
+
+quint64 CoreClient::openFilm(const QString &account, const QString &url, bool silent)
+{
+    return (*d->core)->open_film(Utf8(account), Utf8(url), silent);
+}
+
+bool CoreClient::showFilm(quint64 film)
+{
+    return (*d->core)->show_film(film);
+}
+
+FilmState CoreClient::filmState(quint64 film) const
+{
+    const ffi::FilmItem item = (*d->core)->film_state(film);
+    return {.playing = item.playing, .position = item.position_ms, .duration = item.duration_ms,
+            .size = QSize(int(item.width), int(item.height)), .turns = item.turns};
+}
+
+void CoreClient::playFilm(quint64 film)
+{
+    (*d->core)->play_film(film);
+}
+
+void CoreClient::pauseFilm(quint64 film)
+{
+    (*d->core)->pause_film(film);
+}
+
+void CoreClient::seekFilm(quint64 film, quint32 position)
+{
+    (*d->core)->seek_film(film, position);
+}
+
+void CoreClient::closeFilm(quint64 film)
+{
+    (*d->core)->close_film(film);
+}
+
+quint64 CoreClient::startRecording()
+{
+    return (*d->core)->start_recording();
+}
+
+RecorderState CoreClient::recordingState() const
+{
+    const ffi::RecorderItem item = (*d->core)->recording_state();
+    return {.recording = item.recording, .duration = item.duration_ms, .level = item.level, .full = item.full};
+}
+
+void CoreClient::cancelRecording()
+{
+    (*d->core)->cancel_recording();
+}
+
+quint64 CoreClient::sendRecording(const QString &account, const QString &conversationKey)
+{
+    return (*d->core)->send_recording(Utf8(account), Utf8(conversationKey));
+}
+
 quint64 CoreClient::readVoice(const QString &account, qint64 localId)
 {
     return (*d->core)->read_voice(Utf8(account), localId);
@@ -623,16 +694,25 @@ quint64 CoreClient::loadPicture(const QString &account, const QString &url, cons
                                      .radius = quint32(qMax(0, frame.radius))});
 }
 
-QImage CoreClient::takePicture(quint64 request)
+// The image uses the pixels where they are and frees them at the end.
+static QImage toImage(ffi::PictureItem &&pixels, QImage::Format format)
 {
-    // The image uses the pixels where they are and frees them at the end.
-    auto item = std::make_unique<ffi::PictureItem>((*d->core)->take_picture(request));
+    auto item = std::make_unique<ffi::PictureItem>(std::move(pixels));
     if (item->width == 0)
         return {};
     ffi::PictureItem *owned = item.release();
     return QImage(owned->pixels.data(), int(owned->width), int(owned->height), qsizetype(owned->width) * 4,
-                  QImage::Format_RGBA8888_Premultiplied,
-                  [](void *pixels) { delete static_cast<ffi::PictureItem *>(pixels); }, owned);
+                  format, [](void *pixels) { delete static_cast<ffi::PictureItem *>(pixels); }, owned);
+}
+
+QImage CoreClient::takePicture(quint64 request)
+{
+    return toImage((*d->core)->take_picture(request), QImage::Format_RGBA8888_Premultiplied);
+}
+
+QImage CoreClient::takeFilmPicture(quint64 film)
+{
+    return toImage((*d->core)->take_film_picture(film), QImage::Format_RGBA8888_Premultiplied);
 }
 
 quint64 CoreClient::saveFile(const QString &account, const QString &url, const QString &folder,

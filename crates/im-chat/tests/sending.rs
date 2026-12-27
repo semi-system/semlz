@@ -574,3 +574,58 @@ async fn an_uploaded_picture_or_file_becomes_a_message() {
         ]
     );
 }
+
+#[tokio::test]
+async fn a_recording_is_passed_on_by_its_addresses() {
+    let (fake, session) = start().await;
+    let paths = ["/api/message/forward", "/api/group/forward"];
+    for path in paths {
+        fake.answer(path, Answer::Data(json!({"msgId": "9"})));
+    }
+    let upload = Upload {
+        url: "https://v.zdn.vn/a.amr".into(),
+        best: "https://v.zdn.vn/a.aac".into(),
+        ..Upload::default()
+    };
+    let content = Content {
+        kind: MessageKind::Voice,
+        attachment: Some(Attachment {
+            size: 300,
+            duration_ms: 1_200,
+            ..Attachment::default()
+        }),
+        ..Content::default()
+    };
+    for (kind, path) in [ConversationKind::Direct, ConversationKind::Group]
+        .into_iter()
+        .zip(paths)
+    {
+        let message = Outgoing {
+            to: &to(kind),
+            client_id: 99,
+            content: &content,
+            quoted: None,
+            upload: Some(&upload),
+        };
+        assert!(matches!(
+            send(&client(), &session, &message).await,
+            SendOutcome::Accepted { .. }
+        ));
+        let mut body = fake.bodies(path)[0].clone();
+        let info: Value = serde_json::from_str(body["msgInfo"].as_str().unwrap()).unwrap();
+        assert_eq!(
+            info,
+            json!({"voiceUrl": "https://v.zdn.vn/a.amr", "m4aUrl": "https://v.zdn.vn/a.aac", "fileSize": 300, "duration": 1200})
+        );
+        body.as_object_mut().unwrap().remove("msgInfo");
+        let mut expected =
+            json!({"clientId": "99", "imei": "device-0001", "msgType": 3, "ttl": 0, "zsource": -1});
+        if kind == ConversationKind::Direct {
+            expected["toId"] = json!("7");
+        } else {
+            expected["grid"] = json!("7");
+            expected["visibility"] = json!(0);
+        }
+        assert_eq!(body, expected);
+    }
+}

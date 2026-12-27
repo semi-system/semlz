@@ -15,6 +15,13 @@ const CACHE_LIMIT: u64 = 500 << 20;
 /// Pictures are held in memory as a whole, so there has to be an end.
 const PICTURE_LIMIT: usize = 40 << 20;
 
+/// Films are held in memory as well, but one at a time. Longer ones can be saved.
+const FILM_LIMIT: usize = 120 << 20;
+
+/// Begins the address of a recording of our own that is still being sent. It is only on this
+/// machine, encrypted among the pictures.
+pub(crate) const RECORDING: &str = "recording";
+
 /// Shared by all accounts, so that many pictures at once do not take the whole computer.
 pub(crate) struct Gates {
     fetching: Semaphore,
@@ -62,8 +69,36 @@ impl Media {
             .map_err(|_| ErrorCode::Rejected)
     }
 
+    /// Keeps something of our own as if it had been fetched.
+    pub(crate) async fn keep(
+        self: Arc<Self>,
+        address: String,
+        bytes: Vec<u8>,
+    ) -> Result<(), ErrorCode> {
+        let kept = spawn_blocking(move || self.cache.put(&address, &bytes)).await;
+        kept.ok().and_then(Result::ok).ok_or(ErrorCode::Internal)
+    }
+
     /// What is at the address, from this machine if it was fetched before.
     pub(crate) async fn bytes(self: Arc<Self>, address: String) -> Result<Vec<u8>, ErrorCode> {
+        self.fetch(address, PICTURE_LIMIT, |_, _| {}).await
+    }
+
+    /// `progress` hears how much there is so far, and how much there will be, or 0.
+    pub(crate) async fn film(
+        self: Arc<Self>,
+        address: String,
+        progress: impl FnMut(u64, u64) + Send,
+    ) -> Result<Vec<u8>, ErrorCode> {
+        self.fetch(address, FILM_LIMIT, progress).await
+    }
+
+    async fn fetch(
+        self: Arc<Self>,
+        address: String,
+        limit: usize,
+        mut progress: impl FnMut(u64, u64) + Send,
+    ) -> Result<Vec<u8>, ErrorCode> {
         let url = Url::parse(&address).map_err(|_| ErrorCode::NotFound)?;
         if url.scheme() == "file" {
             // One of our own that is still being sent. Addresses from others are never like this.
@@ -87,11 +122,15 @@ impl Media {
         if let Ok(Some(bytes)) = stored {
             return Ok(bytes);
         }
+        if url.scheme() == RECORDING {
+            return Err(ErrorCode::NotFound);
+        }
         let _turn = self.gates.fetching.acquire().await;
         let mut bytes = Vec::new();
-        let status = self.http.download(url, |piece, _| {
+        let status = self.http.download(url, |piece, size| {
             bytes.extend_from_slice(piece);
-            bytes.len() <= PICTURE_LIMIT
+            progress(bytes.len() as u64, size.unwrap_or(0));
+            bytes.len() <= limit
         });
         outcome(status.await)?;
         let media = self.clone();

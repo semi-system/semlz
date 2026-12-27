@@ -27,5 +27,8 @@
   },
   "response": {
     "msgId": "1000000000359"
-  }
+  },
+  "notes": [
+    "To pass on a file that is at the server, the time in ms will do as `fileId`, but `checksum` has to be there; without it the answer is 114."
+  ]
 }

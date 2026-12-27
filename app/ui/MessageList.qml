@@ -18,6 +18,7 @@ ListView {
     signal replyChosen(var localId)
     signal reactionChosen(var localId, string icon)
     signal copyChosen(var localId)
+    signal forwardChosen(var localId)
     signal recallChosen(var localId)
     signal hideChosen(var localId)
     signal linkChosen(string url)
@@ -27,6 +28,7 @@ ListView {
     signal personChosen(string url)
     signal pictureChosen(var localId)
     signal fileChosen(var localId)
+    signal filmChosen(var localId, string url)
     signal stopChosen(var localId)
 
     readonly property real toOldest: contentY - originY
@@ -140,6 +142,7 @@ ListView {
         required property real progress
         required property bool onServer
         required property bool answerable
+        required property bool forwardable
         required property int reached
         required property string styled
         readonly property bool hidden: recalled && !revealed
@@ -161,7 +164,7 @@ ListView {
             // Of an album, only the picture that was pointed at.
             const target = part ?? localId;
             menu.message = {
-                localId: target, row: localId, outgoing: outgoing, onServer: onServer, answerable: answerable, recalled: recalled,
+                localId: target, row: localId, outgoing: outgoing, onServer: onServer, answerable: answerable, forwardable: forwardable, recalled: recalled,
                 sending: messageState === MessageList.Sending, words: body !== "" && !hidden && supported,
                 mine: reactions.filter(reaction => reaction.mine).map(reaction => reaction.icon)
             };
@@ -275,11 +278,13 @@ ListView {
                     pictures: row.pictures
                     room: bubble.room
                     sticker: row.kind === MessageModel.Sticker
-                    video: row.kind === MessageModel.Video || row.kind === MessageModel.Gif
+                    video: row.kind === MessageModel.Video
+                    moving: row.kind === MessageModel.Gif ? row.url : ""
+                    messages: list.model
                     duration: row.attachmentDetail
                     progress: row.progress
                     onStopChosen: row.pictures.forEach(picture => list.stopChosen(picture.localId))
-                    onOpened: localId => row.kind === MessageModel.Photo ? list.pictureChosen(localId) : list.fileChosen(localId)
+                    onOpened: localId => row.kind === MessageModel.Photo ? list.pictureChosen(localId) : list.filmChosen(localId, row.url)
                     onMenuAsked: (localId, x, y) => row.openMenu(bubble.x + picture.x + x, bubble.y + picture.y + y, localId)
                 }
             }
@@ -500,6 +505,7 @@ ListView {
             onReplyChosen: list.replyChosen(menu.message.localId)
             onReactionChosen: icon => list.reactionChosen(menu.message.localId, icon)
             onCopyChosen: list.copyChosen(menu.message.localId)
+            onForwardChosen: list.forwardChosen(menu.message.localId)
             onRecallChosen: list.recallChosen(menu.message.localId)
             onHideChosen: list.hideChosen(menu.message.localId)
         }

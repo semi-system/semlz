@@ -1,0 +1,20 @@
+{
+  "what": "Addresses of the codes that lead to people, for contact cards",
+  "seen": "2026-12-27",
+  "request": {
+    "method": "POST",
+    "params": {
+      "fids": [
+        "1000000000000000012"
+      ]
+    },
+    "path": "/api/friend/mget-qr",
+    "service": "friend"
+  },
+  "response": {
+    "1000000000000000012": "https://x.zdn.vn/x.jpg"
+  },
+  "notes": [
+    "A POST although it changes nothing. The answer names each person by their id."
+  ]
+}

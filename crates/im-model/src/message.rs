@@ -64,6 +64,8 @@ pub struct Attachment {
     pub album: String,
     pub album_place: u32,
     pub album_count: u32,
+    /// MD5 of a file, in hexadecimal digits. It takes this to pass the file on.
+    pub checksum: String,
     pub sticker: Option<StickerId>,
 }
 

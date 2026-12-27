@@ -151,6 +151,11 @@ fn rich(kind: &str, content: &Value) -> Option<Content> {
                 .iter()
                 .find_map(|name| number(&params[*name]))
                 .map_or(0, |size| size.max(0).unsigned_abs());
+            // Text stands for "none" as well.
+            let checksum = params["checksum"].as_str().unwrap_or_default();
+            if checksum.len() == 32 && checksum.bytes().all(|b| b.is_ascii_hexdigit()) {
+                attachment.checksum = checksum.to_owned();
+            }
             attachment.name = file_name(&text("title"), params["fileExt"].as_str());
             (MessageKind::File, attachment.name.clone())
         }

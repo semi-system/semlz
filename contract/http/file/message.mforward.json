@@ -1,0 +1,37 @@
+{
+  "what": "Sends text to several people at once",
+  "seen": "2026-12-27",
+  "request": {
+    "method": "POST",
+    "params": {
+      "decorLog": "<text 4>",
+      "imei": "<text 69>",
+      "msgInfo": "{\"message\":\"<text 18>\"}",
+      "msgType": "1",
+      "toIds": [
+        {
+          "clientId": "1700000000068",
+          "toUid": "1000000000000000012",
+          "ttl": 0
+        }
+      ],
+      "totalIds": 1,
+      "ttl": 0
+    },
+    "path": "/api/message/mforward",
+    "service": "file"
+  },
+  "response": {
+    "fail": [],
+    "success": [
+      {
+        "clientId": "1700000000068",
+        "msgId": "1000000000072"
+      }
+    ]
+  },
+  "notes": [
+    "Not used: messages go out one by one, so that each has its own state. For groups it is `/api/group/mforward` with `grids: [{clientId, grid, ttl}]` (a reference project).",
+    "`msgInfo` is JSON as text. With `reference` it can name the message it was taken from."
+  ]
+}

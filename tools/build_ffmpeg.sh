@@ -11,10 +11,10 @@ version=8.1.4
 sum=8155bdaf6640bfcec206d543a152832d1737a225eb64edf7d9e4f912f0f04bac
 parts=(
   --disable-everything --disable-autodetect --disable-programs --disable-doc --disable-network
-  --disable-avdevice --disable-avfilter --disable-swscale --disable-debug
+  --disable-avdevice --disable-avfilter --disable-debug
   --enable-shared --disable-static --enable-small
-  --enable-demuxer=aac,mov,mp3 --enable-parser=aac,h264,mpegaudio
-  --enable-decoder=aac,h264,mp3 --enable-encoder=aac --enable-muxer=adts
+  --enable-demuxer=aac,mov,mp3,gif --enable-parser=aac,gif,h264,mpegaudio
+  --enable-decoder=aac,h264,mp3,gif --enable-encoder=aac --enable-muxer=adts
 )
 # Another choice of parts is another build.
 name=$version-$(printf '%s\n' "$sum" "${parts[@]}" | cksum | cut -d' ' -f1)

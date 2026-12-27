@@ -4,14 +4,15 @@
 //!
 //! Usage: ask DATA_FOLDER SERVICE_NAME QUESTIONS.json
 //! with `[{"service": "conversation", "method": "GET", "path": "/api/…", "params": {…}}]`, where
-//! `$imei`, `$uid`, `$notes`, `$friend`, `$group` and `$voice` in the parameters stand for real ones. `"$now"`
+//! `$imei`, `$uid`, `$notes`, `$friend`, `$group`, `$voice`, `$photo` and `$file` in the parameters stand for real ones. `$nowms` is the time in ms, `"$now"`
 //! becomes the time in seconds, `"$soon"` one hour from now in ms, `"$answer/a/0"` a part of the answer
-//! before, and `{"$text": …}` a text that contains the JSON.
+//! before, and `{"$text": …}` a text that contains the JSON. With `"file": "PATH", "type": 2` the file is
+//! uploaded in one piece, and `$size` is its size.
 
 use std::path::Path;
 
 use im_auth::{Vault, best_secret_store, refresh};
-use im_model::ConversationKind;
+use im_model::{ConversationKind, MessageKind};
 use im_store::Store;
 use im_transport::{HttpClient, Method, Service, record};
 use serde_json::Value;
@@ -68,14 +69,19 @@ fn main() {
         };
         let (friend, group) = (one(ConversationKind::Direct), one(ConversationKind::Group));
         let now = std::time::UNIX_EPOCH.elapsed().expect("a clock").as_secs();
-        let mut voice = String::new();
+        let kinds = [MessageKind::Voice, MessageKind::Photo, MessageKind::File];
+        let mut found = [const { String::new() }; 3];
         for conversation in &known {
             let rows = store.window(&conversation.id, None, 200).await;
-            let mut files = rows.into_iter().flatten().filter_map(|row| {
-                (row.kind == im_model::MessageKind::Voice).then_some(row.attachment?.url)
-            });
-            voice = files.next().unwrap_or(voice);
+            for row in rows.into_iter().flatten() {
+                let place = kinds.iter().position(|kind| *kind == row.kind);
+                let url = row.attachment.map(|file| file.url).unwrap_or_default();
+                if let Some(place) = place.filter(|_| url.starts_with("https:")) {
+                    found[place] = url;
+                }
+            }
         }
+        let [voice, photo, file] = found;
         let mut last = Value::Null;
         for question in questions {
             let text = |name: &str| question[name].as_str().unwrap_or_default().to_owned();
@@ -89,21 +95,36 @@ fn main() {
             } else {
                 Method::Post
             };
+            let size = question["file"]
+                .as_str()
+                .and_then(|file| std::fs::metadata(file).ok());
+            let size = size.map_or(0, |data| data.len());
             let params = question["params"]
                 .to_string()
                 .replace("$imei", &session.identity.device_id)
                 .replace("$uid", &session.remote_uid)
                 .replace("$notes", session.notes_id.as_deref().unwrap_or_default())
+                .replace("$nowms", &(now * 1000).to_string())
                 .replace("\"$now\"", &now.to_string())
                 .replace("\"$soon\"", &((now + 3600) * 1000).to_string())
+                .replace("\"$size\"", &size.to_string())
                 .replace("$friend", &friend)
                 .replace("$voice", &voice)
+                .replace("$photo", &photo)
+                .replace("$file", &file)
                 .replace("$group", &group);
             let mut params: Value = serde_json::from_str(&params).expect("parameters");
             fill(&mut params, &last);
-            let answer = http
-                .call(&session, service, method, &text("path"), Some(&params))
-                .await;
+            let path = text("path");
+            let answer = if let Some(file) = question["file"].as_str() {
+                let bytes = std::fs::read(file).expect("the file");
+                let kind = question["type"].as_u64().unwrap_or(2) as u32;
+                let sent = http.upload(&session, &path, kind, &params, "voice.aac", bytes.into());
+                sent.await
+            } else {
+                let sent = http.call(&session, service, method, &path, Some(&params));
+                sent.await
+            };
             match answer {
                 Ok(answer) => {
                     println!("{}: {}", text("path"), im_transport::shape(&answer));

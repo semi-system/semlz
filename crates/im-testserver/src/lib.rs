@@ -537,8 +537,12 @@ impl Inner {
         if path.contains("photo_original") {
             return json!({"photoId": "31", "normalUrl": url, "hdUrl": url, "thumbUrl": url});
         }
-        let notice = json!({"controls": [{"content": {"act_type": "file_done", "fileId": name,
-            "data": json!({"url": url}).to_string()}}]});
+        let (what, data) = if path.contains("voice") {
+            ("voice_aac_success", json!({"5": url, "6": url}))
+        } else {
+            ("file_done", json!({"url": url}))
+        };
+        let notice = json!({"controls": [{"content": {"act_type": what, "fileId": name, "data": data.to_string()}}]});
         let user = self.users.get_mut(uid).unwrap();
         if user.hold_files {
             user.held.push(notice);
@@ -551,7 +555,8 @@ impl Inner {
 
     /// Carries out what a user asks for. `None` if there is no such request.
     fn act(&mut self, uid: &str, path: &str, body: &Value) -> Option<Value> {
-        let to = body["toid"].as_str().or_else(|| body["grid"].as_str());
+        let names = ["toid", "toId", "grid"];
+        let to = names.iter().find_map(|name| body[name].as_str());
         let to = to.unwrap_or_default().to_owned();
         let entry = |kind: &str, content: Value| json!({"cliMsgId": body["clientId"], "msgType": kind, "content": content});
         let entry = match path {
@@ -586,10 +591,27 @@ impl Inner {
                 )
             }
             "/api/message/asyncfile/msg" => {
-                let params = json!({"fileSize": body["fileSize"], "fileExt": body["fileExt"]});
+                let params = json!({"fileSize": body["fileSize"], "fileExt": body["fileExt"], "checksum": body["checksum"]});
                 entry(
                     "share.file",
                     json!({"title": body["fileName"], "href": body["fileUrl"], "params": params.to_string()}),
+                )
+            }
+            "/api/message/forward" if body["msgType"] == 3 => {
+                let info: Value = serde_json::from_str(body["msgInfo"].as_str()?).ok()?;
+                let params = json!({"m4a": info["m4aUrl"], "duration": info["duration"]});
+                entry(
+                    "chat.voice",
+                    json!({"href": info["voiceUrl"], "params": params.to_string()}),
+                )
+            }
+            "/api/message/forward" if body["msgType"] == 6 => {
+                let info: Value = serde_json::from_str(body["msgInfo"].as_str()?).ok()?;
+                let known = &self.users[uid].friends;
+                let who = known.iter().find(|friend| info["contactUid"] == friend.0)?;
+                entry(
+                    "chat.recommended",
+                    json!({"action": "recommened.user", "title": who.1, "href": info["qrCodeUrl"], "params": who.0}),
                 )
             }
             "/api/message/undo" => {
@@ -927,6 +949,10 @@ async fn service(
                             .map(|n| json!({"id": pack * 100 + n, "cateId": pack, "type": 7}))
                             .collect::<Vec<_>>()
                     )
+                }
+                "/api/friend/mget-qr" => {
+                    let who = body["fids"][0].as_str().unwrap();
+                    json!({who: format!("https://qr.zdn.vn/{who}.jpg")})
                 }
                 "/api/message/sticker/search" => {
                     json!([{"sticker_id": 1105, "cate_id": 11, "type": 7}])

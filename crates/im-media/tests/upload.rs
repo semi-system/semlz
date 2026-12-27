@@ -8,7 +8,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::{Json, Router};
 use im_crypto::SessionKey;
-use im_media::{LocalFile, upload};
+use im_media::{LocalFile, upload, upload_voice};
 use im_model::{ConversationId, ConversationKind, ErrorCode};
 use im_transport::{
     AuthorizedSession, Credentials, DeviceIdentity, Endpoints, HttpClient, Service, SessionProfile,
@@ -279,4 +279,53 @@ fn what_cannot_be_sent_is_refused_before() {
         None,
         "sent as a file"
     );
+}
+
+#[tokio::test]
+async fn a_recording_goes_in_one_piece() {
+    let (fake, session, http) = start(json!({"fileId": 55})).await;
+    let done = upload_voice(
+        &http,
+        &session,
+        &to(ConversationKind::Direct),
+        99,
+        vec![7; 300],
+        1_200,
+    )
+    .await
+    .unwrap();
+    assert_eq!((&*done.id, &*done.best), ("55", ""));
+    {
+        let pieces = fake.pieces.lock().unwrap();
+        let (path, kind, params, ..) = &pieces[0];
+        assert_eq!((&**path, &**kind), ("/api/message/voice/upload", "2"));
+        assert_eq!(
+            *params,
+            json!({"clientId": "99", "fileName": "voice-99.aac", "fileSize": 300, "totalSize": 300, "totalChunk": 1,
+                "chunkId": 1, "duration": 2, "fileType": "aac", "imei": "device-0001", "isE2EE": 0, "toid": "7"})
+        );
+        assert_eq!(pieces[0].4, [7; 300]);
+    }
+    // The addresses may be there at once.
+    *fake.answer.lock().unwrap() =
+        json!({"5": "https://v.zdn.vn/a.amr", "6": "https://v.zdn.vn/a.aac"});
+    let done = upload_voice(
+        &http,
+        &session,
+        &to(ConversationKind::Group),
+        99,
+        vec![7],
+        10,
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        (&*done.url, &*done.best),
+        ("https://v.zdn.vn/a.amr", "https://v.zdn.vn/a.aac")
+    );
+    assert_eq!(fake.pieces.lock().unwrap()[1].0, "/api/group/voice/upload");
+    *fake.answer.lock().unwrap() = json!({});
+    let group = to(ConversationKind::Group);
+    let refused = upload_voice(&http, &session, &group, 99, vec![7], 10);
+    assert_eq!(refused.await, Err(ErrorCode::Rejected));
 }

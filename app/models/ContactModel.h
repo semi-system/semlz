@@ -31,6 +31,8 @@ public:
     Q_INVOKABLE QString nameOf(const QString &key) const;
     // For an Avatar. Empty if there is no picture.
     Q_INVOKABLE QString avatarOf(const QString &key) const;
+    // Of all, whatever the filter.
+    QStringList allKeys() const;
 
     void setContacts(const QList<ContactRow> &contacts);
 

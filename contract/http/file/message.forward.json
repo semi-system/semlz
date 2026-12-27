@@ -1,0 +1,28 @@
+{
+  "what": "Sends a recording, a video or a contact card by its address",
+  "seen": "2026-12-27",
+  "request": {
+    "method": "POST",
+    "params": {
+      "clientId": "1700000000068",
+      "imei": "<text 69>",
+      "msgInfo": "{\"duration\":1025,\"fileSize\":1069,\"m4aUrl\":\"https://x.zdn.vn/x.aac\",\"voiceUrl\":\"https://x.zdn.vn/x.aac\"}",
+      "msgType": 3,
+      "toId": "1000000000000000012",
+      "ttl": 0,
+      "zsource": -1
+    },
+    "path": "/api/message/forward",
+    "service": "file"
+  },
+  "response": {
+    "msgId": "1000000000071"
+  },
+  "notes": [
+    "`msgType` 3 is a recording; `msgInfo` is JSON as text: `{voiceUrl, m4aUrl, fileSize, duration}`, the duration in ms.",
+    "`msgType` 6 is a contact card: `{contactUid, qrCodeUrl}`, recorded on 2026-12-27; the address comes from /api/friend/mget-qr.",
+    "`msgType` 5 is a video: `{videoUrl, thumbUrl, duration, width, height, fileSize, title, properties}` (reference projects, never called).",
+    "`msgType` 2 was accepted for a picture with `{oriUrl, normalUrl, hdUrl, thumbUrl, width, height, title}`, 7 for a file was refused with 112.",
+    "It is `toId` here, not `toid`."
+  ]
+}

@@ -52,7 +52,7 @@ corrosion_import_crate(MANIFEST_PATH Cargo.toml CRATES im-bridge LOCKED FEATURES
 corrosion_set_env_vars(im_bridge "${ffmpeg_variable}=${FFMPEG_DIR}")
 target_link_directories(im_bridge-static INTERFACE "${FFMPEG_DIR}/lib" "${FFMPEG_DIR}/bin")
 # What the libraries of the core need beyond themselves. Corrosion only knows the standard ones.
-target_link_libraries(im_bridge-static INTERFACE avformat avcodec swresample avutil)
+target_link_libraries(im_bridge-static INTERFACE avformat avcodec swresample swscale avutil)
 if(APPLE)
   target_link_libraries(im_bridge-static INTERFACE "-framework CoreAudio" "-framework AudioToolbox" "-framework AudioUnit")
 elseif(NOT WIN32)
@@ -99,17 +99,20 @@ qt_add_library(app_models STATIC
   app/models/ContactModel.cpp app/models/ContactModel.h
   app/models/ContentText.cpp app/models/ContentText.h
   app/models/ConversationModel.cpp app/models/ConversationModel.h
+  app/models/FilmView.cpp app/models/FilmView.h
   app/models/Language.cpp app/models/Language.h
   app/models/LoginController.cpp app/models/LoginController.h
   app/models/MessageModel.cpp app/models/MessageModel.h
   app/models/Names.cpp app/models/Names.h
   app/models/Notifier.cpp app/models/Notifier.h
   app/models/Preferences.cpp app/models/Preferences.h
+  app/models/RecipientModel.cpp app/models/RecipientModel.h
   app/models/ReminderModel.cpp app/models/ReminderModel.h
   app/models/SearchModel.cpp app/models/SearchModel.h
   app/models/PictureProvider.cpp app/models/PictureProvider.h
   app/models/StickerPicker.cpp app/models/StickerPicker.h
   app/models/VoicePlayer.cpp app/models/VoicePlayer.h
+  app/models/VoiceRecorder.cpp app/models/VoiceRecorder.h
   app/models/TimeText.cpp app/models/TimeText.h
   app/models/RowModel.h app/models/RowSync.h)
 target_include_directories(app_models PUBLIC app/models)
@@ -117,9 +120,9 @@ target_link_libraries(app_models PUBLIC app_core Qt6::Gui Qt6::Qml Qt6::Quick)
 
 set_source_files_properties(app/ui/Theme.qml app/ui/Words.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set(qml_files)
-foreach(file ActionButton Avatar Badge BankCard ChatView Composer ContactList ConversationList ConversationMenu FileCard Icon LanguageButton ListTabs IconButton Login Main MentionList MenuList
-             MessageList MessageMenu Notice PictureGrid PictureViewer PopupMenu Question Rail ReactionPill ReminderCard ReminderDialog ReminderStrip Root SearchResults Segmented SendDialog SendingRing SettingRow SettingsView Skeleton StatusBanner StickerPanel TextInputField
-             Theme TickBox Toast ToggleSwitch VoiceCard Words)
+foreach(file ActionButton Avatar Badge BankCard ChatView Composer ContactList ConversationList ConversationMenu FileCard FilmViewer Icon LanguageButton ListTabs IconButton Login Main MentionList MenuList
+             MessageList MessageMenu Notice PictureGrid PictureViewer PopupMenu Question Rail RecipientDialog ReactionPill ReminderCard ReminderDialog ReminderStrip Root SearchResults Segmented SendDialog SendingRing SettingRow SettingsView Skeleton StatusBanner StickerPanel TextInputField
+             RecordingBar OverlayButton Theme TickBox Toast ToggleSwitch VoiceCard Words)
   set_source_files_properties(app/ui/${file}.qml PROPERTIES QT_RESOURCE_ALIAS ${file}.qml)
   list(APPEND qml_files app/ui/${file}.qml)
 endforeach()
@@ -138,7 +141,10 @@ qt_add_executable(${APP_ID} WIN32 MACOSX_BUNDLE app/main.cpp app/Bench.cpp app/B
 target_include_directories(${APP_ID} PRIVATE app/platform)
 target_link_libraries(${APP_ID} PRIVATE app_models Qt6::GuiPrivate Qt6::Network)
 # Qt is linked dynamically, so there are no static QML plugins to look for.
-set_target_properties(${APP_ID} PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
+set_target_properties(${APP_ID} PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE
+  MACOSX_BUNDLE_INFO_PLIST "${CMAKE_SOURCE_DIR}/cmake/Info.plist.in" MACOSX_BUNDLE_BUNDLE_NAME "${APP_NAME}"
+  MACOSX_BUNDLE_GUI_IDENTIFIER "io.github.semi-system.${APP_ID}"
+  MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}" MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}")
 target_compile_definitions(${APP_ID} PRIVATE
   APP_ID="${APP_ID}" APP_NAME="${APP_NAME}" APP_VERSION="${PROJECT_VERSION}")
 
@@ -146,6 +152,7 @@ enable_testing()
 function(app_test name)
   add_executable(${name} app/tests/${name}.cpp)
   target_link_libraries(${name} PRIVATE Qt6::Test ${ARGN})
+  target_compile_definitions(${name} PRIVATE TEST_DATA="${CMAKE_SOURCE_DIR}/crates/im-codec/tests/data")
   add_test(NAME ${name} COMMAND ${name})
   set_tests_properties(${name} PROPERTIES 
     # Without the second one Windows shows nothing of a failed test.

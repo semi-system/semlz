@@ -3,6 +3,7 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use bytes::Bytes;
 use im_model::{ConversationId, ConversationKind, ErrorCode, Upload};
 use im_transport::{AuthorizedSession, HttpClient, NetError, ServiceError};
 use md5::{Digest, Md5};
@@ -67,11 +68,7 @@ pub async fn upload(
     mut progress: impl FnMut(u64) + Send,
 ) -> Result<Upload, ErrorCode> {
     let direct = to.kind == ConversationKind::Direct;
-    let (kind, base) = if direct {
-        (2, "message")
-    } else {
-        (11, "group")
-    };
+    let (kind, base) = place(direct);
     let what = if file.picture.is_some() {
         "photo_original"
     } else {
@@ -90,25 +87,8 @@ pub async fn upload(
         });
         params[if direct { "toid" } else { "grid" }] = json!(to.remote_id);
         let sent = (number * PIECE + bytes.len() as u64).min(file.size);
-        let bytes = bytes::Bytes::from(bytes);
-        let mut tries = 0;
-        answer = loop {
-            tries += 1;
-            // The number of the piece makes repeating it harmless.
-            match http
-                .upload(session, &path, kind, &params, &file.name, bytes.clone())
-                .await
-            {
-                Ok(answer) => break answer,
-                Err(
-                    ServiceError::Net(NetError::Offline | NetError::NoReply)
-                    | ServiceError::Http(500..),
-                ) if tries < TRIES => {
-                    sleep(Duration::from_millis(400) * tries).await;
-                }
-                Err(error) => return Err(error.into()),
-            }
-        };
+        let bytes = Bytes::from(bytes);
+        answer = send_piece(http, session, &path, kind, &params, &file.name, bytes).await?;
         progress(sent);
     }
     let checksum = hash
@@ -119,12 +99,87 @@ pub async fn upload(
     read_answer(&answer, file.picture.is_some(), checksum).ok_or(ErrorCode::Rejected)
 }
 
-fn read_answer(answer: &Value, picture: bool, checksum: String) -> Option<Upload> {
-    let id = |name: &str| match &answer[name] {
+/// Hands over a recording, AAC as a whole, in one piece.
+pub async fn upload_voice(
+    http: &HttpClient,
+    session: &AuthorizedSession,
+    to: &ConversationId,
+    client_id: u64,
+    bytes: Vec<u8>,
+    duration_ms: u32,
+) -> Result<Upload, ErrorCode> {
+    let direct = to.kind == ConversationKind::Direct;
+    let (kind, base) = place(direct);
+    let name = format!("voice-{client_id}.aac");
+    let mut params = json!({
+        "clientId": client_id.to_string(), "fileName": name, "fileSize": bytes.len(), "totalSize": bytes.len(),
+        "totalChunk": 1, "chunkId": 1, "duration": duration_ms.div_ceil(1000), "fileType": "aac",
+        "imei": session.identity.device_id, "isE2EE": 0,
+    });
+    params[if direct { "toid" } else { "grid" }] = json!(to.remote_id);
+    let path = format!("/api/{base}/voice/upload");
+    let answer = send_piece(http, session, &path, kind, &params, &name, bytes.into()).await?;
+    let text = |name: &str| answer[name].as_str().unwrap_or_default().to_owned();
+    // The addresses come later, but may already be there.
+    let (url, best) = (text("5"), text("6"));
+    let id = id(&answer, "fileId").unwrap_or_default();
+    let known = !id.is_empty() || !best.is_empty();
+    known
+        .then_some(Upload {
+            id,
+            url,
+            best,
+            ..Upload::default()
+        })
+        .ok_or(ErrorCode::Rejected)
+}
+
+/// The kind that goes beside the parameters, and the part of the address.
+fn place(direct: bool) -> (u32, &'static str) {
+    if direct {
+        (2, "message")
+    } else {
+        (11, "group")
+    }
+}
+
+async fn send_piece(
+    http: &HttpClient,
+    session: &AuthorizedSession,
+    path: &str,
+    kind: u32,
+    params: &Value,
+    name: &str,
+    bytes: Bytes,
+) -> Result<Value, ErrorCode> {
+    let mut tries = 0;
+    loop {
+        tries += 1;
+        // The number of the piece makes repeating it harmless.
+        let sent = http.upload(session, path, kind, params, name, bytes.clone());
+        match sent.await {
+            Ok(answer) => return Ok(answer),
+            Err(
+                ServiceError::Net(NetError::Offline | NetError::NoReply)
+                | ServiceError::Http(500..),
+            ) if tries < TRIES => {
+                sleep(Duration::from_millis(400) * tries).await;
+            }
+            Err(error) => return Err(error.into()),
+        }
+    }
+}
+
+fn id(answer: &Value, name: &str) -> Option<String> {
+    match &answer[name] {
         Value::String(text) if !text.is_empty() && text != "0" => Some(text.clone()),
         Value::Number(number) if number.as_i64() != Some(0) => Some(number.to_string()),
         _ => None,
-    };
+    }
+}
+
+fn read_answer(answer: &Value, picture: bool, checksum: String) -> Option<Upload> {
+    let id = |name: &str| id(answer, name);
     let text = |name: &str| answer[name].as_str().unwrap_or_default().to_owned();
     let upload = if picture {
         Upload {

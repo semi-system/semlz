@@ -64,6 +64,23 @@ struct VoiceState
     quint32 duration = 0;
 };
 
+struct FilmState
+{
+    bool playing = false;
+    quint32 position = 0; // in ms, like the next
+    quint32 duration = 0;
+    QSize size; // after turning, or empty if there is no such film
+    int turns = 0; // clockwise, in quarters
+};
+
+struct RecorderState
+{
+    bool recording = false;
+    quint32 duration = 0; // in ms
+    quint8 level = 0; // the loudest since the last time somebody asked
+    bool full = false; // Nothing more is taken in.
+};
+
 struct ReminderRow
 {
     QString id;
@@ -301,6 +318,30 @@ public:
     void stopVoice();
     // Turns a voice message into text, which becomes its body.
     quint64 readVoice(const QString &account, qint64 localId);
+    // Sends what a message says to all of these conversations.
+    quint64 forward(const QString &account, qint64 localId, const QStringList &conversationKeys);
+    // The contact card of someone from the list of contacts.
+    quint64 sendContact(const QString &account, const QString &conversationKey, const QString &person);
+    // Fetches a film or a moving picture. The request names it afterwards, and `progress` tells how much of
+    // it is here.
+    quint64 openFilm(const QString &account, const QString &url, bool silent);
+    // To be called once it is there. It is halted at its first picture.
+    bool showFilm(quint64 film);
+    FilmState filmState(quint64 film) const;
+    // The picture to be seen now, or none if it is still the last one.
+    QImage takeFilmPicture(quint64 film);
+    void playFilm(quint64 film);
+    void pauseFilm(quint64 film);
+    void seekFilm(quint64 film, quint32 position);
+    // Also gives up fetching it.
+    void closeFilm(quint64 film);
+    // Opens the microphone, of which there is one for all accounts.
+    quint64 startRecording();
+    // To be asked for several times a second meanwhile.
+    RecorderState recordingState() const;
+    void cancelRecording();
+    // Closes the microphone and sends what was said.
+    quint64 sendRecording(const QString &account, const QString &conversationKey);
     // What everyone in the conversation is reminded of. All three end with the list as it is then; works once.
     quint64 loadReminders(const QString &account, const QString &conversationKey);
     quint64 createReminder(const QString &account, const QString &conversationKey, const QString &title, qint64 start, int repeat);

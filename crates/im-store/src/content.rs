@@ -8,7 +8,7 @@ use crate::StoreError;
 /// To be joined as `a` and `q`; read by [`read_attachment`] and [`read_quote`].
 pub(crate) const COLUMNS: &str = "a.url, a.thumb, a.name, a.size, a.width, a.height, a.duration_ms,
     a.album, a.album_place, a.album_count, a.sticker, a.sticker_category, a.sticker_style,
-    q.server_id, q.client_id, q.sender_id, q.sender_name, q.text, q.kind";
+    q.server_id, q.client_id, q.sender_id, q.sender_name, q.text, q.kind, a.checksum";
 pub(crate) const JOINS: &str =
     "LEFT JOIN attachments a ON a.message = m.id LEFT JOIN quotes q ON q.message = m.id";
 
@@ -51,8 +51,8 @@ pub(crate) fn save_attachment(
     let Some(a) = attachment else { return Ok(()) };
     db.prepare_cached(
         "INSERT OR REPLACE INTO attachments (message, url, thumb, name, size, width, height, duration_ms,
-             album, album_place, album_count, sticker, sticker_category, sticker_style)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+             album, album_place, album_count, sticker, sticker_category, sticker_style, checksum)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
     )?
     .execute(params![
         message,
@@ -69,6 +69,7 @@ pub(crate) fn save_attachment(
         a.sticker.map(|s| s.id),
         a.sticker.map(|s| s.category),
         a.sticker.map(|s| s.style),
+        a.checksum,
     ])?;
     Ok(())
 }
@@ -120,6 +121,7 @@ pub(crate) fn read_attachment(row: &Row<'_>, at: usize) -> rusqlite::Result<Opti
         album_place: row.get(at + 8)?,
         album_count: row.get(at + 9)?,
         sticker,
+        checksum: row.get(at + 19)?,
     }))
 }
 

@@ -1,0 +1,22 @@
+{
+  "what": "Sends a recording to a group, or passes one on",
+  "seen": null,
+  "request": {
+    "method": "POST",
+    "params": {
+      "grid": "1000000000000000012",
+      "clientId": "1700000000068",
+      "imei": "<text 69>",
+      "msgInfo": "{\"duration\":1025,\"fileSize\":1069,\"m4aUrl\":\"https://x.zdn.vn/x.aac\",\"voiceUrl\":\"https://x.zdn.vn/x.aac\"}",
+      "msgType": 3,
+      "ttl": 0,
+      "zsource": -1,
+      "visibility": 0
+    },
+    "path": "/api/group/forward",
+    "service": "file"
+  },
+  "notes": [
+    "Never called: the group forms come from reference projects."
+  ]
+}

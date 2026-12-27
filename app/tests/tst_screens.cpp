@@ -1032,6 +1032,127 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void aFilmIsWatched()
+    {
+        World world;
+        QVERIFY(world.open());
+        world.core->tellFakeServer(u"send film"_s, QStringLiteral(TEST_DATA "/film.mp4"));
+        QTRY_COMPARE(world.messages.rowCount(), 2);
+        const QQuickItem *list = world.find(u"messageList"_s);
+        const auto openIt = [&] {
+            QTest::mouseClick(&world.view, Qt::LeftButton, {}, list->mapToScene({140, list->height() - 70}).toPoint());
+        };
+        QTest::qWait(100);
+        world.picture(u"film-bubble"_s);
+        openIt();
+        QTRY_VERIFY(world.find(u"film"_s));
+        const QQuickItem *film = world.find(u"film"_s);
+        QTRY_VERIFY(film->property("playing").toBool());
+        QCOMPARE(film->property("size").toSize(), QSize(160, 90));
+        QTRY_VERIFY(film->property("place").toDouble() > 0.2);
+        QVERIFY(world.click(u"playFilm"_s));
+        QTRY_VERIFY(!film->property("playing").toBool());
+        world.picture(u"film"_s);
+        // The pattern has colours, so the picture is really there.
+        const QImage seen = world.view.grabWindow();
+        const QPoint middle = film->mapToScene({film->width() / 2, film->height() / 4}).toPoint();
+        QVERIFY(seen.pixelColor(middle * seen.devicePixelRatio()).saturation() > 100);
+        world.press(Qt::Key_Left);
+        QTRY_COMPARE(film->property("place").toDouble(), 0.0);
+        world.press(Qt::Key_Space);
+        QTRY_VERIFY(film->property("playing").toBool());
+        QTRY_VERIFY(!film->property("playing").toBool()); // It ends by itself.
+        world.press(Qt::Key_Escape);
+        QTRY_VERIFY(!world.find(u"film"_s));
+
+        world.core->tellFakeServer(u"send film"_s, QStringLiteral(TEST_DATA "/moving.gif"));
+        QTRY_VERIFY(world.find(u"moving"_s));
+        QTRY_VERIFY(world.find(u"moving"_s)->property("playing").toBool());
+        // It is half a second long, and goes on.
+        QTest::qWait(900);
+        QVERIFY(world.find(u"moving"_s)->property("playing").toBool());
+        world.picture(u"moving"_s);
+
+        world.core->tellFakeServer(u"send film"_s, QStringLiteral(TEST_DATA "/tone.aac"));
+        QTRY_COMPARE(world.messages.rowCount(), 4);
+        QTest::qWait(100);
+        openIt();
+        QTRY_COMPARE(world.text(u"filmStatus"_s), u"Không phát được video này ở đây."_s);
+        QVERIFY(world.click(u"closeFilm"_s));
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void messagesArePassedOnToOthers()
+    {
+        World world;
+        QVERIFY(world.open());
+        const QQuickItem *list = world.find(u"messageList"_s);
+        const QPoint place = list->mapToScene({200, list->height() - 60}).toPoint();
+        QTest::mouseMove(&world.view, place);
+        QTest::mouseClick(&world.view, Qt::RightButton, {}, place);
+        QVERIFY(world.click(u"menu forward"_s));
+        QTRY_VERIFY(world.find(u"recipient d:1000003"_s));
+        QVERIFY(!world.find(u"sendToRecipients"_s)->isEnabled());
+        QTRY_COMPARE(world.view.focusObject(), world.find(u"recipientSearch"_s));
+        world.insert(u"vo vy"_s);
+        QTRY_COMPARE(world.find(u"recipientList"_s)->property("count").toInt(), 1);
+        QVERIFY(world.click(u"recipient d:1000004"_s));
+        world.find(u"recipientSearch"_s)->setProperty("text", QString());
+        QVERIFY(world.click(u"recipient d:1000003"_s));
+        world.picture(u"forwarding"_s);
+        QVERIFY(world.click(u"sendToRecipients"_s));
+        QTRY_COMPARE(world.text(u"toast"_s), u"Đã chuyển tiếp"_s);
+        QTRY_COMPARE(world.conversations.rowCount(), 3);
+        for (const QString &key : {u"d:1000003"_s, u"d:1000004"_s}) {
+            world.messages.setConversationKey(key);
+            QTRY_COMPARE(world.newestBody(), u"Chiều nay bạn qua văn phòng được không?"_s);
+            QTRY_COMPARE(world.newestState(), int(MessageRow::Sent));
+        }
+
+        QVERIFY(world.click(u"sendContact"_s));
+        QTRY_VERIFY(world.find(u"recipientSearch"_s));
+        QTRY_COMPARE(world.view.focusObject(), world.find(u"recipientSearch"_s));
+        // At once, before the list has been drawn again.
+        world.insert(u"anh"_s);
+        world.press(Qt::Key_Return);
+        QVERIFY(world.find(u"sendToRecipients"_s)->isEnabled());
+        world.press(Qt::Key_Return);
+        QTRY_COMPARE(world.messages.index(0).data(MessageModel::KindRole).toInt(), int(MessageModel::Contact));
+        QTRY_COMPARE(world.newestState(), int(MessageRow::Sent));
+        QCOMPARE(world.messages.index(0).data(MessageModel::NameRole).toString(), u"Đỗ Ngọc Ánh"_s);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void aVoiceMessageIsRecordedAndSent()
+    {
+        World world;
+        QVERIFY(world.open());
+        world.insert(u"còn dở"_s);
+        QVERIFY(world.click(u"record"_s));
+        QTRY_VERIFY(world.find(u"recording"_s));
+        QTRY_COMPARE(world.view.focusObject(), world.find(u"recording"_s));
+        world.press(Qt::Key_Escape);
+        QTRY_VERIFY(!world.find(u"recording"_s));
+        QTRY_COMPARE(world.view.focusObject(), world.find(u"input"_s));
+
+        QVERIFY(world.click(u"record"_s));
+        QTRY_VERIFY(world.find(u"recording"_s));
+        QVERIFY(world.click(u"send"_s));
+        QTRY_COMPARE(world.text(u"toast"_s), u"Bản ghi quá ngắn."_s);
+        QCOMPARE(world.messages.rowCount(), 1);
+
+        QVERIFY(world.click(u"record"_s));
+        QTRY_COMPARE(world.text(u"recordingTime"_s), u"0:01"_s);
+        world.picture(u"recording"_s);
+        QVERIFY(world.click(u"send"_s));
+        QTRY_COMPARE(world.messages.rowCount(), 2);
+        QCOMPARE(world.messages.index(0).data(MessageModel::KindRole).toInt(), int(MessageModel::Voice));
+        QTRY_COMPARE(world.newestState(), int(MessageRow::Sent));
+        // What was being written is still there.
+        QCOMPARE(world.find(u"input"_s)->property("text").toString(), u"còn dở"_s);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
     void theLanguageCanBeChangedAtAnyTime()
     {
         World world;

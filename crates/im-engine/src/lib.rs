@@ -28,7 +28,7 @@ pub use changes::{Change, ChangeSet, LoginId, RequestId, Waker};
 use demo::DemoSource;
 pub use im_auth::{AccountSettings, FileSecrets, LoginState, PhoneLogin};
 pub use im_chat::BankCard;
-pub use im_codec::{Output, PlayerState};
+pub use im_codec::{Film, FilmPicture, FilmState, Output, PlayerState, RecorderState};
 pub use im_media::{Frame, Picture};
 pub use im_model::{Reminder, Repeat};
 use live::{Fetched, Live, Method, Reminding};
@@ -48,7 +48,7 @@ pub struct EngineConfig {
     pub profile: SessionProfile,
     pub secrets: Arc<dyn SecretStore>,
     pub http: HttpClient,
-    /// Where voice messages are heard.
+    /// Where voice messages are heard and recorded.
     pub sound: Output,
 }
 
@@ -326,6 +326,27 @@ impl Engine {
         self.command(|live, request| live.send(request, account, to, content, None))
     }
 
+    /// Sends what a message says to others as well. Success means that it is in all of their
+    /// conversations. Fails with `Rejected` if this kind cannot be passed on.
+    pub fn forward(
+        &self,
+        account: &AccountId,
+        local_id: i64,
+        to: Vec<ConversationId>,
+    ) -> RequestId {
+        self.command(|live, request| live.forward(request, account, local_id, to))
+    }
+
+    /// Sends the contact card of a person that the account knows.
+    pub fn send_contact(
+        &self,
+        account: &AccountId,
+        to: &ConversationId,
+        person: &str,
+    ) -> RequestId {
+        self.command(|live, request| live.send_contact(request, account, to, person))
+    }
+
     /// Reacts to a message with one of the server's icons, or takes back all of our reactions to
     /// it if `icon` is empty.
     pub fn react(&self, account: &AccountId, local_id: i64, icon: &str) -> RequestId {
@@ -478,6 +499,53 @@ impl Engine {
         if let Some(live) = self.live() {
             live.player().stop();
         }
+    }
+
+    /// Fetches a film or a moving picture. Success means that it can be shown with
+    /// [`Self::show_film`]. Fails with `Rejected` if it is too large or of an unknown kind.
+    pub fn open_film(&self, account: &AccountId, url: &str, silent: bool) -> RequestId {
+        self.command(|live, request| live.open_film(request, account, url, silent))
+    }
+
+    /// Makes the film that was asked for with this request available as [`Self::film`], halted.
+    pub fn show_film(&self, request: RequestId) -> bool {
+        self.live().is_some_and(|live| live.show_film(request))
+    }
+
+    pub fn film(&self, request: RequestId) -> Option<Arc<Film>> {
+        self.live()?.film(request)
+    }
+
+    /// Also gives up fetching it.
+    pub fn close_film(&self, request: RequestId) {
+        if let Some(live) = self.live() {
+            live.close_film(request);
+        }
+    }
+
+    /// Opens the microphone. Fails with `Unavailable` if there is none or it may not be used.
+    pub fn start_recording(&self) -> RequestId {
+        self.command(|live, request| live.start_recording(request))
+    }
+
+    /// To be asked for several times a second while something is recorded.
+    pub fn recording_state(&self) -> RecorderState {
+        self.live()
+            .map(|live| live.recorder().state())
+            .unwrap_or_default()
+    }
+
+    /// Closes the microphone and forgets what was said.
+    pub fn cancel_recording(&self) {
+        if let Some(live) = self.live() {
+            live.recorder().cancel();
+        }
+    }
+
+    /// Closes the microphone and sends what was said. Success means that the message is in the
+    /// conversation.
+    pub fn send_recording(&self, account: &AccountId, to: &ConversationId) -> RequestId {
+        self.command(|live, request| live.send_recording(request, account, to))
     }
 
     /// Has the service turn a voice message into text, which becomes the message's body. Fails

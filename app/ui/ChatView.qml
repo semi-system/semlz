@@ -31,6 +31,7 @@ Rectangle {
     signal newAccountChosen()
     signal reminderRefused()
     signal voiceTroubled(int trouble)
+    signal recordingTroubled(int trouble)
     // The person ended the session and does not want to see the messages now.
     signal signedOutHere()
 
@@ -324,6 +325,11 @@ Rectangle {
                     hideQuestion.active = true;
                     hideQuestion.item.open();
                 }
+                onForwardChosen: localId => {
+                    forwardDialog.localId = localId;
+                    forwardDialog.active = true;
+                    forwardDialog.item.open();
+                }
                 onBankCardAsked: url => view.messages.loadBankCard(url)
                 onWordsCopied: words => view.messages.copyWords(words)
                 onLinkChosen: url => Qt.openUrlExternally(url)
@@ -342,6 +348,12 @@ Rectangle {
                     viewer.active = viewer.start >= 0;
                 }
                 onFileChosen: localId => view.messages.saveFile(localId)
+                onFilmChosen: (localId, url) => {
+                    voicePlayer.stop();
+                    filmViewer.localId = localId;
+                    filmViewer.url = url;
+                    filmViewer.active = true;
+                }
                 onStopChosen: localId => view.messages.stopSending(localId)
                 onCheckChosen: localId => {
                     checkQuestion.localId = localId;
@@ -395,7 +407,12 @@ Rectangle {
                 ready: !view.ended
                 placeholder: ready ? Words.of("composer.hint", { name: view.title }) : Words.of("composer.signedOut")
                 onPicturesWanted: view.chooseFiles(true)
+                onRecordingTroubled: trouble => view.recordingTroubled(trouble)
                 onReminderWanted: reminderDialog.active = true
+                onContactWanted: {
+                    contactDialog.active = true;
+                    contactDialog.item.open();
+                }
                 onFilesWanted: view.chooseFiles(false)
                 onFilesPasted: urls => view.offerFiles(urls)
                 onSubmitted: (text, people) => {
@@ -431,6 +448,20 @@ Rectangle {
                     }
                 }
             ]
+        }
+    }
+    Loader {
+        id: filmViewer
+        property var localId
+        property string url
+        active: false
+        sourceComponent: FilmViewer {
+            messages: view.messages
+            url: filmViewer.url
+            localId: filmViewer.localId
+            visible: true
+            onClosed: filmViewer.active = false
+            onSaveChosen: view.messages.saveFile(filmViewer.localId)
         }
     }
     Loader {
@@ -478,6 +509,35 @@ Rectangle {
                 chooser.active = false;
             }
             onRejected: chooser.active = false
+        }
+    }
+    Loader {
+        id: forwardDialog
+        property var localId
+        active: false
+        sourceComponent: RecipientDialog {
+            conversations: view.conversations
+            contacts: view.contacts
+            title: Words.of("forward.title")
+            confirm: Words.of("app.send")
+            onDecided: keys => view.messages.forward(forwardDialog.localId, keys)
+            onClosed: forwardDialog.active = false
+        }
+    }
+    Loader {
+        id: contactDialog
+        active: false
+        sourceComponent: RecipientDialog {
+            conversations: view.conversations
+            contacts: view.contacts
+            peopleOnly: true
+            title: Words.of("contact.title")
+            confirm: Words.of("app.send")
+            onDecided: keys => {
+                view.messages.sendContacts(keys);
+                list.jumpToNewest();
+            }
+            onClosed: contactDialog.active = false
         }
     }
     Loader {

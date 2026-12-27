@@ -40,12 +40,12 @@ public:
     enum Role { LocalIdRole = Qt::UserRole, BodyRole, SenderNameRole, SenderAvatarRole, TimestampRole, TimeRole,
                 OutgoingRole, StateRole, SupportedRole, FirstInGroupRole, LastInGroupRole, DayRole,
                 RecalledRole, RevealedRole, RevealableRole, KindRole, NameRole, DetailRole, UrlRole, FaceRole, MomentRole, BankCardRole, VoiceWordsRole,
-                QuoteNameRole, QuoteTextRole, PicturesRole, ReactionsRole, ProgressRole, OnServerRole, AnswerableRole,
+                QuoteNameRole, QuoteTextRole, PicturesRole, ReactionsRole, ProgressRole, OnServerRole, AnswerableRole, ForwardableRole,
                 ReachedRole, StyledRole };
     // The same order as MessageKind.
     enum Kind { Text, Unsupported, Photo, Sticker, File, Voice, Video, Gif, Link, Notice, Contact, Location, Reminder, BankCard, Drawn };
     Q_ENUM(Kind)
-    enum Action { Reacting, Recalling, Hiding, Saving, SendingFiles };
+    enum Action { Reacting, Recalling, Hiding, Saving, SendingFiles, Forwarding, SendingContact };
     Q_ENUM(Action)
 
     explicit MessageModel(CoreClient *core = nullptr, QObject *parent = nullptr);
@@ -76,6 +76,10 @@ public:
     Q_INVOKABLE void react(qint64 localId, const QString &icon);
     Q_INVOKABLE void recall(qint64 localId);
     Q_INVOKABLE void hide(qint64 localId);
+    // Sends what it says to all of these conversations.
+    Q_INVOKABLE void forward(qint64 localId, const QStringList &conversationKeys);
+    // Sends the contact cards of these people into the open conversation.
+    Q_INVOKABLE void sendContacts(const QStringList &personKeys);
     Q_INVOKABLE void copy(qint64 localId) const;
     // All pictures that are loaded, oldest first: `localId` and `source`.
     Q_INVOKABLE QVariantList allPictures() const;
@@ -144,6 +148,7 @@ signals:
     // conversation it belongs to; whoever shows that draft has to add it.
     void sendFailed(const QString &conversation, const QString &text);
     void actionFailed(MessageModel::Action action);
+    void forwarded();
     void fileSaved(const QString &path);
     // Around every update of the rows, for a view that has to stay at the newest message.
     void aboutToUpdate();
