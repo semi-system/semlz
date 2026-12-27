@@ -1030,6 +1030,24 @@ QList<ReminderRow> CoreClient::takeReminders(quint64 request)
     return rows;
 }
 
+quint64 CoreClient::loadWords(const QString &account, const QString &url)
+{
+    return (*d->core)->load_words(Utf8(account), Utf8(url));
+}
+
+QList<PictureWord> CoreClient::takeWords(quint64 request)
+{
+    QList<PictureWord> words;
+    for (const ffi::WordItem &item : (*d->core)->take_words(request))
+        words.append({.text = toQt(item.text), .line = int(item.line), .place = QRectF(item.x, item.y, item.width, item.height)});
+    return words;
+}
+
+void CoreClient::closeEyes()
+{
+    (*d->core)->close_eyes();
+}
+
 quint64 CoreClient::loadPins(const QString &account, const QString &conversationKey)
 {
     return (*d->core)->load_pins(Utf8(account), Utf8(conversationKey));

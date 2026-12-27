@@ -1142,6 +1142,72 @@ private slots:
         QVERIFY(world.warnings[0].contains(u"no picture"));
     }
 
+    void textInAPictureCanBeMarkedAndCopied()
+    {
+        World world;
+        QVERIFY(world.open());
+        const QString path = QFINDTESTDATA("../../crates/im-ocr/tests/chat.png");
+        QVERIFY(!path.isEmpty());
+        world.core->tellFakeServer(u"offer file"_s, u"chat.png:"_s + path);
+        world.core->tellFakeServer(u"send pictures"_s, u"chat.png@340x170"_s);
+        QTRY_COMPARE(world.messages.rowCount(), 2);
+        QTest::qWait(300); // It is laid out.
+        const QQuickItem *list = world.find(u"messageList"_s);
+        QTest::mouseClick(&world.view, Qt::LeftButton, {}, list->mapToScene({130, list->height() - 60}).toPoint());
+        QTRY_VERIFY(world.find(u"viewed"_s));
+        QTRY_VERIFY(world.find(u"letters"_s) && world.find(u"letters"_s)->property("enabled").toBool());
+        const QQuickItem *letters = world.find(u"letters"_s);
+        // In points of the picture, as it was made.
+        const auto at = [&](qreal x, qreal y) { return letters->mapToScene({x / 340 * letters->width(), y / 170 * letters->height()}).toPoint(); };
+        const auto copied = [&] {
+            QGuiApplication::clipboard()->clear();
+            QTest::keyClick(&world.view, Qt::Key_C, Qt::ControlModifier);
+            return QGuiApplication::clipboard()->text();
+        };
+        QTest::mouseMove(&world.view, at(60, 33));
+        QTRY_COMPARE(letters->cursor().shape(), Qt::IBeamCursor);
+        QTest::mousePress(&world.view, Qt::LeftButton, {}, at(60, 33));
+        QTest::mouseMove(&world.view, at(100, 60));
+        QTest::mouseMove(&world.view, at(60, 83));
+        QTest::mouseRelease(&world.view, Qt::LeftButton, {}, at(60, 83));
+        QTRY_VERIFY(world.find(u"pickedWords"_s));
+        world.picture(u"picture-text"_s);
+        QCOMPARE(copied(), u"Chiều nay họp lúc 9 giờ nhé\nMã cửa"_s);
+
+        QTest::mouseDClick(&world.view, Qt::LeftButton, {}, at(120, 133));
+        QCOMPARE(copied(), u"bring"_s);
+        QTest::keyClick(&world.view, Qt::Key_A, Qt::ControlModifier);
+        QCOMPARE(copied().count(u'\n'), 2);
+        QTest::mouseClick(&world.view, Qt::RightButton, {}, at(120, 133));
+        QTRY_VERIFY(world.find(u"menu copyWords"_s));
+        world.picture(u"picture-text-menu"_s);
+        QGuiApplication::clipboard()->clear();
+        QVERIFY(world.click(u"menu copyWords"_s));
+        QVERIFY(QGuiApplication::clipboard()->text().endsWith(u"printed report"));
+        // Beside the words a click takes the marks away, and only the next one goes to the picture.
+        QTRY_VERIFY(!world.find(u"menu copyWords"_s));
+        QTest::mouseClick(&world.view, Qt::LeftButton, {}, at(330, 5));
+        QTRY_VERIFY(!world.find(u"pickedWords"_s));
+        QVERIFY(world.find(u"viewer"_s) || world.find(u"viewed"_s));
+        world.press(Qt::Key_Escape);
+        QTRY_VERIFY(!world.find(u"viewed"_s));
+
+        // Whoever has switched it off asks for it.
+        Preferences::instance().setProperty("readPictures", false);
+        QTest::mouseClick(&world.view, Qt::LeftButton, {}, list->mapToScene({130, list->height() - 60}).toPoint());
+        QTRY_VERIFY(world.find(u"readPicture"_s));
+        QTest::qWait(300);
+        QVERIFY(!world.find(u"letters"_s)->property("enabled").toBool());
+        world.picture(u"picture-read"_s);
+        QVERIFY(world.click(u"readPicture"_s));
+        QTRY_VERIFY(world.find(u"letters"_s)->property("enabled").toBool());
+        QVERIFY(!world.find(u"readPicture"_s) && !world.find(u"noWords"_s));
+        Preferences::instance().setProperty("readPictures", true);
+        world.press(Qt::Key_Escape);
+        QTRY_VERIFY(!world.find(u"viewed"_s));
+        QCOMPARE(world.warnings, QStringList());
+    }
+
     void picturesAndFilesAreOfferedThenSent()
     {
         World world;

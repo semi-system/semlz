@@ -114,6 +114,15 @@ QString PictureProvider::source(const QString &account, const QString &url)
     return u"image://media/"_s + account + u'/' + QString::fromLatin1(key);
 }
 
+QPair<QString, QString> PictureProvider::parts(const QString &source)
+{
+    static const QString begin = u"image://media/"_s;
+    if (!source.startsWith(begin))
+        return {};
+    const QStringList parts = source.sliced(begin.size()).section(u'?', 0, 0).split(u'/');
+    return {parts.value(0), QString::fromUtf8(QByteArray::fromBase64(parts.value(1).toLatin1(), QByteArray::Base64UrlEncoding))};
+}
+
 QString PictureProvider::strip(const QString &account, const QString &url)
 {
     // The service has both under the same number.
@@ -124,11 +133,9 @@ QString PictureProvider::strip(const QString &account, const QString &url)
 
 QQuickImageResponse *PictureProvider::requestImageResponse(const QString &id, const QSize &requestedSize)
 {
-    const QStringList parts = id.section(u'?', 0, 0).split(u'/');
     const QUrlQuery options(id.section(u'?', 1));
     auto *response = new Response;
-    response->account = parts.value(0);
-    response->url = QString::fromUtf8(QByteArray::fromBase64(parts.value(1).toLatin1(), QByteArray::Base64UrlEncoding));
+    std::tie(response->account, response->url) = parts(u"image://media/"_s + id);
     response->frame = {.size = requestedSize,
                        .fill = options.hasQueryItem(u"fill"_s),
                        .radius = options.queryItemValue(u"radius"_s).toInt()};

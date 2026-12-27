@@ -247,6 +247,17 @@ mod ffi {
         ours: bool,
     }
 
+    /// Something that is written in a picture. Places are parts of its width and height.
+    struct WordItem {
+        text: String,
+        /// Counted from 0, in the order in which one reads.
+        line: u32,
+        x: f32,
+        y: f32,
+        width: f32,
+        height: f32,
+    }
+
     /// A message that everyone in a conversation keeps in sight.
     struct PinItem {
         id: String,
@@ -788,6 +799,11 @@ mod ffi {
         fn take_changes(self: &Core) -> Vec<ChangeItem>;
         fn load_picture(self: &Core, account: &str, url: &str, frame: FrameItem) -> u64;
         fn take_picture(self: &Core, request: u64) -> PictureItem;
+        /// Reads what is written in a picture.
+        fn load_words(self: &Core, account: &str, url: &str) -> u64;
+        fn take_words(self: &Core, request: u64) -> Vec<WordItem>;
+        /// Nobody looks at pictures any more, so what reads them can go.
+        fn close_eyes(self: &Core);
         fn save_file(self: &Core, account: &str, url: &str, folder: &str, name: &str) -> u64;
         /// Empty if there is none.
         fn take_path(self: &Core, request: u64) -> String;
@@ -1894,6 +1910,28 @@ impl Core {
             height,
             pixels,
         }
+    }
+
+    fn load_words(&self, account: &str, url: &str) -> RequestId {
+        self.account_command(account, |engine, account| engine.load_words(account, url))
+    }
+
+    fn take_words(&self, request: RequestId) -> Vec<ffi::WordItem> {
+        let words = guard(|| self.engine.take_words(request)).flatten();
+        let items = words.unwrap_or_default().into_iter();
+        let items = items.map(|word| ffi::WordItem {
+            text: word.text,
+            line: word.line,
+            x: word.x,
+            y: word.y,
+            width: word.width,
+            height: word.height,
+        });
+        items.collect()
+    }
+
+    fn close_eyes(&self) {
+        guard(|| self.engine.close_eyes());
     }
 
     fn save_file(&self, account: &str, url: &str, folder: &str, name: &str) -> RequestId {

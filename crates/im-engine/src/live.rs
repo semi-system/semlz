@@ -16,6 +16,7 @@ use im_model::{
     ConversationSummary, ErrorCode, FriendRequests, GroupInfo, Label, MessageKind, MessageRow,
     Person, Pin, Poll, PollRules, QuickMessage, Reminder, Repeat, StickerId, StickerPack,
 };
+use im_ocr::Word;
 use im_transport::AuthorizedSession;
 use im_update::Release;
 use tokio::runtime::{Builder, Runtime};
@@ -27,6 +28,7 @@ use zeroize::Zeroizing;
 
 use crate::account::{Account, AccountInfo, AccountStatus, Outgoing, Tools};
 use crate::door::Door;
+use crate::eyes::{self, Eyes};
 use crate::media::{Gates, RECORDING};
 use crate::registry::Registry;
 use crate::stickers::StickerChoice;
@@ -69,6 +71,7 @@ struct Shared {
     recorder: Recorder,
     /// Those that are being watched, by the request that opened them.
     films: Mutex<HashMap<RequestId, Arc<Film>>>,
+    eyes: Eyes,
 }
 
 struct Wanted {
@@ -111,6 +114,7 @@ pub(crate) enum Fetched {
     Settings(AccountSettings),
     Reminders(Vec<Reminder>),
     Pins(Vec<Pin>),
+    Words(Vec<Word>),
     /// Where a message is that something points to.
     Place(i64),
     Quick(Vec<QuickMessage>),
@@ -215,6 +219,7 @@ impl Live {
             player,
             recorder,
             films: Mutex::default(),
+            eyes: Eyes::default(),
         });
         for entry in entries {
             if let Some(id) = entry.id() {
@@ -866,6 +871,20 @@ impl Live {
             let reminders = im_chat::reminders(http, &session, &of).await?;
             Ok(Fetched::Reminders(reminders))
         });
+    }
+
+    pub(crate) fn load_words(&self, request: RequestId, account: &AccountId, url: &str) {
+        let url = url.to_owned();
+        self.start_job(request, account, async move |shared, account| {
+            let media = account.media().ok_or(ErrorCode::Unavailable)?;
+            let picture = media.picture(url, eyes::LARGEST).await?;
+            Ok(Fetched::Words(shared.eyes.read(picture).await?))
+        });
+    }
+
+    pub(crate) fn close_eyes(&self) {
+        let shared = self.shared.clone();
+        self.spawn(async move { shared.eyes.close().await });
     }
 
     /// Does something about them first, and ends with those that there are then.

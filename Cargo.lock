@@ -1617,6 +1617,7 @@ dependencies = [
  "im-contacts",
  "im-media",
  "im-model",
+ "im-ocr",
  "im-store",
  "im-testserver",
  "im-transport",
@@ -1659,6 +1660,15 @@ name = "im-model"
 version = "0.1.0"
 dependencies = [
  "getrandom 0.4.4",
+]
+
+[[package]]
+name = "im-ocr"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "libloading",
+ "log",
 ]
 
 [[package]]

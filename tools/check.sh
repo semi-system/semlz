@@ -8,6 +8,7 @@ export CARGO_INCREMENTAL=0
 eval "$(bash tools/build_openssl.sh)"
 eval "$(bash tools/build_ffmpeg.sh)"
 eval "$(bash tools/build_voice.sh)"
+eval "$(bash tools/build_ocr.sh)"
 logs=$(mktemp -d)
 trap 'rm -rf "$logs"' EXIT
 
