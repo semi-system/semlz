@@ -280,6 +280,7 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 | [0516-0](socket/0516-0.json) | Another queue that the server lists | 2026-12-27 | [realtime.rs](../crates/im-chat/src/realtime.rs) |
 | [0518-0](socket/0518-0.json) | Another queue that the server lists | 2026-12-27 | [realtime.rs](../crates/im-chat/src/realtime.rs) |
 | [0521-0](socket/0521-0.json) | New messages of groups | no | [realtime.rs](../crates/im-chat/src/realtime.rs) |
+| [0522-0](socket/0522-0.json) | Who has received and seen messages in groups | 2026-12-27 | not used yet |
 | [0590-0](socket/0590-0.json) | Asks the phone for older messages; the answer only says that it was passed on | 2026-12-27 | not used yet |
 | [0591-0](socket/0591-0.json) | Tells the phone that a transfer is over | no | not used yet |
 | [0592-0](socket/0592-0.json) | Wakes a phone that says it is idle | no | not used yet |

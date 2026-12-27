@@ -357,6 +357,45 @@ async fn an_unusable_frame_does_not_end_the_connection() {
 }
 
 #[tokio::test]
+async fn what_is_done_elsewhere_is_told_once_and_as_what_it_is() {
+    let mut c = client().await;
+    let mut peer = c.server.accept().await;
+    peer.greet(&[]).await;
+    // Names as in `contract/socket/0601-0.json`.
+    for (kind, act, wanted) in [
+        ("fr", "pin_create", RealtimeEvent::Reminders),
+        ("fr", "pin_unpin", RealtimeEvent::Reminders),
+        ("group", "new_pin_topic", RealtimeEvent::Reminders),
+        ("group", "unpin_topic", RealtimeEvent::Reminders),
+        ("group", "update_topic", RealtimeEvent::Reminders),
+        ("group", "remove_topic", RealtimeEvent::Reminders),
+        ("group", "update_board", RealtimeEvent::Reminders),
+        ("group", "remove_board", RealtimeEvent::Reminders),
+        ("oneone", "create_reminder11", RealtimeEvent::Reminders),
+        ("fr", "add", RealtimeEvent::Acquainted),
+        ("group", "join", RealtimeEvent::Acquainted),
+        ("mute", "set", RealtimeEvent::Rearranged),
+        ("mark_unread", "add", RealtimeEvent::Rearranged),
+    ] {
+        let content = json!({"act_type": kind, "act": act, "data": {}});
+        let news = json!({"data": {"controls": [{"content": content}]}});
+        peer.send(601, 0, news).await;
+        // The end of the round.
+        let typing = json!({"actions": [{"act_type": "typing", "data": "{\"uid\": \"7\"}"}]});
+        peer.send(602, 0, json!({"data": typing})).await;
+        let mut told = Vec::new();
+        loop {
+            let event = c.wait_for(|e| !matches!(e, RealtimeEvent::Link(_))).await;
+            if matches!(event, RealtimeEvent::Typing(_)) {
+                break;
+            }
+            told.push(event);
+        }
+        assert_eq!(told, [wanted], "{kind} {act}");
+    }
+}
+
+#[tokio::test]
 async fn cancel_ends_quickly() {
     let mut c = client().await;
     let mut peer = c.server.accept().await;

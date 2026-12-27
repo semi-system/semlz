@@ -5,26 +5,26 @@
     "method": "GET",
     "params": {
       "boardVersion": 0,
-      "groupId": "1000000000000000074",
+      "groupId": "1000000000000000068",
       "imei": "<text 69>"
     },
     "path": "/api/board/pin/list",
     "service": "group_board"
   },
   "response": {
-    "boardVersion": 1700000000077,
-    "groupId": "1000000000000000074",
+    "boardVersion": 1700000000689,
+    "groupId": "1000000000000000068",
     "items": [
       {
-        "color": -10000068,
-        "createTime": 1700000000075,
+        "color": -10000370,
+        "createTime": 1700000000736,
         "creatorId": "100000000000000067",
         "duration": -1,
-        "editTime": 1700000000075,
+        "editTime": 1700000000736,
         "editorId": "100000000000000067",
         "emoji": "",
-        "id": "1000000076",
-        "params": "{\"client_msg_id\":\"\",\"global_msg_id\":\"\",\"msg_type\":1,\"senderName\":\"\",\"senderUid\":\"100000000000000067\",\"title\":\"<text 5>\"}",
+        "id": "1000000737",
+        "params": "{\"client_msg_id\":\"1700000000732\",\"global_msg_id\":\"1000000000733\",\"msg_type\":1,\"senderName\":\"\",\"senderUid\":\"100000000000000067\",\"title\":\"<text 25>\"}",
         "repeat": 0,
         "startTime": -1,
         "type": 2
@@ -37,7 +37,6 @@
   },
   "notes": [
     "Notes can be pinned as well. They have the `type` 0.",
-    "`pinLimit` is how many there can be. What the server says beyond that was not tried.",
-    "The sample was pinned without the numbers of a message."
+    "`pinLimit` is how many there can be. What the server says beyond that was not tried."
   ]
 }
