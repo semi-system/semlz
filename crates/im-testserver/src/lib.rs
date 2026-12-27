@@ -394,7 +394,8 @@ impl TestServer {
 
     /// These have seen everything in the group up to this message.
     pub fn see_in_group(&self, uid: &str, group: &str, people: &[&str], message: &str) {
-        let seen = json!({"groupSeens": [{"groupId": group, "msgId": message, "seenUids": people}]});
+        let seen =
+            json!({"groupSeens": [{"groupId": group, "msgId": message, "seenUids": people}]});
         self.shared
             .lock()
             .users

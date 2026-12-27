@@ -55,7 +55,10 @@ fn reactions_receipts_and_typing_are_understood() {
     let progress: Vec<_> = receipts.iter().map(|r| r.progress).collect();
     assert_eq!(progress, [Progress::Delivered, Progress::Seen]);
     let receipts = parse_receipts(522, 0, &received("0522-0"), ME);
-    let progress: Vec<_> = receipts.iter().map(|r| (r.progress, r.people.len())).collect();
+    let progress: Vec<_> = receipts
+        .iter()
+        .map(|r| (r.progress, r.people.len()))
+        .collect();
     assert_eq!(progress, [(Progress::Delivered, 0), (Progress::Seen, 1)]);
     assert_eq!(parse_typing(&received("0602-0"), ME).len(), 1);
 }

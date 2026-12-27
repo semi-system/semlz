@@ -164,7 +164,7 @@ async fn a_group_remembers_who_has_seen_how_much() {
         [
             (Reached::Eyes, some(&["7", "8"])),
             // Nobody needs to know who has seen what others wrote.
-            (Reached::Eyes, vec![]),
+            (Reached::Server, vec![]),
             (Reached::Eyes, some(&["7"])),
         ]
     );

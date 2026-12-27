@@ -14,7 +14,7 @@ use crate::{IncomingMessage, Recalled, StoreError};
 const COLUMNS: &str =
     "m.id, m.server_id, m.client_id, m.sender_id, m.sender_name, m.body, m.kind, m.ts_ms,
     m.outgoing, m.state, m.recalled, coalesce(p.avatar, ''),
-    iif(m.outgoing = 0 OR m.server_id IS NULL OR k.kind <> 0, 0,
+    iif(m.outgoing = 0 OR m.server_id IS NULL, 0,
         (m.ts_ms <= k.seen_ms) + (m.ts_ms <= k.delivered_ms)), m.expires_ms";
 
 /// A query for whole messages, up to where conditions follow. `source` calls them `m`.
