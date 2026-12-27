@@ -89,6 +89,9 @@ struct User {
     muted: Vec<(i64, Value)>,
     labels: String,
     hides_seen: bool,
+    /// What is made out in recordings.
+    words: Option<String>,
+    asked: usize,
     /// As in `contract/http/group_board/board.oneone.list.json`.
     reminders: Vec<Value>,
     cut_after_first_page: bool,
@@ -305,6 +308,12 @@ impl TestServer {
         remind(user, "/api/board/oneone/create", &body).unwrap();
         let content = json!({"act_type": "oneone", "act": "create_reminder11", "data": null});
         user.tell(601, &json!({"controls": [{"content": content}]}));
+    }
+
+    /// What the service makes out in every recording from now on, or that it cannot.
+    pub fn say(&self, uid: &str, words: Option<&str>) {
+        let mut state = self.shared.lock();
+        state.users.get_mut(uid).unwrap().words = words.map(Into::into);
     }
 
     /// Someone is writing to the user.
@@ -756,6 +765,21 @@ async fn file(
     }
 }
 
+/// Listens to a recording. The words come over the socket, even before the answer.
+fn listen(user: &mut User, path: &str, body: &Value) -> Option<Value> {
+    if path != "/api/aifeatures/voice2text" {
+        return None;
+    }
+    user.asked += 1;
+    let request = format!("heard-{}", user.asked);
+    let data = json!({"err": i32::from(user.words.is_none()), "has_more": 0, "req_id": request,
+        "text": user.words, "url": body["url"]});
+    let content =
+        json!({"act_type": "voice2text", "act": "convert_finish", "data": data.to_string()});
+    user.tell(601, &json!({"controls": [{"content": content}]}));
+    Some(json!({"error_code": 0, "data": {"req_id": request}}))
+}
+
 /// Answers with the error code and the data.
 fn remind(user: &mut User, path: &str, body: &Value) -> Option<Value> {
     let data = |text: &Value| serde_json::from_str::<Value>(text.as_str().unwrap()).unwrap();
@@ -872,7 +896,8 @@ async fn service(
             body: body.clone(),
         });
         let arranged = arrange(state.users.get_mut(&uid).unwrap(), &path, &body);
-        let reminded = remind(state.users.get_mut(&uid).unwrap(), &path, &body);
+        let user = state.users.get_mut(&uid).unwrap();
+        let reminded = listen(user, &path, &body).or_else(|| remind(user, &path, &body));
         let user = &state.users[&uid];
         let (delay, mut lose) = (user.delay, false);
         let answer = if user.expired {

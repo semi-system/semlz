@@ -328,7 +328,7 @@ Item {
             }
             SettingRow {
                 title: "Giấy phép"
-                detail: "Apache 2.0. Dùng Qt theo giấy phép LGPL 3.0."
+                detail: "Apache 2.0. Dùng Qt theo giấy phép LGPL 3.0 và FFmpeg theo giấy phép LGPL 2.1."
             }
         }
     }

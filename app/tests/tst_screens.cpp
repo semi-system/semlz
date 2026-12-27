@@ -548,6 +548,40 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void aVoiceMessageIsHeardAndRead()
+    {
+        World world;
+        QVERIFY(world.open());
+        // One second of silence, sixteen thousand times a second.
+        QByteArray recording;
+        const QByteArray frame = QByteArray::fromHex("fff1604001bffc00c800802380");
+        for (int n = 0; n < 16 * 6; ++n)
+            recording.append(frame);
+        const QString path = world.ownFolder.filePath(u"voice"_s);
+        QFile file(path);
+        QVERIFY(file.open(QFile::WriteOnly));
+        file.write(recording);
+        file.close();
+        world.core->tellFakeServer(u"send voice"_s, path);
+        QTRY_COMPARE(world.messages.rowCount(), 2);
+        QTRY_VERIFY(world.find(u"playVoice"_s));
+        QVERIFY(world.click(u"playVoice"_s));
+        QTRY_COMPARE(world.text(u"playVoice"_s), u"Tạm dừng"_s);
+        world.picture(u"voice-playing"_s);
+        QVERIFY(world.click(u"playVoice"_s));
+        QTRY_COMPARE(world.text(u"playVoice"_s), u"Nghe tin thoại"_s);
+
+        world.core->tellFakeServer(u"say"_s, u""_s);
+        QVERIFY(world.click(u"readVoice"_s));
+        QTRY_COMPARE(world.text(u"toast"_s), u"Không nghe ra chữ nào trong tin này."_s);
+        world.core->tellFakeServer(u"say"_s, u"Chiều nay họp lúc hai giờ nhé, nhớ mang theo bản in"_s);
+        QVERIFY(world.click(u"readVoice"_s));
+        QTRY_COMPARE(world.text(u"voiceWords"_s), u"Chiều nay họp lúc hai giờ nhé, nhớ mang theo bản in"_s);
+        QTRY_VERIFY(!world.find(u"readVoice"_s));
+        world.picture(u"voice-read"_s);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
     void remindersAreMadeAndRemoved()
     {
         World world;

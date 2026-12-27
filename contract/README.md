@@ -50,6 +50,12 @@ có mẫu, mẫu có dữ liệu trông như thật, hoặc mục lục cũ. `cr
 
 <!-- bắt đầu mục lục -->
 
+### HTTP, dịch vụ `ai_features`
+
+| Mẫu | Việc | Đã thấy thật | Mã |
+|---|---|---|---|
+| [POST /api/aifeatures/voice2text](http/ai_features/aifeatures.voice2text.json) | Chuyển một tin thoại thành chữ | 2026-12-27 | [voice.rs](../crates/im-chat/src/voice.rs) |
+
 ### HTTP, dịch vụ `auth`
 
 | Mẫu | Việc | Đã thấy thật | Mã |

@@ -40,6 +40,14 @@ mod ffi {
         label: i64,
     }
 
+    struct VoiceItem {
+        /// The address of what was played last, or empty.
+        url: String,
+        playing: bool,
+        position_ms: u32,
+        duration_ms: u32,
+    }
+
     struct ReminderItem {
         id: String,
         title: String,
@@ -374,6 +382,13 @@ mod ffi {
         fn tell_typing(self: &Core, account: &str, conversation: &str) -> u64;
         fn load_members(self: &Core, account: &str, group: &str) -> u64;
         fn take_members(self: &Core, request: u64) -> Vec<ContactItem>;
+        fn play_voice(self: &Core, account: &str, url: &str) -> u64;
+        fn take_peaks(self: &Core, request: u64) -> Vec<u8>;
+        fn voice_state(self: &Core) -> VoiceItem;
+        fn pause_voice(self: &Core);
+        fn seek_voice(self: &Core, position_ms: u32);
+        fn stop_voice(self: &Core);
+        fn read_voice(self: &Core, account: &str, local_id: i64) -> u64;
         fn load_reminders(self: &Core, account: &str, conversation: &str) -> u64;
         fn create_reminder(
             self: &Core,
@@ -722,6 +737,43 @@ impl Core {
             .iter()
             .map(contact_item)
             .collect()
+    }
+
+    fn play_voice(&self, account: &str, url: &str) -> RequestId {
+        self.account_command(account, |engine, account| engine.play_voice(account, url))
+    }
+
+    fn take_peaks(&self, request: RequestId) -> Vec<u8> {
+        let peaks = guard(|| self.engine.take_peaks(request)).flatten();
+        peaks.unwrap_or_default()
+    }
+
+    fn voice_state(&self) -> ffi::VoiceItem {
+        let state = guard(|| self.engine.voice_state()).unwrap_or_default();
+        ffi::VoiceItem {
+            url: state.name,
+            playing: state.playing,
+            position_ms: state.position_ms,
+            duration_ms: state.duration_ms,
+        }
+    }
+
+    fn pause_voice(&self) {
+        guard(|| self.engine.pause_voice());
+    }
+
+    fn seek_voice(&self, position_ms: u32) {
+        guard(|| self.engine.seek_voice(position_ms));
+    }
+
+    fn stop_voice(&self) {
+        guard(|| self.engine.stop_voice());
+    }
+
+    fn read_voice(&self, account: &str, local_id: i64) -> RequestId {
+        self.account_command(account, |engine, account| {
+            engine.read_voice(account, local_id)
+        })
     }
 
     fn load_reminders(&self, account: &str, conversation: &str) -> RequestId {

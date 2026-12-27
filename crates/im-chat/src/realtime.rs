@@ -18,6 +18,7 @@ use crate::content::unfold;
 use crate::parse::{id, number, parse_messages};
 use crate::reactions::parse_reactions;
 use crate::receipts::{parse_receipts, parse_typing};
+use crate::voice::{self, Heard};
 
 const GREETING: u16 = 1;
 const OPENED_ELSEWHERE: u16 = 3000;
@@ -62,6 +63,8 @@ pub enum RealtimeEvent {
     Rearranged,
     /// Somewhere there is a reminder more or less.
     Reminders,
+    /// What was said in a voice message that somebody asked about.
+    Heard(Heard),
 }
 
 pub trait Clock: Send + Sync {
@@ -306,6 +309,9 @@ impl Link {
             what.contains("reminder") || content["act_type"] == "group_board"
         }) {
             let _ = self.events.send(RealtimeEvent::Reminders).await;
+        }
+        for heard in controls(data).filter_map(|content| voice::heard(&content)) {
+            let _ = self.events.send(RealtimeEvent::Heard(heard)).await;
         }
         let typing = parse_typing(data, &self.session.remote_uid);
         if !typing.is_empty() {

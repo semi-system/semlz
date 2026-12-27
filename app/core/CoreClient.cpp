@@ -511,6 +511,43 @@ quint64 CoreClient::tellTyping(const QString &account, const QString &conversati
     return (*d->core)->tell_typing(Utf8(account), Utf8(conversationKey));
 }
 
+quint64 CoreClient::playVoice(const QString &account, const QString &url)
+{
+    return (*d->core)->play_voice(Utf8(account), Utf8(url));
+}
+
+QByteArray CoreClient::takePeaks(quint64 request)
+{
+    const auto peaks = (*d->core)->take_peaks(request);
+    return QByteArray(reinterpret_cast<const char *>(peaks.data()), qsizetype(peaks.size()));
+}
+
+VoiceState CoreClient::voiceState() const
+{
+    const ffi::VoiceItem item = (*d->core)->voice_state();
+    return {.url = toQt(item.url), .playing = item.playing, .position = item.position_ms, .duration = item.duration_ms};
+}
+
+void CoreClient::pauseVoice()
+{
+    (*d->core)->pause_voice();
+}
+
+void CoreClient::seekVoice(quint32 position)
+{
+    (*d->core)->seek_voice(position);
+}
+
+void CoreClient::stopVoice()
+{
+    (*d->core)->stop_voice();
+}
+
+quint64 CoreClient::readVoice(const QString &account, qint64 localId)
+{
+    return (*d->core)->read_voice(Utf8(account), localId);
+}
+
 quint64 CoreClient::loadReminders(const QString &account, const QString &conversationKey)
 {
     return (*d->core)->load_reminders(Utf8(account), Utf8(conversationKey));

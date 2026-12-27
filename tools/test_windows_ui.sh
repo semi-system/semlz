@@ -14,7 +14,7 @@ for runtime in libgcc_s_seh-1.dll libstdc++-6.dll; do
 done
 cp -u "$qt/plugins/platforms/qoffscreen.dll" "$folder/platforms/"
 cp -ru "$qt"/qml/{QtQuick,QtQml} "$folder/qml/"
-cp "$built"/tst_{models,ui}.exe "$folder/"
+cp "$built"/tst_{models,ui}.exe "$built"/*.dll "$folder/"
 
 export QT_QPA_PLATFORM=offscreen QT_FORCE_STDERR_LOGGING=1 QML_IMPORT_PATH="$PWD/$folder/qml"
 export WSLENV="QT_QPA_PLATFORM:QT_FORCE_STDERR_LOGGING:QML_IMPORT_PATH/p"

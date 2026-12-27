@@ -11,6 +11,7 @@ mod reminders;
 mod remove;
 mod send;
 mod stickers;
+mod voice;
 
 pub use bank_card::{BankCard, parse_bank_card};
 pub use content::{parse_stored, sticker_url};
@@ -22,3 +23,4 @@ pub use reminders::{create_reminder, reminders, remove_reminder};
 pub use remove::{hide, recall};
 pub use send::{ClientIds, Outgoing, SendOutcome, send};
 pub use stickers::{search_stickers, sticker_packs, stickers_of};
+pub use voice::{Heard, ask_what_was_said};

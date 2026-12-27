@@ -5,6 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$HOME/build/semlz/cargo}"
 eval "$(bash tools/build_openssl.sh)"
+eval "$(bash tools/build_ffmpeg.sh)"
 mkdir -p build/windows/rust-tests
 cargo test --workspace --locked --no-run --target x86_64-pc-windows-gnu --message-format=json |
   python3 -c '

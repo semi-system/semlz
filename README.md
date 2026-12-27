@@ -11,13 +11,13 @@ Dự án đang được phát triển, chưa có bản phát hành.
 
 - Đăng nhập bằng mã QR hoặc số điện thoại, nhiều tài khoản cùng lúc
 - Nhắn riêng và nhắn nhóm: chữ, ảnh, tệp, nhãn dán, trả lời, nhắc tên, cảm xúc, thu hồi
-- Hiện tin thoại, danh thiếp, vị trí, nhắc hẹn, tài khoản ngân hàng
+- Nghe tin thoại và chuyển thành chữ; hiện danh thiếp, vị trí, tài khoản ngân hàng; tạo nhắc hẹn
 - Đã nhận, đã xem, đang nhập; tắt được phần báo cho người khác
 - Xem lại tin người khác đã thu hồi, nếu tin đã tới máy
 - Tìm kiếm không cần dấu, ghim, nhãn, tắt thông báo
 - Thu xuống khay hệ thống; giao diện sáng và tối
 
-Chưa có: phát tin thoại và video trong ứng dụng, gọi điện, quản lý nhóm, đồng bộ lịch sử từ điện thoại, trò chuyện mã hóa đầu cuối.
+Chưa có: gửi tin thoại, phát video trong ứng dụng, gọi điện, quản lý nhóm, đồng bộ lịch sử từ điện thoại, trò chuyện mã hóa đầu cuối.
 
 ## Riêng tư
 
@@ -50,4 +50,4 @@ xem [build.yml](.github/workflows/build.yml).
 
 ## Giấy phép
 
-[Apache 2.0](LICENSE). Qt được dùng theo LGPL 3.0. "Zalo" là nhãn hiệu của chủ sở hữu, chỉ nhắc tới để nói về khả năng tương thích.
+[Apache 2.0](LICENSE). Qt được dùng theo LGPL 3.0, FFmpeg theo LGPL 2.1. "Zalo" là nhãn hiệu của chủ sở hữu, chỉ nhắc tới để nói về khả năng tương thích.

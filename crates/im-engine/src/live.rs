@@ -8,6 +8,7 @@ use im_auth::{
     new_identity,
 };
 use im_chat::BankCard;
+use im_codec::{Player, Sound};
 use im_media::{Frame, LocalFile, Picture};
 use im_model::{
     AccountId, Attachment, Contact, Content, ConversationId, ConversationSummary, ErrorCode, Label,
@@ -51,6 +52,8 @@ struct Shared {
     view: View,
     /// The conversation to show as soon as the data of its account is open.
     wanted: Mutex<Option<Wanted>>,
+    /// For all accounts, since there is one pair of ears.
+    player: Player,
 }
 
 struct Wanted {
@@ -71,6 +74,9 @@ struct Login {
     cancel: CancellationToken,
 }
 
+/// As many as the interface draws.
+const PEAKS: usize = 32;
+
 struct Job {
     cancel: CancellationToken,
     /// How much is done, and how much there is in all.
@@ -88,6 +94,8 @@ pub(crate) enum Fetched {
     Size(u64),
     Settings(AccountSettings),
     Reminders(Vec<Reminder>),
+    /// How loud a recording is from beginning to end.
+    Peaks(Vec<u8>),
     /// With a picture of its code, or nothing.
     BankCard(BankCard, Vec<u8>),
 }
@@ -111,6 +119,7 @@ impl Live {
         runtime.spawn(worker);
 
         let entries = registry.entries().to_vec();
+        let player = Player::new(config.sound);
         let shared = Arc::new(Shared {
             config,
             changes,
@@ -122,6 +131,7 @@ impl Live {
             changing: tokio::sync::Mutex::default(),
             view,
             wanted: Mutex::default(),
+            player,
         });
         for entry in entries {
             if let Some(id) = entry.id() {
@@ -516,6 +526,37 @@ impl Live {
             }
             let reminders = im_chat::reminders(http, &session, &of).await?;
             Ok(Fetched::Reminders(reminders))
+        });
+    }
+
+    pub(crate) fn player(&self) -> &Player {
+        &self.shared.player
+    }
+
+    pub(crate) fn play_voice(&self, request: RequestId, account: &AccountId, url: &str) {
+        let url = url.to_owned();
+        self.start_job(request, account, async move |shared, account| {
+            // The one that is there already goes on where it stands.
+            if let Some(sound) = shared.player.holds(&url) {
+                shared.player.resume().map_err(|_| ErrorCode::Unavailable)?;
+                return Ok(Fetched::Peaks(sound.peaks(PEAKS)));
+            }
+            let media = account.media().ok_or(ErrorCode::Unavailable)?;
+            let bytes = media.bytes(url.clone()).await?;
+            let decoded = spawn_blocking(move || {
+                Sound::decode(&bytes).map(|sound| (sound.peaks(PEAKS), sound))
+            });
+            let decoded = decoded.await.map_err(|_| ErrorCode::Internal)?;
+            let (peaks, sound) = decoded.map_err(|_| ErrorCode::Rejected)?;
+            let played = shared.player.play(&url, Arc::new(sound));
+            played.map_err(|_| ErrorCode::Unavailable)?;
+            Ok(Fetched::Peaks(peaks))
+        });
+    }
+
+    pub(crate) fn read_voice(&self, request: RequestId, account: &AccountId, local_id: i64) {
+        self.with_account(request, account, async move |_, account| {
+            account.read_voice(local_id).await
         });
     }
 

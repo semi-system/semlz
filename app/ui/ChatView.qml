@@ -30,6 +30,7 @@ Rectangle {
     signal loginChosen()
     signal newAccountChosen()
     signal reminderRefused()
+    signal voiceTroubled(int trouble)
     // The person ended the session and does not want to see the messages now.
     signal signedOutHere()
 
@@ -281,6 +282,11 @@ Rectangle {
                     color: Theme.line
                 }
             }
+            VoicePlayer {
+                id: voicePlayer
+                messages: view.messages
+                onFailed: trouble => view.voiceTroubled(trouble)
+            }
             ReminderModel {
                 id: board
                 messages: view.messages
@@ -305,6 +311,7 @@ Rectangle {
                 id: list
                 anchors { left: parent.left; right: parent.right; top: strip.bottom; bottom: composer.top; bottomMargin: 8 }
                 model: view.messages
+                voices: voicePlayer
                 canSend: composer.ready
                 onRetryChosen: localId => view.messages.retry(localId)
                 onRevealChosen: (localId, shown) => view.messages.reveal(localId, shown)

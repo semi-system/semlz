@@ -156,6 +156,15 @@
             "data": "{\"color\":-10000575,\"createTime\":1700000000576,\"creatorUid\":\"100000000000000067\",\"editTime\":1700000000576,\"editorUid\":\"100000000000000067\",\"emoji\":\"<chuỗi 1>\",\"onlyMe\":0,\"params\":{\"title\":\"<chuỗi 18>\"},\"reminderId\":\"100000000000000577\",\"repeat\":0,\"repeatRule\":[],\"startTime\":1700000000578,\"toUid\":\"1000000000000000012\",\"type\":0}"
           },
           "controlId": "1000000000579"
+        },
+        {
+          "actionId": "1000000000316",
+          "content": {
+            "act": "convert_finish",
+            "act_type": "voice2text",
+            "data": "{\"err\":0,\"has_more\":0,\"req_id\":\"<chuỗi 36>\",\"text\":\"<chuỗi 28>\",\"url\":\"https://x.zdn.vn/x.aac\"}"
+          },
+          "controlId": "1000000000316"
         }
       ],
       "lastActionId": "1000000000579",
@@ -178,7 +187,7 @@
     "error_message": ""
   },
   "notes": [
-    "`act_type` cho biết chuyện gì: `file_done`, `photo_success` tệp và ảnh đã sẵn sàng; `mute`, `pinned_convers`, `label_convers` đổi cách sắp xếp ở một thiết bị nào đó; `my_settings` đổi cài đặt của tài khoản; `oneone` lời nhắc của hai người; `group` người vào, ra nhóm (`act`: `join`, `remove_member`…).",
+    "`act_type` cho biết chuyện gì: `file_done`, `photo_success` tệp và ảnh đã sẵn sàng; `mute`, `pinned_convers`, `label_convers` đổi cách sắp xếp ở một thiết bị nào đó; `voice2text` chữ của tin thoại; `my_settings` đổi cài đặt của tài khoản; `oneone` lời nhắc của hai người; `group` người vào, ra nhóm (`act`: `join`, `remove_member`…).",
     "`data` khi là đối tượng, khi là chuỗi JSON, khi là null."
   ]
 }

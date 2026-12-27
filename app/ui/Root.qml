@@ -68,6 +68,10 @@ Item {
             messages: root.messages
             onLoginChosen: root.askToLogIn(root.accounts.current)
             onNewAccountChosen: root.askToLogIn("")
+            onVoiceTroubled: trouble => toast.show(trouble === VoicePlayer.NoLoudspeaker ? "Không tìm thấy loa hoặc tai nghe."
+                                                   : trouble === VoicePlayer.NoWords ? "Không nghe ra chữ nào trong tin này."
+                                                   : trouble === VoicePlayer.CannotRead ? "Không chuyển thành chữ được. Hãy thử lại."
+                                                   : "Không phát được tin thoại này.")
             onReminderRefused: toast.show("Không lưu được nhắc hẹn. Hãy thử lại.")
             onSignedOutHere: root.askToLogIn("")
         }
