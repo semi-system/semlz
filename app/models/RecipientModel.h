@@ -13,6 +13,8 @@ class RecipientModel : public RowModel
     Q_PROPERTY(ContactModel *contacts MEMBER m_contacts WRITE setContacts NOTIFY sourcesChanged REQUIRED)
     // Leaves groups out.
     Q_PROPERTY(bool peopleOnly MEMBER m_peopleOnly WRITE setPeopleOnly NOTIFY sourcesChanged)
+    // Leaves these keys out.
+    Q_PROPERTY(QStringList without MEMBER m_without WRITE setWithout NOTIFY sourcesChanged)
     // Only names that contain every word of it. Those that were chosen stay.
     Q_PROPERTY(QString filter MEMBER m_filter WRITE setFilter NOTIFY filterChanged)
     // Keys, in the order in which they were chosen.
@@ -28,6 +30,7 @@ public:
     void setConversations(ConversationModel *conversations);
     void setContacts(ContactModel *contacts);
     void setPeopleOnly(bool only);
+    void setWithout(const QStringList &keys);
     void setFilter(const QString &filter);
     QStringList chosen() const { return m_chosen; }
 
@@ -56,6 +59,7 @@ private:
     QPointer<ConversationModel> m_conversations;
     QPointer<ContactModel> m_contacts;
     bool m_peopleOnly = false;
+    QStringList m_without;
     QString m_filter;
     QStringList m_chosen;
     QList<Row> m_rows;

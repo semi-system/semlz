@@ -76,6 +76,20 @@ Rectangle {
                 view.toldOf("person.asked");
         }
     }
+    readonly property Groups groups: Groups {
+        messages: view.messages
+        key: panel.active ? view.messages.conversationKey : ""
+        onTroubled: trouble => view.toldOf(trouble === Groups.Partly ? "group.trouble.partly"
+                                           : trouble === Groups.HasToWait ? "group.trouble.waiting"
+                                           : trouble === Groups.NoSuchGroup ? "group.trouble.noGroup"
+                                           : trouble === Groups.BadPicture ? "group.trouble.picture"
+                                           : trouble === Groups.NoAnswer ? "group.trouble.noAnswer" : "group.trouble.refused")
+        onLeft: panel.wanted = false
+        onCreated: key => {
+            rail.section = "chats";
+            view.messages.conversationKey = key;
+        }
+    }
     PersonCard {
         people: view.finder
         onWriteChosen: key => {
@@ -191,6 +205,7 @@ Rectangle {
                 contacts: view.contacts
                 finder: view.finder
                 onPersonChosen: id => view.finder.show(id)
+                onNewGroupChosen: newGroupDialog.active = true
                 currentKey: view.messages.conversationKey
                 onChosen: key => view.messages.conversationKey = key
             }
@@ -243,7 +258,7 @@ Rectangle {
     }
     Item {
         visible: !view.atSettings
-        anchors { left: sidebar.right; right: parent.right; top: parent.top; bottom: parent.bottom }
+        anchors { left: sidebar.right; right: parent.right; rightMargin: panel.beside ? panel.width : 0; top: parent.top; bottom: parent.bottom }
 
         StatusBanner {
             id: banner
@@ -287,7 +302,7 @@ Rectangle {
                 }
                 Text {
                     id: name
-                    anchors { left: parent.left; leftMargin: 72; right: seek.left; rightMargin: 12; verticalCenter: parent.verticalCenter; verticalCenterOffset: view.messages.typing ? -9 : 0 }
+                    anchors { left: parent.left; leftMargin: 72; right: details.visible ? details.left : seek.left; rightMargin: 12; verticalCenter: parent.verticalCenter; verticalCenterOffset: view.messages.typing ? -9 : 0 }
                     text: view.title
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
@@ -301,6 +316,16 @@ Rectangle {
                     text: Words.of("chat.typing")
                     color: Theme.dim
                     font.pixelSize: 13
+                }
+                IconButton {
+                    id: details
+                    objectName: "groupDetails"
+                    visible: view.messages.conversationKey.startsWith("g:")
+                    anchors { right: seek.left; rightMargin: 4; verticalCenter: parent.verticalCenter }
+                    drawing: "people"
+                    ink: panel.active ? Theme.accent : Theme.dim
+                    text: Words.of("group.title")
+                    onClicked: panel.wanted = !panel.wanted
                 }
                 IconButton {
                     id: seek
@@ -370,7 +395,12 @@ Rectangle {
                 }
                 onBankCardAsked: url => view.messages.loadBankCard(url)
                 onWordsCopied: words => view.messages.copyWords(words)
-                onLinkChosen: url => Qt.openUrlExternally(url)
+                onLinkChosen: url => {
+                    if (view.groups.isLink(url))
+                        view.groups.look(url);
+                    else
+                        Qt.openUrlExternally(url);
+                }
                 onPersonChosen: url => {
                     const [page, uid] = url.split("#uid=");
                     if (uid)
@@ -461,6 +491,80 @@ Rectangle {
         }
     }
 
+    Loader {
+        id: panel
+        // Stays open when another group is chosen.
+        property bool wanted
+        readonly property bool beside: active && view.width >= 940
+        active: wanted && !view.atSettings && view.messages.conversationKey.startsWith("g:")
+        anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
+        width: 300
+        sourceComponent: GroupPanel {
+            groups: view.groups
+            onCloseChosen: panel.wanted = false
+            onPersonChosen: id => view.finder.show(id)
+            onAddChosen: addDialog.active = true
+            onTextCopied: text => {
+                view.messages.copyWords(text);
+                view.toldOf("group.linkCopied");
+            }
+        }
+    }
+    Loader {
+        id: addDialog
+        active: false
+        sourceComponent: RecipientDialog {
+            contacts: view.contacts
+            conversations: null
+            peopleOnly: true
+            without: view.groups.members.map(member => "d:" + member.id).concat(view.contacts.notesKey)
+            title: Words.of("group.add")
+            confirm: Words.of("group.add.confirm")
+            visible: true
+            onDecided: keys => view.groups.act(Groups.Add, keys)
+            onClosed: addDialog.active = false
+        }
+    }
+    Loader {
+        id: newGroupDialog
+        active: false
+        sourceComponent: RecipientDialog {
+            contacts: view.contacts
+            conversations: null
+            peopleOnly: true
+            without: [view.contacts.notesKey]
+            nameHint: Words.of("group.name")
+            title: Words.of("group.new")
+            confirm: Words.of("group.create")
+            visible: true
+            onDecided: (keys, name) => view.groups.create(name, keys)
+            onClosed: newGroupDialog.active = false
+        }
+    }
+    Loader {
+        active: view.groups.offered.id !== undefined
+        sourceComponent: Question {
+            id: offer
+            readonly property var group: view.groups.offered
+            title: Words.of("group.join.title", { name: group.name ?? "" })
+            message: Words.of("group.join.members", { count: group.total ?? 0 }) + (group.waits ? "\n" + Words.of("group.join.waits") : "")
+            visible: true
+            onClosed: view.groups.forgetOffer()
+            buttons: [
+                ActionButton {
+                    text: Words.of("app.cancel")
+                    onClicked: offer.close()
+                },
+                ActionButton {
+                    objectName: "joinGroup"
+                    kind: "main"
+                    enabled: !view.groups.busy
+                    text: Words.of("group.join")
+                    onClicked: view.groups.join()
+                }
+            ]
+        }
+    }
     // Created when asked and gone when answered.
     Loader {
         id: checkQuestion

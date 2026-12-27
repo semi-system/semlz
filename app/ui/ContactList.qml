@@ -11,6 +11,7 @@ Item {
     property string part: "friends"
     signal chosen(string key)
     signal personChosen(string id)
+    signal newGroupChosen()
 
     Component.onCompleted: contacts.kind = ContactModel.Friends
     Component.onDestruction: contacts.kind = ContactModel.Everyone
@@ -83,6 +84,15 @@ Item {
         text: Words.of("people.findPhone", { phone: search.text.trim() })
         onClicked: page.finder.find(search.text)
     }
+    ActionButton {
+        id: newGroup
+        objectName: "newGroup"
+        anchors { top: byPhone.bottom; topMargin: visible ? 6 : 0; left: parent.left; right: parent.right; leftMargin: 12; rightMargin: 12 }
+        visible: page.part === "groups"
+        height: visible ? 40 : 0
+        text: Words.of("group.new")
+        onClicked: page.newGroupChosen()
+    }
     Loader {
         anchors { left: parent.left; right: parent.right; top: byPhone.bottom; topMargin: 4; bottom: parent.bottom }
         active: page.part === "requests"
@@ -95,7 +105,7 @@ Item {
         id: list
         objectName: "contacts"
         visible: page.part !== "requests"
-        anchors { left: parent.left; right: parent.right; top: byPhone.bottom; topMargin: 4; bottom: parent.bottom }
+        anchors { left: parent.left; right: parent.right; top: newGroup.bottom; topMargin: 4; bottom: parent.bottom }
         model: page.contacts
         clip: true
         reuseItems: true

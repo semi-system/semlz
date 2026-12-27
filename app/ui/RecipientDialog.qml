@@ -8,18 +8,25 @@ Question {
     property alias conversations: people.conversations
     property alias contacts: people.contacts
     property alias peopleOnly: people.peopleOnly
+    property alias without: people.without
     property string confirm
-    signal decided(var keys)
+    // Asks for a name too, if this says what for.
+    property string nameHint
+    signal decided(var keys, string name)
 
     function submit() {
         if (people.chosen.length === 0)
             return;
-        decided(people.chosen);
+        if (nameHint !== "" && name.text.trim() === "") {
+            name.forceActiveFocus();
+            return;
+        }
+        decided(people.chosen, name.text.trim());
         close();
     }
 
     objectName: "recipients"
-    onOpened: search.forceActiveFocus()
+    onOpened: (nameHint !== "" ? name : search).forceActiveFocus()
 
     RecipientModel {
         id: people
@@ -30,6 +37,16 @@ Question {
         width: parent.width
         spacing: 10
 
+        TextInputField {
+            id: name
+            objectName: "recipientName"
+            visible: dialog.nameHint !== ""
+            width: parent.width
+            maximumLength: 100
+            placeholderText: dialog.nameHint
+            Accessible.name: placeholderText
+            onAccepted: search.forceActiveFocus()
+        }
         TextInputField {
             id: search
             objectName: "recipientSearch"
@@ -140,7 +157,7 @@ Question {
             objectName: "sendToRecipients"
             kind: "main"
             text: dialog.confirm + (people.chosen.length > 1 ? " (" + people.chosen.length + ")" : "")
-            enabled: people.chosen.length > 0
+            enabled: people.chosen.length > 0 && (dialog.nameHint === "" || name.text.trim() !== "")
             onClicked: dialog.submit()
         }
     ]

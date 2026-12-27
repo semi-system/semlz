@@ -16,6 +16,8 @@ class ContactModel : public RowModel
     Q_PROPERTY(QString filter READ filter WRITE setFilter NOTIFY filterChanged)
     // Which of them are listed.
     Q_PROPERTY(Kind kind READ kind WRITE setKind NOTIFY filterChanged)
+    // The place for our own notes, or empty.
+    Q_PROPERTY(QString notesKey READ notesKey NOTIFY updated)
     // Changes with every update. Read it to have `nameOf` looked up again.
     Q_PROPERTY(int revision READ revision NOTIFY updated)
 
@@ -32,6 +34,7 @@ public:
     Kind kind() const { return m_kind; }
     void setKind(Kind kind);
     int revision() const { return m_revision; }
+    QString notesKey() const;
 
     // Empty if nobody has that key.
     Q_INVOKABLE QString nameOf(const QString &key) const;

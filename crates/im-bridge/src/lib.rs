@@ -10,14 +10,14 @@ use std::sync::{Arc, Once};
 
 use cxx::UniquePtr;
 use im_engine::{
-    Engine, EngineConfig, Frame, FriendAct, FriendRequest, LabelChange, LoginId, PhoneLogin,
-    Repeat, RequestId, StickerChoice, Waker, keep_log, sticker_url,
+    Engine, EngineConfig, Frame, FriendAct, FriendRequest, GroupAct, GroupSetting, LabelChange,
+    LoginId, PhoneLogin, Repeat, RequestId, StickerChoice, Waker, keep_log, sticker_url,
 };
 use im_model::{AccountId, ConversationId, ErrorCode, Label, Mention, StickerId, Style};
 
 use convert::{
-    account_item, change_item, contact_item, conversation_item, hit_item, label_item, login_item,
-    message_item, parse_key, person_item,
+    account_item, change_item, contact_item, conversation_item, group_item, hit_item, key,
+    label_item, login_item, message_item, parse_key, person_item,
 };
 
 #[cxx::bridge(namespace = "im::ffi")]
@@ -65,6 +65,51 @@ mod ffi {
         words: String,
         /// Of a request: by them, or else by us.
         received: bool,
+    }
+
+    enum GroupRole {
+        Owner,
+        Deputy,
+        Member,
+    }
+
+    struct MemberItem {
+        id: String,
+        name: String,
+        avatar: String,
+        role: GroupRole,
+    }
+
+    struct GroupItem {
+        /// Empty if there is none.
+        id: String,
+        name: String,
+        avatar: String,
+        about: String,
+        members: Vec<MemberItem>,
+        /// Also if not all of them are listed.
+        total: u32,
+        role: GroupRole,
+        /// Whether each `GroupSetting` is on, in their order.
+        settings: Vec<bool>,
+        link: String,
+        waiting: Vec<MemberItem>,
+    }
+
+    enum GroupDeed {
+        Add,
+        Remove,
+        Rename,
+        Promote,
+        Demote,
+        HandOver,
+        Leave,
+        LeaveSilently,
+        Dissolve,
+        OpenLink,
+        CloseLink,
+        LetIn,
+        TurnAway,
     }
 
     enum FriendDeed {
@@ -424,6 +469,32 @@ mod ffi {
         fn take_friend_requests(self: &Core, request: u64) -> Vec<PersonItem>;
         /// `words` go with `Ask`, and are the name for `Rename`, where none takes it away.
         fn befriend(self: &Core, account: &str, id: &str, deed: FriendDeed, words: &str) -> u64;
+        fn load_group(self: &Core, account: &str, group: &str) -> u64;
+        /// The answer is collected with `take_group` too.
+        fn look_at_link(self: &Core, account: &str, link: &str) -> u64;
+        fn take_group(self: &Core, request: u64) -> GroupItem;
+        /// `Add` takes several people, most others one or none; `words` is the name for `Rename`.
+        fn group_act(
+            self: &Core,
+            account: &str,
+            group: &str,
+            deed: GroupDeed,
+            people: Vec<String>,
+            words: &str,
+        ) -> u64;
+        /// `setting` is its place among those of `GroupItem`.
+        fn set_group_setting(
+            self: &Core,
+            account: &str,
+            group: &str,
+            setting: usize,
+            on: bool,
+        ) -> u64;
+        fn set_group_picture(self: &Core, account: &str, group: &str, jpeg: &[u8]) -> u64;
+        fn create_group(self: &Core, account: &str, name: &str, people: Vec<String>) -> u64;
+        /// The key of the new conversation, or empty.
+        fn take_created(self: &Core, request: u64) -> String;
+        fn join_group(self: &Core, account: &str, link: &str) -> u64;
         /// Sends what a message says to all of these conversations.
         fn forward(self: &Core, account: &str, local_id: i64, conversations: Vec<String>) -> u64;
         /// `person` is their id.
@@ -788,6 +859,87 @@ impl Core {
             _ => return guard(|| self.engine.reject(ErrorCode::Rejected)).unwrap_or_default(),
         };
         self.account_command(account, |engine, account| engine.befriend(account, id, act))
+    }
+
+    fn load_group(&self, account: &str, group: &str) -> RequestId {
+        self.account_command(account, |engine, account| engine.load_group(account, group))
+    }
+
+    fn look_at_link(&self, account: &str, link: &str) -> RequestId {
+        self.account_command(account, |engine, account| {
+            engine.look_at_link(account, link)
+        })
+    }
+
+    fn take_group(&self, request: RequestId) -> ffi::GroupItem {
+        let group = guard(|| self.engine.take_group(request)).flatten();
+        group_item(&group.unwrap_or_default())
+    }
+
+    fn group_act(
+        &self,
+        account: &str,
+        group: &str,
+        deed: ffi::GroupDeed,
+        people: Vec<String>,
+        words: &str,
+    ) -> RequestId {
+        let one = people.first().cloned().unwrap_or_default();
+        let act = match deed {
+            ffi::GroupDeed::Add => GroupAct::Add(people),
+            ffi::GroupDeed::Remove => GroupAct::Remove(one),
+            ffi::GroupDeed::Rename => GroupAct::Rename(words.into()),
+            ffi::GroupDeed::Promote => GroupAct::Promote(one),
+            ffi::GroupDeed::Demote => GroupAct::Demote(one),
+            ffi::GroupDeed::HandOver => GroupAct::HandOver(one),
+            ffi::GroupDeed::Leave => GroupAct::Leave { silently: false },
+            ffi::GroupDeed::LeaveSilently => GroupAct::Leave { silently: true },
+            ffi::GroupDeed::Dissolve => GroupAct::Dissolve,
+            ffi::GroupDeed::OpenLink => GroupAct::OpenLink,
+            ffi::GroupDeed::CloseLink => GroupAct::CloseLink,
+            ffi::GroupDeed::LetIn => GroupAct::Answer {
+                person: one,
+                yes: true,
+            },
+            ffi::GroupDeed::TurnAway => GroupAct::Answer {
+                person: one,
+                yes: false,
+            },
+            _ => return guard(|| self.engine.reject(ErrorCode::Rejected)).unwrap_or_default(),
+        };
+        self.account_command(account, |engine, account| {
+            engine.group_act(account, group, act)
+        })
+    }
+
+    fn set_group_setting(&self, account: &str, group: &str, setting: usize, on: bool) -> RequestId {
+        self.account_command(account, |engine, account| {
+            match GroupSetting::ALL.get(setting) {
+                Some(setting) => engine.group_act(account, group, GroupAct::Set(*setting, on)),
+                None => engine.reject(ErrorCode::Rejected),
+            }
+        })
+    }
+
+    fn set_group_picture(&self, account: &str, group: &str, jpeg: &[u8]) -> RequestId {
+        self.account_command(account, |engine, account| {
+            engine.group_act(account, group, GroupAct::SetPicture(jpeg.to_vec()))
+        })
+    }
+
+    fn create_group(&self, account: &str, name: &str, people: Vec<String>) -> RequestId {
+        self.account_command(account, |engine, account| {
+            engine.create_group(account, name, &people)
+        })
+    }
+
+    fn take_created(&self, request: RequestId) -> String {
+        let id = guard(|| self.engine.take_created(request)).flatten();
+        id.map(|id| key(&id)).unwrap_or_default()
+    }
+
+    fn join_group(&self, account: &str, link: &str) -> RequestId {
+        self.account_command(account, |engine, account| engine.join_group(account, link))
     }
 
     fn forward(&self, account: &str, local_id: i64, conversations: Vec<String>) -> RequestId {

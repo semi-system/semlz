@@ -619,12 +619,76 @@ quint64 CoreClient::befriend(const QString &account, const QString &id, FriendDe
     return (*d->core)->befriend(Utf8(account), Utf8(id), ffi::FriendDeed(quint8(deed)), Utf8(words));
 }
 
+static rust::Vec<rust::String> toRust(const QStringList &list)
+{
+    rust::Vec<rust::String> items;
+    for (const QString &item : list)
+        items.push_back(rust::String(item.toStdString()));
+    return items;
+}
+
+quint64 CoreClient::loadGroup(const QString &account, const QString &group)
+{
+    return (*d->core)->load_group(Utf8(account), Utf8(group));
+}
+
+quint64 CoreClient::lookAtLink(const QString &account, const QString &link)
+{
+    return (*d->core)->look_at_link(Utf8(account), Utf8(link));
+}
+
+Group CoreClient::takeGroup(quint64 request)
+{
+    const ffi::GroupItem item = (*d->core)->take_group(request);
+    const auto members = [](const rust::Vec<ffi::MemberItem> &items) {
+        QList<GroupMember> list;
+        for (const ffi::MemberItem &one : items)
+            list.append({toQt(one.id), toQt(one.name), toQt(one.avatar), int(one.role)});
+        return list;
+    };
+    Group group{.id = toQt(item.id), .name = toQt(item.name), .avatar = toQt(item.avatar), .about = toQt(item.about),
+                .members = members(item.members), .total = int(item.total), .role = int(item.role), .settings = {},
+                .link = toQt(item.link), .waiting = members(item.waiting)};
+    for (const bool on : item.settings)
+        group.settings.append(on);
+    return group;
+}
+
+quint64 CoreClient::actInGroup(const QString &account, const QString &group, GroupDeed deed, const QStringList &people,
+                               const QString &words)
+{
+    return (*d->core)->group_act(Utf8(account), Utf8(group), ffi::GroupDeed(quint8(deed)), toRust(people), Utf8(words));
+}
+
+quint64 CoreClient::setGroupSetting(const QString &account, const QString &group, int setting, bool on)
+{
+    return (*d->core)->set_group_setting(Utf8(account), Utf8(group), size_t(setting), on);
+}
+
+quint64 CoreClient::setGroupPicture(const QString &account, const QString &group, const QByteArray &jpeg)
+{
+    const rust::Slice<const uint8_t> bytes(reinterpret_cast<const uint8_t *>(jpeg.constData()), size_t(jpeg.size()));
+    return (*d->core)->set_group_picture(Utf8(account), Utf8(group), bytes);
+}
+
+quint64 CoreClient::createGroup(const QString &account, const QString &name, const QStringList &people)
+{
+    return (*d->core)->create_group(Utf8(account), Utf8(name), toRust(people));
+}
+
+QString CoreClient::takeCreated(quint64 request)
+{
+    return toQt((*d->core)->take_created(request));
+}
+
+quint64 CoreClient::joinGroup(const QString &account, const QString &link)
+{
+    return (*d->core)->join_group(Utf8(account), Utf8(link));
+}
+
 quint64 CoreClient::forward(const QString &account, qint64 localId, const QStringList &conversationKeys)
 {
-    rust::Vec<rust::String> keys;
-    for (const QString &key : conversationKeys)
-        keys.push_back(rust::String(key.toStdString()));
-    return (*d->core)->forward(Utf8(account), localId, std::move(keys));
+    return (*d->core)->forward(Utf8(account), localId, toRust(conversationKeys));
 }
 
 quint64 CoreClient::sendContact(const QString &account, const QString &conversationKey, const QString &person)

@@ -1062,6 +1062,117 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void aGroupIsArranged()
+    {
+        World world;
+        QVERIFY(world.open());
+        world.messages.setConversationKey(u"g:9000001"_s);
+        QVERIFY(world.click(u"groupDetails"_s));
+        QTRY_COMPARE(world.text(u"groupName"_s), u"Nhóm Dự án"_s);
+        world.core->tellFakeServer(u"knock"_s, u"1000009:Bùi Gia Hân"_s);
+        QTRY_VERIFY(world.find(u"letIn 1000009"_s));
+        world.picture(u"group"_s);
+        QVERIFY(world.click(u"letIn 1000009"_s));
+        QTRY_VERIFY(!world.find(u"letIn 1000009"_s));
+        QTRY_VERIFY(world.find(u"member 1000009"_s));
+
+        QVERIFY(world.click(u"renameGroup"_s));
+        QTRY_VERIFY(world.view.focusObject() == world.find(u"groupNewName"_s));
+        world.type(u"Du an moi"_s);
+        world.press(Qt::Key_Return);
+        QTRY_COMPARE(world.text(u"groupName"_s), u"Du an moi"_s);
+        QTRY_COMPARE(world.contacts.nameOf(u"g:9000001"_s), u"Du an moi"_s);
+
+        QVERIFY(world.click(u"openLink"_s));
+        QTRY_VERIFY(world.text(u"groupLink"_s).startsWith(u"https://zalo.me/g/"));
+        QVERIFY(world.click(u"copyLink"_s));
+        QCOMPARE(QGuiApplication::clipboard()->text(), world.text(u"groupLink"_s));
+
+        QVERIFY(world.click(u"member 1000005"_s));
+        QTRY_VERIFY(world.find(u"menu promote"_s));
+        world.picture(u"group-member"_s);
+        QVERIFY(world.click(u"menu remove"_s));
+        QVERIFY2(world.find(u"member 1000005"_s), "only asked so far");
+        QVERIFY(world.click(u"confirmGroup"_s));
+        QTRY_VERIFY(!world.find(u"member 1000005"_s));
+
+        QVERIFY(world.click(u"addMembers"_s));
+        QTRY_VERIFY(world.find(u"recipient d:1000003"_s));
+        QVERIFY2(!world.find(u"recipient d:1000002"_s), "is in the group already");
+        QVERIFY(world.click(u"recipient d:1000003"_s));
+        QVERIFY(world.click(u"sendToRecipients"_s));
+        QTRY_VERIFY(world.find(u"member 1000003"_s));
+
+        auto *members = world.find(u"members"_s);
+        QMetaObject::invokeMethod(members, "positionViewAtEnd");
+        const QString approval = u"setting 4"_s;
+        QTRY_VERIFY(world.find(approval));
+        QVERIFY(!world.find(approval)->property("checked").toBool());
+        QVERIFY(world.click(approval));
+        QTRY_VERIFY(world.find(approval)->property("checked").toBool());
+        world.picture(u"group-settings"_s);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void anOrdinaryMemberSeesNoButtonsForOwners()
+    {
+        World world;
+        world.core->tellFakeServer(u"hand over"_s, u"1000002,1000005"_s);
+        QVERIFY(world.open());
+        world.messages.setConversationKey(u"g:9000001"_s);
+        QVERIFY(world.click(u"groupDetails"_s));
+        QTRY_COMPARE(world.text(u"groupName"_s), u"Nhóm Dự án"_s);
+        QVERIFY(world.find(u"addMembers"_s));
+        for (const QString &name : {u"openLink"_s, u"dissolveGroup"_s, u"setting 0"_s, u"member 1000006"_s})
+            QVERIFY2(!world.find(name), qPrintable(name));
+        QVERIFY(world.click(u"leaveGroup"_s));
+        QTRY_VERIFY(world.find(u"silently"_s));
+        world.picture(u"group-leave"_s);
+        QVERIFY(world.click(u"confirmLeave"_s));
+        QTRY_VERIFY(!world.find(u"groupPanel"_s));
+        QTRY_VERIFY(world.contacts.nameOf(u"g:9000001"_s).isEmpty());
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void aGroupIsMade()
+    {
+        World world;
+        QVERIFY(world.open());
+        QVERIFY(world.click(u"section-people"_s));
+        QVERIFY(world.click(u"people groups"_s));
+        QVERIFY(world.click(u"newGroup"_s));
+        QTRY_VERIFY(world.view.focusObject() == world.find(u"recipientName"_s));
+        world.type(u"Di bien"_s);
+        QVERIFY(world.click(u"recipient d:1000002"_s));
+        QVERIFY(world.click(u"recipient d:1000003"_s));
+        world.picture(u"group-new"_s);
+        QVERIFY(world.click(u"sendToRecipients"_s));
+        QTRY_VERIFY(world.messages.conversationKey().startsWith(u"g:"));
+        QCOMPARE(world.contacts.nameOf(world.messages.conversationKey()), u"Di bien"_s);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void aLinkLeadsIntoAGroup()
+    {
+        World world;
+        world.core->tellFakeServer(u"offer group"_s, u"open1:Hội sách"_s);
+        world.core->tellFakeServer(u"offer group"_s, u"wait1:Hội kín"_s);
+        QVERIFY(world.open());
+        const auto choose = [&](const QString &link) {
+            QMetaObject::invokeMethod(world.find(u"messageList"_s), "linkChosen", Q_ARG(QString, link));
+        };
+        choose(u"https://zalo.me/g/wait1"_s);
+        QVERIFY(world.click(u"joinGroup"_s));
+        QTRY_VERIFY(world.find(u"toast"_s));
+        QTRY_VERIFY(!world.find(u"joinGroup"_s));
+        choose(u"https://zalo.me/g/open1?from=x"_s);
+        QTRY_VERIFY(world.find(u"joinGroup"_s));
+        world.picture(u"group-join"_s);
+        QVERIFY(world.click(u"joinGroup"_s));
+        QTRY_COMPARE(world.messages.conversationKey(), u"g:9000007"_s);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
     void peopleAreShownWithTheirPictures()
     {
         World world;

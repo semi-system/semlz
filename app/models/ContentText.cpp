@@ -8,9 +8,14 @@
 
 using namespace Qt::StringLiterals;
 
+bool isOwnNotes(const QString &name)
+{
+    return name == u"\u0001notes";
+}
+
 QString nameText(const QString &name)
 {
-    return name == u"\u0001notes" ? words(u"person.ownNotes"_s) : name;
+    return isOwnNotes(name) ? words(u"person.ownNotes"_s) : name;
 }
 
 QString contentText(MessageKind kind, const QString &body)

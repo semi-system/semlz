@@ -86,6 +86,12 @@ QString ContactModel::avatarOf(const QString &key) const
     return found == m_all.end() ? QString() : PictureProvider::source(m_account, found->avatar);
 }
 
+QString ContactModel::notesKey() const
+{
+    const auto notes = std::ranges::find_if(m_all, [](const ContactRow &row) { return isOwnNotes(row.name); });
+    return notes == m_all.end() ? QString() : notes->key;
+}
+
 QStringList ContactModel::allKeys() const
 {
     QStringList keys;

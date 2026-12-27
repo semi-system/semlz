@@ -1,7 +1,8 @@
 use im_engine::{AccountInfo, AccountStatus, Change, LoginState};
 use im_model::{
-    Attachment, Contact, ConversationId, ConversationKind, ConversationSummary, Label, MessageKind,
-    MessageRow, MessageState, Person, Quote, Reached,
+    Attachment, Contact, ConversationId, ConversationKind, ConversationSummary, GroupInfo,
+    GroupSetting, Label, Member, MessageKind, MessageRow, MessageState, Person, Quote, Reached,
+    Role,
 };
 
 use crate::ffi;
@@ -51,6 +52,42 @@ pub(crate) fn label_item(label: &Label) -> ffi::LabelItem {
         id: label.id,
         name: label.name.clone(),
         color: label.color.clone(),
+    }
+}
+
+fn role_item(role: Role) -> ffi::GroupRole {
+    match role {
+        Role::Owner => ffi::GroupRole::Owner,
+        Role::Deputy => ffi::GroupRole::Deputy,
+        Role::Member => ffi::GroupRole::Member,
+    }
+}
+
+fn member_items(members: &[Member]) -> Vec<ffi::MemberItem> {
+    let items = members.iter().map(|member| ffi::MemberItem {
+        id: member.id.clone(),
+        name: member.name.clone(),
+        avatar: member.avatar.clone(),
+        role: role_item(member.role),
+    });
+    items.collect()
+}
+
+pub(crate) fn group_item(group: &GroupInfo) -> ffi::GroupItem {
+    ffi::GroupItem {
+        id: group.id.clone(),
+        name: group.name.clone(),
+        avatar: group.avatar.clone(),
+        about: group.about.clone(),
+        members: member_items(&group.members),
+        total: group.total,
+        role: role_item(group.role),
+        settings: GroupSetting::ALL
+            .iter()
+            .map(|setting| group.has(*setting))
+            .collect(),
+        link: group.link.clone(),
+        waiting: member_items(&group.waiting),
     }
 }
 

@@ -79,6 +79,29 @@ struct Person
     bool received = false; // Of a request: by them, or else by us.
 };
 
+struct GroupMember
+{
+    QString id;
+    QString name;
+    QString avatar;
+    int role = 2; // As in Group.
+};
+
+struct Group
+{
+    enum Role { Owner, Deputy, Member };
+    QString id; // empty if there is none
+    QString name;
+    QString avatar;
+    QString about;
+    QList<GroupMember> members;
+    int total = 0;
+    int role = Member;
+    QList<bool> settings; // in the order of GroupSetting in the engine
+    QString link;
+    QList<GroupMember> waiting;
+};
+
 struct FilmState
 {
     bool playing = false;
@@ -362,6 +385,22 @@ public:
     // The same as in the engine. `words` go with Ask, and are the name for Rename, where none takes it away.
     enum class FriendDeed { Ask, TakeBack, Accept, Reject, Remove, Block, Unblock, Rename };
     quint64 befriend(const QString &account, const QString &id, FriendDeed deed, const QString &words = {});
+    // The answers of both are collected with takeGroup.
+    quint64 loadGroup(const QString &account, const QString &group);
+    quint64 lookAtLink(const QString &account, const QString &link);
+    Group takeGroup(quint64 request);
+    // The same as in the bridge, where it says what they need.
+    enum class GroupDeed { Add, Remove, Rename, Promote, Demote, HandOver, Leave, LeaveSilently, Dissolve, OpenLink, CloseLink,
+                           LetIn, TurnAway };
+    quint64 actInGroup(const QString &account, const QString &group, GroupDeed deed, const QStringList &people = {},
+                       const QString &words = {});
+    quint64 setGroupSetting(const QString &account, const QString &group, int setting, bool on);
+    quint64 setGroupPicture(const QString &account, const QString &group, const QByteArray &jpeg);
+    quint64 createGroup(const QString &account, const QString &name, const QStringList &people);
+    QString takeCreated(quint64 request);
+    quint64 joinGroup(const QString &account, const QString &link);
+    static constexpr int PartlyError = 10;
+    static constexpr int WaitingError = 11;
     // Sends what a message says to all of these conversations.
     quint64 forward(const QString &account, qint64 localId, const QStringList &conversationKeys);
     // The contact card of someone from the list of contacts.

@@ -4,6 +4,7 @@
 
 // The name of a conversation or a contact. Our own notes have one that the core leaves to us.
 QString nameText(const QString &name);
+bool isOwnNotes(const QString &name);
 // What a message says in words: its own text, or what kind of thing it is.
 QString contentText(MessageKind kind, const QString &body);
 // "PDF · 860 KB", as far as either is known.
