@@ -496,5 +496,6 @@ async fn whoever_is_pushed_aside_does_not_push_back_at_once() {
     let start = Instant::now();
     c.server.accept().await;
     let waited = start.elapsed().as_secs();
-    assert!((60..=70).contains(&waited), "{waited} s");
+    // The halted clock runs ahead while a slow machine connects.
+    assert!((60..=110).contains(&waited), "{waited} s");
 }

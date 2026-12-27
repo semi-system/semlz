@@ -14,9 +14,18 @@ fn main() {
     let Some(ffmpeg) = env::var_os(&variable).map(PathBuf::from) else {
         panic!("{variable} is not set. First run: eval \"$(bash tools/build_ffmpeg.sh)\"");
     };
-    cc::Build::new()
+    let headers = ffmpeg.join("include");
+    let mut layer = cc::Build::new();
+    if target.ends_with("msvc") {
+        // Its compiler also warns about headers that are not ours, unless told so.
+        layer
+            .flag(format!("/external:I{}", headers.display()))
+            .flag("/external:W0");
+    } else {
+        layer.include(headers);
+    }
+    layer
         .file("src/sound.c")
-        .include(ffmpeg.join("include"))
         .warnings_into_errors(cfg!(debug_assertions))
         .compile("im_codec_sound");
 
