@@ -534,6 +534,9 @@ impl Store {
             if let Some(hidden) = news.hidden {
                 conversations::set_hidden(&transaction, &hidden)?;
             }
+            if let Some(aside) = news.aside {
+                conversations::set_aside(&transaction, &aside)?;
+            }
             if let Some(lifetimes) = news.lifetimes {
                 conversations::set_lifetimes(&transaction, &lifetimes)?;
             }
@@ -541,6 +544,11 @@ impl Store {
             Ok(())
         })
         .await
+    }
+
+    /// Whether the user has a box for conversations that matter less.
+    pub async fn has_two_boxes(&self) -> Result<bool, StoreError> {
+        self.read(conversations::has_two_boxes).await
     }
 
     /// The digits for hidden conversations as the server keeps them, or empty.

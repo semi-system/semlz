@@ -2,8 +2,8 @@ mod common;
 
 use common::{Answer, client, start};
 use im_contacts::{
-    fetch_arrangement, mute, pin_as_kept, set_hidden, set_hidden_pin, set_label, set_lifetime,
-    set_pinned,
+    fetch_arrangement, mute, pin_as_kept, set_aside, set_hidden, set_hidden_pin, set_label,
+    set_lifetime, set_pinned, set_two_boxes,
 };
 use im_model::{ConversationId, ConversationKind, ErrorCode, Hidden};
 use serde_json::{Value, json};
@@ -19,6 +19,10 @@ const HIDE: &str = "/api/hiddenconvers/add-remove";
 const PIN_CODE: &str = "/api/hiddenconvers/update-pin";
 const LIFETIMES: &str = "/api/conv/autodelete/getConvers";
 const LIVE: &str = "/api/conv/autodelete/updateConvers";
+const ASIDE: &str = "/api/archivedchat/list";
+const PUT_ASIDE: &str = "/api/archivedchat/update";
+const SETTINGS: &str = "/api/setting/me";
+const SET: &str = "/api/setting/update";
 const DAY_MS: i64 = 24 * 3600 * 1000;
 
 fn person(id: &str) -> ConversationId {
@@ -261,4 +265,41 @@ async fn lifetimes_are_read_and_set() {
         fake.bodies(LIVE),
         [json!({"threadId": "9", "isGroup": 1, "ttl": 7 * DAY_MS, "clientLang": "vi"})]
     );
+}
+
+#[tokio::test]
+async fn those_aside_are_known_and_changed() {
+    let (fake, session) = start().await;
+    let items =
+        json!({"items": [{"id": "7", "type": 0}, {"id": "9", "type": 1}, {}], "version": 1});
+    fake.answer(ASIDE, Answer::Data(items));
+    fake.answer(SETTINGS, Answer::Data(json!({"archived_chat_status": 1})));
+    let aside = fetch_arrangement(&client(), &session).await.aside.unwrap();
+    assert!(aside.on);
+    assert_eq!(aside.conversations, [person("7"), group("9")]);
+
+    fake.answer(PUT_ASIDE, Answer::Data(json!({"needResync": false})));
+    for (is_aside, act) in [(true, 0), (false, 1)] {
+        set_aside(&client(), &session, &group("9"), is_aside, 5)
+            .await
+            .unwrap();
+        let sent = fake.bodies(PUT_ASIDE).pop().unwrap();
+        assert_eq!(sent["actionType"], act);
+        assert_eq!(sent["ids"], json!([{"id": "9", "type": 1}]));
+        assert_eq!(sent["version"], 5);
+    }
+    fake.answer(SET, Answer::Data(json!("")));
+    set_two_boxes(&client(), &session, false).await.unwrap();
+    assert_eq!(
+        fake.bodies(SET).pop().unwrap(),
+        json!({"archivedChatStatus": 0})
+    );
+}
+
+#[tokio::test]
+async fn boxes_stay_as_they_are_if_one_answer_is_missing() {
+    let (fake, session) = start().await;
+    fake.answer(ASIDE, Answer::Data(json!({"items": []})));
+    fake.answer(SETTINGS, Answer::Status(500));
+    assert_eq!(fetch_arrangement(&client(), &session).await.aside, None);
 }

@@ -268,6 +268,7 @@ Rectangle {
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
                 text: view.conversations.filter === "unread" ? Words.of("chats.allRead")
+                      : view.conversations.filter === "aside" ? Words.of("chats.noneAside")
                       : view.conversations.filter === "hidden" ? Words.of("hidden.none")
                       : view.conversations.filter !== "" ? Words.of("chats.noneWithLabel")
                       : Words.of("chats.none")
@@ -304,6 +305,7 @@ Rectangle {
             appLock: view.appLock
             accounts: view.accounts
             messages: view.messages
+            conversations: view.conversations
         }
     }
     Item {

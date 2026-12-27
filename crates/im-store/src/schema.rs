@@ -180,6 +180,7 @@ CREATE TABLE later (
     looks TEXT NOT NULL,
     missed INTEGER NOT NULL DEFAULT 0
 ) STRICT;
+ALTER TABLE conversations ADD COLUMN aside INTEGER NOT NULL DEFAULT 0;
 ",
 ];
 

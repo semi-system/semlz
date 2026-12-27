@@ -524,7 +524,14 @@ pub fn parse_calls(data: &Value, own_id: &str, now_ms: i64) -> Vec<CallNews> {
 
 /// See `contract/socket/0601-0.json`.
 fn tells_of_arranging(data: &Value) -> bool {
-    let kinds = ["pinned_convers", "mute", "label_convers", "mark_unread"];
+    let kinds = [
+        "pinned_convers",
+        "mute",
+        "label_convers",
+        "mark_unread",
+        "archived_chat",
+        "my_settings",
+    ];
     controls(data).any(|content| kinds.iter().any(|kind| content["act_type"] == *kind))
 }
 

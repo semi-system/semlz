@@ -376,6 +376,8 @@ async fn what_is_done_elsewhere_is_told_once_and_as_what_it_is() {
         ("group", "join", RealtimeEvent::Acquainted),
         ("mute", "set", RealtimeEvent::Rearranged),
         ("mark_unread", "add", RealtimeEvent::Rearranged),
+        ("archived_chat", "update", RealtimeEvent::Rearranged),
+        ("my_settings", "update", RealtimeEvent::Rearranged),
     ] {
         let content = json!({"act_type": kind, "act": act, "data": {}});
         let news = json!({"data": {"controls": [{"content": content}]}});

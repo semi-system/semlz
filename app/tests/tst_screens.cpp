@@ -744,6 +744,54 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void conversationsCanHaveTwoBoxes()
+    {
+        World world;
+        QVERIFY(world.open());
+        const auto openMenu = [&](int row) {
+            const QQuickItem *list = world.find(u"conversations"_s);
+            QTest::mouseClick(&world.view, Qt::RightButton, {}, list->mapToScene({120, 34 + row * 70.0}).toPoint());
+            return QTest::qWaitFor([&] { return world.find(u"menu pin"_s) != nullptr; });
+        };
+        const auto of = [&](int row, int role) { return world.conversations.index(row).data(role); };
+        QVERIFY(!world.find(u"tab aside"_s));
+        QVERIFY(openMenu(1));
+        QVERIFY(!world.find(u"menu aside"_s));
+        QTest::keyClick(&world.view, Qt::Key_Escape);
+        QTRY_VERIFY(!world.find(u"menu pin"_s));
+
+        world.conversations.setTwoBoxes(true);
+        QTRY_VERIFY(world.find(u"tab aside"_s));
+        QCOMPARE(world.conversations.rowCount(), 2);
+        QVERIFY(openMenu(1));
+        QVERIFY(world.click(u"menu aside"_s));
+        QTRY_COMPARE(world.conversations.rowCount(), 1);
+        QCOMPARE(of(0, ConversationModel::KeyRole), u"d:1000002"_s);
+        QCOMPARE(world.conversations.asideUnread(), 1);
+        QTRY_VERIFY(!world.find(u"menu pin"_s));
+        QTest::mouseMove(&world.view, {700, 300});
+        world.picture(u"two-boxes"_s);
+
+        QVERIFY(world.click(u"tab aside"_s));
+        QCOMPARE(world.conversations.rowCount(), 1);
+        // Until the next frame, the row that was there before still takes the clicks.
+        const auto shown = [&] {
+            QQuickItem *row = nullptr;
+            QMetaObject::invokeMethod(world.find(u"conversations"_s), "itemAtIndex", Q_RETURN_ARG(QQuickItem *, row), Q_ARG(int, 0));
+            return row ? row->property("key").toString() : QString();
+        };
+        QTRY_COMPARE(shown(), u"d:1000003"_s);
+        QVERIFY(openMenu(0));
+        world.picture(u"aside-menu"_s);
+        QVERIFY(world.click(u"menu first"_s));
+        QTRY_COMPARE(world.conversations.rowCount(), 0);
+        world.picture(u"nothing-aside"_s);
+        world.conversations.setTwoBoxes(false);
+        QTRY_VERIFY(!world.find(u"tab aside"_s));
+        QTRY_COMPARE(world.conversations.rowCount(), 2);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
     void aConversationIsMarkedAndCleared()
     {
         World world;

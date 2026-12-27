@@ -124,6 +124,8 @@ struct State {
     labels: Arc<Vec<Label>>,
     /// The digits for what is hidden, as the server keeps them. Empty if there are none.
     hidden_pin: String,
+    /// Whether the user has a box for conversations that matter less.
+    two_boxes: bool,
     running: Option<Running>,
     media: Option<Arc<Media>>,
     /// Present while the server can be asked for something.
@@ -194,6 +196,7 @@ impl Account {
             contacts: Arc::default(),
             labels: Arc::default(),
             hidden_pin: String::new(),
+            two_boxes: false,
             running: None,
             media: None,
             session: None,
@@ -316,6 +319,36 @@ impl Account {
         let marked = Some(marked);
         self.arrange(Arrangement {
             marked,
+            ..Arrangement::default()
+        })
+        .await
+    }
+
+    pub(crate) fn has_two_boxes(&self) -> bool {
+        self.lock().two_boxes
+    }
+
+    /// Into the box for those that matter less, or out of it.
+    pub(crate) async fn set_aside(
+        &self,
+        id: &ConversationId,
+        is_aside: bool,
+    ) -> Result<(), ErrorCode> {
+        let session = self.session()?;
+        let aside = im_contacts::set_aside(&self.http, &session, id, is_aside, now_ms()).await?;
+        let aside = Some(aside);
+        self.arrange(Arrangement {
+            aside,
+            ..Arrangement::default()
+        })
+        .await
+    }
+
+    pub(crate) async fn set_two_boxes(&self, on: bool) -> Result<(), ErrorCode> {
+        let session = self.session()?;
+        let aside = Some(im_contacts::set_two_boxes(&self.http, &session, on).await?);
+        self.arrange(Arrangement {
+            aside,
             ..Arrangement::default()
         })
         .await
@@ -1548,10 +1581,11 @@ impl Account {
     pub(crate) async fn reload(&self) {
         let Some(store) = self.store() else { return };
         let _guard = self.reloading.lock().await;
-        let (Ok(list), Ok(labels), Ok(hidden_pin)) = (
+        let (Ok(list), Ok(labels), Ok(hidden_pin), Ok(two_boxes)) = (
             store.conversations().await,
             store.labels().await,
             store.hidden_pin().await,
+            store.has_two_boxes().await,
         ) else {
             return;
         };
@@ -1562,8 +1596,9 @@ impl Account {
             let relabelled = *state.labels != labels;
             state.labels = Arc::new(labels);
             state.hidden_pin = hidden_pin;
+            let split = std::mem::replace(&mut state.two_boxes, two_boxes) != two_boxes;
             (
-                relabelled || old != state.conversations,
+                relabelled || split || old != state.conversations,
                 unread(&old) != unread(&state.conversations),
             )
         };

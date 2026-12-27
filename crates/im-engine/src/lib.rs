@@ -616,6 +616,23 @@ impl Engine {
         self.command(|live, request| live.set_hidden_pin(request, account, old, new))
     }
 
+    /// Whether the user has a box for conversations that matter less. `Change::Conversations` also tells when this is
+    /// different.
+    pub fn has_two_boxes(&self, account: &AccountId) -> bool {
+        let account = self.live().and_then(|live| live.account(account));
+        account.is_some_and(|account| account.has_two_boxes())
+    }
+
+    /// For all devices of the user.
+    pub fn set_two_boxes(&self, account: &AccountId, on: bool) -> RequestId {
+        self.command(|live, request| live.set_two_boxes(request, account, on))
+    }
+
+    /// Into the box for those that matter less, or out of it.
+    pub fn set_aside(&self, account: &AccountId, id: &ConversationId, is_aside: bool) -> RequestId {
+        self.command(|live, request| live.set_aside(request, account, id, is_aside))
+    }
+
     pub fn has_hidden_pin(&self, account: &AccountId) -> bool {
         let account = self.live().and_then(|live| live.account(account));
         account.is_some_and(|account| account.has_hidden_pin())

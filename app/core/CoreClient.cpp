@@ -304,6 +304,7 @@ QList<ConversationRow> CoreClient::conversations(const QString &account) const
                      .timestamp = item.last_ts_ms,
                      .unread = item.unread,
                      .marked = item.marked,
+                     .aside = item.aside,
                      .pinned = item.pinned,
                      .mutedUntil = item.muted_until_ms,
                      .label = item.label,
@@ -534,6 +535,21 @@ quint64 CoreClient::retrySend(const QString &account, qint64 localId)
 quint64 CoreClient::markRead(const QString &account, const QString &conversationKey, bool tell)
 {
     return (*d->core)->mark_read(Utf8(account), Utf8(conversationKey), tell);
+}
+
+bool CoreClient::hasTwoBoxes(const QString &account) const
+{
+    return (*d->core)->has_two_boxes(Utf8(account));
+}
+
+quint64 CoreClient::setTwoBoxes(const QString &account, bool on)
+{
+    return (*d->core)->set_two_boxes(Utf8(account), on);
+}
+
+quint64 CoreClient::setAside(const QString &account, const QString &conversationKey, bool aside)
+{
+    return (*d->core)->set_aside(Utf8(account), Utf8(conversationKey), aside);
 }
 
 quint64 CoreClient::setMarked(const QString &account, const QString &conversationKey, bool marked)

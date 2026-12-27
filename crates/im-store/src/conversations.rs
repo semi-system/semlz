@@ -1,4 +1,6 @@
-use im_model::{Contact, ConversationId, ConversationKind, ConversationSummary, Hidden, Label};
+use im_model::{
+    Aside, Contact, ConversationId, ConversationKind, ConversationSummary, Hidden, Label,
+};
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::fold::fold;
@@ -107,7 +109,7 @@ pub(crate) fn list(db: &Connection) -> Result<Vec<ConversationSummary>, StoreErr
     let mut query = db.prepare_cached(
         "SELECT c.kind, c.remote_id, iif(c.title <> '', c.title, c.peer_name), c.preview, c.last_ts_ms,
                 c.unread, m.outgoing, m.sender_name, m.recalled, m.kind, c.avatar, c.pinned, c.muted_until_ms, c.label, c.marked,
-                c.hidden, c.lifetime_ms
+                c.hidden, c.lifetime_ms, c.aside
          FROM conversations c JOIN messages m ON m.id = c.last_message
          ORDER BY c.pinned = 0, c.pinned, c.last_ts_ms DESC, c.id DESC",
     )?;
@@ -133,6 +135,7 @@ pub(crate) fn list(db: &Connection) -> Result<Vec<ConversationSummary>, StoreErr
             marked: row.get(14)?,
             hidden: row.get(15)?,
             lifetime_ms: row.get(16)?,
+            aside: row.get(17)?,
         })
     })?;
     Ok(rows.collect::<Result<_, _>>()?)
@@ -158,6 +161,30 @@ pub(crate) fn set_marked(db: &Connection, marked: &[ConversationId]) -> Result<(
             .execute([row])?;
     }
     Ok(())
+}
+
+/// These and no others, or none as long as there is only one box.
+pub(crate) fn set_aside(db: &Connection, aside: &Aside) -> Result<(), StoreError> {
+    db.execute("UPDATE conversations SET aside = 0 WHERE aside = 1", [])?;
+    for id in aside.conversations.iter().filter(|_| aside.on) {
+        let row = find_or_create(db, id)?;
+        db.prepare_cached("UPDATE conversations SET aside = 1 WHERE id = ?1")?
+            .execute([row])?;
+    }
+    db.execute(
+        "INSERT INTO kept (name, value) VALUES ('two boxes', ?1)
+         ON CONFLICT DO UPDATE SET value = excluded.value",
+        [i32::from(aside.on).to_string()],
+    )?;
+    Ok(())
+}
+
+pub(crate) fn has_two_boxes(db: &Connection) -> Result<bool, StoreError> {
+    let mut query = db.prepare_cached("SELECT value = '1' FROM kept WHERE name = 'two boxes'")?;
+    Ok(query
+        .query_row([], |row| row.get(0))
+        .optional()?
+        .unwrap_or(false))
 }
 
 /// These and no others.

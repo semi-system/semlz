@@ -30,6 +30,7 @@ ListView {
         required property string avatar
         required property bool pinned
         required property bool marked
+        required property bool aside
         required property bool muted
         required property int label
         required property string labelColor
@@ -52,7 +53,7 @@ ListView {
         TapHandler {
             acceptedButtons: Qt.RightButton
             onTapped: point => {
-                menu.conversation = { key: row.key, pinned: row.pinned, muted: row.muted, label: row.label, hidden: row.hidden, lifetime: row.lifetime, unread: row.news > 0 || row.marked };
+                menu.conversation = { key: row.key, pinned: row.pinned, muted: row.muted, label: row.label, hidden: row.hidden, aside: row.aside, lifetime: row.lifetime, unread: row.news > 0 || row.marked };
                 menu.place = row.mapToItem(list, point.position);
                 menu.active = false;
                 menu.active = true;

@@ -24,6 +24,7 @@ use convert::{
 };
 
 #[cxx::bridge(namespace = "im::ffi")]
+#[allow(clippy::too_many_arguments)] // The interface cannot take a struct of borrowed texts.
 mod ffi {
     struct ConversationItem {
         key: String,
@@ -39,6 +40,8 @@ mod ffi {
         unread: u32,
         /// As unread, by hand.
         marked: bool,
+        /// In the box for those that matter less.
+        aside: bool,
         pinned: bool,
         muted_until_ms: i64,
         /// The id of its label, or 0.
@@ -675,6 +678,10 @@ mod ffi {
         /// Four digits. `old` is empty if there were none.
         fn set_hidden_pin(self: &Core, account: &str, old: &str, fresh: &str) -> u64;
         fn has_hidden_pin(self: &Core, account: &str) -> bool;
+        /// Whether there is a box for conversations that matter less.
+        fn has_two_boxes(self: &Core, account: &str) -> bool;
+        fn set_two_boxes(self: &Core, account: &str, on: bool) -> u64;
+        fn set_aside(self: &Core, account: &str, conversation: &str, is_aside: bool) -> u64;
         fn opens_hidden(self: &Core, account: &str, digits: &str) -> bool;
         /// New messages stay for so many ms, or for ever if 0.
         fn set_lifetime(self: &Core, account: &str, conversation: &str, lifetime_ms: i64) -> u64;
@@ -977,6 +984,7 @@ impl Core {
         guard(|| self.engine.cancel_login(id));
     }
 
+    #[allow(clippy::too_many_arguments)] // Bundling them would only move the list elsewhere.
     fn send_text(
         &self,
         account: &str,
@@ -1361,6 +1369,21 @@ impl Core {
     fn set_hidden_pin(&self, account: &str, old: &str, fresh: &str) -> RequestId {
         self.account_command(account, |engine, account| {
             engine.set_hidden_pin(account, old, fresh)
+        })
+    }
+
+    fn has_two_boxes(&self, account: &str) -> bool {
+        let account = account.parse().ok();
+        account.is_some_and(|account| self.engine.has_two_boxes(&account))
+    }
+
+    fn set_two_boxes(&self, account: &str, on: bool) -> RequestId {
+        self.account_command(account, |engine, account| engine.set_two_boxes(account, on))
+    }
+
+    fn set_aside(&self, account: &str, conversation: &str, is_aside: bool) -> RequestId {
+        self.command(account, conversation, |engine, account, id| {
+            engine.set_aside(account, id, is_aside)
         })
     }
 

@@ -71,8 +71,8 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 | [GET /api/login/getLoginInfo](http/auth/login.getLoginInfo.json) | Session key, list of servers, configuration | 2026-12-27 | [info.rs](../crates/im-auth/src/info.rs) |
 | [POST /api/login/loginByPasswv2](http/auth/login.loginByPasswv2.json) | Signs in with phone number and password | no | [password.rs](../crates/im-auth/src/password.rs) |
 | [GET /api/login/reqqr](http/auth/login.reqqr.json) | Asks for a QR code to sign in | no | [qr.rs](../crates/im-auth/src/qr.rs) |
-| [GET /api/setting/me](http/auth/setting.me.json) | Settings of the account, for all of its devices | 2026-12-27 | [settings.rs](../crates/im-auth/src/settings.rs) |
-| [GET /api/setting/update](http/auth/setting.update.json) | Changes settings of the account | 2026-12-27 | [settings.rs](../crates/im-auth/src/settings.rs) |
+| [GET /api/setting/me](http/auth/setting.me.json) | Settings of the account, for all of its devices | 2026-12-27 | [settings.rs](../crates/im-auth/src/settings.rs), [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
+| [GET /api/setting/update](http/auth/setting.update.json) | Changes settings of the account | 2026-12-27 | [settings.rs](../crates/im-auth/src/settings.rs), [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
 
 ### HTTP, service `chat`
 
@@ -214,7 +214,8 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 
 | Sample | What for | Seen for real | Code |
 |---|---|---|---|
-| [GET /api/archivedchat/list](http/label/archivedchat.list.json) | Archived conversations | 2026-12-27 | not used yet |
+| [GET /api/archivedchat/list](http/label/archivedchat.list.json) | Archived conversations | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
+| [POST /api/archivedchat/update](http/label/archivedchat.update.json) | Puts conversations into the box "Other" or takes them out | no | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
 | [GET /api/convlabel/get](http/label/convlabel.get.json) | Labels and their conversations | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
 | [POST /api/convlabel/update](http/label/convlabel.update.json) | Saves all labels | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
 

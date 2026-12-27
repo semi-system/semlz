@@ -678,6 +678,25 @@ impl Live {
         });
     }
 
+    pub(crate) fn set_aside(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        id: &ConversationId,
+        is_aside: bool,
+    ) {
+        let id = id.clone();
+        self.with_account(request, account, async move |_, account| {
+            account.set_aside(&id, is_aside).await
+        });
+    }
+
+    pub(crate) fn set_two_boxes(&self, request: RequestId, account: &AccountId, on: bool) {
+        self.with_account(request, account, async move |_, account| {
+            account.set_two_boxes(on).await
+        });
+    }
+
     pub(crate) fn set_marked(
         &self,
         request: RequestId,

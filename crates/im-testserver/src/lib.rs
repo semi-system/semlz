@@ -114,6 +114,10 @@ struct User {
     /// By the list they are in, with the time.
     marked: Vec<(String, String, i64)>,
     hides_seen: bool,
+    /// Whether conversations have two boxes, and those in the second one, as in
+    /// `contract/http/label/archivedchat.list.json`.
+    two_boxes: bool,
+    aside: Vec<Value>,
     /// Prepared texts, and how many there have ever been.
     quick: (Vec<Value>, usize),
     /// Our own profile: birthday, gender, words and picture.
@@ -1121,7 +1125,22 @@ fn arrange(user: &mut User, path: &str, body: &Value) -> Option<Value> {
             };
             json!({"labelData": labels, "version": 1, "lastUpdateTime": 1})
         }
-        "/api/setting/me" => json!({"display_seen_status": i32::from(!user.hides_seen)}),
+        "/api/setting/me" => json!({"display_seen_status": i32::from(!user.hides_seen),
+            "archived_chat_status": i32::from(user.two_boxes)}),
+        "/api/setting/update" if body.get("archivedChatStatus").is_some() => {
+            user.two_boxes = body["archivedChatStatus"] == 1;
+            json!("")
+        }
+        "/api/archivedchat/list" => json!({"items": user.aside, "version": 1}),
+        "/api/archivedchat/update" => {
+            for entry in body["ids"].as_array().unwrap() {
+                user.aside.retain(|known| known != entry);
+                if body["actionType"] == 0 {
+                    user.aside.push(entry.clone());
+                }
+            }
+            json!({"needResync": false, "version": 2})
+        }
         "/api/setting/update" => {
             user.hides_seen = body["display_seen_status"] == 0;
             json!("")

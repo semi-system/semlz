@@ -8,6 +8,7 @@ Item {
     required property AppLock appLock
     required property AccountController accounts
     required property MessageModel messages
+    required property ConversationModel conversations
     property string page: "looks"
     readonly property var pages: [
         { name: "looks", icon: "palette", title: Words.of("settings.looks"), body: looks },
@@ -257,6 +258,23 @@ Item {
                     options: [{ value: "ask", text: Words.of("settings.recalled.ask") }, { value: "show", text: Words.of("settings.recalled.show") }, { value: "hide", text: Words.of("settings.recalled.hide") }]
                     value: Preferences.recalled
                     onChosen: value => Preferences.recalled = value
+                }
+            }
+            Heading { text: Words.of("settings.ofAccount") }
+            SettingRow {
+                enabled: settings.accounts.status === AccountController.Online
+                opacity: enabled ? 1 : 0.5
+                title: Words.of("settings.twoBoxes")
+                detail: Words.of("settings.twoBoxes.detail")
+                ToggleSwitch {
+                    objectName: "twoBoxes"
+                    text: Words.of("settings.twoBoxes")
+                    checked: settings.conversations.twoBoxes
+                    onToggled: {
+                        settings.conversations.setTwoBoxes(checked);
+                        // What it shows is what the service says.
+                        checked = Qt.binding(() => settings.conversations.twoBoxes);
+                    }
                 }
             }
         }
