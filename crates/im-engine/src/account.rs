@@ -84,6 +84,8 @@ pub(crate) struct Account {
     acquainted: tokio::sync::Notify,
     /// Held while the labels are read, changed and written.
     labelling: tokio::sync::Mutex<()>,
+    /// How often something was arranged from here. Held while the lists are written.
+    arranged: tokio::sync::Mutex<u64>,
     told: Mutex<HashMap<ConversationId, String>>,
     /// The messages whose requests are on their way, or 0: one of text and one with a file.
     in_flight: [AtomicU64; 2],
@@ -191,6 +193,7 @@ impl Account {
             rearranged: tokio::sync::Notify::new(),
             acquainted: tokio::sync::Notify::new(),
             labelling: tokio::sync::Mutex::default(),
+            arranged: tokio::sync::Mutex::default(),
             told: Mutex::default(),
             in_flight: Default::default(),
             transfers: Mutex::default(),
@@ -345,7 +348,25 @@ impl Account {
         Ok(())
     }
 
+    /// After a change from here.
     async fn arrange(&self, news: Arrangement) -> Result<(), ErrorCode> {
+        let mut arranged = self.arranged.lock().await;
+        *arranged += 1;
+        self.write_arrangement(news).await
+    }
+
+    /// Takes what the server says, unless something was changed from here while it was asked: then
+    /// the answer may be older than the change, and it is asked again.
+    async fn arrange_unless_changed(&self, news: Arrangement, before: u64) {
+        let arranged = self.arranged.lock().await;
+        if *arranged == before {
+            let _ = self.write_arrangement(news).await;
+        } else {
+            self.rearranged.notify_one();
+        }
+    }
+
+    async fn write_arrangement(&self, news: Arrangement) -> Result<(), ErrorCode> {
         let store = self.store().ok_or(ErrorCode::Internal)?;
         store
             .arrange(news.pinned, news.muted, news.labels, news.marked)
@@ -617,13 +638,15 @@ impl Account {
             tokio::time::sleep(Duration::from_millis(150)).await;
         };
         while cancel.run_until_cancelled(next()).await.is_some() {
+            let before = *self.arranged.lock().await;
             let arrangement = fetch_arrangement(&self.http, session).await;
-            let _ = self.arrange(arrangement).await;
+            self.arrange_unless_changed(arrangement, before).await;
         }
     }
 
     /// Names and latest messages, for an account that is new here or was away for long.
     async fn fill(&self, session: &AuthorizedSession, store: &Store) {
+        let before = *self.arranged.lock().await;
         let (names, messages, arrangement) = tokio::join!(
             fetch_directory(&self.http, session),
             preload(&self.http, session),
@@ -642,7 +665,7 @@ impl Account {
             Ok(messages) => store.apply(messages, None).await.unwrap_or_default(),
             Err(_) => Vec::new(),
         };
-        let _ = self.arrange(arrangement).await;
+        self.arrange_unless_changed(arrangement, before).await;
         self.refresh_views(changed).await;
         self.lock().filled = true;
         self.changes.mark(Change::Accounts);
