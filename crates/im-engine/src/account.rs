@@ -90,6 +90,9 @@ pub(crate) struct Account {
     labelling: tokio::sync::Mutex<()>,
     /// How often something was arranged from here. Held while the lists are written.
     arranged: tokio::sync::Mutex<u64>,
+    /// Held while the lists are read from the database and shown, so that an older reading never replaces
+    /// a newer one.
+    reloading: tokio::sync::Mutex<()>,
     told: Mutex<HashMap<ConversationId, String>>,
     pub(crate) history: History,
     /// The messages whose requests are on their way, or 0: one of text and one with a file.
@@ -203,6 +206,7 @@ impl Account {
             acquainted: tokio::sync::Notify::new(),
             labelling: tokio::sync::Mutex::default(),
             arranged: tokio::sync::Mutex::default(),
+            reloading: tokio::sync::Mutex::default(),
             told: Mutex::default(),
             history: History::default(),
             in_flight: Default::default(),
@@ -485,6 +489,7 @@ impl Account {
     /// Reads the names again and announces them if they are different.
     async fn reload_contacts(&self) {
         let Some(store) = self.store() else { return };
+        let _guard = self.reloading.lock().await;
         let Ok(contacts) = store.contacts().await else {
             return;
         };
@@ -1423,6 +1428,7 @@ impl Account {
     /// Reads the conversation list again and announces it if it is different.
     pub(crate) async fn reload(&self) {
         let Some(store) = self.store() else { return };
+        let _guard = self.reloading.lock().await;
         let (Ok(list), Ok(labels), Ok(hidden_pin)) = (
             store.conversations().await,
             store.labels().await,

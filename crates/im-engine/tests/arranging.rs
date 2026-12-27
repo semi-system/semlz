@@ -259,5 +259,8 @@ fn a_cleared_conversation_is_gone_from_here_only() {
     assert!(!asked.iter().any(|r| r.path.contains("/delete")));
     world.server.push(ME, ANH, "ba");
     wait("the new one", || order(&world, account).len() == 2);
-    assert_eq!(world.engine().message_window(&account, &with(ANH)).len(), 1);
+    // The window follows the list.
+    let window = || world.engine().message_window(&account, &with(ANH)).len();
+    wait("it in the window", || window() > 0);
+    assert_eq!(window(), 1);
 }

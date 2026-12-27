@@ -789,6 +789,7 @@ private slots:
         QVERIFY(world.click(u"closeHidden"_s));
         QTRY_VERIFY(world.find(u"hiddenDigits"_s));
         QVERIFY(world.conversations.openHidden(u"5678"_s));
+        world.view.grabWindow(); // The rows on the screen only follow with the next frame.
         QVERIFY(openMenu(0));
         QVERIFY(world.click(u"menu unhide"_s));
         QTRY_COMPARE(world.conversations.rowCount(), 0);
