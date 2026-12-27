@@ -81,7 +81,7 @@ corrosion_import_crate(MANIFEST_PATH Cargo.toml CRATES im-bridge LOCKED FEATURES
 corrosion_set_env_vars(im_bridge "${ffmpeg_variable}=${FFMPEG_DIR}" "${voice_variable}=${VOICE_DIR}" "${ocr_variable}=${OCR_DIR}")
 target_link_directories(im_bridge-static INTERFACE "${FFMPEG_DIR}/lib" "${FFMPEG_DIR}/bin")
 # What the libraries of the core need beyond themselves. Corrosion only knows the standard ones.
-target_link_libraries(im_bridge-static INTERFACE avformat avcodec swresample swscale avutil)
+target_link_libraries(im_bridge-static INTERFACE avdevice avformat avcodec swresample swscale avutil)
 if(APPLE)
   target_link_libraries(im_bridge-static INTERFACE "-framework CoreAudio" "-framework AudioToolbox" "-framework AudioUnit")
 elseif(NOT WIN32)

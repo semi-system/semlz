@@ -1690,6 +1690,7 @@ dependencies = [
  "cpal",
  "libloading",
  "log",
+ "tempfile",
 ]
 
 [[package]]

@@ -1,37 +1,17 @@
 //! With the file that Cisco has built. `tools/fetch_openh264.py` tells where it is.
 
+mod common;
+
 use std::path::PathBuf;
 use std::time::Instant;
 
-use im_codec::{NotCoded, OpenH264, Pace, PictureCoder, Sight, i420_size};
+use common::{library, picture};
+use im_codec::{NotCoded, OpenH264, Pace, PictureCoder, Sight};
 
 const PACE: Pace = Pace {
     pictures_per_second: 30,
     bits_per_second: 600_000,
 };
-
-fn library() -> OpenH264 {
-    let system = format!("{}_{}", std::env::consts::ARCH, std::env::consts::OS);
-    let name = format!("OPENH264_{}", system.to_uppercase());
-    let file = std::env::var_os(&name).unwrap_or_else(|| {
-        panic!("{name} is not set: eval \"$(python3 tools/fetch_openh264.py)\"")
-    });
-    OpenH264::load(&PathBuf::from(file)).unwrap()
-}
-
-/// A slope that wanders, with some noise, as a camera has it.
-fn picture(width: u32, height: u32, turn: u32) -> Vec<u8> {
-    let mut picture = vec![128; i420_size(width, height)];
-    let mut noise = turn.wrapping_mul(7919) + 1;
-    for y in 0..height {
-        for x in 0..width {
-            noise = noise.wrapping_mul(1_103_515_245).wrapping_add(12_345);
-            let slope = (x + 4 * turn) % 256 / 2 + y * 100 / height;
-            picture[(y * width + x) as usize] = (slope + (noise >> 16) % 6) as u8;
-        }
-    }
-    picture
-}
 
 fn coder(library: &OpenH264) -> PictureCoder {
     library.coder(640, 480, PACE).unwrap()
