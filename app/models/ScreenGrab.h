@@ -11,6 +11,8 @@
 
 #include <memory>
 
+#include "ShotMarks.h"
+
 // Takes pictures of all displays, from which a part can be cut out.
 class ScreenGrab : public QObject
 {
@@ -30,9 +32,10 @@ public:
 
     // Fails if the system refuses.
     Q_INVOKABLE bool take();
-    // Cuts out a part of a shot, given in parts of its size, and forgets all of them. Empty if that is
-    // too small to be meant or cannot be saved.
-    Q_INVOKABLE QUrl cut(int shot, const QRectF &part);
+    // Cuts out a part of a shot, given in parts of its size, with what was drawn onto it, and forgets all of
+    // them. Empty if that is too small to be meant or cannot be saved.
+    Q_INVOKABLE QUrl cut(int shot, const QRectF &part, const ShotMarks *marks = nullptr);
+    QImage image(int shot) const { return m_images->value(shot); }
     Q_INVOKABLE void forget();
 
     // As if it had been taken from the displays. For tests.

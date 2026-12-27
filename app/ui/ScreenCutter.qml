@@ -13,8 +13,8 @@ Item {
         if (!grab.take())
             refused();
     }
-    function finish(shot, part) {
-        const file = grab.cut(shot, part);
+    function finish(shot, part, marks) {
+        const file = grab.cut(shot, part, marks);
         if (file.toString() !== "")
             picked(file);
     }
@@ -46,8 +46,10 @@ Item {
                 anchors.fill: parent
                 focus: true
                 source: cover.modelData.source
+                grab: cutter.grab
+                shot: cover.index
                 onCancelled: cutter.grab.forget()
-                onChosen: part => cutter.finish(cover.index, part)
+                onChosen: (part, marks) => cutter.finish(cover.index, part, marks)
             }
         }
     }

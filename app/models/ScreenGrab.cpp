@@ -75,9 +75,11 @@ void ScreenGrab::show(const QList<QImage> &images, const QList<QScreen *> &scree
     emit shotsChanged();
 }
 
-QUrl ScreenGrab::cut(int shot, const QRectF &part)
+QUrl ScreenGrab::cut(int shot, const QRectF &part, const ShotMarks *marks)
 {
-    const QImage image = m_images->value(shot);
+    QImage image = m_images->value(shot);
+    if (marks)
+        marks->drawOnto(image);
     const QRectF inside = part.normalized() & QRectF(0, 0, 1, 1);
     const QRect pixels = QRectF(inside.x() * image.width(), inside.y() * image.height(), inside.width() * image.width(),
                                 inside.height() * image.height()).toRect() & image.rect();

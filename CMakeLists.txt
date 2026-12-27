@@ -151,6 +151,7 @@ qt_add_library(app_models STATIC
   app/models/RecipientModel.cpp app/models/RecipientModel.h
   app/models/ReminderModel.cpp app/models/ReminderModel.h
   app/models/ScreenGrab.cpp app/models/ScreenGrab.h
+  app/models/ShotMarks.cpp app/models/ShotMarks.h
   app/models/SearchModel.cpp app/models/SearchModel.h
   app/models/PictureProvider.cpp app/models/PictureProvider.h
   app/models/StickerPicker.cpp app/models/StickerPicker.h
@@ -166,7 +167,7 @@ target_link_libraries(app_models PUBLIC app_core Qt6::Gui Qt6::Qml Qt6::Quick)
 
 set_source_files_properties(app/ui/Theme.qml app/ui/Words.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set(qml_files)
-foreach(file ActionButton Avatar Badge BankCard BlockedList ChatView Composer ContactList CutView ConversationList ConversationMenu FileCard FilePasswordDialog FilmViewer FormatBar DetailsPanel HiddenDoor HiddenPinDialog HistoryCard HistoryFileCard Icon LabelsDialog LanguageButton LaterDialog LaterStrip ListTabs LockScreen OwnProfileDialog PasscodeDialog NoteDialog PersonCard PollCard PollDialog IconButton Login Main MentionList MenuList
+foreach(file ActionButton Avatar Badge BankCard BlockedList ChatView Composer ContactList CutTools CutView ConversationList ConversationMenu FileCard FilePasswordDialog FilmViewer FormatBar DetailsPanel HiddenDoor HiddenPinDialog HistoryCard HistoryFileCard Icon LabelsDialog LanguageButton LaterDialog LaterStrip ListTabs LockScreen OwnProfileDialog PasscodeDialog NoteDialog PersonCard PollCard PollDialog IconButton Login Main MentionList MenuList
              MessageList MessageMenu MovingSticker Notice PictureGrid PictureViewer PinStrip PopupMenu Question QuickDialog QuickList Rail RecipientDialog ReactionPill ReminderCard ReminderDialog ReminderStrip RequestList Root ScreenCutter SearchResults SeenList Segmented SendDialog SendingRing SettingRow SettingsView Skeleton StatusBanner SureButton StickerPanel TextInputField
              RecordingBar OverlayButton Theme TickBox Toast ToggleSwitch UpdateCard VoiceCard Words)
   set_source_files_properties(app/ui/${file}.qml PROPERTIES QT_RESOURCE_ALIAS ${file}.qml)
