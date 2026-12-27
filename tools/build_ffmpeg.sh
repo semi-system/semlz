@@ -48,6 +48,8 @@ build() {
     tar -xJf "$archive" -C "$work" --strip-components=1
     (cd "$work" &&
       ./configure --prefix="$out" "${parts[@]}" "$@" &&
+      # The compiler of Microsoft (19.44) breaks down over this one file when it optimizes it.
+      if [[ $target == *-msvc ]]; then make -s libavformat/cbs.o ECFLAGS=-Od; fi &&
       make -s -j"$(getconf _NPROCESSORS_ONLN)" && make -s install) >"$base/$target.log" 2>&1 || {
       tail -n 30 "$base/$target.log" >&2
       return 1
