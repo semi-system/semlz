@@ -545,6 +545,19 @@ void CoreClient::stopVoice()
     (*d->core)->stop_voice();
 }
 
+quint64 CoreClient::forward(const QString &account, qint64 localId, const QStringList &conversationKeys)
+{
+    rust::Vec<rust::String> keys;
+    for (const QString &key : conversationKeys)
+        keys.push_back(rust::String(key.toStdString()));
+    return (*d->core)->forward(Utf8(account), localId, std::move(keys));
+}
+
+quint64 CoreClient::sendContact(const QString &account, const QString &conversationKey, const QString &person)
+{
+    return (*d->core)->send_contact(Utf8(account), Utf8(conversationKey), Utf8(person));
+}
+
 quint64 CoreClient::startRecording()
 {
     return (*d->core)->start_recording();

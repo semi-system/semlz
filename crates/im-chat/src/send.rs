@@ -87,6 +87,8 @@ fn request(
 ) -> Option<(Service, &'static str, Value)> {
     let (to, content) = (message.to, message.content);
     let direct = to.kind == ConversationKind::Direct;
+    let served = message.upload.cloned().or_else(|| at_the_server(message));
+    let upload = served.as_ref();
     let mut body = json!({"clientId": message.client_id, "imei": session.identity.device_id});
     let paths = match (content.kind, &content.quote) {
         (MessageKind::Text, _) if content.body.trim().is_empty() => return None,
@@ -139,7 +141,7 @@ fn request(
                 message.client_id,
                 content,
                 photo,
-                message.upload?,
+                upload?,
                 direct,
             );
             [
@@ -152,18 +154,14 @@ fn request(
                 &mut body,
                 message.client_id,
                 content.attachment.as_ref()?,
-                message.upload?,
+                upload?,
             );
             ["/api/message/asyncfile/msg", "/api/group/asyncfile/msg"]
         }
-        (MessageKind::Voice, _) => {
-            let upload = message.upload?;
-            add_voice(
-                &mut body,
-                message.client_id,
-                content.attachment.as_ref()?,
-                upload,
-            );
+        (MessageKind::Voice | MessageKind::Video | MessageKind::Contact, _) => {
+            let fields = pass_on(content, content.attachment.as_ref()?, upload?);
+            add(&mut body, fields);
+            body["clientId"] = json!(message.client_id.to_string());
             if direct {
                 // Only this address spells it like that.
                 body["toId"] = json!(to.remote_id);
@@ -177,7 +175,7 @@ fn request(
     if body.get("toId").is_none() {
         body[if direct { "toid" } else { "grid" }] = json!(to.remote_id);
     }
-    let service = match (message.upload, direct) {
+    let service = match (upload, direct) {
         (Some(_), _) => Service::File,
         (None, true) => Service::Chat,
         (None, false) => Service::Group,
@@ -226,15 +224,57 @@ fn add_file(body: &mut Value, client_id: u64, file: &Attachment, upload: &Upload
     add(body, fields);
 }
 
-/// A recording is passed on like one that somebody else had made.
-fn add_voice(body: &mut Value, client_id: u64, voice: &Attachment, upload: &Upload) {
-    let info = json!({
-        "voiceUrl": upload.url, "m4aUrl": upload.best, "fileSize": voice.size, "duration": voice.duration_ms,
-    });
-    let fields = json!({
-        "clientId": client_id.to_string(), "msgType": 3, "msgInfo": info.to_string(), "zsource": -1, "ttl": 0,
-    });
-    add(body, fields);
+/// See `contract/http/file/message.forward.json`.
+fn pass_on(content: &Content, attachment: &Attachment, upload: &Upload) -> Value {
+    let (number, info) = match content.kind {
+        MessageKind::Contact => (6, json!({"contactUid": upload.id, "qrCodeUrl": upload.url})),
+        MessageKind::Video => (
+            5,
+            json!({
+                "videoUrl": upload.url, "thumbUrl": upload.thumb, "duration": attachment.duration_ms,
+                "width": attachment.width, "height": attachment.height, "fileSize": attachment.size,
+                "title": content.body,
+                "properties": {"color": -1, "size": -1, "type": 1003, "subType": 0,
+                    "ext": {"sSrcType": -1, "sSrcStr": "", "msg_warning_type": 0}},
+            }),
+        ),
+        _ => (
+            3,
+            json!({
+                "voiceUrl": upload.url, "m4aUrl": upload.best, "fileSize": attachment.size,
+                "duration": attachment.duration_ms,
+            }),
+        ),
+    };
+    json!({"msgType": number, "msgInfo": info.to_string(), "zsource": -1, "ttl": 0})
+}
+
+/// What somebody else has uploaded, or we have before, does not have to be uploaded again.
+fn at_the_server(message: &Outgoing<'_>) -> Option<Upload> {
+    let file = message.content.attachment.as_ref()?;
+    let id = match message.content.kind {
+        MessageKind::Photo | MessageKind::Voice | MessageKind::Video => message.client_id,
+        // The server refuses it without.
+        MessageKind::File if !file.checksum.is_empty() => message.client_id,
+        _ => return None,
+    };
+    if !file.url.starts_with("http") {
+        return None;
+    }
+    let small = if file.thumb.is_empty() {
+        &file.url
+    } else {
+        &file.thumb
+    };
+    let is_photo = message.content.kind == MessageKind::Photo;
+    Some(Upload {
+        id: id.to_string(),
+        client_id: None,
+        url: if is_photo { small } else { &file.url }.clone(),
+        best: file.url.clone(),
+        thumb: small.clone(),
+        checksum: file.checksum.clone(),
+    })
 }
 
 fn add(body: &mut Value, fields: Value) {

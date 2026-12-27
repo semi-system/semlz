@@ -87,6 +87,12 @@ A voice message is uploaded and then passed on like one that somebody else had m
 3. `POST {file}/api/message/forward` with `toId` (not `toid`), or `/api/group/forward` with `grid` and `visibility: 0`; `msgType: 3` and `msgInfo`, JSON as text:
    `{"voiceUrl", "m4aUrl", "fileSize", "duration"}`, the duration in ms.
 
+## Passing on, and contact cards
+
+What is at the server does not have to be uploaded again. **[live, 2026-12-27]** Pictures and files are sent as above with their addresses, where any new number serves as `photoId` or
+`fileId`; a file also needs its MD5, which is in `params.checksum` of the message that brought it. Recordings, videos and contact cards go to `…/forward`: see
+[the contract](../../contract/http/file/message.forward.json).
+
 ## Stickers
 
 The service is `sticker`, otherwise `https://tt-sticker-wpa.chat.zalo.me`. Every request is a GET. **[live, 2026-12-27]**

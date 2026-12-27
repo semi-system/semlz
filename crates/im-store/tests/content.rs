@@ -19,6 +19,7 @@ fn photo() -> Attachment {
         album: "99".into(),
         album_place: 2,
         album_count: 4,
+        checksum: "0123456789abcdef0123456789abcdef".into(),
         sticker: Some(StickerId {
             id: 1,
             category: 2,

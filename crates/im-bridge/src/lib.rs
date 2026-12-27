@@ -366,6 +366,10 @@ mod ffi {
             category: u32,
             style: u32,
         ) -> u64;
+        /// Sends what a message says to all of these conversations.
+        fn forward(self: &Core, account: &str, local_id: i64, conversations: Vec<String>) -> u64;
+        /// `person` is their id.
+        fn send_contact(self: &Core, account: &str, conversation: &str, person: &str) -> u64;
         fn load_sticker_packs(self: &Core, account: &str) -> u64;
         fn take_sticker_packs(self: &Core, request: u64) -> Vec<StickerPackItem>;
         /// `pack` and `words` are used if `source` says so.
@@ -641,6 +645,21 @@ impl Core {
         };
         self.command(account, conversation, |engine, account, to| {
             engine.send_sticker(account, to, sticker)
+        })
+    }
+
+    fn forward(&self, account: &str, local_id: i64, conversations: Vec<String>) -> RequestId {
+        self.account_command(account, |engine, account| {
+            match conversations.iter().map(|key| parse_key(key)).collect() {
+                Some(to) => engine.forward(account, local_id, to),
+                None => engine.reject(ErrorCode::NotFound),
+            }
+        })
+    }
+
+    fn send_contact(&self, account: &str, conversation: &str, person: &str) -> RequestId {
+        self.command(account, conversation, |engine, account, to| {
+            engine.send_contact(account, to, person)
         })
     }
 

@@ -325,6 +325,11 @@ Rectangle {
                     hideQuestion.active = true;
                     hideQuestion.item.open();
                 }
+                onForwardChosen: localId => {
+                    forwardDialog.localId = localId;
+                    forwardDialog.active = true;
+                    forwardDialog.item.open();
+                }
                 onBankCardAsked: url => view.messages.loadBankCard(url)
                 onWordsCopied: words => view.messages.copyWords(words)
                 onLinkChosen: url => Qt.openUrlExternally(url)
@@ -398,6 +403,10 @@ Rectangle {
                 onPicturesWanted: view.chooseFiles(true)
                 onRecordingTroubled: trouble => view.recordingTroubled(trouble)
                 onReminderWanted: reminderDialog.active = true
+                onContactWanted: {
+                    contactDialog.active = true;
+                    contactDialog.item.open();
+                }
                 onFilesWanted: view.chooseFiles(false)
                 onFilesPasted: urls => view.offerFiles(urls)
                 onSubmitted: (text, people) => {
@@ -480,6 +489,35 @@ Rectangle {
                 chooser.active = false;
             }
             onRejected: chooser.active = false
+        }
+    }
+    Loader {
+        id: forwardDialog
+        property var localId
+        active: false
+        sourceComponent: RecipientDialog {
+            conversations: view.conversations
+            contacts: view.contacts
+            title: Words.of("forward.title")
+            confirm: Words.of("app.send")
+            onDecided: keys => view.messages.forward(forwardDialog.localId, keys)
+            onClosed: forwardDialog.active = false
+        }
+    }
+    Loader {
+        id: contactDialog
+        active: false
+        sourceComponent: RecipientDialog {
+            conversations: view.conversations
+            contacts: view.contacts
+            peopleOnly: true
+            title: Words.of("contact.title")
+            confirm: Words.of("app.send")
+            onDecided: keys => {
+                view.messages.sendContacts(keys);
+                list.jumpToNewest();
+            }
+            onClosed: contactDialog.active = false
         }
     }
     Loader {

@@ -105,6 +105,7 @@ qt_add_library(app_models STATIC
   app/models/Names.cpp app/models/Names.h
   app/models/Notifier.cpp app/models/Notifier.h
   app/models/Preferences.cpp app/models/Preferences.h
+  app/models/RecipientModel.cpp app/models/RecipientModel.h
   app/models/ReminderModel.cpp app/models/ReminderModel.h
   app/models/SearchModel.cpp app/models/SearchModel.h
   app/models/PictureProvider.cpp app/models/PictureProvider.h
@@ -119,7 +120,7 @@ target_link_libraries(app_models PUBLIC app_core Qt6::Gui Qt6::Qml Qt6::Quick)
 set_source_files_properties(app/ui/Theme.qml app/ui/Words.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set(qml_files)
 foreach(file ActionButton Avatar Badge BankCard ChatView Composer ContactList ConversationList ConversationMenu FileCard Icon LanguageButton ListTabs IconButton Login Main MentionList MenuList
-             MessageList MessageMenu Notice PictureGrid PictureViewer PopupMenu Question Rail ReactionPill ReminderCard ReminderDialog ReminderStrip Root SearchResults Segmented SendDialog SendingRing SettingRow SettingsView Skeleton StatusBanner StickerPanel TextInputField
+             MessageList MessageMenu Notice PictureGrid PictureViewer PopupMenu Question Rail RecipientDialog ReactionPill ReminderCard ReminderDialog ReminderStrip Root SearchResults Segmented SendDialog SendingRing SettingRow SettingsView Skeleton StatusBanner StickerPanel TextInputField
              RecordingBar Theme TickBox Toast ToggleSwitch VoiceCard Words)
   set_source_files_properties(app/ui/${file}.qml PROPERTIES QT_RESOURCE_ALIAS ${file}.qml)
   list(APPEND qml_files app/ui/${file}.qml)

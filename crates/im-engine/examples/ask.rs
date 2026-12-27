@@ -4,7 +4,7 @@
 //!
 //! Usage: ask DATA_FOLDER SERVICE_NAME QUESTIONS.json
 //! with `[{"service": "conversation", "method": "GET", "path": "/api/…", "params": {…}}]`, where
-//! `$imei`, `$uid`, `$notes`, `$friend`, `$group` and `$voice` in the parameters stand for real ones. `$nowms` is the time in ms, `"$now"`
+//! `$imei`, `$uid`, `$notes`, `$friend`, `$group`, `$voice`, `$photo` and `$file` in the parameters stand for real ones. `$nowms` is the time in ms, `"$now"`
 //! becomes the time in seconds, `"$soon"` one hour from now in ms, `"$answer/a/0"` a part of the answer
 //! before, and `{"$text": …}` a text that contains the JSON. With `"file": "PATH", "type": 2` the file is
 //! uploaded in one piece, and `$size` is its size.
@@ -12,7 +12,7 @@
 use std::path::Path;
 
 use im_auth::{Vault, best_secret_store, refresh};
-use im_model::ConversationKind;
+use im_model::{ConversationKind, MessageKind};
 use im_store::Store;
 use im_transport::{HttpClient, Method, Service, record};
 use serde_json::Value;
@@ -69,14 +69,19 @@ fn main() {
         };
         let (friend, group) = (one(ConversationKind::Direct), one(ConversationKind::Group));
         let now = std::time::UNIX_EPOCH.elapsed().expect("a clock").as_secs();
-        let mut voice = String::new();
+        let kinds = [MessageKind::Voice, MessageKind::Photo, MessageKind::File];
+        let mut found = [const { String::new() }; 3];
         for conversation in &known {
             let rows = store.window(&conversation.id, None, 200).await;
-            let mut files = rows.into_iter().flatten().filter_map(|row| {
-                (row.kind == im_model::MessageKind::Voice).then_some(row.attachment?.url)
-            });
-            voice = files.next().unwrap_or(voice);
+            for row in rows.into_iter().flatten() {
+                let place = kinds.iter().position(|kind| *kind == row.kind);
+                let url = row.attachment.map(|file| file.url).unwrap_or_default();
+                if let Some(place) = place.filter(|_| url.starts_with("https:")) {
+                    found[place] = url;
+                }
+            }
         }
+        let [voice, photo, file] = found;
         let mut last = Value::Null;
         for question in questions {
             let text = |name: &str| question[name].as_str().unwrap_or_default().to_owned();
@@ -105,6 +110,8 @@ fn main() {
                 .replace("\"$size\"", &size.to_string())
                 .replace("$friend", &friend)
                 .replace("$voice", &voice)
+                .replace("$photo", &photo)
+                .replace("$file", &file)
                 .replace("$group", &group);
             let mut params: Value = serde_json::from_str(&params).expect("parameters");
             fill(&mut params, &last);

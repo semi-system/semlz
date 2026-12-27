@@ -17,6 +17,7 @@ Item {
     signal picturesWanted()
     signal filesWanted()
     signal reminderWanted()
+    signal contactWanted()
     // Something other than text is to be pasted.
     signal filesPasted(var urls)
 
@@ -153,6 +154,12 @@ Item {
             ink: composer.recording ? Theme.accent : Theme.dim
             enabled: !composer.recording
             onClicked: recorder.start()
+        }
+        IconButton {
+            objectName: "sendContact"
+            drawing: "card"
+            text: Words.of("composer.sendContact")
+            onClicked: composer.contactWanted()
         }
         IconButton {
             objectName: "remind"

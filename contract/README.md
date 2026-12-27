@@ -100,7 +100,8 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 | [POST /api/group/voice/upload](http/file/group.voice.upload.json) | Uploads a recording for a group | no | not used yet |
 | [POST /api/message/asyncfile/msg](http/file/message.asyncfile.msg.json) | Sends an uploaded file | 2026-12-27 | [send.rs](../crates/im-chat/src/send.rs) |
 | [POST /api/message/asyncfile/upload](http/file/message.asyncfile.upload.json) | Uploads a file, piece by piece | 2026-12-27 | [upload.rs](../crates/im-media/src/upload.rs) |
-| [POST /api/message/forward](http/file/message.forward.json) | Sends a recording, or passes one on | 2026-12-27 | [send.rs](../crates/im-chat/src/send.rs) |
+| [POST /api/message/forward](http/file/message.forward.json) | Sends a recording, a video or a contact card by its address | 2026-12-27 | [send.rs](../crates/im-chat/src/send.rs) |
+| [POST /api/message/mforward](http/file/message.mforward.json) | Sends text to several people at once | 2026-12-27 | not used yet |
 | [POST /api/message/photo_original/send](http/file/message.photo_original.send.json) | Sends an uploaded picture | 2026-12-27 | [send.rs](../crates/im-chat/src/send.rs) |
 | [POST /api/message/photo_original/upload](http/file/message.photo_original.upload.json) | Uploads a picture, piece by piece | 2026-12-27 | [upload.rs](../crates/im-media/src/upload.rs) |
 | [POST /api/message/voice/upload](http/file/message.voice.upload.json) | Uploads a recording | 2026-12-27 | not used yet |
@@ -109,6 +110,7 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 
 | Sample | What for | Seen for real | Code |
 |---|---|---|---|
+| [POST /api/friend/mget-qr](http/friend/friend.mget-qr.json) | Addresses of the codes that lead to people, for contact cards | 2026-12-27 | [lib.rs](../crates/im-contacts/src/lib.rs) |
 | [GET /api/friend/recommendsv2/list](http/friend/friend.recommendsv2.list.json) | Suggested friends | 2026-12-27 | not used yet |
 | [GET /api/friend/requested/list](http/friend/friend.requested.list.json) | Requests to become friends | 2026-12-27 | not used yet |
 

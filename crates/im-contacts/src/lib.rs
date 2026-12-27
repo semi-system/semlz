@@ -137,6 +137,20 @@ fn id(kind: ConversationKind, value: &Value) -> Option<ConversationId> {
     (remote_id != "0").then_some(ConversationId { kind, remote_id })
 }
 
+/// The address of the code that leads to a person, for their contact card. Empty if there is none.
+pub async fn code_of(
+    http: &HttpClient,
+    session: &AuthorizedSession,
+    person: &str,
+) -> Result<String, ErrorCode> {
+    let body = json!({"fids": [person]});
+    let path = "/api/friend/mget-qr";
+    let codes = http
+        .call(session, Service::Friend, Method::Post, path, Some(&body))
+        .await?;
+    Ok(text(&codes[person]).unwrap_or_default())
+}
+
 /// Everyone in a group, with the names under which they are known to us.
 pub async fn fetch_members(
     http: &HttpClient,

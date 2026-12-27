@@ -11,8 +11,8 @@ use im_chat::BankCard;
 use im_codec::{Player, Recorder, Sound};
 use im_media::{Frame, LocalFile, Picture};
 use im_model::{
-    AccountId, Attachment, Contact, Content, ConversationId, ConversationSummary, ErrorCode, Label,
-    MessageKind, MessageRow, Reminder, Repeat, StickerId, StickerPack,
+    AccountId, Attachment, Contact, Content, ConversationId, ConversationKind, ConversationSummary,
+    ErrorCode, Label, MessageKind, MessageRow, Reminder, Repeat, StickerId, StickerPack,
 };
 use im_transport::AuthorizedSession;
 use tokio::runtime::{Builder, Runtime};
@@ -555,6 +555,76 @@ impl Live {
             played.map_err(|_| ErrorCode::Unavailable)?;
             Ok(Fetched::Peaks(peaks))
         });
+    }
+
+    pub(crate) fn forward(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        local_id: i64,
+        to: Vec<ConversationId>,
+    ) {
+        let Some(account) = self.shared.find(account) else {
+            return self.shared.done(request, Err(ErrorCode::NotFound));
+        };
+        let shared = self.shared.clone();
+        let send = async move || {
+            let content = account.to_pass_on(local_id).await?;
+            if to.is_empty() {
+                return Err(ErrorCode::Rejected);
+            }
+            let mut left = to.into_iter();
+            while let Some(to) = left.next() {
+                account.send(Outgoing::New {
+                    // The last one answers for all.
+                    request: (left.len() == 0).then_some(request),
+                    to,
+                    content: Box::new(content.clone()),
+                    reply_to: None,
+                    with_files: content.kind != MessageKind::Text,
+                })?;
+            }
+            Ok(())
+        };
+        self.spawn(async move { shared.failed(request, send().await) });
+    }
+
+    pub(crate) fn send_contact(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        to: &ConversationId,
+        person: &str,
+    ) {
+        let Some(account) = self.shared.find(account) else {
+            return self.shared.done(request, Err(ErrorCode::NotFound));
+        };
+        let (shared, to, person) = (self.shared.clone(), to.clone(), person.to_owned());
+        let send = async move || {
+            let store = account.store().ok_or(ErrorCode::Internal)?;
+            let known = store.contacts().await.map_err(|_| ErrorCode::Internal)?;
+            let is_it =
+                |c: &Contact| c.id.kind == ConversationKind::Direct && c.id.remote_id == person;
+            let contact = known.into_iter().find(is_it).ok_or(ErrorCode::NotFound)?;
+            account.send(Outgoing::New {
+                request: Some(request),
+                to,
+                content: Box::new(Content {
+                    kind: MessageKind::Contact,
+                    body: contact.name.clone(),
+                    attachment: Some(Attachment {
+                        url: format!("https://zalo.me/#uid={person}"),
+                        thumb: contact.avatar,
+                        name: contact.name,
+                        ..Attachment::default()
+                    }),
+                    ..Content::default()
+                }),
+                reply_to: None,
+                with_files: true,
+            })
+        };
+        self.spawn(async move { shared.failed(request, send().await) });
     }
 
     pub(crate) fn recorder(&self) -> &Recorder {

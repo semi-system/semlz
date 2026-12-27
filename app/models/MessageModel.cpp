@@ -94,6 +94,8 @@ MessageModel::MessageModel(CoreClient *core, QObject *parent) : RowModel(parent)
             m_actions.erase(action);
             if (errorCode)
                 emit actionFailed(what);
+            else if (what == Forwarding)
+                emit forwarded();
             else if (what == Saving)
                 emit fileSaved(m_core->takePath(request));
         }
@@ -363,6 +365,20 @@ void MessageModel::hide(qint64 localId)
 {
     if (m_core)
         m_actions.insert(m_core->hide(m_account, localId), Hiding);
+}
+
+void MessageModel::forward(qint64 localId, const QStringList &conversationKeys)
+{
+    if (m_core && !conversationKeys.isEmpty())
+        m_actions.insert(m_core->forward(m_account, localId, conversationKeys), Forwarding);
+}
+
+void MessageModel::sendContacts(const QStringList &personKeys)
+{
+    if (!m_core || m_conversationKey.isEmpty())
+        return;
+    for (const QString &key : personKeys)
+        m_actions.insert(m_core->sendContact(m_account, m_conversationKey, key.sliced(2)), SendingContact);
 }
 
 void MessageModel::copy(qint64 localId) const
@@ -755,6 +771,11 @@ QVariant MessageModel::data(const QModelIndex &index, int role) const
         return row->onServer;
     case AnswerableRole:
         return row->answerable;
+    case ForwardableRole: {
+        static const QList<MessageKind> kinds{MessageKind::Text, MessageKind::Photo, MessageKind::Sticker, MessageKind::File,
+                                              MessageKind::Voice, MessageKind::Video, MessageKind::Link, MessageKind::Contact};
+        return row->onServer && !row->recalled && kinds.contains(row->kind);
+    }
     case ReachedRole:
         return int(row->reached);
     case StyledRole:
@@ -780,7 +801,7 @@ QHash<int, QByteArray> MessageModel::roleNames() const
             {RecalledRole, "recalled"}, {RevealedRole, "revealed"}, {RevealableRole, "revealable"},
             {KindRole, "kind"},         {NameRole, "attachmentName"}, {DetailRole, "attachmentDetail"},
             {UrlRole, "url"},           {FaceRole, "face"},           {MomentRole, "moment"},      {BankCardRole, "bankCard"}, {VoiceWordsRole, "voiceWords"},           {QuoteNameRole, "quoteName"}, {QuoteTextRole, "quoteText"},
-            {PicturesRole, "pictures"},   {ReactionsRole, "reactions"}, {ProgressRole, "progress"}, {OnServerRole, "onServer"}, {AnswerableRole, "answerable"},
+            {PicturesRole, "pictures"},   {ReactionsRole, "reactions"}, {ProgressRole, "progress"}, {OnServerRole, "onServer"}, {AnswerableRole, "answerable"}, {ForwardableRole, "forwardable"},
             {ReachedRole, "reached"},   {StyledRole, "styled"}};
 }
 

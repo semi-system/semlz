@@ -75,6 +75,14 @@ QString ContactModel::avatarOf(const QString &key) const
     return found == m_all.end() ? QString() : PictureProvider::source(m_account, found->avatar);
 }
 
+QStringList ContactModel::allKeys() const
+{
+    QStringList keys;
+    for (const ContactRow &row : m_all)
+        keys.append(row.key);
+    return keys;
+}
+
 int ContactModel::rowCount(const QModelIndex &parent) const
 {
     return parent.isValid() ? 0 : int(m_rows.size());

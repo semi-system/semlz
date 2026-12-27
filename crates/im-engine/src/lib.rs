@@ -326,6 +326,27 @@ impl Engine {
         self.command(|live, request| live.send(request, account, to, content, None))
     }
 
+    /// Sends what a message says to others as well. Success means that it is in all of their
+    /// conversations. Fails with `Rejected` if this kind cannot be passed on.
+    pub fn forward(
+        &self,
+        account: &AccountId,
+        local_id: i64,
+        to: Vec<ConversationId>,
+    ) -> RequestId {
+        self.command(|live, request| live.forward(request, account, local_id, to))
+    }
+
+    /// Sends the contact card of a person that the account knows.
+    pub fn send_contact(
+        &self,
+        account: &AccountId,
+        to: &ConversationId,
+        person: &str,
+    ) -> RequestId {
+        self.command(|live, request| live.send_contact(request, account, to, person))
+    }
+
     /// Reacts to a message with one of the server's icons, or takes back all of our reactions to
     /// it if `icon` is empty.
     pub fn react(&self, account: &AccountId, local_id: i64, icon: &str) -> RequestId {

@@ -155,6 +155,14 @@ void ConversationModel::setLabel(const QString &key, qint64 label)
         ask(m_core->setLabel(m_account, key, label));
 }
 
+QStringList ConversationModel::allKeys() const
+{
+    QStringList keys;
+    for (const ConversationRow &row : m_all)
+        keys.append(row.key);
+    return keys;
+}
+
 int ConversationModel::rowCount(const QModelIndex &parent) const
 {
     return parent.isValid() ? 0 : int(m_rows.size());

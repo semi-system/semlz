@@ -1032,6 +1032,47 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void messagesArePassedOnToOthers()
+    {
+        World world;
+        QVERIFY(world.open());
+        const QQuickItem *list = world.find(u"messageList"_s);
+        const QPoint place = list->mapToScene({200, list->height() - 60}).toPoint();
+        QTest::mouseMove(&world.view, place);
+        QTest::mouseClick(&world.view, Qt::RightButton, {}, place);
+        QVERIFY(world.click(u"menu forward"_s));
+        QTRY_VERIFY(world.find(u"recipient d:1000003"_s));
+        QVERIFY(!world.find(u"sendToRecipients"_s)->isEnabled());
+        QTRY_COMPARE(world.view.focusObject(), world.find(u"recipientSearch"_s));
+        world.insert(u"vo vy"_s);
+        QTRY_COMPARE(world.find(u"recipientList"_s)->property("count").toInt(), 1);
+        QVERIFY(world.click(u"recipient d:1000004"_s));
+        world.find(u"recipientSearch"_s)->setProperty("text", QString());
+        QVERIFY(world.click(u"recipient d:1000003"_s));
+        world.picture(u"forwarding"_s);
+        QVERIFY(world.click(u"sendToRecipients"_s));
+        QTRY_COMPARE(world.text(u"toast"_s), u"Đã chuyển tiếp"_s);
+        QTRY_COMPARE(world.conversations.rowCount(), 3);
+        for (const QString &key : {u"d:1000003"_s, u"d:1000004"_s}) {
+            world.messages.setConversationKey(key);
+            QTRY_COMPARE(world.newestBody(), u"Chiều nay bạn qua văn phòng được không?"_s);
+            QTRY_COMPARE(world.newestState(), int(MessageRow::Sent));
+        }
+
+        QVERIFY(world.click(u"sendContact"_s));
+        QTRY_VERIFY(world.find(u"recipientSearch"_s));
+        QTRY_COMPARE(world.view.focusObject(), world.find(u"recipientSearch"_s));
+        // At once, before the list has been drawn again.
+        world.insert(u"anh"_s);
+        world.press(Qt::Key_Return);
+        QVERIFY(world.find(u"sendToRecipients"_s)->isEnabled());
+        world.press(Qt::Key_Return);
+        QTRY_COMPARE(world.messages.index(0).data(MessageModel::KindRole).toInt(), int(MessageModel::Contact));
+        QTRY_COMPARE(world.newestState(), int(MessageRow::Sent));
+        QCOMPARE(world.messages.index(0).data(MessageModel::NameRole).toString(), u"Đỗ Ngọc Ánh"_s);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
     void aVoiceMessageIsRecordedAndSent()
     {
         World world;

@@ -35,6 +35,7 @@ Popup {
             font { pixelSize: 18; weight: Font.DemiBold }
         }
         Text {
+            visible: text !== ""
             width: parent.width
             text: question.message
             textFormat: Text.PlainText

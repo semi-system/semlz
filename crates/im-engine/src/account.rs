@@ -8,7 +8,7 @@ use im_auth::{Vault, refresh};
 use im_chat::Heard;
 use im_chat::realtime::{self, LinkState, ReadyFile, RealtimeEvent, Settings};
 use im_chat::{ClientIds, SendOutcome, parse_stored, preload, send};
-use im_contacts::{Arrangement, fetch_arrangement, fetch_directory};
+use im_contacts::{Arrangement, code_of, fetch_arrangement, fetch_directory};
 use im_media::LocalFile;
 use im_model::{
     AccountId, Attachment, Contact, Content, ConversationId, ConversationSummary, ErrorCode, Label,
@@ -699,6 +699,14 @@ impl Account {
     ) -> Result<Upload, ErrorCode> {
         let path = match unsent {
             Unsent::File(path) => path,
+            Unsent::Contact(id) => {
+                let url = code_of(&self.http, session, &id).await?;
+                return Ok(Upload {
+                    id,
+                    url,
+                    ..Upload::default()
+                });
+            }
             Unsent::Recording(address) => {
                 return self.upload_recording(delivery, address, session).await;
             }
@@ -748,6 +756,49 @@ impl Account {
             upload.url.clone_from(&upload.best);
         }
         Ok(upload)
+    }
+
+    /// What somebody else is to get of a message, or `None` if it cannot be passed on.
+    pub(crate) async fn to_pass_on(&self, local_id: i64) -> Result<Content, ErrorCode> {
+        let (_, _, row) = self.message(local_id).await?;
+        if row.recalled {
+            return Err(ErrorCode::Rejected);
+        }
+        let text = |body: String| Content {
+            body,
+            ..Content::default()
+        };
+        let Some(mut file) = row.attachment else {
+            let is_text = row.kind == MessageKind::Text && !row.body.trim().is_empty();
+            return is_text.then(|| text(row.body)).ok_or(ErrorCode::Rejected);
+        };
+        (file.album, file.album_place, file.album_count) = Default::default();
+        let is_served = file.url.starts_with("http");
+        match row.kind {
+            MessageKind::Link if row.body.contains(&file.url) => Ok(text(row.body)),
+            MessageKind::Link => Ok(text(
+                format!("{}\n{}", row.body, file.url).trim().to_owned(),
+            )),
+            MessageKind::File if file.checksum.is_empty() => Err(ErrorCode::Rejected),
+            MessageKind::Photo
+            | MessageKind::Video
+            | MessageKind::File
+            | MessageKind::Voice
+            | MessageKind::Sticker
+            | MessageKind::Contact
+                if is_served =>
+            {
+                // The words of a recording are only ours.
+                let words = row.kind != MessageKind::Voice;
+                Ok(Content {
+                    kind: row.kind,
+                    body: if words { row.body } else { String::new() },
+                    attachment: Some(file),
+                    ..Content::default()
+                })
+            }
+            _ => Err(ErrorCode::Rejected),
+        }
     }
 
     /// Asks what was said in a voice message and keeps it with the message.
@@ -823,6 +874,7 @@ impl Account {
             SendOutcome::Rejected(_) => (MessageState::Failed, None),
             SendOutcome::Uncertain => (MessageState::Uncertain, None),
         };
+        let upload = upload.filter(|_| content.kind != MessageKind::Contact);
         if let (MessageState::Sent, Some(upload), Some(file)) = (state, upload, &content.attachment)
         {
             // The file on this machine may go away, the one at the server stays.
@@ -834,6 +886,7 @@ impl Account {
                 } else {
                     String::new()
                 },
+                checksum: upload.checksum.clone(),
                 ..file.clone()
             };
             let _ = store.set_attachment(*local_id, served).await;
@@ -1099,11 +1152,17 @@ enum Unsent {
     File(PathBuf),
     /// Its address in [`Media`].
     Recording(String),
+    /// The id of someone whose code has to be fetched.
+    Contact(String),
 }
 
 fn unsent(content: &Content) -> Option<Unsent> {
     let address = &content.attachment.as_ref()?.url;
     let url = Url::parse(address).ok()?;
+    if content.kind == MessageKind::Contact {
+        let id = url.fragment()?.strip_prefix("uid=")?;
+        return Some(Unsent::Contact(id.to_owned()));
+    }
     match url.scheme() {
         "file" => url.to_file_path().ok().map(Unsent::File),
         RECORDING => Some(Unsent::Recording(address.clone())),

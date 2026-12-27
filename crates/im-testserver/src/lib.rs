@@ -591,7 +591,7 @@ impl Inner {
                 )
             }
             "/api/message/asyncfile/msg" => {
-                let params = json!({"fileSize": body["fileSize"], "fileExt": body["fileExt"]});
+                let params = json!({"fileSize": body["fileSize"], "fileExt": body["fileExt"], "checksum": body["checksum"]});
                 entry(
                     "share.file",
                     json!({"title": body["fileName"], "href": body["fileUrl"], "params": params.to_string()}),
@@ -603,6 +603,15 @@ impl Inner {
                 entry(
                     "chat.voice",
                     json!({"href": info["voiceUrl"], "params": params.to_string()}),
+                )
+            }
+            "/api/message/forward" if body["msgType"] == 6 => {
+                let info: Value = serde_json::from_str(body["msgInfo"].as_str()?).ok()?;
+                let known = &self.users[uid].friends;
+                let who = known.iter().find(|friend| info["contactUid"] == friend.0)?;
+                entry(
+                    "chat.recommended",
+                    json!({"action": "recommened.user", "title": who.1, "href": info["qrCodeUrl"], "params": who.0}),
                 )
             }
             "/api/message/undo" => {
@@ -940,6 +949,10 @@ async fn service(
                             .map(|n| json!({"id": pack * 100 + n, "cateId": pack, "type": 7}))
                             .collect::<Vec<_>>()
                     )
+                }
+                "/api/friend/mget-qr" => {
+                    let who = body["fids"][0].as_str().unwrap();
+                    json!({who: format!("https://qr.zdn.vn/{who}.jpg")})
                 }
                 "/api/message/sticker/search" => {
                     json!([{"sticker_id": 1105, "cate_id": 11, "type": 7}])

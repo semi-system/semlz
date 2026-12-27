@@ -32,6 +32,7 @@
     "msgId": "1000000000334"
   },
   "notes": [
-    "Pictures sent together share a `groupLayoutId`."
+    "Pictures sent together share a `groupLayoutId`.",
+    "To pass on a picture that is at the server, any number will do as `photoId`."
   ]
 }

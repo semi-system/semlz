@@ -309,6 +309,10 @@ public:
     void stopVoice();
     // Turns a voice message into text, which becomes its body.
     quint64 readVoice(const QString &account, qint64 localId);
+    // Sends what a message says to all of these conversations.
+    quint64 forward(const QString &account, qint64 localId, const QStringList &conversationKeys);
+    // The contact card of someone from the list of contacts.
+    quint64 sendContact(const QString &account, const QString &conversationKey, const QString &person);
     // Opens the microphone, of which there is one for all accounts.
     quint64 startRecording();
     // To be asked for several times a second meanwhile.

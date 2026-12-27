@@ -18,6 +18,7 @@ ListView {
     signal replyChosen(var localId)
     signal reactionChosen(var localId, string icon)
     signal copyChosen(var localId)
+    signal forwardChosen(var localId)
     signal recallChosen(var localId)
     signal hideChosen(var localId)
     signal linkChosen(string url)
@@ -140,6 +141,7 @@ ListView {
         required property real progress
         required property bool onServer
         required property bool answerable
+        required property bool forwardable
         required property int reached
         required property string styled
         readonly property bool hidden: recalled && !revealed
@@ -161,7 +163,7 @@ ListView {
             // Of an album, only the picture that was pointed at.
             const target = part ?? localId;
             menu.message = {
-                localId: target, row: localId, outgoing: outgoing, onServer: onServer, answerable: answerable, recalled: recalled,
+                localId: target, row: localId, outgoing: outgoing, onServer: onServer, answerable: answerable, forwardable: forwardable, recalled: recalled,
                 sending: messageState === MessageList.Sending, words: body !== "" && !hidden && supported,
                 mine: reactions.filter(reaction => reaction.mine).map(reaction => reaction.icon)
             };
@@ -500,6 +502,7 @@ ListView {
             onReplyChosen: list.replyChosen(menu.message.localId)
             onReactionChosen: icon => list.reactionChosen(menu.message.localId, icon)
             onCopyChosen: list.copyChosen(menu.message.localId)
+            onForwardChosen: list.forwardChosen(menu.message.localId)
             onRecallChosen: list.recallChosen(menu.message.localId)
             onHideChosen: list.hideChosen(menu.message.localId)
         }
