@@ -14,7 +14,7 @@ use im_media::{Frame, LocalFile, Picture};
 use im_model::{
     AccountId, Attachment, BoardItem, Contact, Content, ConversationId, ConversationKind,
     ConversationSummary, ErrorCode, FriendRequests, GroupInfo, Label, MessageKind, MessageRow,
-    Person, Poll, PollRules, QuickMessage, Reminder, Repeat, StickerId, StickerPack,
+    Person, Pin, Poll, PollRules, QuickMessage, Reminder, Repeat, StickerId, StickerPack,
 };
 use im_transport::AuthorizedSession;
 use im_update::Release;
@@ -110,6 +110,9 @@ pub(crate) enum Fetched {
     Size(u64),
     Settings(AccountSettings),
     Reminders(Vec<Reminder>),
+    Pins(Vec<Pin>),
+    /// Where a message is that something points to.
+    Place(i64),
     Quick(Vec<QuickMessage>),
     Board(Vec<BoardItem>),
     Poll(Box<Poll>),
@@ -172,6 +175,13 @@ pub(crate) enum Reminding {
     Look,
     Create(String, i64, Repeat),
     Remove(String),
+}
+
+pub(crate) enum Pinning {
+    Look,
+    /// The local id of a message, and what is to be read above the conversation.
+    Pin(i64, String),
+    Release(String),
 }
 
 impl Live {
@@ -516,6 +526,21 @@ impl Live {
         });
     }
 
+    pub(crate) fn load_blocked(&self, request: RequestId, account: &AccountId) {
+        self.start_job(request, account, async |_, account| {
+            let session = account.session()?;
+            let mut blocked = im_contacts::blocked(&account.http, &session).await?;
+            // The list knows the names we gave them.
+            let known = account.contacts();
+            for person in &mut blocked {
+                if let Some(ours) = known.iter().find(|contact| contact.id == person.id) {
+                    person.name.clone_from(&ours.name);
+                }
+            }
+            Ok(Fetched::Members(blocked))
+        });
+    }
+
     pub(crate) fn befriend(
         &self,
         request: RequestId,
@@ -838,6 +863,49 @@ impl Live {
             }
             let reminders = im_chat::reminders(http, &session, &of).await?;
             Ok(Fetched::Reminders(reminders))
+        });
+    }
+
+    /// Does something about them first, and ends with those that there are then.
+    pub(crate) fn pins(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        of: &ConversationId,
+        first: Pinning,
+    ) {
+        let of = of.clone();
+        self.start_job(request, account, async move |_, account| {
+            let (http, session) = (&account.http, account.session()?);
+            match first {
+                Pinning::Look => {}
+                Pinning::Pin(local_id, words) => {
+                    let message = account.quote(&of, local_id).await;
+                    let mut message = message.ok_or(ErrorCode::NotFound)?;
+                    message.text = words;
+                    im_chat::pin(http, &session, &of, &message).await?;
+                }
+                Pinning::Release(id) => im_chat::unpin(http, &session, &of, &id).await?,
+            }
+            let pins = im_chat::pins(http, &session, &of).await?;
+            Ok(Fetched::Pins(pins))
+        });
+    }
+
+    pub(crate) fn find_original(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        of: &ConversationId,
+        server_id: &str,
+        client_id: &str,
+    ) {
+        let (of, ids) = (of.clone(), (server_id.to_owned(), client_id.to_owned()));
+        self.start_job(request, account, async move |_, account| {
+            let store = account.store().ok_or(ErrorCode::Unavailable)?;
+            let found = store.original(&of, &ids.0, &ids.1).await;
+            let found = found.map_err(|_| ErrorCode::Internal)?;
+            Ok(Fetched::Place(found.ok_or(ErrorCode::NotFound)?))
         });
     }
 

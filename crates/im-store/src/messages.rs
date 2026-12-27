@@ -660,6 +660,27 @@ pub(crate) fn by_server_id(
     Ok(found.optional()?)
 }
 
+/// Where an answer or a pin points to. Either number may be empty.
+pub(crate) fn original(
+    db: &Connection,
+    id: &ConversationId,
+    server_id: &str,
+    client_id: &str,
+) -> Result<Option<i64>, StoreError> {
+    let Some(conversation) = find(db, id)? else {
+        return Ok(None);
+    };
+    let mut query = db.prepare_cached(
+        "SELECT id FROM messages WHERE conversation = ?1 AND server_id = ?2
+         UNION ALL SELECT id FROM messages WHERE conversation = ?1 AND client_id = ?3 LIMIT 1",
+    )?;
+    let client_id = client_id.parse::<i64>().ok().filter(|id| *id != 0);
+    let found = query.query_row(params![conversation, server_id, client_id], |row| {
+        row.get(0)
+    });
+    Ok(found.optional()?)
+}
+
 pub(crate) fn latest_incoming(
     db: &Connection,
     id: &ConversationId,

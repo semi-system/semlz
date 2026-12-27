@@ -34,11 +34,12 @@ Item {
         anchors { top: search.bottom; topMargin: 6 }
         x: 20
         height: 34
-        spacing: 18
+        spacing: 16
 
         Repeater {
             model: [{ part: "friends", text: Words.of("people.title") }, { part: "groups", text: Words.of("people.groups") },
-                    { part: "requests", text: Words.of("people.requests"), count: page.finder.received.length }]
+                    { part: "requests", text: Words.of("people.requests"), count: page.finder.received.length },
+                    { part: "blocked", text: Words.of("people.blocked") }]
 
             TabButton {
                 id: tab
@@ -101,10 +102,18 @@ Item {
             onPersonChosen: id => page.personChosen(id)
         }
     }
+    Loader {
+        anchors { left: parent.left; right: parent.right; top: byPhone.bottom; topMargin: 4; bottom: parent.bottom }
+        active: page.part === "blocked"
+        sourceComponent: BlockedList {
+            people: page.finder
+            onPersonChosen: id => page.personChosen(id)
+        }
+    }
     ListView {
         id: list
         objectName: "contacts"
-        visible: page.part !== "requests"
+        visible: ["friends", "groups"].includes(page.part)
         anchors { left: parent.left; right: parent.right; top: newGroup.bottom; topMargin: 4; bottom: parent.bottom }
         model: page.contacts
         clip: true

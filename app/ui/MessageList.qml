@@ -20,6 +20,8 @@ ListView {
     signal replyChosen(var localId)
     signal reactionChosen(var localId, string icon)
     signal copyChosen(var localId)
+    signal pinChosen(var localId)
+    signal quoteChosen(var localId)
     signal forwardChosen(var localId)
     signal recallChosen(var localId)
     signal hideChosen(var localId)
@@ -245,7 +247,11 @@ ListView {
                 y: 9
                 height: active ? 44 : 0
                 sourceComponent: Item {
+                    objectName: "quote"
                     implicitWidth: Math.min(bubble.room, 12 + Math.max(quoteName.implicitWidth, quoteText.implicitWidth))
+
+                    HoverHandler { cursorShape: Qt.PointingHandCursor }
+                    TapHandler { onTapped: list.quoteChosen(row.localId) }
 
                     Rectangle {
                         width: 3
@@ -377,6 +383,7 @@ ListView {
             }
             Text {
                 id: bodyText
+                objectName: "words"
                 visible: text !== ""
                 x: 14
                 y: 9 + quote.height + (picture.active ? picture.height + 8 : 0)
@@ -384,7 +391,7 @@ ListView {
                 text: row.styled || row.body
                 textFormat: row.styled ? Text.StyledText : Text.PlainText
                 linkColor: Theme.accent
-                onLinkActivated: url => list.linkChosen(url)
+                onLinkActivated: url => url.startsWith("person:") ? list.senderChosen(url.slice(7)) : list.linkChosen(url)
                 wrapMode: Text.Wrap
                 color: row.supported && !row.hidden ? Theme.text : Theme.dim
                 font { pixelSize: Preferences.textSize; italic: !row.supported || row.hidden }
@@ -526,6 +533,7 @@ ListView {
             onReplyChosen: list.replyChosen(menu.message.localId)
             onReactionChosen: icon => list.reactionChosen(menu.message.localId, icon)
             onCopyChosen: list.copyChosen(menu.message.localId)
+            onPinChosen: list.pinChosen(menu.message.localId)
             onForwardChosen: list.forwardChosen(menu.message.localId)
             onRecallChosen: list.recallChosen(menu.message.localId)
             onHideChosen: list.hideChosen(menu.message.localId)

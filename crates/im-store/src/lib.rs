@@ -265,6 +265,19 @@ impl Store {
             .await
     }
 
+    /// The local id of the message that an answer or a pin names. Either number may be empty.
+    pub async fn original(
+        &self,
+        conversation: &ConversationId,
+        server_id: &str,
+        client_id: &str,
+    ) -> Result<Option<i64>, StoreError> {
+        let conversation = conversation.clone();
+        let (server_id, client_id) = (server_id.to_owned(), client_id.to_owned());
+        self.read(move |db| messages::original(db, &conversation, &server_id, &client_id))
+            .await
+    }
+
     pub async fn set_attachment(
         &self,
         local_id: i64,

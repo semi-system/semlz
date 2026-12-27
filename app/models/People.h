@@ -18,6 +18,9 @@ class People : public QObject
     // The same for requests by others and by us.
     Q_PROPERTY(QVariantList received READ received NOTIFY requestsChanged)
     Q_PROPERTY(QVariantList sent READ sent NOTIFY requestsChanged)
+    // Friends whose messages we refuse: `id`, `name` and `avatar`. Known once `loadBlocked` has brought them.
+    Q_PROPERTY(QVariantList blocked READ blocked NOTIFY blockedChanged)
+    Q_PROPERTY(bool blockedKnown READ blockedKnown NOTIFY blockedChanged)
     // Something is being asked of the server.
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
 
@@ -33,6 +36,8 @@ public:
     bool loading() const { return m_looking != 0; }
     QVariantList received() const { return m_received; }
     QVariantList sent() const { return m_sent; }
+    QVariantList blocked() const { return m_blocked; }
+    bool blockedKnown() const { return m_blockedKnown; }
     bool busy() const { return !m_deeds.isEmpty(); }
 
     // Whether this could be a whole phone number. Only then it is worth a question.
@@ -42,6 +47,7 @@ public:
     Q_INVOKABLE void find(const QString &phone);
     Q_INVOKABLE void show(const QString &id);
     Q_INVOKABLE void close();
+    Q_INVOKABLE void loadBlocked();
     // Sends the card of someone to these conversations.
     Q_INVOKABLE void share(const QString &id, const QStringList &conversationKeys);
     // `words` go with Ask, and are the name for Rename.
@@ -51,6 +57,7 @@ signals:
     void messagesChanged();
     void personChanged();
     void requestsChanged();
+    void blockedChanged();
     void busyChanged();
     void nobodyFound();
     void lookingFailed();
@@ -73,6 +80,9 @@ private:
     QVariantList m_sent;
     quint64 m_looking = 0;
     quint64 m_requests = 0;
+    QVariantList m_blocked;
+    quint64 m_blockedRequest = 0;
+    bool m_blockedKnown = false;
     bool m_known = false;
     QSet<quint64> m_cards;
     QHash<quint64, QPair<Deed, QString>> m_deeds;

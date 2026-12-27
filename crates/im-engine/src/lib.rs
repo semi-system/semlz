@@ -35,13 +35,13 @@ pub use im_codec::{Film, FilmPicture, FilmState, Output, PlayerState, RecorderSt
 pub use im_contacts::{FriendAct, GroupAct, LabelChange, OwnChange};
 pub use im_media::{Frame, Picture};
 pub use im_model::{
-    BoardItem, FriendRequest, FriendRequests, GroupInfo, GroupSetting, Member, Note, Person, Poll,
-    PollOption, PollRules, Reminder, Repeat, Role,
+    BoardItem, FriendRequest, FriendRequests, GroupInfo, GroupSetting, Member, Note, Person, Pin,
+    Poll, PollOption, PollRules, Reminder, Repeat, Role,
 };
 pub use im_store::Shared;
 pub use im_update::{Release, Updates};
 pub use live::BoardAct;
-use live::{Fetched, Knock, Live, Method, Quick, Reminding};
+use live::{Fetched, Knock, Live, Method, Pinning, Quick, Reminding};
 pub use logbook::keep_log;
 pub use stickers::StickerChoice;
 
@@ -482,6 +482,12 @@ impl Engine {
         }
     }
 
+    /// Friends whose messages we have refused. The service does not tell of others. Collect them with
+    /// [`Self::take_members`].
+    pub fn load_blocked(&self, account: &AccountId) -> RequestId {
+        self.command(|live, request| live.load_blocked(request, account))
+    }
+
     /// Asks someone to become a friend, answers their request, and so on.
     pub fn befriend(&self, account: &AccountId, person: &str, act: FriendAct) -> RequestId {
         self.command(|live, request| live.befriend(request, account, person, act))
@@ -690,6 +696,58 @@ impl Engine {
     pub fn take_reminders(&self, request: RequestId) -> Option<Vec<Reminder>> {
         match self.live()?.take_result(request)? {
             Fetched::Reminders(reminders) => Some(reminders),
+            _ => None,
+        }
+    }
+
+    /// Messages that everyone in the conversation keeps in sight. Collect them with
+    /// [`Self::take_pins`]. `Change::Reminders` tells when it is time to ask again.
+    pub fn load_pins(&self, account: &AccountId, of: &ConversationId) -> RequestId {
+        self.command(|live, request| live.pins(request, account, of, Pinning::Look))
+    }
+
+    /// `words` are read above the conversation. Collect the new list with [`Self::take_pins`].
+    pub fn pin_message(
+        &self,
+        account: &AccountId,
+        of: &ConversationId,
+        local_id: i64,
+        words: &str,
+    ) -> RequestId {
+        let what = Pinning::Pin(local_id, words.into());
+        self.command(|live, request| live.pins(request, account, of, what))
+    }
+
+    /// `pin` is the id of the pin. Collect the new list with [`Self::take_pins`].
+    pub fn release_pin(&self, account: &AccountId, of: &ConversationId, pin: &str) -> RequestId {
+        let what = Pinning::Release(pin.into());
+        self.command(|live, request| live.pins(request, account, of, what))
+    }
+
+    pub fn take_pins(&self, request: RequestId) -> Option<Vec<Pin>> {
+        match self.live()?.take_result(request)? {
+            Fetched::Pins(pins) => Some(pins),
+            _ => None,
+        }
+    }
+
+    /// Where the message is that an answer or a pin points to, by the numbers that these name.
+    /// Collect its local id with [`Self::take_place`].
+    pub fn find_original(
+        &self,
+        account: &AccountId,
+        of: &ConversationId,
+        server_id: &str,
+        client_id: &str,
+    ) -> RequestId {
+        self.command(|live, request| {
+            live.find_original(request, account, of, server_id, client_id);
+        })
+    }
+
+    pub fn take_place(&self, request: RequestId) -> Option<i64> {
+        match self.live()?.take_result(request)? {
+            Fetched::Place(local_id) => Some(local_id),
             _ => None,
         }
     }

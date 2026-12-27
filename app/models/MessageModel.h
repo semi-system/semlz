@@ -45,7 +45,7 @@ public:
     // The same order as MessageKind.
     enum Kind { Text, Unsupported, Photo, Sticker, File, Voice, Video, Gif, Link, Notice, Contact, Location, Reminder, BankCard, Drawn, Poll };
     Q_ENUM(Kind)
-    enum Action { Reacting, Recalling, Hiding, Saving, SendingFiles, Forwarding, SendingContact };
+    enum Action { Reacting, Recalling, Hiding, Saving, SendingFiles, Forwarding, SendingContact, Finding };
     Q_ENUM(Action)
 
     explicit MessageModel(CoreClient *core = nullptr, QObject *parent = nullptr);
@@ -118,6 +118,9 @@ public:
     Q_INVOKABLE void loadNewer();
     // Opens a conversation at one of its messages.
     Q_INVOKABLE void openAt(const QString &key, qint64 localId);
+    // Goes to what this message answers, or to what is pinned.
+    Q_INVOKABLE void openQuoted(qint64 localId);
+    void openOriginal(const Quote &quote);
     QString recalledStyle() const { return m_recalledStyle; }
     void setRecalledStyle(const QString &style);
     QString pictureSpace() const { return m_pictureSpace; }
@@ -181,8 +184,8 @@ private:
         bool newDay = true;
         bool operator==(const Place &) const = default;
     };
-    Place placeOf(qsizetype row) const;
-    void announcePlaces();
+    static QHash<qint64, Place> placesIn(const QList<Shown> &newestFirst);
+    Place placeOf(const MessageRow &row) const { return m_places.value(row.localId); }
     void setLoading(quint64 request);
 
     QPointer<CoreClient> m_core;
@@ -197,6 +200,7 @@ private:
     };
     QHash<quint64, Sending> m_sending;
     QHash<quint64, Action> m_actions;
+    QString m_soughtIn; // the conversation in which an original is looked for
     // Those that were asked for, by address. Empty ones could not be read.
     QHash<QString, QVariantMap> m_bankCards;
     QHash<quint64, QString> m_bankCardRequests;

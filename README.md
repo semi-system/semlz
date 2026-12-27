@@ -18,7 +18,7 @@ The project is under development, and nothing has been released yet.
 - Seeing what a recalled message said, if it had reached this computer
 - Friends and groups: finding, asking, approving, roles, settings and links; polls and notes
 - Older messages from the phone, after someone agrees there
-- Search that ignores accents, pins, labels, silenced conversations
+- Search that ignores accents; labels, pinned and silenced conversations; messages pinned for everyone
 - Staying in the system tray; light and dark
 
 Not yet: calls, end-to-end encrypted conversations.

@@ -128,6 +128,8 @@ struct User {
     asked: usize,
     /// As in `contract/http/group_board/board.oneone.list.json`.
     reminders: Vec<Value>,
+    /// With the group or the person they are for, as in `contract/http/friend_board`.
+    in_sight: Vec<(String, Value)>,
     cut_after_first_page: bool,
     /// Everything kept for a client that reads its queue.
     queue: Vec<Value>,
@@ -409,6 +411,17 @@ impl TestServer {
         remind(user, "/api/board/oneone/create", &body).unwrap();
         let content = json!({"act_type": "oneone", "act": "create_reminder11", "data": null});
         user.tell(601, &json!({"controls": [{"content": content}]}));
+    }
+
+    /// Someone in the group pins a message with this number.
+    pub fn pin_elsewhere(&self, uid: &str, group: &str, message: &str, title: &str) {
+        let mut state = self.shared.lock();
+        let user = state.users.get_mut(uid).unwrap();
+        let about = json!({"global_msg_id": message, "client_msg_id": "1", "msg_type": 1,
+            "senderUid": uid, "senderName": "", "title": title});
+        let body = json!({"grid": group, "type": 2, "params": about.to_string()});
+        keep_in_sight(user, "1000009", "/api/board/topic/createv2", &body).unwrap();
+        tell_of_group(user, group, "new_pin_topic");
     }
 
     /// What the service makes out in every recording from now on, or that it cannot.
@@ -955,6 +968,50 @@ fn remind(user: &mut User, path: &str, body: &Value) -> Option<Value> {
         }
         _ => return None,
     })
+}
+
+/// Pinned messages. A conversation has room for three.
+fn keep_in_sight(user: &mut User, uid: &str, path: &str, body: &Value) -> Option<Value> {
+    let direct = path.starts_with("/api/friendboard/");
+    let topic = if direct { &body["topic"] } else { body };
+    let (list, version) = if direct {
+        ("data", "version")
+    } else {
+        ("items", "boardVersion")
+    };
+    let of = ["conversationId", "groupId", "grid"];
+    let of = of.iter().find_map(|name| body[*name].as_str())?.to_owned();
+    let known = user.in_sight.iter().filter(|(place, _)| *place == of);
+    let state = user.in_sight.len();
+    match path {
+        "/api/friendboard/list" | "/api/board/pin/list" => {
+            let known: Vec<_> = known.map(|(_, pin)| pin).collect();
+            if known.is_empty() && !direct {
+                return Some(json!({"error_code": 265}));
+            }
+            return Some(json!({"error_code": 0, "data": {list: known, version: state}}));
+        }
+        "/api/friendboard/create" | "/api/board/topic/createv2" if topic["type"] == 2 => {
+            if user.refuse.is_some() || known.count() == 3 {
+                return Some(json!({"error_code": 1}));
+            }
+            let id = (800_001 + state).to_string();
+            let pin = json!({"id": id, "type": 2, "creatorId": uid, "params": topic["params"]});
+            user.in_sight.insert(0, (of, pin));
+        }
+        "/api/friendboard/multi_unpin" | "/api/board/multi_unpin" => {
+            // The change has to be made to the list as it is.
+            if user.refuse.is_some() || body[version] != state {
+                return Some(json!({"error_code": 183}));
+            }
+            let gone = body["topics"].as_array()?;
+            let gone = |pin: &Value| gone.iter().any(|topic| topic["topicId"] == pin["id"]);
+            user.in_sight
+                .retain(|(place, pin)| *place != of || !gone(pin));
+        }
+        _ => return None,
+    }
+    Some(json!({"error_code": 0, "data": {}}))
 }
 
 /// Prepared texts. There is room for two.
@@ -1554,6 +1611,7 @@ async fn service(
         let arranged = arrange(state.users.get_mut(&uid).unwrap(), &path, &body);
         let user = state.users.get_mut(&uid).unwrap();
         let reminded = listen(user, &path, &body)
+            .or_else(|| keep_in_sight(user, &uid, &path, &body))
             .or_else(|| remind(user, &path, &body))
             .or_else(|| prepare(user, &path, &body))
             .or_else(|| acquaint(user, &path, &body))
@@ -1573,7 +1631,8 @@ async fn service(
                     let friends = user.friends.iter();
                     json!(
                         friends
-                            .map(|(uid, name)| json!({"userId": uid, "displayName": name, "avatar": user.avatar}))
+                            .map(|(uid, name)| json!({"userId": uid, "displayName": name, "avatar": user.avatar,
+                                "isBlocked": i32::from(user.blocked.contains(uid))}))
                             .collect::<Vec<_>>()
                     )
                 }

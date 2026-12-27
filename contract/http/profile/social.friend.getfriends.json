@@ -92,5 +92,8 @@
       "username": "<text 12>",
       "zaloName": "<text 4>"
     }
+  ],
+  "notes": [
+    "`isBlocked` is 1 for friends whose messages we refuse. Nothing is known that lists strangers we have blocked. The 1 was not seen live."
   ]
 }

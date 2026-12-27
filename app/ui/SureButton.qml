@@ -5,6 +5,8 @@ Item {
     id: sure
 
     property string text
+    property string drawing: "trash"
+    property string sureText: Words.of("app.delete")
     property bool asking
     signal confirmed()
 
@@ -16,7 +18,7 @@ Item {
         visible: !sure.asking
         anchors.centerIn: parent
         enabled: sure.enabled
-        drawing: "trash"
+        drawing: sure.drawing
         text: sure.text
         onClicked: {
             sure.asking = true;
@@ -30,7 +32,7 @@ Item {
         anchors.centerIn: parent
         implicitHeight: 34
         kind: "danger"
-        text: Words.of("app.delete")
+        text: sure.sureText
         onClicked: {
             sure.asking = false;
             sure.confirmed();

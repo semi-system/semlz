@@ -120,6 +120,7 @@ QString styledText(const QString &text, const QList<Mention> &mentions, const QL
 {
     QList<Look> looks = looksOf(styles, text.size());
     qsizetype named = 0;
+    QList<WebLink> names;
     for (const Mention &mention : mentions) {
         const qsizetype end = qsizetype(mention.start) + mention.length;
         // They come sorted. Whatever overlaps or lies outside is not what was meant.
@@ -127,10 +128,18 @@ QString styledText(const QString &text, const QList<Mention> &mentions, const QL
             continue;
         for (qsizetype at = mention.start; at < end; ++at)
             looks[at].flags |= Look::Bold;
+        if (!mention.userId.isEmpty() && mention.length)
+            names.append({mention.start, mention.length, u"person:"_s + mention.userId});
         named = end;
     }
     const QHash<qsizetype, QString> marks = marksOf(text, styles);
-    const QList<WebLink> links = linksIn(text);
+    QList<WebLink> links = linksIn(text);
+    // An address inside of a name is none.
+    links.removeIf([&](const WebLink &link) {
+        return std::ranges::any_of(names, [&](const WebLink &name) { return link.start < name.start + name.length && name.start < link.start + link.length; });
+    });
+    links += names;
+    std::ranges::sort(links, {}, &WebLink::start);
     if (links.isEmpty() && marks.isEmpty() && std::ranges::all_of(looks, &Look::isPlain))
         return {};
     QString result;

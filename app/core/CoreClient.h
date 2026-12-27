@@ -250,12 +250,23 @@ struct Attachment
 
 struct Quote
 {
-    QString id; // empty if nothing is quoted
+    // Either may be empty. Both are if nothing is quoted.
+    QString serverId;
+    QString clientId;
     MessageKind kind = MessageKind::Text;
     QString senderName;
     QString text;
 
+    bool isAny() const { return !serverId.isEmpty() || !clientId.isEmpty(); }
     bool operator==(const Quote &) const = default;
+};
+
+struct PinRow
+{
+    QString id;
+    Quote message;
+
+    bool operator==(const PinRow &) const = default;
 };
 
 struct Reaction
@@ -473,6 +484,8 @@ public:
     quint64 changeMyPicture(const QString &account, const QByteArray &jpeg, int side);
     Person takePerson(quint64 request);
     // Those that we got, then those that we sent.
+    // Friends whose messages we have refused. Collected with `takeMembers`.
+    quint64 loadBlocked(const QString &account);
     quint64 loadFriendRequests(const QString &account);
     QList<Person> takeFriendRequests(quint64 request);
     // The same as in the engine. `words` go with Ask, and are the name for Rename, where none takes it away.
@@ -555,6 +568,14 @@ public:
     quint64 createReminder(const QString &account, const QString &conversationKey, const QString &title, qint64 start, int repeat);
     quint64 removeReminder(const QString &account, const QString &conversationKey, const QString &id);
     QList<ReminderRow> takeReminders(quint64 request);
+    // Messages that everyone in the conversation keeps in sight. All three end with a new list.
+    quint64 loadPins(const QString &account, const QString &conversationKey);
+    quint64 pinMessage(const QString &account, const QString &conversationKey, qint64 localId, const QString &words);
+    quint64 releasePin(const QString &account, const QString &conversationKey, const QString &id);
+    QList<PinRow> takePins(quint64 request);
+    // Where the message is that is quoted or pinned.
+    quint64 findOriginal(const QString &account, const QString &conversationKey, const Quote &quote);
+    qint64 takePlace(quint64 request);
     // The bank card at the address of a message. Works once.
     quint64 loadBankCard(const QString &account, const QString &url);
     BankCard takeBankCard(quint64 request);
@@ -596,7 +617,7 @@ signals:
     void contactsChanged(const QString &account);
     void messagesChanged(const QString &account, const QString &conversationKey);
     void typing(const QString &account, const QString &conversationKey);
-    // Somewhere there is a reminder more or less, or a poll or a note has changed.
+    // Somewhere there is a reminder or a pinned message more or less, or a poll or a note has changed.
     void remindersChanged(const QString &account);
     void progressed(quint64 request);
     // Files on their way out have moved on.

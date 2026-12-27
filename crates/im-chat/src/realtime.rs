@@ -376,7 +376,9 @@ impl Link {
         }
         if controls(data).any(|content| {
             let what = content["act"].as_str().unwrap_or_default();
-            what.contains("reminder") || content["act_type"] == "group_board"
+            what.contains("reminder")
+                || what.contains("pin_topic")
+                || content["act_type"] == "group_board"
         }) || tells_of_polls(data)
         {
             let _ = self.events.send(RealtimeEvent::Reminders).await;

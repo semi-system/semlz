@@ -104,8 +104,16 @@ fn a_friend_is_renamed_blocked_and_removed() {
 
     act(FriendAct::Block);
     assert!(person(&world, account, ANH).is_blocked);
+    let blocked = || {
+        let request = world.engine().load_blocked(&account);
+        world.answer(request).unwrap();
+        let people = world.engine().take_members(request).unwrap();
+        people.into_iter().map(|one| one.name).collect::<Vec<_>>()
+    };
+    assert_eq!(blocked(), ["Đỗ Ngọc Ánh"]);
     act(FriendAct::Unblock);
     assert!(!person(&world, account, ANH).is_blocked);
+    assert!(blocked().is_empty());
 
     act(FriendAct::Remove);
     assert!(!names(&world, account).contains(&"Đỗ Ngọc Ánh".into()));

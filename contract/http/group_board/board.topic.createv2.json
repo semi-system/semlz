@@ -1,5 +1,5 @@
 {
-  "what": "Writes a note for a group, or a reminder",
+  "what": "Writes a note for a group, or a reminder, or pins a message",
   "seen": "2026-12-27",
   "request": {
     "method": "POST",
@@ -34,6 +34,7 @@
     "type": 0
   },
   "notes": [
-    "A note has the `startTime` -1. The `title` is inside `params`, which is JSON as text."
+    "A note has the `startTime` -1. The `title` is inside `params`, which is JSON as text.",
+    "With `type` 2 and `pinAct` 1 it pins a message. `params` is then as in [friendboard.create](../friend_board/friendboard.create.json)."
   ]
 }

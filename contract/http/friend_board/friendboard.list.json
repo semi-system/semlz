@@ -1,0 +1,36 @@
+{
+  "what": "Pinned messages of two people, or of one's own notes",
+  "seen": "2026-12-27",
+  "request": {
+    "method": "GET",
+    "params": {
+      "conversationId": "1000000000000000012",
+      "imei": "<text 69>",
+      "version": 0
+    },
+    "path": "/api/friendboard/list",
+    "service": "friend_board"
+  },
+  "response": {
+    "data": [
+      {
+        "color": -10000068,
+        "createTime": 1700000000071,
+        "creatorId": "100000000000000067",
+        "duration": -1,
+        "editTime": 1700000000071,
+        "editorId": "100000000000000067",
+        "emoji": "",
+        "id": "1000000072",
+        "params": "{\"client_msg_id\":\"1700000000069\",\"global_msg_id\":\"1000000000070\",\"msg_type\":1,\"senderName\":\"\",\"senderUid\":\"100000000000000067\",\"title\":\"<text 5>\"}",
+        "repeat": 0,
+        "startTime": -1,
+        "type": 2
+      }
+    ],
+    "version": 1700000000073
+  },
+  "notes": [
+    "`data` is empty if there are none."
+  ]
+}

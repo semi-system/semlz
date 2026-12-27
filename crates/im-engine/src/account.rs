@@ -1278,6 +1278,16 @@ impl Account {
     }
 
     /// Reacts with an icon, or takes back all reactions if it is empty.
+    /// How a pin names one of the messages in this conversation.
+    pub(crate) async fn quote(&self, of: &ConversationId, local_id: i64) -> Option<Quote> {
+        let (store, session) = (self.store()?, self.session().ok()?);
+        let me = Me {
+            uid: session.remote_uid.clone(),
+            name: session.display_name.clone(),
+        };
+        quote(&store, of, local_id, &me).await
+    }
+
     pub(crate) async fn react(&self, local_id: i64, icon: String) -> Result<(), ErrorCode> {
         let session = self.session()?;
         let (store, conversation, row) = self.message(local_id).await?;
