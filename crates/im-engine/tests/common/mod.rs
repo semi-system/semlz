@@ -122,10 +122,15 @@ impl World {
                 .into_iter()
                 .find(|a| a.display_name == name && a.status == AccountStatus::Online)
         };
-        wait("the account to be online", || find().is_some());
+        // It may be connecting again by the time somebody looks a second time.
+        let mut found = None;
+        wait("the account to be online", || {
+            found = found.take().or_else(find);
+            found.is_some()
+        });
         // What is pushed from here on is news and not part of the first look at the queue.
         wait("the queue to be read", || self.server.queue_reads(uid) > 0);
-        let id = find().unwrap().id;
+        let id = found.unwrap().id;
         assert!(before.len() <= self.engine().account_infos().len());
         id
     }
