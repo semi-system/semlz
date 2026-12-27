@@ -60,9 +60,9 @@ def add_system(package, find):
     folder = package / "system"
     folder.mkdir(exist_ok=True)
     while names := {entry.split(",")[0] for entry in missing(package)}:
-        for name in sorted(names):
-            source = find(name)
-            if not source:
-                raise FileNotFoundError(f"{name} is needed, but this computer does not have it")
+        sources = {name: find(name) for name in sorted(names)}
+        if absent := [name for name, source in sources.items() if not source]:
+            raise FileNotFoundError(f"This computer lacks what the package has to take along: {', '.join(absent)}")
+        for name, source in sources.items():
             (folder / name).write_bytes(Path(source).read_bytes())
             (folder / name).chmod(0o755)
