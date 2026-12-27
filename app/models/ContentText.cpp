@@ -44,6 +44,8 @@ QString contentText(MessageKind kind, const QString &body)
         return words(u"content.reminder"_s, {{u"title"_s, body}});
     case MessageKind::BankCard:
         return words(u"content.bankAccount"_s);
+    case MessageKind::Poll:
+        return words(u"content.poll"_s, {{u"question"_s, body}});
     case MessageKind::Unsupported:
         return words(body == u"end-to-end" ? u"content.endToEnd"_s : u"content.unsupported"_s);
     case MessageKind::Text:

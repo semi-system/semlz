@@ -628,12 +628,17 @@ async fn our_messages_know_how_far_they_got() {
         .unwrap();
     assert!(again.is_empty());
     assert_eq!(
-        f.store.latest_incoming(&a).await.unwrap().unwrap().body,
+        f.store
+            .latest_incoming(&a, None)
+            .await
+            .unwrap()
+            .unwrap()
+            .body,
         "y"
     );
     assert!(
         f.store
-            .latest_incoming(&direct("8"))
+            .latest_incoming(&direct("8"), None)
             .await
             .unwrap()
             .is_none()
@@ -808,12 +813,12 @@ async fn a_mark_stays_until_the_conversation_is_opened() {
         .apply(vec![message(&a, "1", 1, "a")], None)
         .await
         .unwrap();
-    f.store.mark_read(&a).await.unwrap();
+    f.store.mark_read(&a, None).await.unwrap();
     let marks = Some(vec![a.clone()]);
     f.store.arrange(None, None, None, marks).await.unwrap();
     let summary = f.store.conversations().await.unwrap().remove(0);
     assert_eq!((summary.marked, summary.unread), (true, 0));
-    f.store.mark_read(&a).await.unwrap();
+    f.store.mark_read(&a, None).await.unwrap();
     assert!(!f.store.conversations().await.unwrap()[0].marked);
 }
 

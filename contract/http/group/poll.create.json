@@ -1,0 +1,55 @@
+{
+  "what": "Asks a group a question",
+  "seen": "2026-12-27",
+  "request": {
+    "method": "POST",
+    "params": {
+      "allow_add_new_option": true,
+      "allow_multi_choices": false,
+      "expired_time": 0,
+      "group_id": "1000000000000000068",
+      "imei": "<text 69>",
+      "is_anonymous": false,
+      "is_hide_vote_preview": false,
+      "options": [
+        "<text 3>",
+        "<text 3>"
+      ],
+      "pinAct": false,
+      "poll_type": 0,
+      "question": "<text 19>",
+      "src": 1
+    },
+    "path": "/api/poll/create",
+    "service": "group"
+  },
+  "response": {
+    "allow_add_new_option": true,
+    "allow_multi_choices": false,
+    "closed": false,
+    "created_time": 1700000000069,
+    "creator": "100000000000000067",
+    "expired_time": 0,
+    "is_anonymous": false,
+    "is_hide_vote_preview": false,
+    "joined": false,
+    "num_vote": 0,
+    "options": [
+      {
+        "content": "<text 3>",
+        "option_id": 1000000070,
+        "voted": false,
+        "voters": [],
+        "votes": 0
+      }
+    ],
+    "poll_id": 1000000072,
+    "poll_type": 0,
+    "question": "<text 19>",
+    "updated_time": 1700000000069
+  },
+  "notes": [
+    "The group gets it as a message of the type `group.poll`.",
+    "`expired_time` is in ms, or 0."
+  ]
+}

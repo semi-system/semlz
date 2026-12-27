@@ -8,9 +8,10 @@ projects. When the server behaves differently, correct the document first and th
 | [envelope.md](envelope.md) | Sealing parameters, signatures, answers, error codes |
 | [login.md](login.md) | Signing in with a QR code or a password, session details, list of servers |
 | [realtime.md](realtime.md) | WebSocket: frames, keys, queues, heartbeat |
-| [conversations.md](conversations.md) | Friends, groups, latest messages, group history |
+| [conversations.md](conversations.md) | Friends, groups, latest messages |
 | [messages.md](messages.md) | Sending text, fields of incoming messages, duplicates, recalling, replying, reactions |
 | [media.md](media.md) | Kinds of messages, pictures, files, stickers |
+| [transfer.md](transfer.md) | Older messages, from the phone; not implemented yet |
 
 The exact form of every request, answer and frame, with recorded samples, is in [contract](../../contract/README.md).
 

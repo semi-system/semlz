@@ -1,6 +1,7 @@
 //! Asks the real service single questions and shows the form of the answers, with everything that
 //! could tell who or what replaced. For finding out how something not yet supported works.
-//! It sends what it is told to: only ask for things that change nothing.
+//! It sends what it is told to: only ask for things that change nothing, or in a group made for testing.
+//! `$group` stands for the group whose name is in SEMLZ_GROUP.
 //!
 //! Usage: ask DATA_FOLDER SERVICE_NAME QUESTIONS.json
 //! with `[{"service": "conversation", "method": "GET", "path": "/api/…", "params": {…}}]`, where
@@ -67,7 +68,17 @@ fn main() {
                 .map(|c| c.id.remote_id.clone())
                 .unwrap_or_default()
         };
-        let (friend, group) = (one(ConversationKind::Direct), one(ConversationKind::Group));
+        let friend = one(ConversationKind::Direct);
+        // Never just any group: others would see what happens there.
+        let group = std::env::var("SEMLZ_GROUP").map_or(String::new(), |name| {
+            let named = |c: &&im_model::ConversationSummary| {
+                c.id.kind == ConversationKind::Group && c.title == name
+            };
+            let mut found = known.iter().filter(named);
+            let group = found.next().expect("a group with that name");
+            assert!(found.next().is_none(), "several groups have that name");
+            group.id.remote_id.clone()
+        });
         let now = std::time::UNIX_EPOCH.elapsed().expect("a clock").as_secs();
         let kinds = [MessageKind::Voice, MessageKind::Photo, MessageKind::File];
         let mut found = [const { String::new() }; 3];

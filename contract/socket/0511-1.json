@@ -20,7 +20,16 @@
   },
   "received": {
     "data": {
-      "clearUnreads": [],
+      "clearUnreads": [
+        {
+          "idTo": "1000000000000000081",
+          "isGroup": 1,
+          "lastCliMsgId": "0",
+          "lastMsgId": "1000000000070",
+          "ts": "0",
+          "type": 0
+        }
+      ],
       "delivereds": [],
       "eesession": [],
       "groupMsgs": [

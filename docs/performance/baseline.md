@@ -1,5 +1,15 @@
 # Performance measurements
 
+## Milestone 3
+
+Measured on 2026-12-27 as below, five runs each, 60 Hz display: work per frame p50 1.4 to 1.6 ms, p95 3.1 to 4.1 ms, late frames 0 (one run of 1.1 %), memory 110 to 115 MB in use and 58 to 64 MB in
+the tray, changing the conversation 19 to 21 ms. The package has 70 MB unpacked.
+
+Two things were tried and undone, because the differences were smaller than those between runs of one build:
+
+- Rows that only make their day, picture, foot and kinds of cards when they need them: p95 2.0 to 4.1 ms, memory the same. Work per frame is not in these parts.
+- Loading Qt's dialogs for files only with the first one: 59 to 63 MB in the tray.
+
 ## Milestone 2, near its end
 
 Measured on 2026-12-27 on the same Windows computer, on its 60 Hz display, five runs of the new build and three of one from the morning, before voice messages, videos and languages.

@@ -1,0 +1,68 @@
+{
+  "what": "Polls and notes of a group",
+  "seen": "2026-12-27",
+  "request": {
+    "method": "GET",
+    "params": {
+      "board_type": 0,
+      "count": 20,
+      "group_id": "1000000000000000068",
+      "imei": "<text 69>",
+      "last_id": 0,
+      "last_type": 0,
+      "page": 1
+    },
+    "path": "/api/board/list",
+    "service": "group_board"
+  },
+  "response": {
+    "count": 1,
+    "items": [
+      {
+        "boardType": 3,
+        "data": {
+          "allow_add_new_option": true,
+          "allow_multi_choices": false,
+          "closed": false,
+          "color": -10000078,
+          "createTime": 1700000000079,
+          "created_time": 1700000000069,
+          "creator": "100000000000000067",
+          "creatorId": "100000000000000067",
+          "duration": -1,
+          "editTime": 1700000000081,
+          "editorId": "100000000000000067",
+          "emoji": "",
+          "expired_time": 0,
+          "id": "1000000080",
+          "is_anonymous": false,
+          "is_hide_vote_preview": false,
+          "joined": false,
+          "num_vote": 0,
+          "options": [
+            {
+              "content": "<text 3>",
+              "option_id": 1000000070,
+              "voted": false,
+              "voters": [
+                "100000000000000067"
+              ],
+              "votes": 0
+            }
+          ],
+          "params": "{\"extra\":\"\",\"title\":\"<text 25>\"}",
+          "poll_id": 1000000072,
+          "poll_type": 0,
+          "question": "<text 19>",
+          "repeat": 0,
+          "startTime": -1,
+          "type": 0,
+          "updated_time": 1700000000073
+        }
+      }
+    ]
+  },
+  "notes": [
+    "`boardType` is 1 for notes and reminders, 2 for pinned messages, 3 for polls. Reminders have a `startTime` above 0."
+  ]
+}

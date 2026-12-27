@@ -68,8 +68,16 @@ pub(crate) fn set_listed(
     upsert_people(db, people)
 }
 
-pub(crate) fn mark_read(db: &Connection, id: &ConversationId) -> Result<(), StoreError> {
-    find(db, id)?.map_or(Ok(()), |conversation| messages::mark_seen(db, conversation))
+pub(crate) fn mark_read(
+    db: &Connection,
+    id: &ConversationId,
+    until: Option<i64>,
+) -> Result<(), StoreError> {
+    match (find(db, id)?, until) {
+        (None, _) => Ok(()),
+        (Some(conversation), None) => messages::mark_seen(db, conversation),
+        (Some(conversation), Some(row)) => messages::mark_seen_until(db, conversation, row),
+    }
 }
 
 pub(crate) fn list(db: &Connection) -> Result<Vec<ConversationSummary>, StoreError> {

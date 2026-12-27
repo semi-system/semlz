@@ -10,14 +10,15 @@ use std::sync::{Arc, Once};
 
 use cxx::UniquePtr;
 use im_engine::{
-    Engine, EngineConfig, Frame, FriendAct, FriendRequest, GroupAct, GroupSetting, LabelChange,
-    LoginId, PhoneLogin, Repeat, RequestId, Shared, StickerChoice, Waker, keep_log, sticker_url,
+    BoardAct, Engine, EngineConfig, Frame, FriendAct, FriendRequest, GroupAct, GroupSetting,
+    LabelChange, LoginId, PhoneLogin, PollRules, Repeat, RequestId, Shared, StickerChoice, Waker,
+    keep_log, sticker_url,
 };
 use im_model::{AccountId, ConversationId, ErrorCode, Label, Mention, StickerId, Style};
 
 use convert::{
-    account_item, change_item, contact_item, conversation_item, group_item, hit_item, key,
-    label_item, login_item, message_item, parse_key, person_item,
+    account_item, board_entry, change_item, contact_item, conversation_item, group_item, hit_item,
+    key, label_item, login_item, message_item, parse_key, person_item, poll_item,
 };
 
 #[cxx::bridge(namespace = "im::ffi")]
@@ -160,6 +161,46 @@ mod ffi {
         full: bool,
     }
 
+    struct PollOptionItem {
+        id: i64,
+        text: String,
+        votes: u32,
+        ours: bool,
+        /// The ids of the others.
+        voters: Vec<String>,
+    }
+
+    struct PollRulesItem {
+        several: bool,
+        extendable: bool,
+        anonymous: bool,
+        hidden: bool,
+        /// 0 if it stays open.
+        closes_ms: i64,
+    }
+
+    struct PollItem {
+        /// 0 if there is none.
+        id: i64,
+        question: String,
+        options: Vec<PollOptionItem>,
+        voters: u32,
+        rules: PollRulesItem,
+        closed: bool,
+        ours: bool,
+        created_ms: i64,
+    }
+
+    /// A poll, or else a note.
+    struct BoardEntry {
+        poll: PollItem,
+        note: String,
+        text: String,
+        creator: String,
+        ours: bool,
+        created_ms: i64,
+    }
+
     struct ReminderItem {
         id: String,
         title: String,
@@ -258,6 +299,7 @@ mod ffi {
         Reminder,
         BankCard,
         Drawn,
+        Poll,
     }
 
     /// Fields that do not apply are empty or 0.
@@ -579,6 +621,32 @@ mod ffi {
         fn recording_state(self: &Core) -> RecorderItem;
         fn cancel_recording(self: &Core);
         fn send_recording(self: &Core, account: &str, conversation: &str) -> u64;
+        fn load_board(self: &Core, account: &str, group: &str) -> u64;
+        fn take_board(self: &Core, request: u64) -> Vec<BoardEntry>;
+        fn load_poll(self: &Core, account: &str, poll: i64) -> u64;
+        fn take_poll(self: &Core, request: u64) -> PollItem;
+        fn create_poll(
+            self: &Core,
+            account: &str,
+            group: &str,
+            question: &str,
+            options: Vec<String>,
+            rules: PollRulesItem,
+        ) -> u64;
+        /// Chooses exactly these answers, or none.
+        fn vote(self: &Core, account: &str, group: &str, poll: i64, options: Vec<i64>) -> u64;
+        fn add_poll_option(
+            self: &Core,
+            account: &str,
+            group: &str,
+            poll: i64,
+            text: &str,
+            chosen: Vec<i64>,
+        ) -> u64;
+        fn close_poll(self: &Core, account: &str, group: &str, poll: i64) -> u64;
+        /// A new one if `note` is empty.
+        fn save_note(self: &Core, account: &str, group: &str, note: &str, text: &str) -> u64;
+        fn remove_note(self: &Core, account: &str, group: &str, note: &str) -> u64;
         fn load_reminders(self: &Core, account: &str, conversation: &str) -> u64;
         fn create_reminder(
             self: &Core,
@@ -1252,6 +1320,85 @@ impl Core {
         self.account_command(account, |engine, account| {
             engine.read_voice(account, local_id)
         })
+    }
+
+    fn load_board(&self, account: &str, group: &str) -> RequestId {
+        self.account_command(account, |engine, account| engine.load_board(account, group))
+    }
+
+    fn take_board(&self, request: RequestId) -> Vec<ffi::BoardEntry> {
+        let items = guard(|| self.engine.take_board(request)).flatten();
+        let items = items.unwrap_or_default().into_iter();
+        items.map(board_entry).collect()
+    }
+
+    fn load_poll(&self, account: &str, poll: i64) -> RequestId {
+        self.account_command(account, |engine, account| engine.load_poll(account, poll))
+    }
+
+    fn take_poll(&self, request: RequestId) -> ffi::PollItem {
+        let poll = guard(|| self.engine.take_poll(request)).flatten();
+        poll_item(poll.unwrap_or_default())
+    }
+
+    fn board_act(&self, account: &str, group: &str, act: BoardAct) -> RequestId {
+        self.account_command(account, |engine, account| {
+            engine.board_act(account, group, act)
+        })
+    }
+
+    fn create_poll(
+        &self,
+        account: &str,
+        group: &str,
+        question: &str,
+        options: Vec<String>,
+        rules: ffi::PollRulesItem,
+    ) -> RequestId {
+        let rules = PollRules {
+            several: rules.several,
+            extendable: rules.extendable,
+            anonymous: rules.anonymous,
+            hidden: rules.hidden,
+            closes_ms: rules.closes_ms,
+        };
+        let question = question.into();
+        let act = BoardAct::CreatePoll {
+            question,
+            options,
+            rules,
+        };
+        self.board_act(account, group, act)
+    }
+
+    fn vote(&self, account: &str, group: &str, poll: i64, options: Vec<i64>) -> RequestId {
+        self.board_act(account, group, BoardAct::Vote { poll, options })
+    }
+
+    fn add_poll_option(
+        &self,
+        account: &str,
+        group: &str,
+        poll: i64,
+        text: &str,
+        chosen: Vec<i64>,
+    ) -> RequestId {
+        let text = text.into();
+        self.board_act(account, group, BoardAct::AddOption { poll, text, chosen })
+    }
+
+    fn close_poll(&self, account: &str, group: &str, poll: i64) -> RequestId {
+        self.board_act(account, group, BoardAct::ClosePoll(poll))
+    }
+
+    fn save_note(&self, account: &str, group: &str, note: &str, text: &str) -> RequestId {
+        let id = (!note.is_empty()).then(|| note.into());
+        let text = text.into();
+        self.board_act(account, group, BoardAct::SaveNote { id, text })
+    }
+
+    fn remove_note(&self, account: &str, group: &str, note: &str) -> RequestId {
+        self.board_act(account, group, BoardAct::RemoveNote(note.into()))
     }
 
     fn load_reminders(&self, account: &str, conversation: &str) -> RequestId {

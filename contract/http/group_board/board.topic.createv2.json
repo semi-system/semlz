@@ -1,26 +1,39 @@
 {
-  "what": "Makes a reminder in a group",
-  "seen": null,
+  "what": "Writes a note for a group, or a reminder",
+  "seen": "2026-12-27",
   "request": {
-    "service": "group_board",
     "method": "POST",
-    "path": "/api/board/topic/createv2",
     "params": {
-      "grid": "1000000000000000068",
-      "type": 0,
-      "color": -16245706,
-      "emoji": "<text 1>",
-      "startTime": 1700000000001,
+      "color": -10000078,
       "duration": -1,
-      "params": "{\"title\":\"<text 5>\"}",
+      "emoji": "",
+      "grid": "1000000000000000068",
+      "imei": "<text 69>",
+      "params": "{\"title\":\"<text 17>\"}",
+      "pinAct": 0,
       "repeat": 0,
       "src": 1,
-      "imei": "<text 69>",
-      "pinAct": 0
-    }
+      "startTime": -1,
+      "type": 0
+    },
+    "path": "/api/board/topic/createv2",
+    "service": "group_board"
+  },
+  "response": {
+    "color": -10000078,
+    "createTime": 1700000000079,
+    "creatorId": "100000000000000067",
+    "duration": -1,
+    "editTime": 1700000000079,
+    "editorId": "100000000000000067",
+    "emoji": "",
+    "id": "1000000080",
+    "params": "{\"title\":\"<text 17>\"}",
+    "repeat": 0,
+    "startTime": -1,
+    "type": 0
   },
   "notes": [
-    "Never called: the request comes from a reference project.",
-    "The inner `params` is JSON as text."
+    "A note has the `startTime` -1. The `title` is inside `params`, which is JSON as text."
   ]
 }

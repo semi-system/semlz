@@ -451,6 +451,7 @@ QString MessageModel::textOf(const MessageRow &row) const
     case MessageKind::Location:
     case MessageKind::Reminder:
     case MessageKind::BankCard:
+    case MessageKind::Poll:
         return {};
     case MessageKind::Photo:
     case MessageKind::Video:
@@ -736,6 +737,8 @@ QVariant MessageModel::data(const QModelIndex &index, int role) const
         return row->attachment.url;
     case MomentRole:
         return row->kind == MessageKind::Reminder ? momentParts(qint64(row->attachment.size)) : QVariantMap();
+    case PollRole:
+        return row->kind == MessageKind::Poll ? QString::number(row->attachment.size) : QString();
     case VoiceWordsRole:
         return row->kind == MessageKind::Voice ? row->body : QString();
     case BankCardRole: {
@@ -813,7 +816,7 @@ QHash<int, QByteArray> MessageModel::roleNames() const
             {FirstInGroupRole, "firstInGroup"}, {LastInGroupRole, "lastInGroup"}, {DayRole, "day"},
             {RecalledRole, "recalled"}, {RevealedRole, "revealed"}, {RevealableRole, "revealable"},
             {KindRole, "kind"},         {NameRole, "attachmentName"}, {DetailRole, "attachmentDetail"},
-            {UrlRole, "url"},           {FaceRole, "face"},           {MomentRole, "moment"},      {BankCardRole, "bankCard"}, {VoiceWordsRole, "voiceWords"},           {QuoteNameRole, "quoteName"}, {QuoteTextRole, "quoteText"},
+            {UrlRole, "url"},           {FaceRole, "face"},           {MomentRole, "moment"},      {BankCardRole, "bankCard"}, {PollRole, "poll"}, {VoiceWordsRole, "voiceWords"},           {QuoteNameRole, "quoteName"}, {QuoteTextRole, "quoteText"},
             {PicturesRole, "pictures"},   {ReactionsRole, "reactions"}, {ProgressRole, "progress"}, {OnServerRole, "onServer"}, {AnswerableRole, "answerable"}, {ForwardableRole, "forwardable"},
             {ReachedRole, "reached"},   {StyledRole, "styled"}};
 }

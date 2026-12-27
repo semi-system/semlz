@@ -156,6 +156,54 @@ pub struct FilmState {
     pub turns: u8,
 }
 
+/// What a film is like, without watching it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FilmFacts {
+    pub duration_ms: u32,
+    /// Its first picture, turned as it has to be shown.
+    pub first: FilmPicture,
+}
+
+impl FilmFacts {
+    /// Takes about as long as decoding one picture.
+    pub fn of(bytes: Vec<u8>) -> Result<Self, NotASound> {
+        /// Sound that is stored before the first picture.
+        const MOST_PIECES: usize = 2_000;
+        let mut reader = Reader::open(Arc::new(bytes), 48_000).ok_or(NotASound)?;
+        let turns = reader.info.turns.rem_euclid(4);
+        let duration_ms = u32::try_from(reader.info.duration_ms).unwrap_or(0);
+        for _ in 0..MOST_PIECES {
+            match reader.read() {
+                Piece::Picture(first) => {
+                    let first = (0..turns).fold(first, |picture, _| turned(&picture));
+                    return Ok(Self { duration_ms, first });
+                }
+                Piece::Sound(_) => {}
+                Piece::End => break,
+            }
+        }
+        Err(NotASound)
+    }
+}
+
+/// By a quarter, clockwise.
+fn turned(picture: &FilmPicture) -> FilmPicture {
+    let (width, height) = (picture.width as usize, picture.height as usize);
+    let mut pixels = Vec::with_capacity(picture.pixels.len());
+    for x in 0..width {
+        for y in (0..height).rev() {
+            let at = (y * width + x) * 4;
+            pixels.extend_from_slice(&picture.pixels[at..at + 4]);
+        }
+    }
+    FilmPicture {
+        ms: picture.ms,
+        width: picture.height,
+        height: picture.width,
+        pixels,
+    }
+}
+
 /// A film that is being watched. A thread decodes a little ahead, and the sound, if there is any,
 /// tells the time.
 pub struct Film {

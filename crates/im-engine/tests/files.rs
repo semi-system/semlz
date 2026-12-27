@@ -192,6 +192,40 @@ fn a_failed_upload_can_be_tried_again() {
 }
 
 #[test]
+fn a_film_goes_with_its_first_picture() {
+    let s = Sender::new();
+    let film = s.folder.path().join("biển.MP4");
+    fs::write(&film, include_bytes!("../../im-codec/tests/data/film.mp4")).unwrap();
+    s.send(&[&film], "Sóng").unwrap();
+    s.wait_all(MessageState::Sent);
+    let row = s.rows()[0].clone();
+    assert_eq!((row.kind, &*row.body), (MessageKind::Video, "Sóng"));
+    let shown = row.attachment.unwrap();
+    assert_eq!((shown.width, shown.height), (160, 90));
+    assert!((1_990..=2_100).contains(&shown.duration_ms));
+    assert!(shown.url.starts_with("http") && shown.thumb.starts_with("http"));
+    assert_ne!(shown.url, shown.thumb);
+    let asked = s.world.server.requests();
+    let sent = asked.into_iter().find(|r| r.path == "/api/message/forward");
+    let sent = sent.unwrap().body;
+    let info: serde_json::Value = serde_json::from_str(sent["msgInfo"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        (&sent["msgType"], &info["title"]),
+        (&5.into(), &"Sóng".into())
+    );
+    assert_eq!(
+        (&info["videoUrl"], &info["thumbUrl"]),
+        (&shown.url.into(), &shown.thumb.into())
+    );
+
+    // What only calls itself a film is a file.
+    let other = s.file("x.mp4", 50);
+    s.send(&[&other], "").unwrap();
+    s.wait_all(MessageState::Sent);
+    assert_eq!(s.rows().last().unwrap().kind, MessageKind::File);
+}
+
+#[test]
 fn a_cancelled_upload_reaches_nobody() {
     let s = Sender::new();
     s.world.server.hold_files(ME, true);

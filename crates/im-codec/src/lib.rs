@@ -6,7 +6,7 @@ mod player;
 mod recorder;
 mod sound;
 
-pub use film::{Film, FilmPicture, FilmState};
+pub use film::{Film, FilmFacts, FilmPicture, FilmState};
 pub use player::{Output, Player, PlayerState, Unavailable};
 pub use recorder::{NotEncoded, Recorder, RecorderState, Recording};
 pub use sound::{NotASound, Sound};

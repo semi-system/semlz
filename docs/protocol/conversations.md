@@ -33,10 +33,10 @@ the phone. Messages sent from this computer are there the next time. **[live, 20
 
 What is returned is not always the latest message of a busy group **[one source]**, so it is only used to fill the list at first.
 
-## Group history
+## Older messages
 
-`GET {group}/api/group/history` with `{"grid": "2000001", "count": 50, "imei": "<device_id>"}`. **[agreed]** Returns `groupMsgs`. There is no
-such address for conversations of two: their older history is only on the phone.
+The server gives none. `/api/group/history` answers with HTTP status 404, and `/api/cm/getrecentv2` with code 604 **[live]**, although reference projects call both. The older history is only on
+the phone: see [transfer.md](transfer.md).
 
 ## Members of a group
 

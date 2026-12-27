@@ -32,6 +32,9 @@ pub enum MessageKind {
     BankCard,
     /// Only the service can draw what it shows. In words there is only what it is.
     Drawn,
+    /// A question to a group: `size` is the number of the poll, whose answers are asked for when it is
+    /// shown.
+    Poll,
 }
 
 /// The text of an unsupported message that only its two devices can read.

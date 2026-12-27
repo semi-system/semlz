@@ -35,7 +35,7 @@ const STOP_WITHIN: Duration = Duration::from_secs(5);
 const READY_WITHIN: Duration = Duration::from_secs(30);
 const HEARD_WITHIN: Duration = Duration::from_secs(40);
 /// To be raised whenever messages can be shown that an earlier version could not.
-const READER: u32 = 3;
+const READER: u32 = 4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AccountStatus {
@@ -841,8 +841,9 @@ impl Account {
         unsent: Unsent,
         session: &AuthorizedSession,
     ) -> Result<Upload, ErrorCode> {
-        let path = match unsent {
-            Unsent::File(path) => path,
+        let (path, first) = match unsent {
+            Unsent::File(path) => (path, None),
+            Unsent::Film(path, first) => (path, Some(first)),
             Unsent::Contact(id) => {
                 let url = code_of(&self.http, session, &id).await?;
                 return Ok(Upload {
@@ -868,10 +869,23 @@ impl Account {
             self.changes.mark(Change::Sending(self.id));
         };
         let to = &delivery.to;
+        let thumb = match first {
+            Some(first) => {
+                let media = self.media().ok_or(ErrorCode::Unavailable)?;
+                let jpeg = media.bytes(first).await?;
+                let number = self.client_ids.next();
+                let first = im_media::upload_picture(&self.http, session, to, number, jpeg).await?;
+                Some(first.url)
+            }
+            None => None,
+        };
         let mut upload =
             im_media::upload(&self.http, session, to, delivery.client_id, &file, progress).await?;
         if upload.url.is_empty() {
             upload.url = self.address_of(&upload.id).await?.url;
+        }
+        if let Some(thumb) = thumb {
+            upload.thumb = thumb;
         }
         Ok(upload)
     }
@@ -1032,6 +1046,8 @@ impl Account {
                 url: if has_best { &upload.best } else { &upload.url }.clone(),
                 thumb: if has_best && content.kind == MessageKind::Photo {
                     upload.url.clone()
+                } else if content.kind == MessageKind::Video {
+                    upload.thumb.clone()
                 } else {
                     String::new()
                 },
@@ -1221,25 +1237,31 @@ impl Account {
     }
 
     /// `tell` lets the others know that we have seen their messages.
-    pub(crate) async fn mark_read(&self, id: &ConversationId, tell: bool) -> Result<(), ErrorCode> {
+    /// `until` is the last message that the person has seen, or none for all.
+    pub(crate) async fn mark_read(
+        &self,
+        id: &ConversationId,
+        until: Option<i64>,
+        tell: bool,
+    ) -> Result<(), ErrorCode> {
         let store = self.store().ok_or(ErrorCode::Internal)?;
         let is_marked = self.conversations().iter().any(|c| c.id == *id && c.marked);
-        store.mark_read(id).await.map_err(internal)?;
+        store.mark_read(id, until).await.map_err(internal)?;
         self.reload().await;
         if is_marked {
             // If it fails, the mark comes back with the next connection.
             let _ = self.set_marked(id, false).await;
         }
         if tell {
-            self.tell_seen(&store, id).await;
+            self.tell_seen(&store, id, until).await;
         }
         Ok(())
     }
 
     /// Failing does no harm: the next message brings another chance.
-    async fn tell_seen(&self, store: &Store, id: &ConversationId) {
+    async fn tell_seen(&self, store: &Store, id: &ConversationId, until: Option<i64>) {
         let Ok(session) = self.session() else { return };
-        let Ok(Some(latest)) = store.latest_incoming(id).await else {
+        let Ok(Some(latest)) = store.latest_incoming(id, until).await else {
             return;
         };
         let Some(server_id) = latest.server_id.clone() else {
@@ -1304,6 +1326,8 @@ impl Account {
 /// What is only on this machine and has to be uploaded before the message is sent.
 enum Unsent {
     File(PathBuf),
+    /// With the address of its first picture in [`Media`].
+    Film(PathBuf, String),
     /// Its address in [`Media`].
     Recording(String),
     /// The id of someone whose code has to be fetched.
@@ -1311,13 +1335,18 @@ enum Unsent {
 }
 
 fn unsent(content: &Content) -> Option<Unsent> {
-    let address = &content.attachment.as_ref()?.url;
+    let attachment = content.attachment.as_ref()?;
+    let address = &attachment.url;
     let url = Url::parse(address).ok()?;
     if content.kind == MessageKind::Contact {
         let id = url.fragment()?.strip_prefix("uid=")?;
         return Some(Unsent::Contact(id.to_owned()));
     }
     match url.scheme() {
+        "file" if content.kind == MessageKind::Video => {
+            let path = url.to_file_path().ok()?;
+            Some(Unsent::Film(path, attachment.thumb.clone()))
+        }
         "file" => url.to_file_path().ok().map(Unsent::File),
         RECORDING => Some(Unsent::Recording(address.clone())),
         _ => None,

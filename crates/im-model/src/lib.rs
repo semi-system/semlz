@@ -1,6 +1,7 @@
 //! Plain data shared by every layer. No I/O.
 
 mod account;
+mod board;
 mod conversation;
 mod error;
 mod group;
@@ -10,6 +11,7 @@ mod person;
 mod reminder;
 
 pub use account::{AccountId, ParseAccountIdError};
+pub use board::{BoardItem, Note, Poll, PollOption, PollRules};
 pub use conversation::{Contact, ConversationId, ConversationKind, ConversationSummary, Label};
 pub use error::ErrorCode;
 pub use group::{GroupInfo, GroupSetting, Member, Role};

@@ -1177,6 +1177,80 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void aPollIsAskedAndAnswered()
+    {
+        World world;
+        QVERIFY(world.open());
+        world.messages.setConversationKey(u"g:9000001"_s);
+        QVERIFY(world.click(u"makePoll"_s));
+        QTRY_VERIFY(world.view.focusObject() == world.find(u"pollQuestion"_s));
+        world.type(u"Di dau?"_s);
+        QVERIFY(world.click(u"pollAnswer 0"_s));
+        world.type(u"Bien"_s);
+        QVERIFY(world.click(u"pollAnswer 1"_s));
+        world.type(u"Bien"_s);
+        QVERIFY2(!world.find(u"createPoll"_s)->isEnabled(), "two answers are the same");
+        world.type(u" dao"_s);
+        QVERIFY(world.click(u"pollAnswer 2"_s));
+        world.type(u"Nui"_s);
+        QTRY_VERIFY(world.find(u"pollAnswer 3"_s));
+        world.picture(u"poll-new"_s);
+        QVERIFY(world.click(u"createPoll"_s));
+        QTRY_VERIFY(!world.find(u"pollQuestion"_s));
+        QTRY_VERIFY(world.find(u"choose Nui"_s));
+
+        QVERIFY(world.click(u"choose Nui"_s));
+        const auto chosen = [&](const QString &text) {
+            const QQuickItem *option = world.find(u"choose "_s + text);
+            return option && option->property("modelData").toMap()[u"ours"_s].toBool();
+        };
+        QTRY_VERIFY(chosen(u"Nui"_s));
+        QVERIFY(world.click(u"choose Bien"_s));
+        QTRY_VERIFY(chosen(u"Bien"_s) && !chosen(u"Nui"_s));
+        QTest::qWait(250);
+        world.picture(u"poll"_s);
+        QVERIFY(world.click(u"closePoll"_s));
+        QVERIFY(world.click(u"closePoll"_s));
+        QTRY_VERIFY(!world.find(u"closePoll"_s) && !world.find(u"choose Nui"_s)->isEnabled());
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void notesStayOnTheBoard()
+    {
+        World world;
+        QVERIFY(world.open());
+        world.messages.setConversationKey(u"g:9000001"_s);
+        QVERIFY(world.click(u"showDetails"_s));
+        QVERIFY(world.click(u"showBoard"_s));
+        QVERIFY(world.click(u"boardNote"_s));
+        QTRY_VERIFY(world.view.focusObject() == world.find(u"noteText"_s));
+        world.type(u"Mang ao am"_s);
+        QVERIFY(world.click(u"saveNote"_s));
+        QTRY_VERIFY(!world.find(u"noteText"_s) && world.find(u"editNote"_s));
+        QVERIFY(world.click(u"boardPoll"_s));
+        QTRY_VERIFY(world.view.focusObject() == world.find(u"pollQuestion"_s));
+        world.type(u"May gio?"_s);
+        QVERIFY(world.click(u"pollAnswer 0"_s));
+        world.type(u"7"_s);
+        QVERIFY(world.click(u"pollAnswer 1"_s));
+        world.type(u"8"_s);
+        QVERIFY(world.click(u"pollSeveral"_s));
+        QVERIFY(world.click(u"createPoll"_s));
+        QTRY_COMPARE(world.find(u"board"_s)->property("count").toInt(), 2);
+        QTest::qWait(250);
+        world.picture(u"board"_s);
+
+        QVERIFY(world.click(u"editNote"_s));
+        QTRY_VERIFY(world.view.focusObject() == world.find(u"noteText"_s));
+        QCOMPARE(world.text(u"noteText"_s), u"Mang ao am"_s);
+        world.press(Qt::Key_Escape);
+        QTRY_VERIFY(!world.find(u"noteText"_s));
+        QVERIFY(world.click(u"sure removeNote"_s));
+        QVERIFY(world.click(u"yes removeNote"_s));
+        QTRY_COMPARE(world.find(u"board"_s)->property("count").toInt(), 1);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
     void aGroupIsMade()
     {
         World world;

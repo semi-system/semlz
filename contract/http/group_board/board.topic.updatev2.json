@@ -1,0 +1,39 @@
+{
+  "what": "Changes a note of a group",
+  "seen": "2026-12-27",
+  "request": {
+    "method": "POST",
+    "params": {
+      "color": -10000078,
+      "duration": -1,
+      "emoji": "",
+      "grid": "1000000000000000068",
+      "imei": "<text 69>",
+      "params": "{\"title\":\"<text 25>\"}",
+      "pinAct": 2,
+      "repeat": 0,
+      "startTime": -1,
+      "topicId": "1000000080",
+      "type": 0
+    },
+    "path": "/api/board/topic/updatev2",
+    "service": "group_board"
+  },
+  "response": {
+    "color": -10000078,
+    "createTime": 1700000000079,
+    "creatorId": "100000000000000067",
+    "duration": -1,
+    "editTime": 1700000000081,
+    "editorId": "100000000000000067",
+    "emoji": "",
+    "id": "1000000080",
+    "params": "{\"extra\":\"\",\"title\":\"<text 25>\"}",
+    "repeat": 0,
+    "startTime": -1,
+    "type": 0
+  },
+  "notes": [
+    "`pinAct` is 1 to pin it and 2 not to."
+  ]
+}

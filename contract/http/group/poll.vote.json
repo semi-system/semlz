@@ -1,0 +1,32 @@
+{
+  "what": "Chooses answers of a poll",
+  "seen": "2026-12-27",
+  "request": {
+    "method": "GET",
+    "params": {
+      "imei": "<text 69>",
+      "option_ids": [
+        1000000070
+      ],
+      "poll_id": 1000000072
+    },
+    "path": "/api/poll/vote",
+    "service": "group"
+  },
+  "response": {
+    "options": [
+      {
+        "content": "<text 3>",
+        "option_id": 1000000070,
+        "voted": true,
+        "voters": [
+          "100000000000000067"
+        ],
+        "votes": 1
+      }
+    ]
+  },
+  "notes": [
+    "`option_ids` are all that are chosen from now on; an empty list takes the vote back. Unknown ids are ignored without an error."
+  ]
+}

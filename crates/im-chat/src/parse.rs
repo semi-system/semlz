@@ -32,7 +32,10 @@ fn parse(
     if entry["msgType"] == "chat.delete" {
         return None; // Something was hidden on another device of ours.
     }
-    let sender = id(&entry["uidFrom"]);
+    // The service itself sends what happens to a poll, and says inside who did it.
+    let who = (entry["msgType"] == "group.poll")
+        .then(|| content::unfold(&content::unfold(&entry["content"])["params"])["uid"].take());
+    let sender = who.as_ref().and_then(id).or_else(|| id(&entry["uidFrom"]));
     let outgoing = sender.as_deref().is_none_or(|uid| uid == self_uid);
     if outgoing && entry["uidFrom"].is_null() {
         return None; // Without a sender nobody can tell whose message it is.

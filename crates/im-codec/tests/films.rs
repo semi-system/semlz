@@ -4,7 +4,7 @@
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use im_codec::{Film, FilmPicture, Output};
+use im_codec::{Film, FilmFacts, FilmPicture, Output};
 
 const FILM: &[u8] = include_bytes!("data/film.mp4");
 const MOVING: &[u8] = include_bytes!("data/moving.gif");
@@ -132,4 +132,33 @@ fn moving_pictures_are_films_without_sound() {
         sleep(Duration::from_millis(5));
     }
     assert!((4..=5).contains(&seen), "{seen} pictures");
+}
+
+#[test]
+fn a_film_is_known_without_watching_it() {
+    let facts = FilmFacts::of(FILM.to_vec()).unwrap();
+    assert_eq!((facts.first.width, facts.first.height), (160, 90));
+    assert!((1_990..=2_100).contains(&facts.duration_ms));
+    assert_eq!(facts.first, next(&open(FILM)));
+
+    let facts = FilmFacts::of(TURNED.to_vec()).unwrap();
+    let state = open(TURNED).state();
+    assert_eq!(state.turns % 2, 1, "it was filmed sideways");
+    let stored = next(&open(TURNED));
+    assert_eq!(
+        (facts.first.width, facts.first.height),
+        (stored.height, stored.width)
+    );
+    // A quarter clockwise brings what was at the lower left to the upper left.
+    let (width, height) = (stored.width as usize, stored.height as usize);
+    if state.turns == 1 {
+        let lower_left = (height - 1) * width * 4;
+        assert_eq!(
+            facts.first.pixels[..4],
+            stored.pixels[lower_left..lower_left + 4]
+        );
+    }
+    for other in [&b"no film"[..], include_bytes!("data/tone.m4a")] {
+        assert!(FilmFacts::of(other.to_vec()).is_err());
+    }
 }

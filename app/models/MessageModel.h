@@ -39,11 +39,11 @@ class MessageModel : public RowModel
 public:
     enum Role { LocalIdRole = Qt::UserRole, BodyRole, SenderNameRole, SenderIdRole, SenderAvatarRole, TimestampRole, TimeRole,
                 OutgoingRole, StateRole, SupportedRole, FirstInGroupRole, LastInGroupRole, DayRole,
-                RecalledRole, RevealedRole, RevealableRole, KindRole, NameRole, DetailRole, UrlRole, FaceRole, MomentRole, BankCardRole, VoiceWordsRole,
+                RecalledRole, RevealedRole, RevealableRole, KindRole, NameRole, DetailRole, UrlRole, FaceRole, MomentRole, BankCardRole, PollRole, VoiceWordsRole,
                 QuoteNameRole, QuoteTextRole, PicturesRole, ReactionsRole, ProgressRole, OnServerRole, AnswerableRole, ForwardableRole,
                 ReachedRole, StyledRole };
     // The same order as MessageKind.
-    enum Kind { Text, Unsupported, Photo, Sticker, File, Voice, Video, Gif, Link, Notice, Contact, Location, Reminder, BankCard, Drawn };
+    enum Kind { Text, Unsupported, Photo, Sticker, File, Voice, Video, Gif, Link, Notice, Contact, Location, Reminder, BankCard, Drawn, Poll };
     Q_ENUM(Kind)
     enum Action { Reacting, Recalling, Hiding, Saving, SendingFiles, Forwarding, SendingContact };
     Q_ENUM(Action)

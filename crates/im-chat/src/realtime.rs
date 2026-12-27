@@ -314,7 +314,8 @@ impl Link {
         if controls(data).any(|content| {
             let what = content["act"].as_str().unwrap_or_default();
             what.contains("reminder") || content["act_type"] == "group_board"
-        }) {
+        }) || tells_of_polls(data)
+        {
             let _ = self.events.send(RealtimeEvent::Reminders).await;
         }
         for heard in controls(data).filter_map(|content| voice::heard(&content)) {
@@ -450,6 +451,14 @@ fn controls(data: &Value) -> impl Iterator<Item = Value> {
 fn tells_of_arranging(data: &Value) -> bool {
     let kinds = ["pinned_convers", "mute", "label_convers"];
     controls(data).any(|content| kinds.iter().any(|kind| content["act_type"] == *kind))
+}
+
+/// Whatever happens to a poll comes as a message.
+fn tells_of_polls(data: &Value) -> bool {
+    let messages = data["groupMsgs"].as_array().into_iter().flatten();
+    messages
+        .into_iter()
+        .any(|message| message["msgType"] == "group.poll")
 }
 
 /// Changes of what is written on a group's board are none of these.

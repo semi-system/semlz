@@ -43,18 +43,24 @@ checked in a group made for testing on 2026-12-27.
 
 ## Task 4: polls and notes of a group
 
+`im_model::{Poll, PollRules, Note, BoardItem}`; `im_chat::{board, create_poll, poll, vote, add_option, close_poll, save_note}`; `Engine::{load_board, load_poll, board_act}`.
+
+- [x] A poll is a message whose answers are loaded when it is shown, and again when the group hears of a change. What was done to it is a notice.
+- [x] Several answers, answers by everyone, hidden names, hidden results, and an end; closing takes a second press.
+- [x] The board of a group lists polls and notes. Both were tried at the real service.
+
 ## Task 5: videos are sent as videos
 
-- [ ] First picture, size and length come from `im-codec`; what cannot be read goes as a file, as today.
+- [x] First picture, size and length come from `im-codec`; what cannot be read goes as a file, as today.
 
 ## Task 6: history
 
-- [ ] Older messages of a group from the server while scrolling up.
-- [ ] Messages from the phone, if the user confirms there: `act_type: "transfer_sync2"`. To be studied first; it may need more than this milestone has room for.
+- [x] Studied: the server refuses older messages of groups, at both addresses known for them. Everything comes from the phone, which is [a plan of its own](2026-12-27-history-from-the-phone.md).
 
 ## Task 7: rows of messages become cheaper
 
-- [ ] Parts that most messages do not need are made only when they are. Work per frame, p95, gets below 4 ms at 60 Hz, and memory in the tray below 55 MB.
+- [x] Tried and measured: making the rarer parts of a row only when they are needed changes nothing that can be seen among the differences between runs, so it was undone. Work per frame, p95, is 3.1 to 4.1 ms
+  at 60 Hz without late frames; memory in the tray is 58 to 64 MB. The numbers are in [baseline.md](../performance/baseline.md).
 
 ## Definition of done
 

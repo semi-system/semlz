@@ -106,6 +106,7 @@ pub fn session(url: &Url) -> AuthorizedSession {
         Service::File,
         Service::Sticker,
         Service::Reaction,
+        Service::Board,
     ];
     let mut credentials = Credentials::default();
     credentials.set("zpw_sek", "abc");

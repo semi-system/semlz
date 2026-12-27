@@ -13,6 +13,7 @@
   },
   "notes": [
     "The request is what Semlz sends to the fake server; there is no real answer yet.",
-    "Short conversation ids (`7`) belong to the fake server."
+    "Short conversation ids (`7`) belong to the fake server.",
+    "On 2026-12-27 the service answered with HTTP status 404."
   ]
 }

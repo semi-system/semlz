@@ -1,17 +1,15 @@
 {
-  "what": "Removes a reminder in a group",
-  "seen": null,
+  "what": "Removes a note or a reminder of a group",
+  "seen": "2026-12-27",
   "request": {
-    "service": "group_board",
     "method": "POST",
-    "path": "/api/board/topic/remove",
     "params": {
       "grid": "1000000000000000068",
-      "topicId": "100000000000000071",
-      "imei": "<text 69>"
-    }
+      "imei": "<text 69>",
+      "topicId": "1000000080"
+    },
+    "path": "/api/board/topic/remove",
+    "service": "group_board"
   },
-  "notes": [
-    "Never called: the request comes from a reference project."
-  ]
+  "response": ""
 }

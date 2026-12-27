@@ -336,7 +336,14 @@ async fn unread_counts_only_new_live_messages_from_others() {
         .await
         .unwrap();
     assert_eq!(unread().await, 2);
-    f.store.mark_read(&a).await.unwrap();
+    // Only one of them was on the screen when somebody looked.
+    let rows = f.store.window(&a, None, 9).await.unwrap();
+    let shown = rows.iter().find(|row| row.body == "x").unwrap();
+    f.store.mark_read(&a, Some(shown.local_id)).await.unwrap();
+    assert_eq!(unread().await, 1);
+    let latest = f.store.latest_incoming(&a, Some(shown.local_id)).await;
+    assert_eq!(latest.unwrap().unwrap().body, "x");
+    f.store.mark_read(&a, None).await.unwrap();
     assert_eq!(unread().await, 0);
 }
 

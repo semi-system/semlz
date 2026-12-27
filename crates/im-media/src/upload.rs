@@ -100,6 +100,27 @@ pub async fn upload(
     read_answer(&answer, file.picture.is_some(), checksum).ok_or(ErrorCode::Rejected)
 }
 
+/// Hands over a small picture that is not a file, in one piece.
+pub async fn upload_picture(
+    http: &HttpClient,
+    session: &AuthorizedSession,
+    to: &ConversationId,
+    client_id: u64,
+    jpeg: Vec<u8>,
+) -> Result<Upload, ErrorCode> {
+    let direct = to.kind == ConversationKind::Direct;
+    let (kind, base) = place(direct);
+    let name = format!("{client_id}.jpg");
+    let mut params = json!({
+        "totalChunk": 1, "fileName": name, "clientId": client_id, "totalSize": jpeg.len(),
+        "imei": session.identity.device_id, "isE2EE": 0, "jxl": 0, "chunkId": 1,
+    });
+    params[if direct { "toid" } else { "grid" }] = json!(to.remote_id);
+    let path = format!("/api/{base}/photo_original/upload");
+    let answer = send_piece(http, session, &path, kind, &params, &name, jpeg.into()).await?;
+    read_answer(&answer, true, String::new()).ok_or(ErrorCode::Rejected)
+}
+
 /// Hands over a recording, AAC as a whole, in one piece.
 pub async fn upload_voice(
     http: &HttpClient,

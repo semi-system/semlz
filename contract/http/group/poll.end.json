@@ -1,0 +1,14 @@
+{
+  "what": "Closes a poll for good",
+  "seen": "2026-12-27",
+  "request": {
+    "method": "POST",
+    "params": {
+      "imei": "<text 69>",
+      "poll_id": 1000000072
+    },
+    "path": "/api/poll/end",
+    "service": "group"
+  },
+  "response": ""
+}
