@@ -258,6 +258,15 @@ mod ffi {
         height: f32,
     }
 
+    /// A text that is to be sent at a certain time.
+    struct LaterItem {
+        id: i64,
+        due_ms: i64,
+        text: String,
+        /// Its time has passed without a chance to send it.
+        missed: bool,
+    }
+
     /// A message that everyone in a conversation keeps in sight.
     struct PinItem {
         id: String,
@@ -449,6 +458,8 @@ mod ffi {
         Typing,
         /// Somewhere there is a reminder more or less.
         Reminders,
+        /// Texts that are to be sent later have come or gone.
+        Later,
         /// A transfer has moved on.
         Progress,
         /// Files on their way out have moved on.
@@ -552,6 +563,7 @@ mod ffi {
         fn login(self: &Core, id: u64) -> LoginItem;
         fn cancel_login(self: &Core, id: u64);
         /// `reply_to` is the local id of the message that is answered, or 0.
+        /// At `due_ms`, or at once if that is 0. Then `reply_to` counts as well.
         fn send_text(
             self: &Core,
             account: &str,
@@ -560,7 +572,13 @@ mod ffi {
             reply_to: i64,
             mentions: Vec<MentionItem>,
             styles: Vec<StyleItem>,
+            due_ms: i64,
         ) -> u64;
+        /// Texts that wait for their time. Collected with `take_later`.
+        fn load_later(self: &Core, account: &str, conversation: &str) -> u64;
+        fn take_later(self: &Core, request: u64) -> Vec<LaterItem>;
+        fn send_later_now(self: &Core, account: &str, id: i64) -> u64;
+        fn remove_later(self: &Core, account: &str, id: i64) -> u64;
         /// `paths` are files on this machine. All of them or none.
         fn send_files(
             self: &Core,
@@ -967,6 +985,7 @@ impl Core {
         reply_to: i64,
         mentions: Vec<ffi::MentionItem>,
         styles: Vec<ffi::StyleItem>,
+        due_ms: i64,
     ) -> RequestId {
         let mentions = mentions.into_iter().map(|mention| Mention {
             user_id: mention.user_id,
@@ -982,8 +1001,39 @@ impl Core {
         let styles = styles.collect();
         let reply_to = Some(reply_to).filter(|id| *id != 0);
         self.command(account, conversation, |engine, account, id| {
-            engine.send_styled(account, id, text.to_owned(), reply_to, mentions, styles)
+            let text = text.to_owned();
+            if due_ms > 0 {
+                engine.send_later(account, id, text, mentions, styles, due_ms)
+            } else {
+                engine.send_styled(account, id, text, reply_to, mentions, styles)
+            }
         })
+    }
+
+    fn load_later(&self, account: &str, conversation: &str) -> RequestId {
+        self.command(account, conversation, Engine::load_later)
+    }
+
+    fn take_later(&self, request: RequestId) -> Vec<ffi::LaterItem> {
+        let later = guard(|| self.engine.take_later(request)).flatten();
+        let items = later.unwrap_or_default().into_iter();
+        let items = items.map(|one| ffi::LaterItem {
+            id: one.id,
+            due_ms: one.due_ms,
+            text: one.content.body,
+            missed: one.missed,
+        });
+        items.collect()
+    }
+
+    fn send_later_now(&self, account: &str, id: i64) -> RequestId {
+        self.account_command(account, |engine, account| {
+            engine.send_later_now(account, id)
+        })
+    }
+
+    fn remove_later(&self, account: &str, id: i64) -> RequestId {
+        self.account_command(account, |engine, account| engine.remove_later(account, id))
     }
 
     fn send_files(

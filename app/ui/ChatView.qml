@@ -454,6 +454,26 @@ Rectangle {
                 z: 1
                 reminders: board
             }
+            LaterModel {
+                id: later
+                messages: view.messages
+            }
+            LaterStrip {
+                id: laterStrip
+                anchors { left: parent.left; right: parent.right; bottom: composer.top }
+                z: 1
+                later: later
+            }
+            Loader {
+                id: laterDialog
+                active: false
+                sourceComponent: LaterDialog {
+                    reminders: board
+                    visible: true
+                    onChosen: time => composer.submit(time)
+                    onClosed: laterDialog.active = false
+                }
+            }
             Loader {
                 id: reminderDialog
                 active: false
@@ -465,7 +485,7 @@ Rectangle {
             }
             MessageList {
                 id: list
-                anchors { left: parent.left; right: parent.right; top: strip.bottom; bottom: composer.top; bottomMargin: 8 }
+                anchors { left: parent.left; right: parent.right; top: strip.bottom; bottom: laterStrip.top; bottomMargin: 8 }
                 model: view.messages
                 voices: voicePlayer
                 board: view.board
@@ -578,10 +598,12 @@ Rectangle {
                 }
                 onFilesWanted: view.chooseFiles(false)
                 onFilesPasted: urls => view.offerFiles(urls)
-                onSubmitted: (text, people, styles) => {
-                    view.messages.send(text, composer.answering?.localId ?? 0, people, styles);
-                    list.jumpToNewest();
+                onSubmitted: (text, people, styles, due) => {
+                    view.messages.send(text, due > 0 ? 0 : composer.answering?.localId ?? 0, people, styles, due);
+                    if (due === 0)
+                        list.jumpToNewest();
                 }
+                onLaterWanted: laterDialog.active = true
             }
         }
     }

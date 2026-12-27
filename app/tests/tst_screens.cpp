@@ -610,6 +610,50 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void aTextIsSentLater()
+    {
+        World world;
+        QVERIFY(world.open());
+        QVERIFY(!world.find(u"sendLater"_s) && !world.find(u"laterCount"_s));
+        world.find(u"input"_s)->forceActiveFocus();
+        world.insert(u"Nhớ mang theo hợp đồng nhé"_s);
+        QVERIFY(world.click(u"sendLater"_s));
+        QTRY_VERIFY(world.find(u"laterTime"_s));
+        world.find(u"laterTime"_s)->setProperty("text", u"25:00"_s);
+        QVERIFY(!world.find(u"confirmLater"_s)->isEnabled());
+        world.find(u"laterDay"_s)->setProperty("text", u"1/2/"_s + QString::number(QDate::currentDate().year() + 1));
+        world.find(u"laterTime"_s)->setProperty("text", u"8:00"_s);
+        world.picture(u"later-dialog"_s);
+        QVERIFY(world.click(u"confirmLater"_s));
+        QTRY_COMPARE(world.text(u"laterCount"_s), u"1 tin chờ gửi"_s);
+        QCOMPARE(world.text(u"input"_s), QString());
+        QCOMPARE(world.messages.rowCount(), 1);
+
+        world.messages.send(u"Chúc ngủ ngon"_s, 0, {}, {}, QDateTime::currentMSecsSinceEpoch() - 3600 * 1000);
+        QTRY_COMPARE(world.text(u"laterCount"_s), u"1 tin đã lỡ giờ gửi"_s);
+        QVERIFY(world.click(u"laterCount"_s));
+        QTRY_VERIFY(world.find(u"sendNow"_s));
+        world.picture(u"later"_s);
+        // The one that was missed is no longer wanted, and the other one goes at once.
+        for (int n = 0; n < 2; ++n) {
+            const int before = world.find(u"laterCount"_s) ? 1 : 0;
+            QCOMPARE(before, 1);
+            QVERIFY(world.click(u"sendNow"_s));
+            QTRY_COMPARE(world.messages.rowCount(), 2 + n);
+        }
+        QTRY_VERIFY(!world.find(u"laterCount"_s));
+        QTRY_COMPARE(world.newestState(), int(MessageRow::Sent));
+        world.messages.setConversationKey(u"d:1000003"_s);
+        world.messages.send(u"x"_s, 0, {}, {}, QDateTime::currentMSecsSinceEpoch() + 3600 * 1000);
+        QTRY_VERIFY(world.find(u"laterCount"_s));
+        QVERIFY(world.click(u"laterCount"_s));
+        QVERIFY(world.click(u"sure dropLater"_s));
+        QVERIFY(world.click(u"yes dropLater"_s));
+        QTRY_VERIFY(!world.find(u"laterCount"_s));
+        QCOMPARE(world.messages.rowCount(), 1);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
     void remindersAreMadeAndRemoved()
     {
         World world;

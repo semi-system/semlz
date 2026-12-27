@@ -13,8 +13,9 @@ use im_contacts::{FriendAct, GroupAct, LabelChange, OwnChange};
 use im_media::{Frame, LocalFile, Picture};
 use im_model::{
     AccountId, Attachment, BoardItem, Contact, Content, ConversationId, ConversationKind,
-    ConversationSummary, ErrorCode, FriendRequests, GroupInfo, Label, MessageKind, MessageRow,
-    Person, Pin, Poll, PollRules, QuickMessage, Reminder, Repeat, StickerId, StickerPack,
+    ConversationSummary, ErrorCode, FriendRequests, GroupInfo, Label, Later, MessageKind,
+    MessageRow, Person, Pin, Poll, PollRules, QuickMessage, Reminder, Repeat, StickerId,
+    StickerPack,
 };
 use im_ocr::Word;
 use im_transport::AuthorizedSession;
@@ -114,6 +115,7 @@ pub(crate) enum Fetched {
     Settings(AccountSettings),
     Reminders(Vec<Reminder>),
     Pins(Vec<Pin>),
+    Later(Vec<Later>),
     Words(Vec<Word>),
     /// Where a message is that something points to.
     Place(i64),
@@ -311,6 +313,45 @@ impl Live {
             }),
         };
         self.shared.failed(request, result);
+    }
+
+    pub(crate) fn send_later(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        to: &ConversationId,
+        content: Content,
+        due_ms: i64,
+    ) {
+        let to = to.clone();
+        self.with_account(request, account, async move |_, account| {
+            account.send_later(&to, due_ms, content).await
+        });
+    }
+
+    pub(crate) fn load_later(&self, request: RequestId, account: &AccountId, to: &ConversationId) {
+        let to = to.clone();
+        self.start_job(request, account, async move |_, account| {
+            let store = account.store().ok_or(ErrorCode::Unavailable)?;
+            let later = store.later(&to).await.map_err(|_| ErrorCode::Internal)?;
+            Ok(Fetched::Later(later))
+        });
+    }
+
+    pub(crate) fn decide_later(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        id: i64,
+        send: bool,
+    ) {
+        self.with_account(request, account, async move |_, account| {
+            if send {
+                account.send_later_now(id).await
+            } else {
+                account.remove_later(id).await
+            }
+        });
     }
 
     pub(crate) fn retry_send(&self, request: RequestId, account: &AccountId, local_id: i64) {

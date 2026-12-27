@@ -201,6 +201,14 @@ struct ReminderRow
     bool ours = false;
 };
 
+struct LaterRow
+{
+    qint64 id = 0;
+    qint64 due = 0; // in ms
+    QString text;
+    bool missed = false; // Its time has passed without a chance to send it.
+};
+
 struct BankCard
 {
     QString bank; // empty if the card could not be read
@@ -416,8 +424,9 @@ public:
     quint64 loadNewer(const QString &account, const QString &conversationKey);
 
     // `replyTo` is the local id of the message that is answered, or 0.
+    // At `due` in ms, or at once if that is 0.
     quint64 sendText(const QString &account, const QString &conversationKey, const QString &text,
-                     qint64 replyTo = 0, const QList<Mention> &mentions = {}, const QList<Style> &styles = {});
+                     qint64 replyTo = 0, const QList<Mention> &mentions = {}, const QList<Style> &styles = {}, qint64 due = 0);
     // Files on this machine, all of them or none. Pictures among them are sent as pictures.
     quint64 sendFiles(const QString &account, const QString &conversationKey, const QStringList &paths,
                       const QString &words);
@@ -579,6 +588,11 @@ public:
     quint64 createReminder(const QString &account, const QString &conversationKey, const QString &title, qint64 start, int repeat);
     quint64 removeReminder(const QString &account, const QString &conversationKey, const QString &id);
     QList<ReminderRow> takeReminders(quint64 request);
+    // Texts that wait for their time.
+    quint64 loadLater(const QString &account, const QString &conversationKey);
+    QList<LaterRow> takeLater(quint64 request);
+    quint64 sendLaterNow(const QString &account, qint64 id);
+    quint64 removeLater(const QString &account, qint64 id);
     // What is written in a picture, in the order in which one reads.
     quint64 loadWords(const QString &account, const QString &url);
     QList<PictureWord> takeWords(quint64 request);
@@ -635,6 +649,7 @@ signals:
     void typing(const QString &account, const QString &conversationKey);
     // Somewhere there is a reminder or a pinned message more or less, or a poll or a note has changed.
     void remindersChanged(const QString &account);
+    void laterChanged(const QString &account);
     void progressed(quint64 request);
     // Files on their way out have moved on.
     void sendingChanged(const QString &account);

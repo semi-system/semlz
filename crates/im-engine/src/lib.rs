@@ -36,8 +36,8 @@ pub use im_codec::{Film, FilmPicture, FilmState, Output, PlayerState, RecorderSt
 pub use im_contacts::{FriendAct, GroupAct, LabelChange, OwnChange};
 pub use im_media::{Frame, Picture};
 pub use im_model::{
-    BoardItem, FriendRequest, FriendRequests, GroupInfo, GroupSetting, Member, Note, Person, Pin,
-    Poll, PollOption, PollRules, Reminder, Repeat, Role,
+    BoardItem, FriendRequest, FriendRequests, GroupInfo, GroupSetting, Later, Member, Note, Person,
+    Pin, Poll, PollOption, PollRules, Reminder, Repeat, Role,
 };
 pub use im_ocr::Word;
 pub use im_store::Shared;
@@ -307,6 +307,50 @@ impl Engine {
             ..Content::default()
         };
         self.command(|live, request| live.send(request, account, to, content, reply_to))
+    }
+
+    /// Like [`Self::send_styled`], but at that time. It is only sent while the application runs and is connected. If
+    /// that is not so within some minutes, it waits for a decision.
+    pub fn send_later(
+        &self,
+        account: &AccountId,
+        to: &ConversationId,
+        text: String,
+        mentions: Vec<Mention>,
+        styles: Vec<Style>,
+        due_ms: i64,
+    ) -> RequestId {
+        if text.trim().is_empty() {
+            return self.reject(ErrorCode::Rejected);
+        }
+        let content = Content {
+            body: text,
+            mentions,
+            styles,
+            ..Content::default()
+        };
+        self.command(|live, request| live.send_later(request, account, to, content, due_ms))
+    }
+
+    /// Collect them with [`Self::take_later`]. `Change::Later` tells when it is time to ask again.
+    pub fn load_later(&self, account: &AccountId, to: &ConversationId) -> RequestId {
+        self.command(|live, request| live.load_later(request, account, to))
+    }
+
+    /// The next one first.
+    pub fn take_later(&self, request: RequestId) -> Option<Vec<Later>> {
+        match self.live()?.take_result(request)? {
+            Fetched::Later(later) => Some(later),
+            _ => None,
+        }
+    }
+
+    pub fn send_later_now(&self, account: &AccountId, id: i64) -> RequestId {
+        self.command(|live, request| live.decide_later(request, account, id, true))
+    }
+
+    pub fn remove_later(&self, account: &AccountId, id: i64) -> RequestId {
+        self.command(|live, request| live.decide_later(request, account, id, false))
     }
 
     /// Sends files from this machine, pictures among them as pictures, together with some words if

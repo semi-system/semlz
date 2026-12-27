@@ -383,6 +383,10 @@ pub(crate) fn change_item(change: Change) -> ffi::ChangeItem {
             item.kind = ffi::ChangeKind::Reminders;
             item.account = account.to_string();
         }
+        Change::Later(account) => {
+            item.kind = ffi::ChangeKind::Later;
+            item.account = account.to_string();
+        }
         Change::Progress(request) => {
             item.kind = ffi::ChangeKind::Progress;
             item.request = request;

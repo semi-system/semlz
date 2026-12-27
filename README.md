@@ -12,7 +12,7 @@ The project is under development, and nothing has been released yet.
 - Signing in with a QR code or a phone number, with several accounts at once
 - Conversations and groups: text, pictures, files, stickers, replies, mentions, reactions, recalling
 - Voice messages: recording, listening, and turning them into text; videos and GIFs inside the application
-- Passing messages on; contact cards, places and bank accounts; making reminders
+- Passing messages on; contact cards, places and bank accounts; making reminders; sending a text later
 - An interface in English or Vietnamese, or in a language of your own
 - Received, seen and typing, in groups with who has seen; what others learn can be switched off
 - Marking and copying the text in pictures, which are read on this computer

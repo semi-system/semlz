@@ -5,6 +5,7 @@ mod conversations;
 mod cursors;
 mod fold;
 mod key;
+mod later;
 mod messages;
 mod phone;
 mod reactions;
@@ -21,8 +22,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use im_model::{
     Arrangement, Attachment, Contact, Content, ConversationId, ConversationKind,
-    ConversationSummary, Label, Mention, MessageKind, MessageRow, MessageState, Quote, StickerId,
-    Style,
+    ConversationSummary, Label, Later, Mention, MessageKind, MessageRow, MessageState, Quote,
+    StickerId, Style,
 };
 use rusqlite::{Connection, ErrorCode, OptionalExtension};
 
@@ -417,6 +418,50 @@ impl Store {
             Ok(())
         })
         .await
+    }
+
+    /// A text that is to be sent at a certain time.
+    pub async fn add_later(
+        &self,
+        to: &ConversationId,
+        due_ms: i64,
+        content: Content,
+    ) -> Result<(), StoreError> {
+        let to = to.clone();
+        self.write(move |db| {
+            let transaction = db.transaction()?;
+            later::add(&transaction, &to, due_ms, &content)?;
+            transaction.commit()?;
+            Ok(())
+        })
+        .await
+    }
+
+    /// Of one conversation, the next one first.
+    pub async fn later(&self, to: &ConversationId) -> Result<Vec<Later>, StoreError> {
+        let to = to.clone();
+        self.read(move |db| later::of(db, &to)).await
+    }
+
+    /// Of all conversations, those that wait for their time, the next one first.
+    pub async fn waiting_later(&self) -> Result<Vec<Later>, StoreError> {
+        self.read(later::waiting).await
+    }
+
+    /// Takes one out, whether to send or to forget it. `None` if somebody else has done so before.
+    pub async fn take_later(&self, id: i64) -> Result<Option<Later>, StoreError> {
+        self.write(move |db| {
+            let transaction = db.transaction()?;
+            let taken = later::take(&transaction, id)?;
+            transaction.commit()?;
+            Ok(taken)
+        })
+        .await
+    }
+
+    /// Its time has passed without a chance to send it.
+    pub async fn miss_later(&self, id: i64) -> Result<(), StoreError> {
+        self.write(move |db| later::miss(db, id)).await
     }
 
     /// Something that this account has to remember, under a name of our own.

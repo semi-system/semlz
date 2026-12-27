@@ -172,6 +172,14 @@ CREATE TABLE kept (
     name TEXT PRIMARY KEY,
     value TEXT NOT NULL
 ) STRICT, WITHOUT ROWID;
+CREATE TABLE later (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    conversation INTEGER NOT NULL REFERENCES conversations (id),
+    due_ms INTEGER NOT NULL,
+    body TEXT NOT NULL,
+    looks TEXT NOT NULL,
+    missed INTEGER NOT NULL DEFAULT 0
+) STRICT;
 ",
 ];
 
