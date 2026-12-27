@@ -187,6 +187,7 @@ impl Demo {
                     } else {
                         0
                     },
+                    marked: false,
                     pinned: false,
                     muted_until_ms: 0,
                     label: None,

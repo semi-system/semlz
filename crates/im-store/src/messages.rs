@@ -45,7 +45,7 @@ pub(crate) fn apply(
             return Err(StoreError::InvalidMessage);
         }
         let conversation = find_or_create(db, &message.conversation)?;
-        if is_hidden(db, conversation, &message)? {
+        if is_hidden(db, conversation, &message)? || is_cleared(db, conversation, &message)? {
             continue;
         }
         if let Some(target) = &message.recalls {
@@ -93,6 +93,45 @@ fn is_hidden(
     let mut query =
         db.prepare_cached("SELECT 1 FROM hidden WHERE conversation = ?1 AND server_id = ?2")?;
     Ok(query.exists(params![conversation, server_id])?)
+}
+
+/// Whether it belongs to what was removed here as a whole.
+fn is_cleared(
+    db: &Connection,
+    conversation: i64,
+    message: &IncomingMessage,
+) -> Result<bool, StoreError> {
+    let mut query = db.prepare_cached(
+        "SELECT 1 FROM conversations WHERE id = ?1 AND cleared_ms > 0 AND cleared_ms >= ?2",
+    )?;
+    Ok(query.exists(params![conversation, message.ts_ms])?)
+}
+
+/// Removes everything in the conversation. It does not come back, except for what is new.
+pub(crate) fn clear(db: &Connection, id: &ConversationId) -> Result<(), StoreError> {
+    let Some(conversation) = find(db, id)? else {
+        return Ok(());
+    };
+    db.execute(
+        "UPDATE conversations SET cleared_ms = max(cleared_ms,
+             (SELECT coalesce(max(ts_ms), 0) FROM messages WHERE conversation = ?1)),
+             last_message = NULL, last_ts_ms = 0, preview = '', unread = 0, marked = 0
+         WHERE id = ?1",
+        [conversation],
+    )?;
+    db.execute(
+        "DELETE FROM messages_text WHERE rowid IN (SELECT id FROM messages WHERE conversation = ?1)",
+        [conversation],
+    )?;
+    db.execute(
+        "DELETE FROM reactions WHERE conversation = ?1",
+        [conversation],
+    )?;
+    db.execute(
+        "DELETE FROM messages WHERE conversation = ?1",
+        [conversation],
+    )?;
+    Ok(())
 }
 
 /// Marks the message as taken back and keeps what it said. Whether anything changed.
@@ -170,7 +209,7 @@ fn announce(
 
 /// Everything in the conversation has been seen, so nothing of it can become news later.
 pub(crate) fn mark_seen(db: &Connection, conversation: i64) -> Result<(), StoreError> {
-    db.prepare_cached("UPDATE conversations SET unread = 0 WHERE id = ?1")?
+    db.prepare_cached("UPDATE conversations SET unread = 0, marked = 0 WHERE id = ?1")?
         .execute([conversation])?;
     db.prepare_cached("UPDATE messages SET quiet = 0 WHERE conversation = ?1 AND quiet = 1")?
         .execute([conversation])?;

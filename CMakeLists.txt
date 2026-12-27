@@ -120,8 +120,8 @@ target_link_libraries(app_models PUBLIC app_core Qt6::Gui Qt6::Qml Qt6::Quick)
 
 set_source_files_properties(app/ui/Theme.qml app/ui/Words.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set(qml_files)
-foreach(file ActionButton Avatar Badge BankCard ChatView Composer ContactList ConversationList ConversationMenu FileCard FilmViewer Icon LanguageButton ListTabs IconButton Login Main MentionList MenuList
-             MessageList MessageMenu Notice PictureGrid PictureViewer PopupMenu Question Rail RecipientDialog ReactionPill ReminderCard ReminderDialog ReminderStrip Root SearchResults Segmented SendDialog SendingRing SettingRow SettingsView Skeleton StatusBanner StickerPanel TextInputField
+foreach(file ActionButton Avatar Badge BankCard ChatView Composer ContactList ConversationList ConversationMenu FileCard FilmViewer Icon LabelsDialog LanguageButton ListTabs IconButton Login Main MentionList MenuList
+             MessageList MessageMenu Notice PictureGrid PictureViewer PopupMenu Question Rail RecipientDialog ReactionPill ReminderCard ReminderDialog ReminderStrip Root SearchResults Segmented SendDialog SendingRing SettingRow SettingsView Skeleton StatusBanner SureButton StickerPanel TextInputField
              RecordingBar OverlayButton Theme TickBox Toast ToggleSwitch VoiceCard Words)
   set_source_files_properties(app/ui/${file}.qml PROPERTIES QT_RESOURCE_ALIAS ${file}.qml)
   list(APPEND qml_files app/ui/${file}.qml)

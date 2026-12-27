@@ -10,10 +10,10 @@ use std::sync::{Arc, Once};
 
 use cxx::UniquePtr;
 use im_engine::{
-    Engine, EngineConfig, Frame, LoginId, PhoneLogin, Repeat, RequestId, StickerChoice, Waker,
-    keep_log, sticker_url,
+    Engine, EngineConfig, Frame, LabelChange, LoginId, PhoneLogin, Repeat, RequestId,
+    StickerChoice, Waker, keep_log, sticker_url,
 };
-use im_model::{AccountId, ConversationId, ErrorCode, Mention, StickerId};
+use im_model::{AccountId, ConversationId, ErrorCode, Label, Mention, StickerId};
 
 use convert::{
     account_item, change_item, contact_item, conversation_item, hit_item, label_item, login_item,
@@ -34,6 +34,8 @@ mod ffi {
         preview_kind: MessageKind,
         last_ts_ms: i64,
         unread: u32,
+        /// As unread, by hand.
+        marked: bool,
         pinned: bool,
         muted_until_ms: i64,
         /// The id of its label, or 0.
@@ -400,6 +402,12 @@ mod ffi {
         /// `tell` lets the others know that we have seen their messages.
         fn mark_read(self: &Core, account: &str, conversation: &str, tell: bool) -> u64;
         fn set_pinned(self: &Core, account: &str, conversation: &str, pinned: bool) -> u64;
+        fn set_marked(self: &Core, account: &str, conversation: &str, marked: bool) -> u64;
+        /// Removes its messages from this machine only.
+        fn clear_conversation(self: &Core, account: &str, conversation: &str) -> u64;
+        /// A new one if `id` is 0. The colour is written as `#rrggbb`.
+        fn save_label(self: &Core, account: &str, id: i64, name: &str, color: &str) -> u64;
+        fn remove_label(self: &Core, account: &str, id: i64) -> u64;
         /// For so many seconds, for ever if negative, or no longer if 0.
         fn mute(self: &Core, account: &str, conversation: &str, seconds: i64) -> u64;
         /// 0 is no label.
@@ -760,6 +768,34 @@ impl Core {
     fn set_pinned(&self, account: &str, conversation: &str, pinned: bool) -> RequestId {
         self.command(account, conversation, |engine, account, id| {
             engine.set_pinned(account, id, pinned)
+        })
+    }
+
+    fn set_marked(&self, account: &str, conversation: &str, marked: bool) -> RequestId {
+        self.command(account, conversation, |engine, account, id| {
+            engine.set_marked(account, id, marked)
+        })
+    }
+
+    fn clear_conversation(&self, account: &str, conversation: &str) -> RequestId {
+        self.command(account, conversation, Engine::clear_conversation)
+    }
+
+    fn save_label(&self, account: &str, id: i64, name: &str, color: &str) -> RequestId {
+        let (name, color) = (name.trim().to_owned(), color.to_owned());
+        let change = if id == 0 {
+            LabelChange::Create { name, color }
+        } else {
+            LabelChange::Edit(Label { id, name, color })
+        };
+        self.account_command(account, |engine, account| {
+            engine.change_label(account, change)
+        })
+    }
+
+    fn remove_label(&self, account: &str, id: i64) -> RequestId {
+        self.account_command(account, |engine, account| {
+            engine.change_label(account, LabelChange::Remove(id))
         })
     }
 

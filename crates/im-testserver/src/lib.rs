@@ -88,6 +88,8 @@ struct User {
     /// By `muteType`.
     muted: Vec<(i64, Value)>,
     labels: String,
+    /// By the list they are in, with the time.
+    marked: Vec<(String, String, i64)>,
     hides_seen: bool,
     /// What is made out in recordings.
     words: Option<String>,
@@ -875,6 +877,36 @@ fn arrange(user: &mut User, path: &str, body: &Value) -> Option<Value> {
         "/api/setting/update" => {
             user.hides_seen = body["display_seen_status"] == 0;
             json!("")
+        }
+        "/api/conv/addUnreadMark" => {
+            let marks: Value = serde_json::from_str(body["param"].as_str().unwrap()).unwrap();
+            for list in ["convsUser", "convsGroup"] {
+                for entry in marks[list].as_array().unwrap() {
+                    let id = entry["id"].as_str().unwrap().to_owned();
+                    user.marked
+                        .push((list.into(), id, entry["ts"].as_i64().unwrap()));
+                }
+            }
+            json!({"data": "{\"updateId\":1}", "status": 0})
+        }
+        "/api/conv/removeUnreadMark" => {
+            let marks: Value = serde_json::from_str(body["param"].as_str().unwrap()).unwrap();
+            for list in ["convsUser", "convsGroup"] {
+                for entry in marks[format!("{list}Data")].as_array().unwrap() {
+                    let later = entry["ts"].as_i64().unwrap();
+                    user.marked
+                        .retain(|(of, id, ts)| of != list || entry["id"] != **id || *ts >= later);
+                }
+            }
+            json!({"data": "{\"updateId\":1}", "status": 0})
+        }
+        "/api/conv/getUnreadMark" => {
+            let of = |list: &str| {
+                let marks = user.marked.iter().filter(|(of, ..)| of == list);
+                Value::from_iter(marks.map(|(_, id, ts)| json!({"id": id.parse::<u64>().unwrap(), "ts": ts, "cliMsgId": -1})))
+            };
+            let lists = json!({"convsUser": of("convsUser"), "convsGroup": of("convsGroup")});
+            json!({"data": lists.to_string(), "status": 0})
         }
         "/api/convlabel/update" => {
             user.labels = body["labelData"].as_str().unwrap().into();

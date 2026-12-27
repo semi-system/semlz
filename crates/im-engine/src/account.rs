@@ -8,7 +8,7 @@ use im_auth::{Vault, refresh};
 use im_chat::Heard;
 use im_chat::realtime::{self, LinkState, ReadyFile, RealtimeEvent, Settings};
 use im_chat::{ClientIds, SendOutcome, parse_stored, preload, send};
-use im_contacts::{Arrangement, code_of, fetch_arrangement, fetch_directory};
+use im_contacts::{Arrangement, LabelChange, code_of, fetch_arrangement, fetch_directory};
 use im_media::LocalFile;
 use im_model::{
     AccountId, Attachment, Contact, Content, ConversationId, ConversationSummary, ErrorCode, Label,
@@ -261,10 +261,45 @@ impl Account {
         .await
     }
 
+    pub(crate) async fn change_label(&self, change: LabelChange) -> Result<(), ErrorCode> {
+        let session = self.session()?;
+        let _guard = self.labelling.lock().await;
+        let labels = im_contacts::change_label(&self.http, &session, change, now_ms()).await?;
+        let labels = Some(labels);
+        self.arrange(Arrangement {
+            labels,
+            ..Arrangement::default()
+        })
+        .await
+    }
+
+    pub(crate) async fn set_marked(
+        &self,
+        id: &ConversationId,
+        marked: bool,
+    ) -> Result<(), ErrorCode> {
+        let session = self.session()?;
+        let marked = im_contacts::set_marked(&self.http, &session, id, marked, now_ms()).await?;
+        let marked = Some(marked);
+        self.arrange(Arrangement {
+            marked,
+            ..Arrangement::default()
+        })
+        .await
+    }
+
+    /// Removes what is on this machine.
+    pub(crate) async fn clear(&self, id: &ConversationId) -> Result<(), ErrorCode> {
+        let store = self.store().ok_or(ErrorCode::Internal)?;
+        store.clear(id).await.map_err(internal)?;
+        self.refresh_views(vec![id.clone()]).await;
+        Ok(())
+    }
+
     async fn arrange(&self, news: Arrangement) -> Result<(), ErrorCode> {
         let store = self.store().ok_or(ErrorCode::Internal)?;
         store
-            .arrange(news.pinned, news.muted, news.labels)
+            .arrange(news.pinned, news.muted, news.labels, news.marked)
             .await
             .map_err(internal)?;
         self.reload().await;
@@ -1074,8 +1109,13 @@ impl Account {
     /// `tell` lets the others know that we have seen their messages.
     pub(crate) async fn mark_read(&self, id: &ConversationId, tell: bool) -> Result<(), ErrorCode> {
         let store = self.store().ok_or(ErrorCode::Internal)?;
+        let is_marked = self.conversations().iter().any(|c| c.id == *id && c.marked);
         store.mark_read(id).await.map_err(internal)?;
         self.reload().await;
+        if is_marked {
+            // If it fails, the mark comes back with the next connection.
+            let _ = self.set_marked(id, false).await;
+        }
         if tell {
             self.tell_seen(&store, id).await;
         }

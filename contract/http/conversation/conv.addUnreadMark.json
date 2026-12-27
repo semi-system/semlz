@@ -1,0 +1,19 @@
+{
+  "what": "Marks conversations as unread by hand",
+  "seen": "2026-12-27",
+  "request": {
+    "method": "POST",
+    "params": {
+      "param": "{\"convsGroup\":[],\"convsUser\":[{\"cliMsgId\":\"1700000000068\",\"fromUid\":\"0\",\"id\":\"1000000000000000012\",\"ts\":1700000000069}],\"imei\":\"<text 69>\"}"
+    },
+    "path": "/api/conv/addUnreadMark",
+    "service": "conversation"
+  },
+  "response": {
+    "data": "{\"updateId\":1000000000070}",
+    "status": 0
+  },
+  "notes": [
+    "`param` is JSON as text, once more inside the sealed parameters. Both lists have to be there."
+  ]
+}

@@ -39,6 +39,7 @@ pub(crate) fn conversation_item(summary: &ConversationSummary) -> ffi::Conversat
         preview_kind: kind_item(summary.preview_kind),
         last_ts_ms: summary.last_ts_ms,
         unread: summary.unread,
+        marked: summary.marked,
         pinned: summary.pinned,
         muted_until_ms: summary.muted_until_ms,
         label: summary.label.unwrap_or(0),

@@ -49,6 +49,7 @@ struct ConversationRow
     MessageKind previewKind = MessageKind::Text;
     qint64 timestamp = 0;
     quint32 unread = 0;
+    bool marked = false; // as unread, by hand
     bool pinned = false;
     qint64 mutedUntil = 0; // no notifications until then
     qint64 label = 0;      // the id of its label, or 0
@@ -295,6 +296,12 @@ public:
     quint64 markRead(const QString &account, const QString &conversationKey, bool tell = true);
     // These three change the conversation on every device.
     quint64 setPinned(const QString &account, const QString &conversationKey, bool pinned);
+    quint64 setMarked(const QString &account, const QString &conversationKey, bool marked);
+    // Removes its messages from this machine only.
+    quint64 clearConversation(const QString &account, const QString &conversationKey);
+    // A new one if `id` is 0. The colour is written as #rrggbb.
+    quint64 saveLabel(const QString &account, qint64 id, const QString &name, const QString &color);
+    quint64 removeLabel(const QString &account, qint64 id);
     // For so many seconds, for ever if negative, or no longer if 0.
     quint64 mute(const QString &account, const QString &conversationKey, qint64 seconds);
     // 0 is no label.

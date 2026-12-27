@@ -1,0 +1,19 @@
+{
+  "what": "Takes marks away",
+  "seen": "2026-12-27",
+  "request": {
+    "method": "POST",
+    "params": {
+      "param": "{\"convsGroup\":[],\"convsGroupData\":[],\"convsUser\":[\"1000000000000000012\"],\"convsUserData\":[{\"id\":\"1000000000000000012\",\"ts\":1700000000069}]}"
+    },
+    "path": "/api/conv/removeUnreadMark",
+    "service": "conversation"
+  },
+  "response": {
+    "data": "{\"updateId\":1000000000071}",
+    "status": 0
+  },
+  "notes": [
+    "`ts` has to be later than that of the mark. Otherwise the answer is the same and nothing changes."
+  ]
+}

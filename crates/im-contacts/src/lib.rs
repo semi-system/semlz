@@ -6,7 +6,10 @@ use im_model::{Contact, ConversationId, ConversationKind, ErrorCode, OWN_NOTES, 
 use im_transport::{AuthorizedSession, HttpClient, Method, Service, ServiceError, shape};
 use serde_json::{Map, Value, json};
 
-pub use arrangement::{Arrangement, fetch_arrangement, mute, set_label, set_pinned};
+pub use arrangement::{
+    Arrangement, LabelChange, change_label, fetch_arrangement, mute, set_label, set_marked,
+    set_pinned,
+};
 
 const GROUPS_PER_REQUEST: usize = 50;
 

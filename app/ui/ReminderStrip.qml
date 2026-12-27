@@ -97,13 +97,12 @@ Rectangle {
                         moment: ({ month: entry.modelData.moment.month, day: entry.modelData.moment.day,
                                    when: entry.modelData.moment.when + (entry.modelData.repeat ? " · " + entry.modelData.repeat : "") })
                     }
-                    IconButton {
+                    SureButton {
                         objectName: "removeReminder"
                         anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
                         enabled: !strip.reminders.busy
-                        drawing: "trash"
                         text: Words.of("reminder.remove")
-                        onClicked: strip.reminders.remove(entry.modelData.id)
+                        onConfirmed: strip.reminders.remove(entry.modelData.id)
                     }
                 }
             }

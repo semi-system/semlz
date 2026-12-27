@@ -69,7 +69,11 @@ class ScreensTest : public QObject
             view.show();
             view.requestActivate();
         }
-        ~World() { view.setSource({}); }
+        ~World()
+        {
+            view.setSource({});
+            QTest::qWait(30); // Pictures that were given up are still answered.
+        }
 
         // The visible item with that name, wherever it is.
         QQuickItem *find(const QString &name) const
@@ -609,7 +613,8 @@ private slots:
         QVERIFY(world.click(u"nextReminder"_s));
         QTRY_VERIFY(world.find(u"removeReminder"_s));
         world.picture(u"reminders"_s);
-        QVERIFY(world.click(u"removeReminder"_s));
+        QVERIFY(world.click(u"sure removeReminder"_s));
+        QVERIFY(world.click(u"yes removeReminder"_s));
         QTRY_VERIFY(!world.find(u"nextReminder"_s) || !world.find(u"removeReminder"_s)
                     || world.find(u"nextReminder"_s)->parentItem()->parentItem()->property("others").toInt() == 0);
         world.press(Qt::Key_Escape);
@@ -669,6 +674,72 @@ private slots:
         QVERIFY(world.click(u"menu pin"_s));
         QTRY_COMPARE(world.text(u"toast"_s), u"Không thay đổi được. Hãy kiểm tra kết nối rồi thử lại."_s);
         QVERIFY(of(0, ConversationModel::PinnedRole).toBool());
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void aConversationIsMarkedAndCleared()
+    {
+        World world;
+        QVERIFY(world.open());
+        const auto openMenu = [&](int row) {
+            const QQuickItem *list = world.find(u"conversations"_s);
+            QTest::mouseClick(&world.view, Qt::RightButton, {}, list->mapToScene({120, 34 + row * 70.0}).toPoint());
+            return QTest::qWaitFor([&] { return world.find(u"menu pin"_s) != nullptr; });
+        };
+        const auto of = [&](int row, int role) { return world.conversations.index(row).data(role); };
+        QCOMPARE(of(1, ConversationModel::KeyRole), u"d:1000003"_s);
+        QVERIFY(openMenu(1));
+        QVERIFY(world.click(u"menu read"_s));
+        QTRY_COMPARE(of(1, ConversationModel::UnreadRole).toInt(), 0);
+        QTRY_VERIFY(!world.find(u"menu pin"_s));
+        QVERIFY(openMenu(1));
+        QVERIFY(world.click(u"menu unread"_s));
+        QTRY_VERIFY(of(1, ConversationModel::MarkedRole).toBool());
+        QTRY_VERIFY(!world.find(u"menu pin"_s));
+        QTest::mouseMove(&world.view, {700, 300});
+        world.picture(u"conversation-marked"_s);
+        world.messages.setConversationKey(u"d:1000003"_s);
+        QTRY_VERIFY(!of(1, ConversationModel::MarkedRole).toBool());
+
+        QVERIFY(openMenu(1));
+        QVERIFY(world.click(u"menu clear"_s));
+        QTRY_VERIFY(world.find(u"confirmClear"_s));
+        world.picture(u"conversation-clear"_s);
+        QVERIFY(world.click(u"confirmClear"_s));
+        QTRY_COMPARE(world.conversations.rowCount(), 1);
+        QTRY_COMPARE(world.messages.rowCount(), 0);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void labelsAreEdited()
+    {
+        World world;
+        QVERIFY(world.open());
+        const QQuickItem *list = world.find(u"conversations"_s);
+        QTest::mouseClick(&world.view, Qt::RightButton, {}, list->mapToScene({120, 34}).toPoint());
+        QVERIFY(world.click(u"menu label"_s));
+        QVERIFY(world.click(u"menu edit labels"_s));
+        QTRY_VERIFY(world.find(u"newLabel"_s));
+        QVERIFY(world.click(u"newLabel"_s));
+        world.insert(u"Khách hàng"_s);
+        QVERIFY(world.click(u"addLabel"_s));
+        QTRY_COMPARE(world.conversations.labels().size(), 1);
+        QVERIFY(world.click(u"label name 1"_s));
+        world.find(u"label name 1"_s)->setProperty("text", u"Khách quen"_s);
+        world.press(Qt::Key_Return);
+        const auto label = [&](const QString &what) { return world.conversations.labels().value(0).toMap()[what].toString(); };
+        QTRY_COMPARE(label(u"name"_s), u"Khách quen"_s);
+        QCOMPARE(label(u"color"_s), u"#d93a3a"_s);
+        world.picture(u"labels"_s);
+        // Pressing once does nothing yet, and turning away takes it back.
+        QVERIFY(world.click(u"sure remove label 1"_s));
+        QVERIFY(world.click(u"newLabel"_s));
+        QTRY_VERIFY(world.find(u"sure remove label 1"_s));
+        QCOMPARE(world.conversations.labels().size(), 1);
+        QVERIFY(world.click(u"sure remove label 1"_s));
+        QVERIFY(world.click(u"yes remove label 1"_s));
+        QTRY_COMPARE(world.conversations.labels().size(), 0);
+        QVERIFY(world.click(u"closeLabels"_s));
         QCOMPARE(world.warnings, QStringList());
     }
 

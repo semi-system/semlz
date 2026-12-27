@@ -29,6 +29,7 @@ use demo::DemoSource;
 pub use im_auth::{AccountSettings, FileSecrets, LoginState, PhoneLogin};
 pub use im_chat::BankCard;
 pub use im_codec::{Film, FilmPicture, FilmState, Output, PlayerState, RecorderState};
+pub use im_contacts::LabelChange;
 pub use im_media::{Frame, Picture};
 pub use im_model::{Reminder, Repeat};
 use live::{Fetched, Live, Method, Reminding};
@@ -37,6 +38,8 @@ pub use stickers::StickerChoice;
 
 /// Messages added by one load.
 pub const PAGE_SIZE: usize = 50;
+/// Of the name of a label.
+const LABEL_LENGTH: usize = 40;
 /// Messages of one conversation held in memory at a time.
 pub const WINDOW_MAX: usize = 200;
 
@@ -391,6 +394,37 @@ impl Engine {
         label: Option<i64>,
     ) -> RequestId {
         self.command(|live, request| live.set_label(request, account, id, label))
+    }
+
+    /// Creates, changes or removes a label, on every device. Fails with `Rejected` if its name is
+    /// empty or too long, or its colour is none.
+    pub fn change_label(&self, account: &AccountId, change: LabelChange) -> RequestId {
+        let good = |name: &str, color: &str| {
+            let hex = color.strip_prefix('#').unwrap_or_default();
+            (1..=LABEL_LENGTH).contains(&name.trim().chars().count())
+                && hex.len() == 6
+                && hex.bytes().all(|b| b.is_ascii_hexdigit())
+        };
+        let is_good = match &change {
+            LabelChange::Create { name, color } => good(name, color),
+            LabelChange::Edit(label) => good(&label.name, &label.color),
+            LabelChange::Remove(_) => true,
+        };
+        if !is_good {
+            return self.reject(ErrorCode::Rejected);
+        }
+        self.command(|live, request| live.change_label(request, account, change))
+    }
+
+    /// Shows a conversation as unread on every device until it is opened.
+    pub fn set_marked(&self, account: &AccountId, id: &ConversationId, marked: bool) -> RequestId {
+        self.command(|live, request| live.set_marked(request, account, id, marked))
+    }
+
+    /// Removes the messages of a conversation from this machine. The others and other devices
+    /// keep theirs.
+    pub fn clear_conversation(&self, account: &AccountId, id: &ConversationId) -> RequestId {
+        self.command(|live, request| live.clear_conversation(request, account, id))
     }
 
     /// Lets the others know that we are writing. Not to be called at every letter.

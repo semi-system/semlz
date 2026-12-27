@@ -9,6 +9,7 @@ use im_auth::{
 };
 use im_chat::BankCard;
 use im_codec::{Film, Output, Player, Recorder, Sound};
+use im_contacts::LabelChange;
 use im_media::{Frame, LocalFile, Picture};
 use im_model::{
     AccountId, Attachment, Contact, Content, ConversationId, ConversationKind, ConversationSummary,
@@ -367,6 +368,42 @@ impl Live {
         let id = id.clone();
         self.with_account(request, account, async move |_, account| {
             account.set_label(&id, label).await
+        });
+    }
+
+    pub(crate) fn change_label(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        change: LabelChange,
+    ) {
+        self.with_account(request, account, async move |_, account| {
+            account.change_label(change).await
+        });
+    }
+
+    pub(crate) fn set_marked(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        id: &ConversationId,
+        marked: bool,
+    ) {
+        let id = id.clone();
+        self.with_account(request, account, async move |_, account| {
+            account.set_marked(&id, marked).await
+        });
+    }
+
+    pub(crate) fn clear_conversation(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        id: &ConversationId,
+    ) {
+        let id = id.clone();
+        self.with_account(request, account, async move |_, account| {
+            account.clear(&id).await
         });
     }
 
