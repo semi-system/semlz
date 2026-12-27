@@ -123,7 +123,7 @@ jobs:
           python tools/package_linux.py out "qt/$QT_VERSION/${{ matrix.folder }}" package
           tar -xzf package/*.tar.gz -C /tmp
           mv qt qt-away # What is packed has to be enough.
-          timeout 60 /tmp/Semlz/semlz --demo --screenshot package/first-window.png || { mv qt-away qt; exit 1; }
+          timeout 60 /tmp/Semlz/semlz --demo 50,200 --screenshot package/first-window.png || { mv qt-away qt; exit 1; }
           mv qt-away qt
 
       - uses: actions/upload-artifact@v7
