@@ -6,6 +6,7 @@ export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$HOME/build/semlz/cargo}"
 # Everything is built from scratch or from the cache here; the extra files would fill the disk.
 export CARGO_INCREMENTAL=0
 eval "$(bash tools/build_openssl.sh)"
+eval "$(bash tools/build_ffmpeg.sh)"
 logs=$(mktemp -d)
 trap 'rm -rf "$logs"' EXIT
 

@@ -50,6 +50,12 @@ có mẫu, mẫu có dữ liệu trông như thật, hoặc mục lục cũ. `cr
 
 <!-- bắt đầu mục lục -->
 
+### HTTP, dịch vụ `ai_features`
+
+| Mẫu | Việc | Đã thấy thật | Mã |
+|---|---|---|---|
+| [POST /api/aifeatures/voice2text](http/ai_features/aifeatures.voice2text.json) | Chuyển một tin thoại thành chữ | 2026-12-27 | [voice.rs](../crates/im-chat/src/voice.rs) |
+
 ### HTTP, dịch vụ `auth`
 
 | Mẫu | Việc | Đã thấy thật | Mã |
@@ -122,11 +128,12 @@ có mẫu, mẫu có dữ liệu trông như thật, hoặc mục lục cũ. `cr
 
 | Mẫu | Việc | Đã thấy thật | Mã |
 |---|---|---|---|
-| [GET /api/board/listReminder](http/group_board/board.listReminder.json) | Lời nhắc trong nhóm | chưa | chưa dùng |
-| [POST /api/board/oneone/create](http/group_board/board.oneone.create.json) | Tạo lời nhắc cho hai người | 2026-12-27 | chưa dùng |
-| [GET /api/board/oneone/list](http/group_board/board.oneone.list.json) | Lời nhắc trong cuộc trò chuyện hai người | 2026-12-27 | chưa dùng |
-| [POST /api/board/oneone/remove](http/group_board/board.oneone.remove.json) | Xóa lời nhắc của hai người | 2026-12-27 | chưa dùng |
-| [POST /api/board/topic/createv2](http/group_board/board.topic.createv2.json) | Tạo lời nhắc trong nhóm | chưa | chưa dùng |
+| [GET /api/board/listReminder](http/group_board/board.listReminder.json) | Lời nhắc trong nhóm | chưa | [reminders.rs](../crates/im-chat/src/reminders.rs) |
+| [POST /api/board/oneone/create](http/group_board/board.oneone.create.json) | Tạo lời nhắc cho hai người | 2026-12-27 | [reminders.rs](../crates/im-chat/src/reminders.rs) |
+| [GET /api/board/oneone/list](http/group_board/board.oneone.list.json) | Lời nhắc trong cuộc trò chuyện hai người | 2026-12-27 | [reminders.rs](../crates/im-chat/src/reminders.rs) |
+| [POST /api/board/oneone/remove](http/group_board/board.oneone.remove.json) | Xóa lời nhắc của hai người | 2026-12-27 | [reminders.rs](../crates/im-chat/src/reminders.rs) |
+| [POST /api/board/topic/createv2](http/group_board/board.topic.createv2.json) | Tạo lời nhắc trong nhóm | chưa | [reminders.rs](../crates/im-chat/src/reminders.rs) |
+| [POST /api/board/topic/remove](http/group_board/board.topic.remove.json) | Xóa lời nhắc trong nhóm | chưa | [reminders.rs](../crates/im-chat/src/reminders.rs) |
 
 ### HTTP, dịch vụ `label`
 

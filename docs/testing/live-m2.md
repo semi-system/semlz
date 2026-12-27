@@ -24,7 +24,7 @@ Từ 2026-12-27, bằng `look` (`crates/im-engine/examples/look.rs`): kéo tin v
 | Nhận tin thoại | Đạt: đúng thời lượng. Chưa phát được trong ứng dụng |
 | Nhận tin trả lời | Đạt sau khi sửa: `globalMsgId` của tin gốc có thể là 0 |
 | Người khác thu hồi | Đạt, vẫn giữ nội dung |
-| Vị trí, danh thiếp, nhắc hẹn, thẻ ngân hàng | Nhận và hiện đủ. Mã VietQR do Semlz tự vẽ, chưa quét thử bằng ứng dụng ngân hàng |
+| Vị trí, danh thiếp, nhắc hẹn, thẻ ngân hàng | Nhận và hiện đủ. Mã VietQR do Semlz tự vẽ, ứng dụng ngân hàng quét ra đúng ngân hàng |
 | Tin nhóm, tên nhóm, được nhắc tên | Đạt |
 | Người khác thả cảm xúc | Đạt: trái tim hiện sau khoảng 5 giây |
 | Gửi chữ, trả lời, ảnh kèm lời cho người khác | Đạt: điện thoại hiện đúng cả ba và phần trích dẫn |

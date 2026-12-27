@@ -548,6 +548,77 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void aVoiceMessageIsHeardAndRead()
+    {
+        World world;
+        QVERIFY(world.open());
+        // One second of silence, sixteen thousand times a second.
+        QByteArray recording;
+        const QByteArray frame = QByteArray::fromHex("fff1604001bffc00c800802380");
+        for (int n = 0; n < 16 * 6; ++n)
+            recording.append(frame);
+        const QString path = world.ownFolder.filePath(u"voice"_s);
+        QFile file(path);
+        QVERIFY(file.open(QFile::WriteOnly));
+        file.write(recording);
+        file.close();
+        world.core->tellFakeServer(u"send voice"_s, path);
+        QTRY_COMPARE(world.messages.rowCount(), 2);
+        QTRY_VERIFY(world.find(u"playVoice"_s));
+        QVERIFY(world.click(u"playVoice"_s));
+        QTRY_COMPARE(world.text(u"playVoice"_s), u"Tạm dừng"_s);
+        world.picture(u"voice-playing"_s);
+        QVERIFY(world.click(u"playVoice"_s));
+        QTRY_COMPARE(world.text(u"playVoice"_s), u"Nghe tin thoại"_s);
+
+        world.core->tellFakeServer(u"say"_s, u""_s);
+        QVERIFY(world.click(u"readVoice"_s));
+        QTRY_COMPARE(world.text(u"toast"_s), u"Không nghe ra chữ nào trong tin này."_s);
+        world.core->tellFakeServer(u"say"_s, u"Chiều nay họp lúc hai giờ nhé, nhớ mang theo bản in"_s);
+        QVERIFY(world.click(u"readVoice"_s));
+        QTRY_COMPARE(world.text(u"voiceWords"_s), u"Chiều nay họp lúc hai giờ nhé, nhớ mang theo bản in"_s);
+        QTRY_VERIFY(!world.find(u"readVoice"_s));
+        world.picture(u"voice-read"_s);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void remindersAreMadeAndRemoved()
+    {
+        World world;
+        QVERIFY(world.open());
+        QVERIFY(!world.find(u"nextReminder"_s));
+        QVERIFY(world.click(u"remind"_s));
+        QTRY_VERIFY(world.find(u"reminderTitle"_s));
+        QVERIFY(!world.find(u"createReminder"_s)->isEnabled());
+        world.insert(u"Họp dự án, phòng lớn"_s);
+        const QString nextYear = QString::number(QDate::currentDate().year() + 1);
+        world.find(u"reminderDay"_s)->setProperty("text", u"1/2/"_s + nextYear);
+        world.find(u"reminderTime"_s)->setProperty("text", u"25:00"_s);
+        QVERIFY(!world.find(u"createReminder"_s)->isEnabled());
+        world.find(u"reminderTime"_s)->setProperty("text", u"9:00"_s);
+        QVERIFY(world.click(u"option 2"_s));
+        world.picture(u"reminder-new"_s);
+        QVERIFY(world.click(u"createReminder"_s));
+        QTRY_COMPARE(world.text(u"nextReminder"_s), u"Họp dự án, phòng lớn"_s);
+        QTRY_VERIFY(!world.find(u"reminderTitle"_s));
+
+        // Someone else makes an earlier one.
+        world.core->tellFakeServer(u"remind"_s, u"%1:Gọi khách hàng"_s.arg(QDateTime::currentMSecsSinceEpoch() + 3600 * 1000));
+        QTRY_COMPARE(world.text(u"nextReminder"_s), u"Gọi khách hàng"_s);
+        QVERIFY(world.click(u"nextReminder"_s));
+        QTRY_VERIFY(world.find(u"removeReminder"_s));
+        world.picture(u"reminders"_s);
+        QVERIFY(world.click(u"removeReminder"_s));
+        QTRY_VERIFY(!world.find(u"nextReminder"_s) || !world.find(u"removeReminder"_s)
+                    || world.find(u"nextReminder"_s)->parentItem()->parentItem()->property("others").toInt() == 0);
+        world.press(Qt::Key_Escape);
+
+        // Another conversation has none.
+        world.messages.setConversationKey(u"d:1000003"_s);
+        QTRY_VERIFY(!world.find(u"nextReminder"_s));
+        QCOMPARE(world.warnings, QStringList());
+    }
+
     void conversationsArePinnedSilencedAndLabelled()
     {
         World world;

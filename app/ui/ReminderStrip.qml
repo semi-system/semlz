@@ -1,0 +1,114 @@
+import QtQuick
+import QtQuick.Controls.Basic
+
+// The next reminder below the name of the conversation. A click shows all of them.
+Rectangle {
+    id: strip
+
+    required property ReminderModel reminders
+    readonly property var next: reminders.coming[0]
+    readonly property int others: reminders.coming.length - 1
+
+    height: next ? 48 : 0
+    visible: next !== undefined
+    color: hover.hovered ? Theme.hover : Theme.card
+
+    Accessible.role: Accessible.Button
+    Accessible.name: "Nhắc hẹn: " + (next?.title ?? "")
+    HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
+    TapHandler { onTapped: all.active = true }
+
+    Icon {
+        id: clock
+        x: 20
+        anchors.verticalCenter: parent.verticalCenter
+        name: "clock"
+        color: Theme.accent
+    }
+    Column {
+        anchors { left: clock.right; leftMargin: 14; right: more.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
+
+        Text {
+            objectName: "nextReminder"
+            width: parent.width
+            text: strip.next?.title ?? ""
+            textFormat: Text.PlainText
+            elide: Text.ElideRight
+            color: Theme.text
+            font { pixelSize: 14; weight: Font.DemiBold }
+        }
+        Text {
+            width: parent.width
+            text: strip.next?.moment.when ?? ""
+            elide: Text.ElideRight
+            color: Theme.dim
+            font.pixelSize: 12
+        }
+    }
+    Text {
+        id: more
+        anchors { right: parent.right; rightMargin: 20; verticalCenter: parent.verticalCenter }
+        text: strip.others > 0 ? "+" + strip.others + " nhắc hẹn" : ""
+        color: Theme.accent
+        font.pixelSize: 13
+    }
+    Rectangle {
+        anchors.bottom: parent.bottom
+        width: parent.width
+        height: 1
+        color: Theme.line
+    }
+
+    Loader {
+        id: all
+        active: false
+        sourceComponent: Popup {
+            x: 12
+            y: strip.height + 6
+            width: strip.width - 24
+            height: Math.min(contentHeight + 12, 320)
+            padding: 6
+            visible: true
+            focus: true
+            onClosed: all.active = false
+            background: Rectangle {
+                radius: 12
+                color: Theme.card
+                border { width: 1; color: Theme.line }
+            }
+            contentItem: ListView {
+                implicitHeight: contentHeight
+                clip: true
+                model: strip.reminders.coming
+                boundsBehavior: Flickable.StopAtBounds
+
+                delegate: Item {
+                    id: entry
+                    required property var modelData
+                    width: ListView.view.width
+                    height: 66
+
+                    ReminderCard {
+                        x: 8
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: parent.width - 60
+                        room: width
+                        title: entry.modelData.title
+                        moment: ({ month: entry.modelData.moment.month, day: entry.modelData.moment.day,
+                                   when: entry.modelData.moment.when + (entry.modelData.repeat ? " · " + entry.modelData.repeat : "") })
+                    }
+                    IconButton {
+                        objectName: "removeReminder"
+                        anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
+                        enabled: !strip.reminders.busy
+                        drawing: "trash"
+                        text: "Xóa nhắc hẹn với mọi người"
+                        onClicked: strip.reminders.remove(entry.modelData.id)
+                    }
+                }
+            }
+        }
+    }
+    // Nothing left to list.
+    onNextChanged: if (!next) all.active = false
+}

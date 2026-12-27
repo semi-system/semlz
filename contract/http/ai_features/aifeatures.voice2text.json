@@ -1,0 +1,19 @@
+{
+  "what": "Chuyển một tin thoại thành chữ",
+  "seen": "2026-12-27",
+  "request": {
+    "method": "POST",
+    "params": {
+      "url": "https://x.zdn.vn/x.aac"
+    },
+    "path": "/api/aifeatures/voice2text",
+    "service": "ai_features"
+  },
+  "response": {
+    "req_id": "<chuỗi 36>"
+  },
+  "notes": [
+    "`url` là địa chỉ của tin thoại, như trong tin.",
+    "Chữ đến sau qua khung 601 hoặc hàng đợi 603: `act_type` là `voice2text`, `act` là `convert_finish`, `data` là chuỗi JSON `{err, has_more, req_id, text, url}`. Xem socket/0603-1.json."
+  ]
+}

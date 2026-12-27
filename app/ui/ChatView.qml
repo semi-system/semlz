@@ -29,6 +29,8 @@ Rectangle {
     readonly property bool ended: signedOut || accounts.status === AccountController.Unavailable
     signal loginChosen()
     signal newAccountChosen()
+    signal reminderRefused()
+    signal voiceTroubled(int trouble)
     // The person ended the session and does not want to see the messages now.
     signal signedOutHere()
 
@@ -280,10 +282,36 @@ Rectangle {
                     color: Theme.line
                 }
             }
+            VoicePlayer {
+                id: voicePlayer
+                messages: view.messages
+                onFailed: trouble => view.voiceTroubled(trouble)
+            }
+            ReminderModel {
+                id: board
+                messages: view.messages
+                onFailed: view.reminderRefused()
+            }
+            ReminderStrip {
+                id: strip
+                anchors { left: parent.left; right: parent.right; top: header.bottom }
+                z: 1
+                reminders: board
+            }
+            Loader {
+                id: reminderDialog
+                active: false
+                sourceComponent: ReminderDialog {
+                    reminders: board
+                    visible: true
+                    onClosed: reminderDialog.active = false
+                }
+            }
             MessageList {
                 id: list
-                anchors { left: parent.left; right: parent.right; top: header.bottom; bottom: composer.top; bottomMargin: 8 }
+                anchors { left: parent.left; right: parent.right; top: strip.bottom; bottom: composer.top; bottomMargin: 8 }
                 model: view.messages
+                voices: voicePlayer
                 canSend: composer.ready
                 onRetryChosen: localId => view.messages.retry(localId)
                 onRevealChosen: (localId, shown) => view.messages.reveal(localId, shown)
@@ -367,6 +395,7 @@ Rectangle {
                 ready: !view.ended
                 placeholder: ready ? "Nhập tin nhắn tới " + view.title : "Đăng nhập lại để gửi tin"
                 onPicturesWanted: view.chooseFiles(true)
+                onReminderWanted: reminderDialog.active = true
                 onFilesWanted: view.chooseFiles(false)
                 onFilesPasted: urls => view.offerFiles(urls)
                 onSubmitted: (text, people) => {

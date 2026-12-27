@@ -30,7 +30,7 @@
     "type": 0
   },
   "notes": [
-    "`objectData` là chuỗi JSON; `startTime` tính bằng mili giây. `repeat` 0 là một lần; các giá trị khác chưa thử.",
+    "`objectData` là chuỗi JSON; `startTime` tính bằng mili giây. `repeat`: 0 một lần, 2 hằng tuần (thật); 1 hằng ngày, 3 hằng tháng (một nguồn). Máy chủ tự lập `repeatRule`.",
     "Sau đó cả hai bên nhận một tin `chat.ecard` và khung 601 với `create_reminder11`."
   ]
 }

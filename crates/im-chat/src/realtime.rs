@@ -18,8 +18,11 @@ use crate::content::unfold;
 use crate::parse::{id, number, parse_messages};
 use crate::reactions::parse_reactions;
 use crate::receipts::{parse_receipts, parse_typing};
+use crate::voice::{self, Heard};
 
 const GREETING: u16 = 1;
+const OPENED_ELSEWHERE: u16 = 3000;
+const PUSHED_ASIDE: Duration = Duration::from_secs(60);
 const OLD_REACTIONS: [u16; 2] = [610, 611];
 const HEARTBEAT: (u16, u8) = (2, 1);
 const HEARTBEAT_S: i64 = 90;
@@ -58,6 +61,10 @@ pub enum RealtimeEvent {
     Typing(Vec<(ConversationId, String)>),
     /// Pins, silence or labels are not what they were, here or on another device.
     Rearranged,
+    /// Somewhere there is a reminder more or less.
+    Reminders,
+    /// What was said in a voice message that somebody asked about.
+    Heard(Heard),
 }
 
 pub trait Clock: Send + Sync {
@@ -135,6 +142,8 @@ enum End {
     Lost,
     /// The computer was asleep: the connection is gone, but the network is probably fine.
     Woke,
+    /// The same session was opened somewhere else.
+    Elsewhere,
     Expired,
 }
 
@@ -193,6 +202,8 @@ impl Link {
             let wait = match end {
                 End::Expired => return self.announce(LinkState::Expired).await,
                 End::Woke => Duration::ZERO,
+                // Coming back at once would only push the other one aside, and so on for ever.
+                End::Elsewhere => PUSHED_ASIDE,
                 End::Lost => backoff.next((self.settings.random)()),
             };
             let retry_at_ms = self
@@ -276,6 +287,10 @@ impl Link {
                 return Ok(());
             }
         }
+        if frame.cmd == OPENED_ELSEWHERE {
+            log::info!("this session was opened somewhere else");
+            return Err(End::Elsewhere);
+        }
         let data = &frame.body["data"];
         if frame.cmd == GREETING {
             return self.greet(connection, data).await;
@@ -288,6 +303,15 @@ impl Link {
         }
         if tells_of_arranging(data) {
             let _ = self.events.send(RealtimeEvent::Rearranged).await;
+        }
+        if controls(data).any(|content| {
+            let what = content["act"].as_str().unwrap_or_default();
+            what.contains("reminder") || content["act_type"] == "group_board"
+        }) {
+            let _ = self.events.send(RealtimeEvent::Reminders).await;
+        }
+        for heard in controls(data).filter_map(|content| voice::heard(&content)) {
+            let _ = self.events.send(RealtimeEvent::Heard(heard)).await;
         }
         let typing = parse_typing(data, &self.session.remote_uid);
         if !typing.is_empty() {

@@ -3,3 +3,7 @@ Copyright 2026 The Semlz authors
 
 An unofficial client. Not affiliated with or endorsed by VNG or Zalo; "Zalo" is a trademark
 of its owner and is used only to describe compatibility.
+
+Includes Qt 6 under the GNU LGPL 3.0 and FFmpeg under the GNU LGPL 2.1, both as separate libraries that
+can be replaced. FFmpeg is built without changes from the sources at https://ffmpeg.org by
+tools/build_ffmpeg.sh. The LGPL 2.1 comes with it as COPYING.LGPLv2.1.

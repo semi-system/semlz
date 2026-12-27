@@ -28,8 +28,10 @@ pub use changes::{Change, ChangeSet, LoginId, RequestId, Waker};
 use demo::DemoSource;
 pub use im_auth::{AccountSettings, FileSecrets, LoginState, PhoneLogin};
 pub use im_chat::BankCard;
+pub use im_codec::{Output, PlayerState};
 pub use im_media::{Frame, Picture};
-use live::{Fetched, Live, Method};
+pub use im_model::{Reminder, Repeat};
+use live::{Fetched, Live, Method, Reminding};
 pub use logbook::keep_log;
 pub use stickers::StickerChoice;
 
@@ -46,6 +48,8 @@ pub struct EngineConfig {
     pub profile: SessionProfile,
     pub secrets: Arc<dyn SecretStore>,
     pub http: HttpClient,
+    /// Where voice messages are heard.
+    pub sound: Output,
 }
 
 impl EngineConfig {
@@ -65,6 +69,7 @@ impl EngineConfig {
             http: HttpClient::new(&profile.user_agent),
             profile,
             secrets,
+            sound: Output::Loudspeaker,
         };
         (config, in_file)
     }
@@ -401,6 +406,84 @@ impl Engine {
             Fetched::Settings(settings) => Some(settings),
             _ => None,
         }
+    }
+
+    /// What everyone in the conversation is reminded of. Collect them with [`Self::take_reminders`].
+    pub fn load_reminders(&self, account: &AccountId, of: &ConversationId) -> RequestId {
+        self.command(|live, request| live.reminders(request, account, of, Reminding::Look))
+    }
+
+    /// Everyone in the conversation hears of it. Collect the new list with
+    /// [`Self::take_reminders`].
+    pub fn create_reminder(
+        &self,
+        account: &AccountId,
+        of: &ConversationId,
+        title: &str,
+        start_ms: i64,
+        repeat: Repeat,
+    ) -> RequestId {
+        let what = Reminding::Create(title.into(), start_ms, repeat);
+        self.command(|live, request| live.reminders(request, account, of, what))
+    }
+
+    /// For everyone. Collect the new list with [`Self::take_reminders`].
+    pub fn remove_reminder(&self, account: &AccountId, of: &ConversationId, id: &str) -> RequestId {
+        let what = Reminding::Remove(id.into());
+        self.command(|live, request| live.reminders(request, account, of, what))
+    }
+
+    /// The next one first.
+    pub fn take_reminders(&self, request: RequestId) -> Option<Vec<Reminder>> {
+        match self.live()?.take_result(request)? {
+            Fetched::Reminders(reminders) => Some(reminders),
+            _ => None,
+        }
+    }
+
+    /// Plays the recording at the address, from where it stands if it was the last one. Collect with
+    /// [`Self::take_peaks`] how loud it is.
+    pub fn play_voice(&self, account: &AccountId, url: &str) -> RequestId {
+        self.command(|live, request| live.play_voice(request, account, url))
+    }
+
+    /// From 0 to 255, in equal parts from beginning to end.
+    pub fn take_peaks(&self, request: RequestId) -> Option<Vec<u8>> {
+        match self.live()?.take_result(request)? {
+            Fetched::Peaks(peaks) => Some(peaks),
+            _ => None,
+        }
+    }
+
+    /// To be asked for several times a second while something plays.
+    pub fn voice_state(&self) -> PlayerState {
+        self.live()
+            .map(|live| live.player().state())
+            .unwrap_or_default()
+    }
+
+    pub fn pause_voice(&self) {
+        if let Some(live) = self.live() {
+            live.player().pause();
+        }
+    }
+
+    pub fn seek_voice(&self, position_ms: u32) {
+        if let Some(live) = self.live() {
+            live.player().seek(position_ms);
+        }
+    }
+
+    pub fn stop_voice(&self) {
+        if let Some(live) = self.live() {
+            live.player().stop();
+        }
+    }
+
+    /// Has the service turn a voice message into text, which becomes the message's body. Fails
+    /// with `NotFound` if there are no words in it.
+    pub fn read_voice(&self, account: &AccountId, local_id: i64) -> RequestId {
+        self.command(|live, request| live.read_voice(request, account, local_id))
     }
 
     /// Reads the bank card at the address of a message. Collect it with [`Self::take_bank_card`].

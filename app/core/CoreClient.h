@@ -56,6 +56,23 @@ struct ConversationRow
     bool operator==(const ConversationRow &) const = default;
 };
 
+struct VoiceState
+{
+    QString url; // of what was played last, or empty
+    bool playing = false;
+    quint32 position = 0; // in ms, like the next
+    quint32 duration = 0;
+};
+
+struct ReminderRow
+{
+    QString id;
+    QString title;
+    qint64 start = 0;
+    int repeat = 0; // never, daily, weekly, monthly
+    bool ours = false;
+};
+
 struct BankCard
 {
     QString bank; // empty if the card could not be read
@@ -269,6 +286,26 @@ public:
     quint64 tellTyping(const QString &account, const QString &conversationKey);
     // Collect them with the same request number. Works once.
     quint64 loadAccountSettings(const QString &account);
+    // Those codes of `commandDone` that somebody has to tell apart. The same as in the engine.
+    static constexpr int NotFoundError = 7;
+    static constexpr int UnavailableError = 9;
+
+    // Plays the recording at the address, from where it stands if it was the last one.
+    quint64 playVoice(const QString &account, const QString &url);
+    // How loud it is from beginning to end, from 0 to 255. Works once.
+    QByteArray takePeaks(quint64 request);
+    // To be asked for several times a second while something plays.
+    VoiceState voiceState() const;
+    void pauseVoice();
+    void seekVoice(quint32 position);
+    void stopVoice();
+    // Turns a voice message into text, which becomes its body.
+    quint64 readVoice(const QString &account, qint64 localId);
+    // What everyone in the conversation is reminded of. All three end with the list as it is then; works once.
+    quint64 loadReminders(const QString &account, const QString &conversationKey);
+    quint64 createReminder(const QString &account, const QString &conversationKey, const QString &title, qint64 start, int repeat);
+    quint64 removeReminder(const QString &account, const QString &conversationKey, const QString &id);
+    QList<ReminderRow> takeReminders(quint64 request);
     // The bank card at the address of a message. Works once.
     quint64 loadBankCard(const QString &account, const QString &url);
     BankCard takeBankCard(quint64 request);
@@ -310,6 +347,8 @@ signals:
     void contactsChanged(const QString &account);
     void messagesChanged(const QString &account, const QString &conversationKey);
     void typing(const QString &account, const QString &conversationKey);
+    // Somewhere there is a reminder more or less.
+    void remindersChanged(const QString &account);
     void progressed(quint64 request);
     // Files on their way out have moved on.
     void sendingChanged(const QString &account);

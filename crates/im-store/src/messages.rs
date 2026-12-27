@@ -541,6 +541,18 @@ pub(crate) fn mark_recalled(db: &Connection, row: i64) -> Result<(), StoreError>
     Ok(())
 }
 
+/// Gives a recording the words that were said in it.
+pub(crate) fn set_words(db: &Connection, row: i64, words: &str) -> Result<(), StoreError> {
+    let changed = db
+        .prepare_cached("UPDATE messages SET body = ?1 WHERE id = ?2")?
+        .execute(params![words, row])?;
+    if changed > 0 {
+        db.execute("DELETE FROM messages_text WHERE rowid = ?1", [row])?;
+        index_text(db, row, words)?;
+    }
+    Ok(())
+}
+
 /// Replaces the attachment of a message of ours, once the server has told its addresses.
 pub(crate) fn set_attachment(
     db: &Connection,

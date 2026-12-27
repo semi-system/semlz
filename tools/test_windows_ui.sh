@@ -9,12 +9,12 @@ qt=$(compgen -G "$HOME/build/semlz/tools/qt-win/*/mingw_64" | head -n 1)
 folder=build/windows/ui-tests
 mkdir -p "$folder/platforms" "$folder/qml"
 cp -u "$qt"/bin/*.dll "$folder/"
-for runtime in libgcc_s_seh-1.dll libstdc++-6.dll; do
+for runtime in libgcc_s_seh-1.dll libstdc++-6.dll libwinpthread-1.dll; do
   cp "$(x86_64-w64-mingw32-g++-posix -print-file-name=$runtime)" "$folder/"
 done
 cp -u "$qt/plugins/platforms/qoffscreen.dll" "$folder/platforms/"
 cp -ru "$qt"/qml/{QtQuick,QtQml} "$folder/qml/"
-cp "$built"/tst_{models,ui}.exe "$folder/"
+cp "$built"/tst_{models,ui}.exe "$built"/*.dll "$folder/"
 
 export QT_QPA_PLATFORM=offscreen QT_FORCE_STDERR_LOGGING=1 QML_IMPORT_PATH="$PWD/$folder/qml"
 export WSLENV="QT_QPA_PLATFORM:QT_FORCE_STDERR_LOGGING:QML_IMPORT_PATH/p"

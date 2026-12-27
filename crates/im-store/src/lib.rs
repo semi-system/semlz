@@ -269,6 +269,17 @@ impl Store {
             .await
     }
 
+    /// Gives a recording the words that were said in it, so that they can be searched.
+    pub async fn set_words(&self, local_id: i64, words: String) -> Result<(), StoreError> {
+        self.write(move |db| {
+            let transaction = db.transaction()?;
+            messages::set_words(&transaction, local_id, &words)?;
+            transaction.commit()?;
+            Ok(())
+        })
+        .await
+    }
+
     /// Marks a message as taken back and keeps what it said.
     pub async fn mark_recalled(&self, local_id: i64) -> Result<(), StoreError> {
         self.write(move |db| messages::mark_recalled(db, local_id))

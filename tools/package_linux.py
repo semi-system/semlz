@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 from check_package import embedded_browsers
-from package_windows import branding
+from package_windows import LICENCE, branding
 from qt_parts import is_unused
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -46,6 +46,10 @@ def main():
         if (qt / "plugins" / plugin).is_dir():
             shutil.copytree(qt / "plugins" / plugin, folder / "plugins" / plugin)
 
+    ffmpeg = {path for path in libraries(build / identifier, Path("/")) if "/ffmpeg/" in str(path)}
+    for library in ffmpeg:
+        shutil.copy2(library, folder / "lib" / library.name)
+    shutil.copy2(build / LICENCE, folder)
     binaries = [build / identifier, *(qt / part.relative_to(folder) for part in folder.rglob("*.so"))]
     for library in {path for binary in binaries for path in libraries(binary, qt)}:
         shutil.copy2(library, folder / "lib" / library.name)

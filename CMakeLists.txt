@@ -28,7 +28,44 @@ set(rust_features "")
 if(TEST_HOOKS)
   list(APPEND rust_features test-hooks)
 endif()
+# FFmpeg, as made by tools/build_ffmpeg.sh. Whoever has run that already has its variables.
+if(WIN32 AND MSVC)
+  set(ffmpeg_variable FFMPEG_DIR_X86_64_PC_WINDOWS_MSVC)
+elseif(WIN32)
+  set(ffmpeg_variable FFMPEG_DIR_X86_64_PC_WINDOWS_GNU)
+elseif(APPLE)
+  set(ffmpeg_variable FFMPEG_DIR_AARCH64_APPLE_DARWIN)
+else()
+  set(ffmpeg_variable FFMPEG_DIR_X86_64_UNKNOWN_LINUX_GNU)
+endif()
+if(NOT DEFINED ENV{${ffmpeg_variable}})
+  execute_process(COMMAND bash tools/build_ffmpeg.sh WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+                  OUTPUT_VARIABLE ffmpeg_exports COMMAND_ERROR_IS_FATAL ANY)
+  if(NOT ffmpeg_exports MATCHES "${ffmpeg_variable}=([^\n]+)")
+    message(FATAL_ERROR "tools/build_ffmpeg.sh did not make FFmpeg for this system")
+  endif()
+  set(ENV{${ffmpeg_variable}} "${CMAKE_MATCH_1}")
+endif()
+set(FFMPEG_DIR "$ENV{${ffmpeg_variable}}")
+
 corrosion_import_crate(MANIFEST_PATH Cargo.toml CRATES im-bridge LOCKED FEATURES ${rust_features})
+corrosion_set_env_vars(im_bridge "${ffmpeg_variable}=${FFMPEG_DIR}")
+target_link_directories(im_bridge-static INTERFACE "${FFMPEG_DIR}/lib" "${FFMPEG_DIR}/bin")
+# What the libraries of the core need beyond themselves. Corrosion only knows the standard ones.
+target_link_libraries(im_bridge-static INTERFACE avformat avcodec swresample avutil)
+if(APPLE)
+  target_link_libraries(im_bridge-static INTERFACE "-framework CoreAudio" "-framework AudioToolbox" "-framework AudioUnit")
+elseif(NOT WIN32)
+  target_link_libraries(im_bridge-static INTERFACE asound)
+endif()
+file(COPY "${FFMPEG_DIR}/COPYING.LGPLv2.1" DESTINATION "${CMAKE_BINARY_DIR}")
+if(WIN32)
+  # Beside the programs, where Windows looks for them.
+  file(GLOB ffmpeg_libraries "${FFMPEG_DIR}/bin/*.dll")
+  file(COPY ${ffmpeg_libraries} DESTINATION "${CMAKE_BINARY_DIR}")
+else()
+  list(APPEND CMAKE_BUILD_RPATH "${FFMPEG_DIR}/lib")
+endif()
 
 if(MSVC)
   add_compile_options(/W4 /utf-8)
@@ -67,9 +104,11 @@ qt_add_library(app_models STATIC
   app/models/Names.cpp app/models/Names.h
   app/models/Notifier.cpp app/models/Notifier.h
   app/models/Preferences.cpp app/models/Preferences.h
+  app/models/ReminderModel.cpp app/models/ReminderModel.h
   app/models/SearchModel.cpp app/models/SearchModel.h
   app/models/PictureProvider.cpp app/models/PictureProvider.h
   app/models/StickerPicker.cpp app/models/StickerPicker.h
+  app/models/VoicePlayer.cpp app/models/VoicePlayer.h
   app/models/TimeText.cpp app/models/TimeText.h
   app/models/RowModel.h app/models/RowSync.h)
 target_include_directories(app_models PUBLIC app/models)
@@ -78,8 +117,8 @@ target_link_libraries(app_models PUBLIC app_core Qt6::Gui Qt6::Qml Qt6::Quick)
 set_source_files_properties(app/ui/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set(qml_files)
 foreach(file ActionButton Avatar Badge BankCard ChatView Composer ContactList ConversationList ConversationMenu FileCard Icon ListTabs IconButton Login Main MentionList MenuList
-             MessageList MessageMenu Notice PictureGrid PictureViewer PopupMenu Question Rail ReactionPill ReminderCard Root SearchResults Segmented SendDialog SendingRing SettingRow SettingsView Skeleton StatusBanner StickerPanel TextInputField
-             Theme TickBox Toast ToggleSwitch)
+             MessageList MessageMenu Notice PictureGrid PictureViewer PopupMenu Question Rail ReactionPill ReminderCard ReminderDialog ReminderStrip Root SearchResults Segmented SendDialog SendingRing SettingRow SettingsView Skeleton StatusBanner StickerPanel TextInputField
+             Theme TickBox Toast ToggleSwitch VoiceCard)
   set_source_files_properties(app/ui/${file}.qml PROPERTIES QT_RESOURCE_ALIAS ${file}.qml)
   list(APPEND qml_files app/ui/${file}.qml)
 endforeach()

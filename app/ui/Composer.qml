@@ -16,6 +16,7 @@ Item {
     signal submitted(string text, var people)
     signal picturesWanted()
     signal filesWanted()
+    signal reminderWanted()
     // Something other than text is to be pasted.
     signal filesPasted(var urls)
 
@@ -134,6 +135,12 @@ Item {
             drawing: "clip"
             text: "Gửi tệp"
             onClicked: composer.filesWanted()
+        }
+        IconButton {
+            objectName: "remind"
+            drawing: "clock"
+            text: "Tạo nhắc hẹn"
+            onClicked: composer.reminderWanted()
         }
     }
     Loader {

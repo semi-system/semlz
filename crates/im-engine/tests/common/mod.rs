@@ -90,6 +90,7 @@ impl World {
             profile: SessionProfile::default(),
             secrets: self.secrets.clone(),
             http: HttpClient::for_tests("TestAgent/1", Duration::from_secs(5)),
+            sound: im_engine::Output::Nowhere,
         };
         self.engine = Some(Engine::new(config, Arc::new(NoWaker)).unwrap());
     }

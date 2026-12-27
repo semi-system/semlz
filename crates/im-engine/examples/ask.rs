@@ -4,7 +4,7 @@
 //!
 //! Usage: ask DATA_FOLDER SERVICE_NAME QUESTIONS.json
 //! with `[{"service": "conversation", "method": "GET", "path": "/api/…", "params": {…}}]`, where
-//! `$imei`, `$uid`, `$notes`, `$friend` and `$group` in the parameters stand for real ones. `"$now"`
+//! `$imei`, `$uid`, `$notes`, `$friend`, `$group` and `$voice` in the parameters stand for real ones. `"$now"`
 //! becomes the time in seconds, `"$soon"` one hour from now in ms, `"$answer/a/0"` a part of the answer
 //! before, and `{"$text": …}` a text that contains the JSON.
 
@@ -68,6 +68,14 @@ fn main() {
         };
         let (friend, group) = (one(ConversationKind::Direct), one(ConversationKind::Group));
         let now = std::time::UNIX_EPOCH.elapsed().expect("a clock").as_secs();
+        let mut voice = String::new();
+        for conversation in &known {
+            let rows = store.window(&conversation.id, None, 200).await;
+            let mut files = rows.into_iter().flatten().filter_map(|row| {
+                (row.kind == im_model::MessageKind::Voice).then_some(row.attachment?.url)
+            });
+            voice = files.next().unwrap_or(voice);
+        }
         let mut last = Value::Null;
         for question in questions {
             let text = |name: &str| question[name].as_str().unwrap_or_default().to_owned();
@@ -89,6 +97,7 @@ fn main() {
                 .replace("\"$now\"", &now.to_string())
                 .replace("\"$soon\"", &((now + 3600) * 1000).to_string())
                 .replace("$friend", &friend)
+                .replace("$voice", &voice)
                 .replace("$group", &group);
             let mut params: Value = serde_json::from_str(&params).expect("parameters");
             fill(&mut params, &last);

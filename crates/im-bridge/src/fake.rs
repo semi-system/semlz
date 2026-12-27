@@ -43,6 +43,7 @@ pub(crate) fn start(waker: Arc<dyn Waker>, data_dir: &Path) -> Result<Core, Erro
         password_url: server.url(),
         http: server.client(),
         secrets: Arc::new(FileSecrets::new(data_dir)),
+        sound: im_engine::Output::Nowhere,
         ..config
     };
     let mut core = Core::new(Engine::new(config, waker)?, false);
@@ -126,6 +127,21 @@ pub(crate) fn tell(server: &TestServer, action: &str, argument: &str) {
                 json!({"title": "x", "params": params}),
             );
         }
+        // `<when, in ms>:<what>`, in the conversation with the usual friend.
+        "remind" => {
+            let (start, title) = argument.split_once(':').expect("a time");
+            server.remind_elsewhere(ME, FRIEND, title, start.parse().expect("a number"));
+        }
+        // `<path of a recording>`
+        "send voice" => {
+            let bytes = std::fs::read(argument).expect("a recording");
+            let url = server.put_file("voice.aac", bytes);
+            let params = json!({"m4a": url, "duration": 6000}).to_string();
+            let content = json!({"href": url, "params": params});
+            server.push_other(ME, FRIEND, "chat.voice", content);
+        }
+        // What the service makes out in recordings; `!` if it cannot.
+        "say" => server.say(ME, (argument != "!").then_some(argument)),
         "hold files" => server.hold_files(ME, argument == "yes"),
         "react" => server.react(ME, FRIEND, &server.last_message(), argument),
         "recall" => server.recall(ME, FRIEND, &server.last_message()),

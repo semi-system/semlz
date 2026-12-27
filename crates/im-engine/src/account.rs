@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use im_auth::{Vault, refresh};
+use im_chat::Heard;
 use im_chat::realtime::{self, LinkState, RealtimeEvent, Settings};
 use im_chat::{ClientIds, SendOutcome, parse_stored, preload, send};
 use im_contacts::{Arrangement, fetch_arrangement, fetch_directory};
@@ -30,6 +31,7 @@ use crate::{Change, ChangeSet, RequestId};
 
 const STOP_WITHIN: Duration = Duration::from_secs(5);
 const READY_WITHIN: Duration = Duration::from_secs(30);
+const HEARD_WITHIN: Duration = Duration::from_secs(40);
 /// To be raised whenever messages can be shown that an earlier version could not.
 const READER: u32 = 3;
 
@@ -85,6 +87,8 @@ pub(crate) struct Account {
     transfers: Mutex<HashMap<i64, Transfer>>,
     /// Addresses of uploaded files that nobody has asked for yet.
     ready: watch::Sender<Vec<(String, String)>>,
+    /// What the service has made out in recordings.
+    heard: watch::Sender<Vec<Heard>>,
     state: Mutex<State>,
 }
 
@@ -186,6 +190,7 @@ impl Account {
             in_flight: Default::default(),
             transfers: Mutex::default(),
             ready: watch::Sender::default(),
+            heard: watch::Sender::default(),
             state: Mutex::new(state),
         })
     }
@@ -488,6 +493,15 @@ impl Account {
                     }
                     RealtimeEvent::Link(LinkState::Expired) => self.expire(),
                     RealtimeEvent::Stored(conversations) => changed.extend(conversations),
+                    RealtimeEvent::Reminders => {
+                        self.changes.mark(Change::Reminders(self.id));
+                    }
+                    RealtimeEvent::Heard(words) => self.heard.send_modify(|heard| {
+                        if heard.len() >= 20 {
+                            heard.remove(0);
+                        }
+                        heard.push(words);
+                    }),
                     RealtimeEvent::Rearranged => self.rearranged.notify_one(),
                     RealtimeEvent::Typing(places) => {
                         for (place, _) in places {
@@ -702,6 +716,35 @@ impl Account {
             upload.url = self.address_of(&upload.id).await?;
         }
         Ok(upload)
+    }
+
+    /// Asks what was said in a voice message and keeps it with the message.
+    pub(crate) async fn read_voice(&self, local_id: i64) -> Result<(), ErrorCode> {
+        let session = self.session()?;
+        let (store, conversation, row) = self.message(local_id).await?;
+        let recording = row
+            .attachment
+            .filter(|_| row.kind == MessageKind::Voice)
+            .ok_or(ErrorCode::Rejected)?;
+        // The answer may be faster than the server's receipt for the question.
+        let mut heard = self.heard.subscribe();
+        let request = im_chat::ask_what_was_said(&self.http, &session, &recording.url).await?;
+        let is_it = |words: &Heard| words.request == request;
+        let found = heard.wait_for(|heard| heard.iter().any(is_it));
+        let found = timeout(HEARD_WITHIN, found).await;
+        let found = found.map_err(|_| ErrorCode::Timeout)?;
+        let words = {
+            let heard = found.map_err(|_| ErrorCode::Internal)?;
+            let words = heard.iter().find(|words| is_it(words));
+            words.and_then(|words| words.text.clone())
+        };
+        let words = words.ok_or(ErrorCode::Rejected)?;
+        if words.is_empty() {
+            return Err(ErrorCode::NotFound);
+        }
+        store.set_words(local_id, words).await.map_err(internal)?;
+        self.refresh_views(vec![conversation]).await;
+        Ok(())
     }
 
     /// Waits until the server has told where an uploaded file is. It may have done so already.

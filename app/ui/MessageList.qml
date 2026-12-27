@@ -9,6 +9,8 @@ ListView {
     // The same order as in MessageRow.
     enum State { Sending, Sent, Failed, Uncertain }
     // Whether trying again can work at the moment.
+    // Without one, voice messages are only shown.
+    property VoicePlayer voices: null
     property bool canSend: true
     signal retryChosen(var localId)
     signal checkChosen(var localId)
@@ -126,6 +128,7 @@ ListView {
         required property string attachmentName
         required property string attachmentDetail
         required property string url
+        required property string voiceWords
         required property string face
         required property var moment
         // Undefined while it is on its way, and empty if it could not be read.
@@ -143,7 +146,8 @@ ListView {
         readonly property bool settled: messageState === MessageList.Sent
         readonly property bool troubled: messageState === MessageList.Failed || messageState === MessageList.Uncertain
         readonly property real start: day ? 40 : 0
-        readonly property bool hasCard: !hidden && [MessageModel.File, MessageModel.Voice, MessageModel.Link, MessageModel.Contact, MessageModel.Location].includes(kind)
+        readonly property bool hasCard: !hidden && [MessageModel.File, MessageModel.Link, MessageModel.Contact, MessageModel.Location].includes(kind)
+        readonly property bool hasVoice: !hidden && kind === MessageModel.Voice && list.voices !== null
         readonly property bool hasReminder: !hidden && kind === MessageModel.Reminder
         readonly property bool hasBankCard: !hidden && kind === MessageModel.BankCard
         readonly property bool hasPictures: !hidden && pictures.length > 0
@@ -281,17 +285,30 @@ ListView {
             }
             Loader {
                 id: card
-                active: row.hasCard || row.hasReminder || row.hasBankCard
+                active: row.hasCard || row.hasVoice || row.hasReminder || row.hasBankCard
                 x: row.side
                 y: row.edge + quote.height + (row.kind === MessageModel.Link ? bodyText.height + 8 : 0)
                 height: item?.implicitHeight ?? 0
-                sourceComponent: row.hasBankCard ? bankCard : row.hasReminder ? reminderCard : fileCard
+                sourceComponent: row.hasVoice ? voiceCard : row.hasBankCard ? bankCard : row.hasReminder ? reminderCard : fileCard
             }
             Component {
                 id: reminderCard
                 ReminderCard {
                     moment: row.moment
                     title: row.attachmentName
+                    room: bubble.room
+                    width: bubble.width - 28
+                }
+            }
+            Component {
+                id: voiceCard
+                VoiceCard {
+                    voices: list.voices
+                    localId: row.localId
+                    url: row.url
+                    length: row.attachmentDetail
+                    words: row.voiceWords
+                    ready: list.canSend && row.onServer
                     room: bubble.room
                     width: bubble.width - 28
                 }
@@ -310,7 +327,7 @@ ListView {
             Component {
                 id: fileCard
                 FileCard {
-                    icon: ({ [MessageModel.Voice]: "play", [MessageModel.Link]: "link", [MessageModel.Location]: "place" })[row.kind] ?? "file"
+                    icon: ({ [MessageModel.Link]: "link", [MessageModel.Location]: "place" })[row.kind] ?? "file"
                     person: row.kind === MessageModel.Contact
                     face: row.face
                     title: row.attachmentName || row.attachmentDetail

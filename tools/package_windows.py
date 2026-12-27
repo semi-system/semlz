@@ -17,6 +17,7 @@ from qt_parts import is_unused
 ROOT = Path(__file__).resolve().parent.parent
 HOME = Path.home() / "build/semlz"
 PLUGINS = ["platforms/qwindows.dll"]
+LICENCE = "COPYING.LGPLv2.1"  # Of FFmpeg.
 SKIPPED = {".qmltypes", ".debug", ".prl"}
 
 
@@ -75,6 +76,7 @@ def main():
         if is_unused(module):
             continue
         copy_module(module, package / "qml" / module.relative_to(qt / "qml"))
+    shutil.copy2(HOME / "cmake/windows" / LICENCE, package)
     (package / "qt.conf").write_text("[Paths]\nPrefix = .\nPlugins = plugins\nQmlImports = qml\n")
 
     waiting = [path for path in package.rglob("*") if path.suffix in {".dll", ".exe"}]
@@ -82,6 +84,8 @@ def main():
         for name in imported_dlls(waiting.pop()):
             target = package / name
             source = compiler_runtime(name) if name.startswith("lib") else qt / "bin" / name
+            if not source or not source.exists():
+                source = HOME / "cmake/windows" / name  # FFmpeg, which the build has put there.
             if source and source.exists() and not target.exists():  # The rest belongs to Windows.
                 shutil.copy2(source, target)
                 subprocess.run(["x86_64-w64-mingw32-strip", "--strip-unneeded", target], check=True)
