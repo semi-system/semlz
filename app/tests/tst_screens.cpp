@@ -692,6 +692,60 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void stickersAndEmojiAreChosenAndSent()
+    {
+        World world;
+        QVERIFY(world.open());
+        QVERIFY(world.click(u"chooseEmoji"_s));
+        QVERIFY(world.click(u"emoji 😄"_s));
+        QVERIFY(world.click(u"emoji 😆"_s));
+        QTRY_COMPARE(world.find(u"input"_s)->property("text").toString(), u"😄😆"_s);
+        QTest::qWait(100);
+        world.picture(u"emoji"_s);
+        world.press(Qt::Key_Escape);
+        QTRY_VERIFY(!world.find(u"emoji"_s));
+        QTRY_COMPARE(world.view.focusObject(), world.find(u"input"_s));
+
+        QVERIFY(world.click(u"chooseSticker"_s));
+        QVERIFY(world.click(u"pack-12"_s));
+        QTRY_VERIFY(world.find(u"sticker"_s));
+        QTest::qWait(100);
+        world.picture(u"stickers"_s);
+        QVERIFY(world.click(u"sticker"_s));
+        QTRY_COMPARE(world.messages.rowCount(), 2);
+        QCOMPARE(world.messages.index(0).data(MessageModel::KindRole).toInt(), int(MessageModel::Sticker));
+        QTRY_COMPARE(world.newestState(), int(MessageRow::Sent));
+        QTRY_VERIFY(!world.find(u"packs"_s));
+
+        // Now it is among the recent ones, and others are found by a word.
+        QVERIFY(world.click(u"chooseSticker"_s));
+        QTRY_COMPARE(world.find(u"stickers"_s)->property("count").toInt(), 1);
+        world.find(u"stickerSearch"_s)->forceActiveFocus();
+        world.type(u"vui"_s);
+        QTRY_VERIFY(world.core && world.find(u"stickers"_s)->property("count").toInt() == 1);
+        // The pictures are not on this machine's server.
+        for (const QString &warning : std::as_const(world.warnings))
+            QVERIFY2(warning.contains(u"no picture"), qPrintable(warning));
+    }
+
+    void peopleAreShownWithTheirPictures()
+    {
+        World world;
+        QImage face(200, 200, QImage::Format_RGB32);
+        face.fill(QColor(200, 120, 60));
+        const QString path = world.ownFolder.filePath(u"face.png"_s);
+        QVERIFY(face.save(path));
+        world.core->tellFakeServer(u"avatar"_s, path);
+        QVERIFY(world.open());
+        QTRY_VERIFY(!world.conversations.avatarOf(u"d:1000002"_s).isEmpty());
+        QTRY_VERIFY(!world.messages.index(0).data(MessageModel::SenderAvatarRole).toString().isEmpty());
+        QTest::qWait(300);
+        world.picture(u"faces"_s);
+        const QImage window = world.view.grabWindow();
+        QCOMPARE(window.pixelColor((QPointF(64 + 18 + 22, 64 + 34) * window.devicePixelRatio()).toPoint()), QColor(200, 120, 60));
+        QCOMPARE(world.warnings, QStringList());
+    }
+
     void anUnclearMessageAsksBeforeSendingAgain()
     {
         World world;

@@ -1,5 +1,7 @@
 #include "ContactModel.h"
 
+#include "PictureProvider.h"
+
 #include <algorithm>
 
 // Lower case without accents.
@@ -72,6 +74,12 @@ QString ContactModel::nameOf(const QString &key) const
     return found == m_all.end() ? QString() : found->name;
 }
 
+QString ContactModel::avatarOf(const QString &key) const
+{
+    const auto found = std::ranges::find(m_all, key, &ContactRow::key);
+    return found == m_all.end() ? QString() : PictureProvider::source(m_account, found->avatar);
+}
+
 int ContactModel::rowCount(const QModelIndex &parent) const
 {
     return parent.isValid() ? 0 : int(m_rows.size());
@@ -90,11 +98,13 @@ QVariant ContactModel::data(const QModelIndex &index, int role) const
         return row->name;
     case GroupRole:
         return row->key.startsWith(u"g:");
+    case AvatarRole:
+        return PictureProvider::source(m_account, row->avatar);
     }
     return {};
 }
 
 QHash<int, QByteArray> ContactModel::roleNames() const
 {
-    return {{KeyRole, "key"}, {NameRole, "name"}, {GroupRole, "group"}};
+    return {{KeyRole, "key"}, {NameRole, "name"}, {GroupRole, "group"}, {AvatarRole, "avatar"}};
 }

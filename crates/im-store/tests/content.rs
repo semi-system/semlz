@@ -1,6 +1,6 @@
 mod common;
 
-use common::{direct, echo, fixture, group, message};
+use common::{direct, echo, fixture, group, message, person};
 use im_model::{
     Attachment, Content, ConversationId, MessageKind, MessageRow, MessageState, Quote, Reaction,
     StickerId,
@@ -400,4 +400,90 @@ async fn a_message_is_found_by_its_local_id() {
     assert!(f.store.message(id + 1).await.unwrap().is_none());
     f.store.mark_recalled(id).await.unwrap();
     assert!(f.store.message(id).await.unwrap().unwrap().1.recalled);
+}
+
+#[tokio::test]
+async fn pictures_of_people_are_shown_wherever_they_are() {
+    let f = fixture();
+    let (friend, crowd) = (direct("1000002"), group("9"));
+    f.store
+        .upsert_people(vec![
+            person(friend.clone(), "Ánh"),
+            person(crowd.clone(), "Nhóm"),
+        ])
+        .await
+        .unwrap();
+    let stranger = IncomingMessage {
+        sender_id: "77".into(),
+        ..message(&crowd, "3", 3, "c")
+    };
+    f.store
+        .apply(
+            vec![
+                message(&friend, "1", 1, "a"),
+                message(&crowd, "2", 2, "b"),
+                stranger,
+            ],
+            None,
+        )
+        .await
+        .unwrap();
+    let avatar = "https://a.zdn.vn/1000002";
+    let list = f.store.conversations().await.unwrap();
+    assert_eq!(
+        (&*list[0].avatar, &*list[1].avatar),
+        ("https://a.zdn.vn/9", avatar)
+    );
+    assert_eq!(f.store.contacts().await.unwrap()[0].avatar, avatar);
+    let rows = rows(&f.store, &crowd).await;
+    assert_eq!(
+        (&*rows[0].sender_avatar, &*rows[1].sender_avatar),
+        (avatar, "")
+    );
+    // A new picture under the same name.
+    let changed = im_model::Contact {
+        avatar: "https://a.zdn.vn/new".into(),
+        ..person(friend, "Ánh")
+    };
+    f.store.upsert_people(vec![changed]).await.unwrap();
+    assert_eq!(
+        f.store.conversations().await.unwrap()[1].avatar,
+        "https://a.zdn.vn/new"
+    );
+}
+
+#[tokio::test]
+async fn the_last_stickers_are_remembered() {
+    let f = fixture();
+    let a = direct("7");
+    let sticker = |id| StickerId {
+        id,
+        category: 1,
+        style: 7,
+    };
+    for (n, id) in [5, 6, 5, 8].into_iter().enumerate() {
+        let content = Content {
+            kind: MessageKind::Sticker,
+            attachment: Some(Attachment {
+                sticker: Some(sticker(id)),
+                ..Attachment::default()
+            }),
+            ..Content::default()
+        };
+        f.store
+            .insert_outgoing(&a, n as u64 + 1, &content, n as i64)
+            .await
+            .unwrap();
+    }
+    let theirs = IncomingMessage {
+        kind: MessageKind::Sticker,
+        attachment: Some(Attachment {
+            sticker: Some(sticker(9)),
+            ..Attachment::default()
+        }),
+        ..message(&a, "1", 99, "")
+    };
+    f.store.apply(vec![theirs], None).await.unwrap();
+    let recent = f.store.recent_stickers(2).await.unwrap();
+    assert_eq!(recent, [sticker(8), sticker(5)]);
 }

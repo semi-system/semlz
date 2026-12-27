@@ -12,7 +12,8 @@ pub enum Method {
 
 impl HttpClient {
     /// A request of a signed-in account: see "Sau khi đăng nhập" in envelope.md. The next
-    /// address is tried only when the server cannot have acted on the request.
+    /// address is tried only when the server cannot have acted on the request. A body of null is sent
+    /// as an empty text.
     pub async fn call(
         &self,
         session: &AuthorizedSession,
@@ -21,7 +22,14 @@ impl HttpClient {
         path: &str,
         body: Option<&Value>,
     ) -> Result<Value, ServiceError> {
-        let sealed = body.map(|body| session.key.seal(body.to_string().as_bytes()));
+        let plain = body.map(|body| {
+            if body.is_null() {
+                String::new()
+            } else {
+                body.to_string()
+            }
+        });
+        let sealed = plain.map(|plain| session.key.seal(plain.as_bytes()));
         let open = |data: &str| -> Result<Vec<u8>, CryptoError> { session.key.open(data) };
         let mut last = ServiceError::Protocol;
         for host in session

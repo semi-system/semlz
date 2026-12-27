@@ -16,6 +16,12 @@ Rectangle {
         const key = messages.conversationKey;
         return conversations.titleOf(key) || contacts.nameOf(key) || Theme.unnamed;
     }
+    readonly property string face: {
+        conversations.revision;
+        contacts.revision;
+        const key = messages.conversationKey;
+        return contacts.avatarOf(key) || conversations.avatarOf(key);
+    }
     readonly property bool atPeople: rail.section === "people"
     readonly property bool chosen: messages.conversationKey !== ""
     readonly property bool signedOut: accounts.status === AccountController.Expired
@@ -163,6 +169,7 @@ Rectangle {
                     width: 42
                     height: 42
                     name: view.title
+                    source: view.face
                 }
                 Text {
                     anchors { left: parent.left; leftMargin: 72; right: parent.right; rightMargin: 20; verticalCenter: parent.verticalCenter }

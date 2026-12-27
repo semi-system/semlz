@@ -145,6 +145,12 @@ void MessageModel::retry(qint64 localId)
         m_core->retrySend(m_account, localId);
 }
 
+void MessageModel::sendSticker(const StickerRef &sticker)
+{
+    if (m_core && !m_conversationKey.isEmpty())
+        m_core->sendSticker(m_account, m_conversationKey, sticker);
+}
+
 void MessageModel::sendFiles(const QStringList &paths, const QString &words)
 {
     if (m_core && !m_conversationKey.isEmpty() && !paths.isEmpty())
@@ -501,6 +507,8 @@ QVariant MessageModel::data(const QModelIndex &index, int role) const
         return row->recalled && hasContent(*row);
     case SenderNameRole:
         return row->senderName;
+    case SenderAvatarRole:
+        return PictureProvider::source(m_account, row->senderAvatar);
     case TimestampRole:
         return row->timestamp;
     case TimeRole:
@@ -581,6 +589,7 @@ QHash<int, QByteArray> MessageModel::roleNames() const
 {
     // `messageState`, because `state` is already a property of every QML item.
     return {{LocalIdRole, "localId"},   {BodyRole, "body"},         {SenderNameRole, "senderName"},
+            {SenderAvatarRole, "senderAvatar"},
             {TimestampRole, "timestamp"}, {TimeRole, "time"},       {OutgoingRole, "outgoing"},
             {StateRole, "messageState"}, {SupportedRole, "supported"},
             {FirstInGroupRole, "firstInGroup"}, {LastInGroupRole, "lastInGroup"}, {DayRole, "day"},

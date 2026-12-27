@@ -7,7 +7,7 @@ use crate::parse::{id, number};
 const UNSUPPORTED: &str = "Tin nhắn chưa được hỗ trợ";
 const END_TO_END: &str = "Tin nhắn mã hóa đầu cuối chưa được hỗ trợ";
 /// Used when a sticker does not name its type.
-const STICKER_STYLE: u32 = 7;
+pub(crate) const STICKER_STYLE: u32 = 7;
 
 /// Reads what an entry of `msgs` says: see docs/protocol/media.md.
 pub(crate) fn read(entry: &Value) -> Content {

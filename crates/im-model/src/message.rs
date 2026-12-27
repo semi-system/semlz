@@ -58,6 +58,14 @@ pub struct StickerId {
     pub style: u32,
 }
 
+/// Stickers that belong together.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StickerPack {
+    pub id: u32,
+    pub name: String,
+    pub icon: String,
+}
+
 /// The message that is being answered.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Quote {
@@ -86,6 +94,8 @@ pub struct MessageRow {
     pub client_id: Option<u64>,
     pub sender_id: String,
     pub sender_name: String,
+    /// The address of a picture, or empty.
+    pub sender_avatar: String,
     pub body: String,
     pub kind: MessageKind,
     pub attachment: Option<Attachment>,

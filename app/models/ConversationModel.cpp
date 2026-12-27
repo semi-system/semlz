@@ -1,6 +1,7 @@
 #include "ConversationModel.h"
 
 #include "ContentText.h"
+#include "PictureProvider.h"
 #include "TimeText.h"
 
 #include <algorithm>
@@ -69,6 +70,8 @@ QVariant ConversationModel::data(const QModelIndex &index, int role) const
         return listTime(row->timestamp, QDateTime::currentDateTime());
     case UnreadRole:
         return row->unread;
+    case AvatarRole:
+        return PictureProvider::source(m_account, row->avatar);
     }
     return {};
 }
@@ -80,7 +83,8 @@ QHash<int, QByteArray> ConversationModel::roleNames() const
             {PreviewRole, "preview"},
             {TimestampRole, "timestamp"},
             {TimeRole, "time"},
-            {UnreadRole, "unread"}};
+            {UnreadRole, "unread"},
+            {AvatarRole, "avatar"}};
 }
 
 void ConversationModel::refresh()
@@ -93,4 +97,10 @@ QString ConversationModel::titleOf(const QString &key) const
 {
     const auto row = std::ranges::find(m_rows, key, &ConversationRow::key);
     return row == m_rows.end() ? QString() : row->title;
+}
+
+QString ConversationModel::avatarOf(const QString &key) const
+{
+    const auto row = std::ranges::find(m_rows, key, &ConversationRow::key);
+    return row == m_rows.end() ? QString() : PictureProvider::source(m_account, row->avatar);
 }

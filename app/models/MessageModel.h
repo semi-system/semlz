@@ -23,7 +23,7 @@ class MessageModel : public RowModel
     Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
 
 public:
-    enum Role { LocalIdRole = Qt::UserRole, BodyRole, SenderNameRole, TimestampRole, TimeRole,
+    enum Role { LocalIdRole = Qt::UserRole, BodyRole, SenderNameRole, SenderAvatarRole, TimestampRole, TimeRole,
                 OutgoingRole, StateRole, SupportedRole, FirstInGroupRole, LastInGroupRole, DayRole,
                 RecalledRole, RevealedRole, RevealableRole, KindRole, NameRole, DetailRole, UrlRole,
                 QuoteNameRole, QuoteTextRole, PicturesRole, ReactionsRole, ProgressRole, OnServerRole, AnswerableRole };
@@ -35,6 +35,7 @@ public:
 
     explicit MessageModel(CoreClient *core = nullptr, QObject *parent = nullptr);
 
+    CoreClient *core() const { return m_core; }
     QString account() const { return m_account; }
     void setAccount(const QString &account);
     QString conversationKey() const { return m_conversationKey; }
@@ -46,6 +47,7 @@ public:
     // Spaces around the text are dropped, and nothing is sent if nothing is left.
     // `replyTo` is the message that is answered, or 0.
     Q_INVOKABLE void send(const QString &text, qint64 replyTo = 0);
+    void sendSticker(const StickerRef &sticker);
     Q_INVOKABLE void sendFiles(const QStringList &paths, const QString &words);
     // Files to choose from, by address: `path`, `name`, `detail`, `picture` and `source`. What is not a file
     // on this machine is left out.

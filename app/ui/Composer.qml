@@ -48,6 +48,10 @@ Item {
         if (ready && conversation !== "")
             input.forceActiveFocus();
     }
+    function openPanel(section) {
+        panel.section = section;
+        panel.active = true;
+    }
     function submit() {
         if (!ready)
             return;
@@ -63,6 +67,24 @@ Item {
         answering = null;
     }
 
+    // Created when opened and gone when closed.
+    Loader {
+        id: panel
+        property string section
+        active: false
+        sourceComponent: StickerPanel {
+            messages: composer.drafts
+            section: panel.section
+            x: 12
+            y: -height - 6
+            visible: true
+            onClosed: {
+                panel.active = false;
+                composer.focusInput();
+            }
+            onEmojiChosen: emoji => input.insert(input.cursorPosition, emoji)
+        }
+    }
     Row {
         id: tools
         visible: composer.ready
@@ -70,6 +92,14 @@ Item {
         y: 8
         spacing: 4
 
+        IconButton {
+            id: stickerButton
+            objectName: "chooseSticker"
+            drawing: "sticker"
+            text: "Nhãn dán"
+            ink: panel.active && panel.section === "stickers" ? Theme.accent : Theme.dim
+            onClicked: composer.openPanel("stickers")
+        }
         IconButton {
             objectName: "choosePictures"
             drawing: "image"
@@ -145,8 +175,17 @@ Item {
         radius: 22
         color: Theme.field
 
+        IconButton {
+            id: faceButton
+            objectName: "chooseEmoji"
+            visible: composer.ready
+            anchors { right: parent.right; rightMargin: 6; bottom: parent.bottom; bottomMargin: 5 }
+            drawing: "face"
+            text: "Emoji"
+            onClicked: composer.openPanel("emoji")
+        }
         ScrollView {
-            anchors { fill: parent; leftMargin: 8; rightMargin: 8 }
+            anchors { fill: parent; leftMargin: 8; rightMargin: 42 }
 
             TextArea {
                 id: input

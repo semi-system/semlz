@@ -31,6 +31,7 @@ pub(crate) fn conversation_item(summary: &ConversationSummary) -> ffi::Conversat
     ffi::ConversationItem {
         key: key(&summary.id),
         title: summary.title.clone(),
+        avatar: summary.avatar.clone(),
         preview: summary.preview.clone(),
         preview_outgoing: summary.preview_outgoing,
         preview_sender: summary.preview_sender.clone(),
@@ -45,6 +46,7 @@ pub(crate) fn contact_item(contact: &Contact) -> ffi::ContactItem {
     ffi::ContactItem {
         key: key(&contact.id),
         name: contact.name.clone(),
+        avatar: contact.avatar.clone(),
     }
 }
 
@@ -115,6 +117,7 @@ pub(crate) fn message_item(row: &MessageRow) -> ffi::MessageItem {
         local_id: row.local_id,
         sender_id: row.sender_id.clone(),
         sender_name: row.sender_name.clone(),
+        sender_avatar: row.sender_avatar.clone(),
         body: row.body.clone(),
         ts_ms: row.ts_ms,
         outgoing: row.outgoing,

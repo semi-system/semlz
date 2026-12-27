@@ -9,8 +9,11 @@ use std::path::Path;
 use std::sync::{Arc, Once};
 
 use cxx::UniquePtr;
-use im_engine::{Engine, EngineConfig, Frame, LoginId, PhoneLogin, RequestId, Waker, keep_log};
-use im_model::{AccountId, ConversationId, ErrorCode};
+use im_engine::{
+    Engine, EngineConfig, Frame, LoginId, PhoneLogin, RequestId, StickerChoice, Waker, keep_log,
+    sticker_url,
+};
+use im_model::{AccountId, ConversationId, ErrorCode, StickerId};
 
 use convert::{
     account_item, change_item, contact_item, conversation_item, login_item, message_item, parse_key,
@@ -21,6 +24,8 @@ mod ffi {
     struct ConversationItem {
         key: String,
         title: String,
+        /// The address of a picture, or empty. So for all others.
+        avatar: String,
         preview: String,
         preview_outgoing: bool,
         preview_sender: String,
@@ -33,12 +38,14 @@ mod ffi {
     struct ContactItem {
         key: String,
         name: String,
+        avatar: String,
     }
 
     struct MessageItem {
         local_id: i64,
         sender_id: String,
         sender_name: String,
+        sender_avatar: String,
         body: String,
         ts_ms: i64,
         outgoing: bool,
@@ -175,6 +182,27 @@ mod ffi {
         pixels: Vec<u8>,
     }
 
+    struct StickerPackItem {
+        id: u32,
+        name: String,
+        icon: String,
+    }
+
+    struct StickerItem {
+        id: u32,
+        category: u32,
+        style: u32,
+        /// Of its picture.
+        url: String,
+    }
+
+    /// Which stickers to load.
+    enum StickerSource {
+        Recent,
+        Pack,
+        Words,
+    }
+
     /// In pixels. 0 does not limit.
     struct FrameItem {
         width: u32,
@@ -240,6 +268,25 @@ mod ffi {
         /// How far the file of a message has got. `all` is 0 if it is not on its way.
         fn sending_progress(self: &Core, account: &str, local_id: i64) -> TransferItem;
         fn cancel_sending(self: &Core, account: &str, local_id: i64);
+        fn send_sticker(
+            self: &Core,
+            account: &str,
+            conversation: &str,
+            id: u32,
+            category: u32,
+            style: u32,
+        ) -> u64;
+        fn load_sticker_packs(self: &Core, account: &str) -> u64;
+        fn take_sticker_packs(self: &Core, request: u64) -> Vec<StickerPackItem>;
+        /// `pack` and `words` are used if `source` says so.
+        fn load_stickers(
+            self: &Core,
+            account: &str,
+            source: StickerSource,
+            pack: u32,
+            words: &str,
+        ) -> u64;
+        fn take_stickers(self: &Core, request: u64) -> Vec<StickerItem>;
         /// An empty `icon` takes back all of our reactions.
         fn react(self: &Core, account: &str, local_id: i64, icon: &str) -> u64;
         fn recall(self: &Core, account: &str, local_id: i64) -> u64;
@@ -421,6 +468,70 @@ impl Core {
                 self.engine.cancel_sending(&account, local_id);
             }
         });
+    }
+
+    fn send_sticker(
+        &self,
+        account: &str,
+        conversation: &str,
+        id: u32,
+        category: u32,
+        style: u32,
+    ) -> RequestId {
+        let sticker = StickerId {
+            id,
+            category,
+            style,
+        };
+        self.command(account, conversation, |engine, account, to| {
+            engine.send_sticker(account, to, sticker)
+        })
+    }
+
+    fn load_sticker_packs(&self, account: &str) -> RequestId {
+        self.account_command(account, Engine::load_sticker_packs)
+    }
+
+    fn take_sticker_packs(&self, request: RequestId) -> Vec<ffi::StickerPackItem> {
+        let packs = guard(|| self.engine.take_sticker_packs(request)).flatten();
+        let packs = packs.unwrap_or_default().into_iter();
+        packs
+            .map(|pack| ffi::StickerPackItem {
+                id: pack.id,
+                name: pack.name,
+                icon: pack.icon,
+            })
+            .collect()
+    }
+
+    fn load_stickers(
+        &self,
+        account: &str,
+        source: ffi::StickerSource,
+        pack: u32,
+        words: &str,
+    ) -> RequestId {
+        let choice = match source {
+            ffi::StickerSource::Pack => StickerChoice::Pack(pack),
+            ffi::StickerSource::Words => StickerChoice::Words(words.to_owned()),
+            _ => StickerChoice::Recent,
+        };
+        self.account_command(account, |engine, account| {
+            engine.load_stickers(account, choice)
+        })
+    }
+
+    fn take_stickers(&self, request: RequestId) -> Vec<ffi::StickerItem> {
+        let stickers = guard(|| self.engine.take_stickers(request)).flatten();
+        let stickers = stickers.unwrap_or_default().into_iter();
+        stickers
+            .map(|sticker| ffi::StickerItem {
+                id: sticker.id,
+                category: sticker.category,
+                style: sticker.style,
+                url: sticker_url(sticker.id),
+            })
+            .collect()
     }
 
     fn react(&self, account: &str, local_id: i64, icon: &str) -> RequestId {

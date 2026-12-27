@@ -92,6 +92,7 @@ ListView {
         required property var localId
         required property string body
         required property string senderName
+        required property string senderAvatar
         required property string time
         required property string day
         required property bool outgoing
@@ -178,6 +179,7 @@ ListView {
             width: 32
             height: 32
             name: row.senderName || Theme.unnamed
+            source: row.senderAvatar
         }
         Rectangle {
             id: bubble

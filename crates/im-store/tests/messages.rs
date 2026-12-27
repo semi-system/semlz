@@ -1,6 +1,6 @@
 mod common;
 
-use common::{direct, echo, fixture, group, message, text};
+use common::{direct, echo, fixture, group, message, person, text};
 use im_model::{MessageKind, MessageState};
 use im_store::{Cursor, IncomingMessage, Recalled};
 
@@ -239,9 +239,9 @@ async fn conversations_show_the_latest_message_first() {
     ];
     f.store.apply(batch, None).await.unwrap();
     f.store
-        .upsert_titles(vec![
-            (group("9"), "Nhóm Thử".into()),
-            (direct("8"), "Chưa nhắn".into()),
+        .upsert_people(vec![
+            person(group("9"), "Nhóm Thử"),
+            person(direct("8"), "Chưa nhắn"),
         ])
         .await
         .unwrap();
@@ -791,8 +791,8 @@ async fn contacts_are_sorted_by_given_name() {
         ("3", "đức"),
         ("4", "Lê An"),
     ];
-    let titles = names.map(|(id, name)| (direct(id), name.to_owned()));
-    f.store.upsert_titles(titles.into()).await.unwrap();
+    let titles = names.map(|(id, name)| person(direct(id), name));
+    f.store.upsert_people(titles.into()).await.unwrap();
     let contacts = f.store.contacts().await.unwrap();
     let order: Vec<_> = contacts.iter().map(|c| &*c.name).collect();
     assert_eq!(order, ["Lê An", "Đỗ Ngọc Ánh", "đức", "Trần Thị Yến"]);

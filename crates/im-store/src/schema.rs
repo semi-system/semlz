@@ -63,6 +63,7 @@ CREATE INDEX messages_quiet ON messages (conversation) WHERE quiet = 1;
 ALTER TABLE cursors ADD COLUMN history INTEGER NOT NULL DEFAULT 0;
 ",
     "
+ALTER TABLE conversations ADD COLUMN avatar TEXT NOT NULL DEFAULT '';
 CREATE TABLE attachments (
     message INTEGER PRIMARY KEY REFERENCES messages (id) ON DELETE CASCADE,
     url TEXT NOT NULL,

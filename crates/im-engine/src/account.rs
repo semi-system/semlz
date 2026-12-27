@@ -24,6 +24,7 @@ use tokio_util::task::TaskTracker;
 use url::Url;
 
 use crate::media::{Gates, Media};
+use crate::stickers::Stickers;
 use crate::view::View;
 use crate::{Change, ChangeSet, RequestId};
 
@@ -67,11 +68,12 @@ pub(crate) struct Account {
     pub(crate) id: AccountId,
     pub(crate) folder: PathBuf,
     pub(crate) vault: Vault,
-    http: HttpClient,
+    pub(crate) http: HttpClient,
     changes: Arc<ChangeSet>,
     view: View,
     gates: Arc<Gates>,
     client_ids: ClientIds,
+    pub(crate) stickers: Stickers,
     /// The messages whose requests are on their way, or 0: one of text and one with a file.
     in_flight: [AtomicU64; 2],
     /// Files that wait for their turn or are being uploaded, by the local id of the message.
@@ -170,6 +172,7 @@ impl Account {
             view: tools.view,
             gates: tools.gates,
             client_ids,
+            stickers: Stickers::default(),
             in_flight: Default::default(),
             transfers: Mutex::default(),
             ready: watch::Sender::default(),
@@ -446,7 +449,7 @@ impl Account {
         }
         // Either may be missing: the live connection brings the messages, and senders have names.
         if let Ok(names) = names {
-            let _ = store.upsert_titles(names).await;
+            let _ = store.upsert_people(names).await;
             self.reload_contacts().await;
         }
         let changed = match messages {
@@ -742,7 +745,7 @@ impl Account {
         }
     }
 
-    fn session(&self) -> Result<Arc<AuthorizedSession>, ErrorCode> {
+    pub(crate) fn session(&self) -> Result<Arc<AuthorizedSession>, ErrorCode> {
         let state = self.lock();
         let missing = match state.status {
             AccountStatus::Expired | AccountStatus::Unavailable => ErrorCode::SessionExpired,

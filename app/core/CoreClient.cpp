@@ -263,6 +263,7 @@ QList<ConversationRow> CoreClient::conversations(const QString &account) const
     for (const ffi::ConversationItem &item : items) {
         rows.append({.key = toQt(item.key),
                      .title = toQt(item.title),
+                     .avatar = toQt(item.avatar),
                      .preview = toQt(item.preview),
                      .previewOutgoing = item.preview_outgoing,
                      .previewSender = toQt(item.preview_sender),
@@ -278,7 +279,7 @@ QList<ContactRow> CoreClient::contacts(const QString &account) const
 {
     QList<ContactRow> rows;
     for (const ffi::ContactItem &item : (*d->core)->contacts(Utf8(account)))
-        rows.append({.key = toQt(item.key), .name = toQt(item.name)});
+        rows.append({.key = toQt(item.key), .name = toQt(item.name), .avatar = toQt(item.avatar)});
     return rows;
 }
 
@@ -292,6 +293,7 @@ QList<MessageRow> CoreClient::messageWindow(const QString &account,
         rows.append({.localId = item.local_id,
                      .senderId = toQt(item.sender_id),
                      .senderName = toQt(item.sender_name),
+                     .senderAvatar = toQt(item.sender_avatar),
                      .body = toQt(item.body),
                      .timestamp = item.ts_ms,
                      .outgoing = item.outgoing,
@@ -346,6 +348,47 @@ double CoreClient::sendingProgress(const QString &account, qint64 localId) const
 void CoreClient::cancelSending(const QString &account, qint64 localId)
 {
     (*d->core)->cancel_sending(Utf8(account), localId);
+}
+
+quint64 CoreClient::sendSticker(const QString &account, const QString &conversationKey, const StickerRef &sticker)
+{
+    return (*d->core)->send_sticker(Utf8(account), Utf8(conversationKey), sticker.id, sticker.category, sticker.style);
+}
+
+quint64 CoreClient::loadStickerPacks(const QString &account)
+{
+    return (*d->core)->load_sticker_packs(Utf8(account));
+}
+
+QList<StickerPack> CoreClient::takeStickerPacks(quint64 request)
+{
+    QList<StickerPack> packs;
+    for (const ffi::StickerPackItem &item : (*d->core)->take_sticker_packs(request))
+        packs.append({.id = item.id, .name = toQt(item.name), .icon = toQt(item.icon)});
+    return packs;
+}
+
+quint64 CoreClient::loadRecentStickers(const QString &account)
+{
+    return (*d->core)->load_stickers(Utf8(account), ffi::StickerSource::Recent, 0, rust::Str());
+}
+
+quint64 CoreClient::loadStickers(const QString &account, quint32 pack)
+{
+    return (*d->core)->load_stickers(Utf8(account), ffi::StickerSource::Pack, pack, rust::Str());
+}
+
+quint64 CoreClient::searchStickers(const QString &account, const QString &words)
+{
+    return (*d->core)->load_stickers(Utf8(account), ffi::StickerSource::Words, 0, Utf8(words));
+}
+
+QList<StickerRef> CoreClient::takeStickers(quint64 request)
+{
+    QList<StickerRef> stickers;
+    for (const ffi::StickerItem &item : (*d->core)->take_stickers(request))
+        stickers.append({.id = item.id, .category = item.category, .style = item.style, .url = toQt(item.url)});
+    return stickers;
 }
 
 quint64 CoreClient::react(const QString &account, qint64 localId, const QString &icon)

@@ -11,12 +11,13 @@ use crate::{IncomingMessage, Recalled, StoreError};
 
 const COLUMNS: &str =
     "m.id, m.server_id, m.client_id, m.sender_id, m.sender_name, m.body, m.kind, m.ts_ms,
-    m.outgoing, m.state, m.recalled";
+    m.outgoing, m.state, m.recalled, coalesce(p.avatar, '')";
 
 /// A query for whole messages, up to where conditions follow. `source` calls them `m`.
 fn select(source: &str) -> String {
     let (columns, joins) = (content::COLUMNS, content::JOINS);
-    format!("SELECT {COLUMNS}, {columns} FROM {source} {joins} ")
+    let sender = "LEFT JOIN conversations p ON p.kind = 0 AND p.remote_id = m.sender_id";
+    format!("SELECT {COLUMNS}, {columns} FROM {source} {joins} {sender} ")
 }
 
 pub(crate) fn state_number(state: MessageState) -> i64 {
@@ -578,8 +579,8 @@ fn read_row(row: &Row<'_>) -> rusqlite::Result<MessageRow> {
         sender_name: row.get(4)?,
         body: row.get(5)?,
         kind: kind_from(row.get(6)?),
-        attachment: content::read_attachment(row, 11)?,
-        quote: content::read_quote(row, 11)?,
+        attachment: content::read_attachment(row, 12)?,
+        quote: content::read_quote(row, 12)?,
         reactions: Vec::new(),
         ts_ms: row.get(7)?,
         outgoing: row.get(8)?,
@@ -590,6 +591,7 @@ fn read_row(row: &Row<'_>) -> rusqlite::Result<MessageRow> {
             _ => MessageState::Uncertain,
         },
         recalled: row.get(10)?,
+        sender_avatar: row.get(11)?,
     })
 }
 

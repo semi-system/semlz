@@ -19,7 +19,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use im_model::{
     Attachment, Contact, Content, ConversationId, ConversationSummary, MessageKind, MessageRow,
-    MessageState, Quote,
+    MessageState, Quote, StickerId,
 };
 use rusqlite::{Connection, ErrorCode};
 
@@ -306,6 +306,12 @@ impl Store {
             .await
     }
 
+    /// The stickers that were sent last from this account, the latest first and each once.
+    pub async fn recent_stickers(&self, limit: usize) -> Result<Vec<StickerId>, StoreError> {
+        self.read(move |db| content::recent_stickers(db, limit))
+            .await
+    }
+
     /// The stored original of a message that could not be shown.
     pub async fn raw(&self, local_id: i64) -> Result<Option<String>, StoreError> {
         self.read(move |db| messages::raw(db, local_id)).await
@@ -322,13 +328,11 @@ impl Store {
         self.read(conversations::contacts).await
     }
 
-    pub async fn upsert_titles(
-        &self,
-        titles: Vec<(ConversationId, String)>,
-    ) -> Result<(), StoreError> {
+    /// Names and pictures of people and groups.
+    pub async fn upsert_people(&self, people: Vec<Contact>) -> Result<(), StoreError> {
         self.write(move |db| {
             let transaction = db.transaction()?;
-            conversations::upsert_titles(&transaction, &titles)?;
+            conversations::upsert_people(&transaction, &people)?;
             transaction.commit()?;
             Ok(())
         })

@@ -41,6 +41,7 @@ struct ConversationRow
 {
     QString key;
     QString title;
+    QString avatar; // the address of a picture, or empty
     QString preview;
     bool previewOutgoing = false;
     QString previewSender;
@@ -56,6 +57,7 @@ struct ContactRow
 {
     QString key;
     QString name;
+    QString avatar;
 
     bool operator==(const ContactRow &) const = default;
 };
@@ -102,6 +104,7 @@ struct MessageRow
     qint64 localId = 0;
     QString senderId;
     QString senderName;
+    QString senderAvatar;
     QString body;
     qint64 timestamp = 0;
     bool outgoing = false;
@@ -115,6 +118,21 @@ struct MessageRow
     QList<Reaction> reactions;
 
     bool operator==(const MessageRow &) const = default;
+};
+
+struct StickerPack
+{
+    quint32 id = 0;
+    QString name;
+    QString icon; // the address of a picture, or empty
+};
+
+struct StickerRef
+{
+    quint32 id = 0;
+    quint32 category = 0;
+    quint32 style = 0;
+    QString url;
 };
 
 // The interface's view of the Rust engine. Lives on the GUI thread, and so do its signals.
@@ -164,6 +182,14 @@ public:
     // Between 0 and 1 while the file of a message is on its way, otherwise negative.
     double sendingProgress(const QString &account, qint64 localId) const;
     void cancelSending(const QString &account, qint64 localId);
+    quint64 sendSticker(const QString &account, const QString &conversationKey, const StickerRef &sticker);
+    // Collect the answer with the same request number. Works once.
+    quint64 loadStickerPacks(const QString &account);
+    QList<StickerPack> takeStickerPacks(quint64 request);
+    quint64 loadRecentStickers(const QString &account);
+    quint64 loadStickers(const QString &account, quint32 pack);
+    quint64 searchStickers(const QString &account, const QString &words);
+    QList<StickerRef> takeStickers(quint64 request);
     // An empty icon takes back all of our reactions to the message.
     quint64 react(const QString &account, qint64 localId, const QString &icon);
     quint64 recall(const QString &account, qint64 localId);

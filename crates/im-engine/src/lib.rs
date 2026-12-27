@@ -7,6 +7,7 @@ mod live;
 mod logbook;
 mod media;
 mod registry;
+mod stickers;
 mod view;
 
 use std::path::{Path, PathBuf};
@@ -14,8 +15,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use im_auth::{SecretStore, best_secret_store};
+pub use im_chat::sticker_url;
 use im_model::{
-    AccountId, Contact, Content, ConversationId, ConversationSummary, ErrorCode, MessageRow,
+    AccountId, Attachment, Contact, Content, ConversationId, ConversationSummary, ErrorCode,
+    MessageKind, MessageRow, StickerId, StickerPack,
 };
 use im_transport::{HttpClient, SessionProfile};
 use url::Url;
@@ -25,8 +28,9 @@ pub use changes::{Change, ChangeSet, LoginId, RequestId, Waker};
 use demo::DemoSource;
 pub use im_auth::{FileSecrets, LoginState, PhoneLogin};
 pub use im_media::{Frame, Picture};
-use live::{Live, Method};
+use live::{Fetched, Live, Method};
 pub use logbook::keep_log;
+pub use stickers::StickerChoice;
 
 /// Messages added by one load.
 pub const PAGE_SIZE: usize = 50;
@@ -239,6 +243,49 @@ impl Engine {
         }
     }
 
+    /// Loads the names of all sticker packs, to be collected with [`Self::take_sticker_packs`].
+    pub fn load_sticker_packs(&self, account: &AccountId) -> RequestId {
+        self.command(|live, request| live.load_sticker_packs(request, account))
+    }
+
+    pub fn take_sticker_packs(&self, request: RequestId) -> Option<Vec<StickerPack>> {
+        match self.live()?.take_result(request)? {
+            Fetched::Packs(packs) => Some(packs),
+            _ => None,
+        }
+    }
+
+    /// Loads a choice of stickers, to be collected with [`Self::take_stickers`].
+    pub fn load_stickers(&self, account: &AccountId, choice: StickerChoice) -> RequestId {
+        self.command(|live, request| live.load_stickers(request, account, choice))
+    }
+
+    pub fn take_stickers(&self, request: RequestId) -> Option<Vec<StickerId>> {
+        match self.live()?.take_result(request)? {
+            Fetched::Stickers(stickers) => Some(stickers),
+            _ => None,
+        }
+    }
+
+    /// Answers like [`Self::send_text`].
+    pub fn send_sticker(
+        &self,
+        account: &AccountId,
+        to: &ConversationId,
+        sticker: StickerId,
+    ) -> RequestId {
+        let content = Content {
+            kind: MessageKind::Sticker,
+            attachment: Some(Attachment {
+                url: sticker_url(sticker.id),
+                sticker: Some(sticker),
+                ..Attachment::default()
+            }),
+            ..Content::default()
+        };
+        self.command(|live, request| live.send(request, account, to, content, None))
+    }
+
     /// Reacts to a message with one of the server's icons, or takes back all of our reactions to
     /// it if `icon` is empty.
     pub fn react(&self, account: &AccountId, local_id: i64, icon: &str) -> RequestId {
@@ -293,7 +340,10 @@ impl Engine {
     }
 
     pub fn take_picture(&self, request: RequestId) -> Option<Picture> {
-        self.live()?.take_picture(request)
+        match self.live()?.take_result(request)? {
+            Fetched::Picture(picture) => Some(picture),
+            _ => None,
+        }
     }
 
     /// Saves what is at the address into a folder. The name is made safe, and nothing is
@@ -309,7 +359,10 @@ impl Engine {
     }
 
     pub fn take_path(&self, request: RequestId) -> Option<PathBuf> {
-        self.live()?.take_path(request)
+        match self.live()?.take_result(request)? {
+            Fetched::Path(path) => Some(path),
+            _ => None,
+        }
     }
 
     /// How much of a transfer is done, and how much there is in all, or 0 if nobody knows.

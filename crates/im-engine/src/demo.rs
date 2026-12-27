@@ -76,6 +76,7 @@ impl DemoSource {
         let contacts = named.map(|summary| Contact {
             id: summary.id.clone(),
             name: summary.title.clone(),
+            avatar: summary.avatar.clone(),
         });
         Arc::new(contacts.collect())
     }
@@ -174,6 +175,7 @@ impl Demo {
                 ConversationSummary {
                     id: conversation_id(index),
                     title: title(index),
+                    avatar: String::new(),
                     preview_outgoing: outgoing,
                     preview_sender: sender.into(),
                     preview_recalled: false,
@@ -211,6 +213,7 @@ impl Demo {
             } else {
                 name(sender).into()
             },
+            sender_avatar: String::new(),
             body: phrase(index, n).into(),
             kind: MessageKind::Text,
             attachment: None,

@@ -7,7 +7,7 @@ use im_auth::{LoginState, PhoneLogin, Vault, login_with_password, login_with_qr,
 use im_media::{Frame, LocalFile, Picture};
 use im_model::{
     AccountId, Attachment, Contact, Content, ConversationId, ConversationSummary, ErrorCode,
-    MessageKind, MessageRow,
+    MessageKind, MessageRow, StickerId, StickerPack,
 };
 use im_transport::AuthorizedSession;
 use tokio::runtime::{Builder, Runtime};
@@ -17,8 +17,9 @@ use tokio_util::sync::CancellationToken;
 use url::Url;
 
 use crate::account::{Account, AccountInfo, AccountStatus, Outgoing, Tools};
-use crate::media::{Gates, Media};
+use crate::media::Gates;
 use crate::registry::Registry;
+use crate::stickers::StickerChoice;
 use crate::view::View;
 use crate::{Change, ChangeSet, EngineConfig, LoginId, Paging, RequestId};
 
@@ -61,9 +62,11 @@ struct Job {
     result: Option<Fetched>,
 }
 
-enum Fetched {
+pub(crate) enum Fetched {
     Picture(Picture),
     Path(PathBuf),
+    Packs(Vec<StickerPack>),
+    Stickers(Vec<StickerId>),
 }
 
 impl Live {
@@ -366,7 +369,8 @@ impl Live {
         frame: Frame,
     ) {
         let url = url.to_owned();
-        self.start_job(request, account, async move |_, media| {
+        self.start_job(request, account, async move |_, account| {
+            let media = account.media().ok_or(ErrorCode::Unavailable)?;
             let picture = media.picture(url, frame).await?;
             Ok(Fetched::Picture(picture))
         });
@@ -381,28 +385,37 @@ impl Live {
         name: &str,
     ) {
         let (url, folder, name) = (url.to_owned(), folder.to_owned(), name.to_owned());
-        self.start_job(request, account, async move |shared, media| {
+        self.start_job(request, account, async move |shared, account| {
+            let media = account.media().ok_or(ErrorCode::Unavailable)?;
             let progress = |done, all| shared.progressed(request, done, all);
             let path = media.save(&url, &folder, &name, progress).await?;
             Ok(Fetched::Path(path))
         });
     }
 
-    pub(crate) fn take_picture(&self, request: RequestId) -> Option<Picture> {
-        match self.take_result(request)? {
-            Fetched::Picture(picture) => Some(picture),
-            Fetched::Path(_) => None,
-        }
+    pub(crate) fn load_sticker_packs(&self, request: RequestId, account: &AccountId) {
+        self.start_job(request, account, async |_, account| {
+            let packs = account.stickers.packs(&account, &account.http).await?;
+            Ok(Fetched::Packs(packs))
+        });
     }
 
-    pub(crate) fn take_path(&self, request: RequestId) -> Option<PathBuf> {
-        match self.take_result(request)? {
-            Fetched::Path(path) => Some(path),
-            Fetched::Picture(_) => None,
-        }
+    pub(crate) fn load_stickers(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        choice: StickerChoice,
+    ) {
+        self.start_job(request, account, async move |_, account| {
+            let stickers = account
+                .stickers
+                .choose(&account, &account.http, choice)
+                .await?;
+            Ok(Fetched::Stickers(stickers))
+        });
     }
 
-    fn take_result(&self, request: RequestId) -> Option<Fetched> {
+    pub(crate) fn take_result(&self, request: RequestId) -> Option<Fetched> {
         let mut jobs = lock(&self.shared.jobs);
         jobs.get(&request)?.result.as_ref()?;
         jobs.remove(&request)?.result
@@ -422,14 +435,12 @@ impl Live {
         &self,
         request: RequestId,
         account: &AccountId,
-        run: impl FnOnce(Arc<Shared>, Arc<Media>) -> F,
+        run: impl FnOnce(Arc<Shared>, Arc<Account>) -> F,
     ) where
         F: Future<Output = Result<Fetched, ErrorCode>> + Send + 'static,
     {
-        let media = match self.shared.find(account).map(|account| account.media()) {
-            Some(Some(media)) => media,
-            Some(None) => return self.shared.done(request, Err(ErrorCode::Unavailable)),
-            None => return self.shared.done(request, Err(ErrorCode::NotFound)),
+        let Some(account) = self.shared.find(account) else {
+            return self.shared.done(request, Err(ErrorCode::NotFound));
         };
         let cancel = CancellationToken::new();
         let job = Job {
@@ -439,7 +450,7 @@ impl Live {
         };
         lock(&self.shared.jobs).insert(request, job);
         let shared = self.shared.clone();
-        let work = run(shared.clone(), media);
+        let work = run(shared.clone(), account);
         self.spawn(async move {
             let Some(result) = cancel.run_until_cancelled(work).await else {
                 return;

@@ -11,7 +11,7 @@ pub fn back_to_version_2(path: &Path, key: &DbKey) {
     schema::unlock(&db, key).unwrap();
     db.execute_batch(
         "DROP TABLE attachments; DROP TABLE quotes; DROP TABLE reactions; DROP TABLE hidden;
-         DROP TABLE facts; PRAGMA user_version = 2",
+         DROP TABLE facts; ALTER TABLE conversations DROP COLUMN avatar; PRAGMA user_version = 2",
     )
     .unwrap();
 }

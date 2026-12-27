@@ -210,6 +210,7 @@ fn original() -> MessageRow {
         client_id: Some(6000),
         sender_id: "1000002".into(),
         sender_name: "Ánh".into(),
+        sender_avatar: String::new(),
         body: "Biển".into(),
         kind: MessageKind::Photo,
         attachment: Some(Attachment {

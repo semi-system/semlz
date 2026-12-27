@@ -57,6 +57,8 @@ struct Inner {
 struct User {
     name: String,
     friends: Vec<(String, String)>,
+    /// Of all friends, or empty.
+    avatar: String,
     /// Phone number and password.
     password: Option<(String, String)>,
     sockets: Vec<mpsc::UnboundedSender<Message>>,
@@ -113,6 +115,9 @@ impl TestServer {
             url,
             state: Mutex::default(),
         });
+        let catalog = json!([{"id": 11, "name": "Gấu vui vẻ"}, {"id": 12, "name": "Mèo lười"}, {"id": 13, "name": "Thỏ"}]);
+        let files = [("catalog".to_owned(), catalog.to_string().into_bytes())];
+        shared.lock().files = files.into();
         let app = Router::new()
             .route("/", get(socket))
             .route("/api/login/reqqr", get(request_code))
@@ -178,6 +183,11 @@ impl TestServer {
     /// Someone writes to the user. Returns the message's id.
     pub fn push(&self, uid: &str, from: &str, text: &str) -> String {
         self.push_other(uid, from, "webchat", json!(text))
+    }
+
+    /// Gives all friends of the user this picture.
+    pub fn set_avatar(&self, uid: &str, url: &str) {
+        self.shared.lock().users.get_mut(uid).unwrap().avatar = url.into();
     }
 
     /// Offers a file to everyone. Returns its address.
@@ -654,7 +664,7 @@ async fn service(
             let plain = key
                 .open(params)
                 .expect("sealed with the key of another user");
-            serde_json::from_slice(&plain).unwrap()
+            serde_json::from_slice(&plain).unwrap_or(Value::Null)
         });
     let path = uri.path().to_owned();
     let (delay, lose, answer) = {
@@ -678,9 +688,24 @@ async fn service(
                     let friends = user.friends.iter();
                     json!(
                         friends
-                            .map(|(uid, name)| json!({"userId": uid, "displayName": name}))
+                            .map(|(uid, name)| json!({"userId": uid, "displayName": name, "avatar": user.avatar}))
                             .collect::<Vec<_>>()
                     )
+                }
+                "/api/message/sticker/category/list/v2" => {
+                    json!({"dataUrl": shared.at("files/catalog")})
+                }
+                "/api/message/sticker/personalized/list" => json!({"sticker_cates": [12]}),
+                "/api/message/sticker/category/sticker_detail" => {
+                    let pack: u32 = body["cid"].as_str().unwrap().parse().unwrap();
+                    json!(
+                        (1..=9)
+                            .map(|n| json!({"id": pack * 100 + n, "cateId": pack, "type": 7}))
+                            .collect::<Vec<_>>()
+                    )
+                }
+                "/api/message/sticker/search" => {
+                    json!([{"sticker_id": 1105, "cate_id": 11, "type": 7}])
                 }
                 "/api/group/getlg/v4" => json!({"gridVerMap": {}}),
                 "/api/preloadconvers/get-last-msgs" => {

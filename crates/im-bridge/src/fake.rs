@@ -85,6 +85,11 @@ pub(crate) fn tell(server: &TestServer, action: &str, argument: &str) {
                 );
             }
         }
+        // `<path of a file>`: from the next sign-in on, all friends have this picture.
+        "avatar" => {
+            let url = server.put_file("avatar", std::fs::read(argument).expect("a file"));
+            server.set_avatar(ME, &url);
+        }
         "hold files" => server.hold_files(ME, argument == "yes"),
         "react" => server.react(ME, FRIEND, &server.last_message(), argument),
         "recall" => server.recall(ME, FRIEND, &server.last_message()),

@@ -63,6 +63,7 @@ qt_add_library(app_models STATIC
   app/models/MessageModel.cpp app/models/MessageModel.h
   app/models/Names.cpp app/models/Names.h
   app/models/PictureProvider.cpp app/models/PictureProvider.h
+  app/models/StickerPicker.cpp app/models/StickerPicker.h
   app/models/TimeText.cpp app/models/TimeText.h
   app/models/RowModel.h app/models/RowSync.h)
 target_include_directories(app_models PUBLIC app/models)
@@ -71,11 +72,13 @@ target_link_libraries(app_models PUBLIC app_core Qt6::Gui Qt6::Qml Qt6::Quick)
 set_source_files_properties(app/ui/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set(qml_files)
 foreach(file ActionButton Avatar Badge ChatView Composer ContactList ConversationList FileCard Icon IconButton Login Main
-             MessageList MessageMenu Notice PictureGrid PictureViewer Question Rail ReactionPill Root SendDialog SendingRing Skeleton StatusBanner TextInputField
+             MessageList MessageMenu Notice PictureGrid PictureViewer Question Rail ReactionPill Root SendDialog SendingRing Skeleton StatusBanner StickerPanel TextInputField
              Theme TickBox Toast)
   set_source_files_properties(app/ui/${file}.qml PROPERTIES QT_RESOURCE_ALIAS ${file}.qml)
   list(APPEND qml_files app/ui/${file}.qml)
 endforeach()
+set_source_files_properties(app/ui/Emoji.js PROPERTIES QT_RESOURCE_ALIAS Emoji.js)
+list(APPEND qml_files app/ui/Emoji.js)
 
 qt_add_qml_module(app_models URI App NO_PLUGIN OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/App"
   QML_FILES ${qml_files})

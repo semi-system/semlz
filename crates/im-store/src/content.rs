@@ -164,3 +164,20 @@ pub(crate) fn reparse(
         .execute(params![READER, reader])?;
     Ok(!found.is_empty())
 }
+
+pub(crate) fn recent_stickers(db: &Connection, limit: usize) -> Result<Vec<StickerId>, StoreError> {
+    let mut query = db.prepare_cached(
+        "SELECT a.sticker, a.sticker_category, a.sticker_style FROM attachments a
+         JOIN messages m ON m.id = a.message
+         WHERE a.sticker IS NOT NULL AND m.outgoing = 1
+         GROUP BY a.sticker ORDER BY max(m.ts_ms) DESC LIMIT ?1",
+    )?;
+    let rows = query.query_map([i64::try_from(limit).unwrap_or(i64::MAX)], |row| {
+        Ok(StickerId {
+            id: row.get(0)?,
+            category: row.get(1)?,
+            style: row.get(2)?,
+        })
+    })?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
