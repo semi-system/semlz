@@ -1,0 +1,26 @@
+{
+  "what": "The latest messages of a group, kept by the server",
+  "seen": null,
+  "request": {
+    "service": "group_cloud_message",
+    "method": "GET",
+    "path": "/api/cm/getrecentv2",
+    "params": {
+      "groupId": "1000000000000000095",
+      "globalMsgId": "0",
+      "count": 50,
+      "msgIds": [],
+      "imei": "<text 69>",
+      "src": 1
+    }
+  },
+  "response": "",
+  "errors": {
+    "604": "Not offered: seen on 2026-12-27 for a group of two and for one's own notes",
+    "-69": "There is nothing more"
+  },
+  "notes": [
+    "Reference projects page backwards with `lastMsgId` as `globalMsgId`, `src` 3, and `/api/cm/getoldv2` once `isOld` is 1.",
+    "Not used, since it was refused."
+  ]
+}

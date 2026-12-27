@@ -55,8 +55,7 @@ checked in a group made for testing on 2026-12-27.
 
 ## Task 6: history
 
-- [ ] Older messages of a group from the server while scrolling up.
-- [ ] Messages from the phone, if the user confirms there: `act_type: "transfer_sync2"`. To be studied first; it may need more than this milestone has room for.
+- [x] Studied: the server refuses older messages of groups, at both addresses known for them. Everything comes from the phone, which is [a plan of its own](2026-12-27-history-from-the-phone.md).
 
 ## Task 7: rows of messages become cheaper
 

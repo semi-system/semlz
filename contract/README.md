@@ -148,7 +148,7 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 | [POST /api/group/disperse](http/group/group.disperse.json) | Ends a group for everyone | no | [groups.rs](../crates/im-contacts/src/groups.rs) |
 | [GET /api/group/getlg/v4](http/group/group.getlg.v4.json) | Ids and versions of the groups we are in | 2026-12-27 | [lib.rs](../crates/im-contacts/src/lib.rs) |
 | [POST /api/group/getmg-v2](http/group/group.getmg-v2.json) | Details of groups | 2026-12-27 | [groups.rs](../crates/im-contacts/src/groups.rs), [lib.rs](../crates/im-contacts/src/lib.rs) |
-| [GET /api/group/history](http/group/group.history.json) | Older messages of a group | no | [history.rs](../crates/im-chat/src/history.rs) |
+| [GET /api/group/history](http/group/group.history.json) | Older messages of a group | no | not used yet |
 | [POST /api/group/invite/v2](http/group/group.invite.v2.json) | Adds people to a group | no | [groups.rs](../crates/im-contacts/src/groups.rs) |
 | [POST /api/group/kickout](http/group/group.kickout.json) | Removes people from a group | no | [groups.rs](../crates/im-contacts/src/groups.rs) |
 | [POST /api/group/leave](http/group/group.leave.json) | Leaves a group | no | [groups.rs](../crates/im-contacts/src/groups.rs) |
@@ -186,6 +186,12 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 | [POST /api/board/topic/createv2](http/group_board/board.topic.createv2.json) | Writes a note for a group, or a reminder | 2026-12-27 | [board.rs](../crates/im-chat/src/board.rs), [reminders.rs](../crates/im-chat/src/reminders.rs) |
 | [POST /api/board/topic/remove](http/group_board/board.topic.remove.json) | Removes a note or a reminder of a group | 2026-12-27 | [reminders.rs](../crates/im-chat/src/reminders.rs) |
 | [POST /api/board/topic/updatev2](http/group_board/board.topic.updatev2.json) | Changes a note of a group | 2026-12-27 | [board.rs](../crates/im-chat/src/board.rs) |
+
+### HTTP, service `group_cloud_message`
+
+| Sample | What for | Seen for real | Code |
+|---|---|---|---|
+| [GET /api/cm/getrecentv2](http/group_cloud_message/cm.getrecentv2.json) | The latest messages of a group, kept by the server | no | not used yet |
 
 ### HTTP, service `label`
 

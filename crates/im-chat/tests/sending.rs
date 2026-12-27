@@ -5,8 +5,7 @@ use std::sync::Arc;
 
 use common::{Answer, client, session, start};
 use im_chat::{
-    ClientIds, Outgoing, SendOutcome, group_history, hide, parse_reactions, preload, recall, send,
-    send_reaction,
+    ClientIds, Outgoing, SendOutcome, hide, parse_reactions, preload, recall, send, send_reaction,
 };
 use im_model::{
     Attachment, Content, ConversationId, ConversationKind, ErrorCode, MessageKind, MessageRow,
@@ -156,28 +155,18 @@ async fn history_is_not_live() {
         "../../../docs/protocol/fixtures/messages.json"
     ))
     .unwrap();
-    fake.answer(
-        "/api/preloadconvers/get-last-msgs",
-        Answer::Data(messages.clone()),
-    );
-    fake.answer("/api/group/history", Answer::Data(messages));
+    fake.answer("/api/preloadconvers/get-last-msgs", Answer::Data(messages));
 
     let latest = preload(&client(), &session).await.unwrap();
     assert_eq!(latest.len(), 7);
-    let history = group_history(&client(), &session, "2000001", 50)
-        .await
-        .unwrap();
-    assert!(latest.iter().chain(&history).all(|m| !m.live));
+    assert!(latest.iter().all(|m| !m.live));
     assert_eq!(
         fake.bodies("/api/preloadconvers/get-last-msgs")[0]["threadIdLocalMsgId"],
         "{}"
     );
-    assert_eq!(fake.bodies("/api/group/history")[0]["grid"], "2000001");
 
-    fake.answer("/api/group/history", Answer::Error(600));
-    let error = group_history(&client(), &session, "2000001", 50)
-        .await
-        .unwrap_err();
+    fake.answer("/api/preloadconvers/get-last-msgs", Answer::Error(600));
+    let error = preload(&client(), &session).await.unwrap_err();
     assert_eq!(error, ErrorCode::SessionExpired);
 }
 

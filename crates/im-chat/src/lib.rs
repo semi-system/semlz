@@ -17,7 +17,7 @@ mod voice;
 pub use bank_card::{BankCard, parse_bank_card};
 pub use board::{add_option, board, close_poll, create_poll, poll, save_note, vote};
 pub use content::{parse_stored, sticker_url};
-pub use history::{group_history, preload};
+pub use history::preload;
 pub use parse::parse_messages;
 pub use reactions::{parse_reactions, send_reaction};
 pub use receipts::{parse_receipts, parse_typing, tell_seen, tell_typing};

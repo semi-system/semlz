@@ -25,18 +25,3 @@ pub async fn preload(
     log::info!("{} messages in the overview", messages.len());
     Ok(messages)
 }
-
-/// The newest messages of a group. The server offers no such thing for one-to-one chats.
-pub async fn group_history(
-    http: &HttpClient,
-    session: &AuthorizedSession,
-    group: &str,
-    count: u32,
-) -> Result<Vec<IncomingMessage>, ErrorCode> {
-    let body = json!({"grid": group, "count": count, "imei": session.identity.device_id});
-    let path = "/api/group/history";
-    let data = http
-        .call(session, Service::Group, Method::Get, path, Some(&body))
-        .await?;
-    Ok(parse_messages(&data, &session.remote_uid, false))
-}
