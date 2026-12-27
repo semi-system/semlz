@@ -337,7 +337,12 @@ QList<QUrl> MessageModel::copiedFiles()
     // Text comes first: some programs add a picture of it.
     if (!copied->hasImage() || copied->hasText())
         return {};
-    const auto image = qvariant_cast<QImage>(copied->imageData());
+    const QUrl kept = keepPicture(qvariant_cast<QImage>(copied->imageData()));
+    return kept.isEmpty() ? QList<QUrl>{} : QList<QUrl>{kept};
+}
+
+QUrl MessageModel::keepPicture(const QImage &image)
+{
     // Kept for a while, because sending may have to be tried again.
     const QDir folder(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + u"/copied"_s);
     folder.mkpath(u"."_s);
@@ -347,7 +352,7 @@ QList<QUrl> MessageModel::copiedFiles()
             QFile::remove(old.filePath());
     }
     const QString path = folder.filePath(now.toString(u"'Picture' yyyy-MM-dd HH-mm-ss-zzz'.png'"_s));
-    return !image.isNull() && image.save(path) ? QList<QUrl>{QUrl::fromLocalFile(path)} : QList<QUrl>{};
+    return !image.isNull() && image.save(path) ? QUrl::fromLocalFile(path) : QUrl();
 }
 
 void MessageModel::stopSending(qint64 localId)
@@ -584,6 +589,7 @@ QVariantMap MessageModel::picture(const MessageRow &row) const
     const bool isPicture = row.kind != MessageKind::Video;
     return {{u"localId"_s, row.localId},
             {u"source"_s, PictureProvider::source(m_account, file.thumb.isEmpty() && isPicture ? file.url : file.thumb)},
+            {u"strip"_s, row.kind == MessageKind::Sticker ? PictureProvider::strip(m_account, file.url) : QString()},
             {u"width"_s, file.width},
             {u"height"_s, file.height}};
 }

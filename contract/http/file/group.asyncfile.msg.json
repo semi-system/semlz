@@ -1,18 +1,31 @@
 {
   "what": "Sends an uploaded file to a group",
-  "seen": null,
+  "seen": "2026-12-27",
   "request": {
-    "service": "file",
     "method": "POST",
-    "path": "/api/group/asyncfile/msg",
     "params": {
-      "grid": "1000000000000000068",
-      "fileId": "100000000356",
-      "fileUrl": "https://x.zdn.vn/x",
-      "fileName": "<text 11>"
-    }
+      "checksum": "<text 32>",
+      "checksumSha": "",
+      "clientId": 1700000000398,
+      "extention": "<text 3>",
+      "fType": 1,
+      "fdata": "{}",
+      "fileCount": 0,
+      "fileExt": "<text 3>",
+      "fileId": "100000000399",
+      "fileName": "<text 11>",
+      "fileSize": "24",
+      "fileUrl": "https://x.dlfl.vn/x",
+      "grid": "1000000000000000204",
+      "imei": "<text 69>",
+      "totalSize": 24,
+      "ttl": 0,
+      "zsource": -1
+    },
+    "path": "/api/group/asyncfile/msg",
+    "service": "file"
   },
-  "notes": [
-    "As for one person, with `grid` instead of `toid`. Never called."
-  ]
+  "response": {
+    "msgId": "1000000000402"
+  }
 }

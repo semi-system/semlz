@@ -1,20 +1,20 @@
 {
   "what": "Sends text to a group",
-  "seen": null,
+  "seen": "2026-12-27",
   "request": {
     "method": "POST",
     "params": {
-      "clientId": 100,
-      "grid": "7",
-      "imei": "<text 11>",
-      "message": "<text 4>",
+      "clientId": 1700000000359,
+      "grid": "1000000000000000200",
+      "imei": "<text 69>",
+      "message": "<text 18>",
+      "textProperties": "{\"styles\":[{\"len\":3,\"st\":\"<text 1>\",\"start\":7}],\"ver\":0}",
       "visibility": 0
     },
     "path": "/api/group/sendmsg",
     "service": "group"
   },
-  "notes": [
-    "The request is what Semlz sends to the fake server; there is no real answer yet.",
-    "Short conversation ids (`7`) belong to the fake server."
-  ]
+  "response": {
+    "msgId": "1000000000360"
+  }
 }

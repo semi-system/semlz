@@ -6,6 +6,7 @@
 #include "MessageModel.h"
 #include "PictureProvider.h"
 #include "Preferences.h"
+#include "ScreenGrab.h"
 #include "RegisterTypes.h"
 
 #include <QClipboard>
@@ -1237,6 +1238,56 @@ private slots:
         QTRY_COMPARE(world.newestState(), int(MessageRow::Sent));
         // What was being written is still there.
         QCOMPARE(world.find(u"input"_s)->property("text").toString(), u"còn dở"_s);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void aPartOfTheScreenIsCutOutAndOffered()
+    {
+        World world;
+        QVERIFY(world.open());
+        auto *grab = world.find(u"composer"_s)->findChild<QObject *>(u"screenCutter"_s)->property("grab").value<ScreenGrab *>();
+        QVERIFY(grab);
+        QImage screen(800, 600, QImage::Format_RGB32);
+        screen.fill(Qt::darkGray);
+        QPainter(&screen).fillRect(200, 150, 400, 300, Qt::green);
+        const auto cover = [] {
+            for (QWindow *window : QGuiApplication::topLevelWindows()) {
+                if (window->objectName() == u"cover" && window->isVisible())
+                    return qobject_cast<QQuickWindow *>(window);
+            }
+            return static_cast<QQuickWindow *>(nullptr);
+        };
+        grab->show({screen}, {QGuiApplication::primaryScreen()});
+        QTRY_VERIFY(cover() && cover()->activeFocusItem());
+        QTest::keyClick(cover(), Qt::Key_Escape);
+        QTRY_VERIFY(!cover());
+        QVERIFY(!world.find(u"sendTitle"_s));
+
+        grab->show({screen}, {QGuiApplication::primaryScreen()});
+        QTRY_VERIFY(cover());
+        QQuickWindow *window = cover();
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        QTRY_VERIFY(window->activeFocusItem() && window->width() > 100);
+        QTest::qWait(50);
+        const auto at = [&](double x, double y) { return QPoint(int(window->width() * x), int(window->height() * y)); };
+        QTest::mousePress(window, Qt::LeftButton, {}, at(0.25, 0.25));
+        QTest::mouseMove(window, at(0.5, 0.5));
+        QTest::mouseMove(window, at(0.75, 0.75));
+        QTest::mouseRelease(window, Qt::LeftButton, {}, at(0.75, 0.75));
+        const QString target = qEnvironmentVariable("SCREENSHOTS");
+        QTest::qWait(60);
+        if (!target.isEmpty())
+            window->grabWindow().save(QDir(target).filePath(u"cutting.png"_s));
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_VERIFY(world.find(u"sendTitle"_s));
+        QTRY_VERIFY(!cover());
+        const auto files = world.view.rootObject()->findChild<QObject *>(u"sendDialog"_s);
+        QVERIFY(files);
+        const QString path = files->property("files").toList().value(0).toMap()[u"path"_s].toString();
+        const QImage kept(path);
+        QVERIFY(qAbs(kept.width() - 400) <= 3 && qAbs(kept.height() - 300) <= 3);
+        QCOMPARE(kept.pixelColor(kept.rect().center()), QColor(Qt::green));
+        QFile::remove(path);
         QCOMPARE(world.warnings, QStringList());
     }
 

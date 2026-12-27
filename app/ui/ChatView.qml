@@ -33,6 +33,7 @@ Rectangle {
     signal reminderRefused()
     signal voiceTroubled(int trouble)
     signal recordingTroubled(int trouble)
+    signal screenTroubled()
     // The person ended the session and does not want to see the messages now.
     signal signedOutHere()
 
@@ -415,6 +416,7 @@ Rectangle {
                 ready: !view.ended
                 placeholder: ready ? Words.of("composer.hint", { name: view.title }) : Words.of("composer.signedOut")
                 onPicturesWanted: view.chooseFiles(true)
+                onScreenTroubled: view.screenTroubled()
                 onRecordingTroubled: trouble => view.recordingTroubled(trouble)
                 onReminderWanted: reminderDialog.active = true
                 onContactWanted: {

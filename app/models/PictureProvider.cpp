@@ -114,6 +114,14 @@ QString PictureProvider::source(const QString &account, const QString &url)
     return u"image://media/"_s + account + u'/' + QString::fromLatin1(key);
 }
 
+QString PictureProvider::strip(const QString &account, const QString &url)
+{
+    // The service has both under the same number.
+    QString frames = url;
+    frames.replace(u"/emoticon/sticker/webpc?"_s, u"/emoticon/sprite?"_s);
+    return frames == url ? QString() : source(account, frames);
+}
+
 QQuickImageResponse *PictureProvider::requestImageResponse(const QString &id, const QSize &requestedSize)
 {
     const QStringList parts = id.section(u'?', 0, 0).split(u'/');

@@ -70,6 +70,8 @@ public:
     Q_INVOKABLE QVariantList describeFiles(const QList<QUrl> &urls) const;
     // The files that were copied somewhere, or a picture that was copied, as a file.
     Q_INVOKABLE static QList<QUrl> copiedFiles();
+    // Makes a file of a picture, for sending it. Empty if it cannot be written.
+    static QUrl keepPicture(const QImage &image);
     Q_INVOKABLE void stopSending(qint64 localId);
     Q_INVOKABLE void retry(qint64 localId);
     // Adds our reaction with this icon, or takes back all of ours if it is one of them.

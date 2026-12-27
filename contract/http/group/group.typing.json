@@ -1,17 +1,14 @@
 {
   "what": "Tells a group that we are typing",
-  "seen": null,
+  "seen": "2026-12-27",
   "request": {
     "method": "POST",
     "params": {
-      "grid": "7",
-      "imei": "<text 11>"
+      "grid": "1000000000000000200",
+      "imei": "<text 69>"
     },
     "path": "/api/group/typing",
     "service": "group"
   },
-  "notes": [
-    "The request is what Semlz sends to the fake server; there is no real answer yet.",
-    "Short conversation ids (`7`) belong to the fake server."
-  ]
+  "response": ""
 }

@@ -49,7 +49,8 @@ impl LocalFile {
             None
         };
         Ok(Self {
-            path: path.into(),
+            // Only a whole path can become an address.
+            path: std::path::absolute(path).map_err(|_| ErrorCode::NotFound)?,
             name: safe_name(&name),
             size: data.len(),
             picture,

@@ -1,0 +1,35 @@
+{
+  "what": "Uploads a picture for a group",
+  "seen": "2026-12-27",
+  "request": {
+    "method": "POST",
+    "params": {
+      "chunkId": 1,
+      "clientId": 1700000000391,
+      "fileName": "<text 10>",
+      "grid": "1000000000000000204",
+      "imei": "<text 69>",
+      "isE2EE": 0,
+      "jxl": 0,
+      "totalChunk": 1,
+      "totalSize": 10392
+    },
+    "path": "/api/group/photo_original/upload",
+    "query": {
+      "type": 11
+    },
+    "service": "file"
+  },
+  "response": {
+    "chunkId": 1,
+    "clientFileId": 1700000000391,
+    "finished": true,
+    "hdUrl": "https://x.zdn.vn/x.jpg",
+    "normalUrl": "https://x.zdn.vn/x.jpg",
+    "photoId": 100000000393,
+    "thumbUrl": "https://x.zdn.vn/x.jpg"
+  },
+  "notes": [
+    "`type=11` for groups."
+  ]
+}

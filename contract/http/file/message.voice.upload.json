@@ -30,6 +30,6 @@
   },
   "notes": [
     "`type=2` is in the address, and the bytes are the part `chunkContent` of the multipart body: AAC, 16 kHz, one channel, bare (ADTS).",
-    "The addresses come later, in frame 601 or queue 603: `act_type` is `voice_aac_success` with `fileId`, and `data` is `{\"5\": address as AMR, \"6\": address as AAC}` (from a reference project, not recorded yet)."
+    "The addresses come later, in frame 601 or queue 603: `act_type` is `voice_aac_success` with `fileId`, and `data` is `{\"5\": address as AMR, \"6\": address as AAC}`. See socket/0601-0.json."
   ]
 }

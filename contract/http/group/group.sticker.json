@@ -1,23 +1,22 @@
 {
   "what": "Sends a sticker to a group",
-  "seen": null,
+  "seen": "2026-12-27",
   "request": {
     "method": "POST",
     "params": {
-      "cateId": 10006,
-      "clientId": 99,
-      "grid": "7",
-      "imei": "<text 11>",
-      "stickerId": 10007,
+      "cateId": 10405,
+      "clientId": 1700000000406,
+      "grid": "1000000000000000204",
+      "imei": "<text 69>",
+      "stickerId": 10407,
       "ttl": 0,
-      "type": 3,
+      "type": 7,
       "zsource": -1
     },
     "path": "/api/group/sticker",
     "service": "group"
   },
-  "notes": [
-    "The request is what Semlz sends to the fake server; there is no real answer yet.",
-    "Short conversation ids (`7`) belong to the fake server."
-  ]
+  "response": {
+    "msgId": "1000000000408"
+  }
 }

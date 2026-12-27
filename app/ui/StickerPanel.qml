@@ -119,6 +119,15 @@ Popup {
                         source: cell.modelData.source
                         sourceSize: Qt.size(side, side)
                         fillMode: Image.PreserveAspectFit
+                        opacity: moving.item?.ready ? 0 : 1
+                    }
+                    Loader {
+                        id: moving
+                        active: cell.hovered || cell.visualFocus
+                        anchors { fill: parent; margins: 8 }
+                        sourceComponent: MovingSticker {
+                            source: cell.modelData.strip
+                        }
                     }
                 }
             }

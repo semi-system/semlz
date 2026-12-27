@@ -276,7 +276,11 @@ impl Live {
             if files.is_empty() {
                 return Err(ErrorCode::Rejected);
             }
-            let mut messages = messages_with(files, &words, account.next_number()).into_iter();
+            let messages = messages_with(files, &words, account.next_number());
+            if messages.is_empty() {
+                return Err(ErrorCode::Rejected);
+            }
+            let mut messages = messages.into_iter();
             while let Some(content) = messages.next() {
                 account.send(Outgoing::New {
                     // The last one answers for all.

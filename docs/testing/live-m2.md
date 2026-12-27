@@ -33,6 +33,12 @@ an account that is open in Semlz: both would push each other aside.
 | Seeing that others have received, seen, or are typing | Passed after fixes: "received" after 0.3 to 0.7 seconds. Both sides need "seen" switched on |
 | A reminder that is due | Passed: the service sends a notice, which counts as a new message |
 | Opening a conversation right at the start | Passed after a fix: it had said that there were no messages |
+| Recording: uploaded, sent, fetched again and heard, passed on | Passed, in one's own notes with a generated tone, 0.5 seconds after it was recorded |
+| Creating and removing a label, marking as unread and back | Passed |
+| Passing on a picture, a file and text; a contact card; styled text | Accepted by the service, in one's own notes; not looked at on a phone yet |
+| A picture of a real screen, also with several displays and enlarged ones | |
 | Others see our reactions, "seen" and typing | |
-| Sending into a group, mentioning someone there | |
+| Sending into a group: text, reply, styled text, picture, file, sticker, recording, passing on; reacting, recalling, typing, seen, silencing, pinning, marking | Passed. The official client shows the reply, the bold part, the recalled message and plays the recording |
+| A file that was passed on opens in the official client | Passed |
+| Mentioning someone in a group | |
 | Pictures we send show as an album on the phone | |
