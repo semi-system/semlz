@@ -206,7 +206,6 @@ Item {
         }
         IconButton {
             objectName: "cutScreen"
-            visible: screen.grab.available
             drawing: "cut"
             text: Words.of("screen.cut")
             onClicked: screen.start()

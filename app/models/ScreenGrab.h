@@ -18,8 +18,6 @@ class ScreenGrab : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
-    // False where programs may not look at the screen by themselves, as with Wayland.
-    Q_PROPERTY(bool available READ available CONSTANT)
     // One for each display while something is being cut out: `screen` and `source`.
     Q_PROPERTY(QVariantList shots READ shots NOTIFY shotsChanged)
 
@@ -27,11 +25,10 @@ public:
     explicit ScreenGrab(QObject *parent = nullptr);
     ~ScreenGrab() override;
 
-    static bool available();
     QVariantList shots() const { return m_shots; }
 
-    // Fails if the system refuses.
-    Q_INVOKABLE bool take();
+    // Shows the shots or is refused by the system, at once or, with Wayland, when the desktop has answered.
+    Q_INVOKABLE void take();
     // Cuts out a part of a shot, given in parts of its size, with what was drawn onto it, and forgets all of
     // them. Empty if that is too small to be meant or cannot be saved.
     Q_INVOKABLE QUrl cut(int shot, const QRectF &part, const ShotMarks *marks = nullptr);
@@ -43,10 +40,14 @@ public:
 
 signals:
     void shotsChanged();
+    void refused();
 
 private:
     class Provider;
+    void askDesktop();
+
     QVariantList m_shots;
+    QObject *m_portal = nullptr;
     std::shared_ptr<QList<QImage>> m_images;
     QString m_name;
 };
