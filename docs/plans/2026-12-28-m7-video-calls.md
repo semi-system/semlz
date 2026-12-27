@@ -1,0 +1,44 @@
+# Milestone 7: pictures in calls with one person
+
+**Not begun.** It waits for two things: a call in which sound was heard (milestone 4, task 8), because pictures use the same way, and a decision of the user about the encoder.
+
+## What is known
+
+From the notes of other projects, not tried by us:
+
+- Both sides agree on pictures with `callType` 1 while the call is made.
+- H.264 at about 640 by 480, with 90 kHz in RTP. Whole pictures have payload type 98, those that only say what changed 97. Some phones send HEVC instead.
+- A picture of more than 1140 bytes is cut up. Each piece begins with two bytes: `1C 80` the first, `1C 00` those between, `1C 40` the last.
+- `0D`, `0E` and `0F` stand before the packets where sound has `03`, `04` and `05`.
+
+## What it takes
+
+| Part | With what |
+|---|---|
+| Showing the other side | FFmpeg, which is here already; HEVC has to be switched on |
+| The camera | FFmpeg as well (`dshow`, `avfoundation`, `v4l2`) |
+| Sending our own picture | An encoder for H.264. FFmpeg has none of its own under the LGPL |
+
+A trial build for Windows with HEVC, the camera and the encoder of the system is about 1 MB larger than ours, and stays under the LGPL.
+
+## The encoder
+
+Measured on Windows 10 with FFmpeg 8.1.4 and made-up pictures of 640 by 480, 30 a second (2026-12-28):
+
+| | First packet comes with | Of our time for each picture |
+|---|---|---|
+| Media Foundation, on the graphics card (AMD) | the first picture | 6 ms |
+| Media Foundation, without it | the 17th picture, half a second late | 0.25 ms |
+
+The delay without a graphics card stayed the same with every setting FFmpeg offers, and is too long for a conversation. Linux has nothing at all without a graphics card.
+
+**Proposed:** OpenH264 (BSD) as a dynamic library in a folder of its own, for all three systems, so that every computer can send a picture in the same way. The encoders of graphics cards can come later, to save power.
+Cisco pays the licence for the patents on H.264 only for the files it has built itself, and only if they are downloaded from Cisco. One that we build is not covered by that.
+
+## Tasks, once both are there
+
+1. Packets (`im-call`): cutting up and putting together, with lost and reordered pieces.
+2. The encoder and the camera (`im-codec`), and both decoders without a delay.
+3. Signalling and the course of a call: switching the camera on and off, and calls without a camera, as those without a microphone.
+4. The interface: the other side large, ourselves small, choosing the camera.
+5. Together with the user.
