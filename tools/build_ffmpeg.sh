@@ -48,8 +48,6 @@ build() {
     tar -xJf "$archive" -C "$work" --strip-components=1
     (cd "$work" &&
       ./configure --prefix="$out" "${parts[@]}" "$@" &&
-      # The compiler of Microsoft (19.44) breaks down over this one file when it optimizes it.
-      if [[ $target == *-msvc ]]; then make -s libavformat/cbs.o ECFLAGS=-Od; fi &&
       make -s -j"$(getconf _NPROCESSORS_ONLN)" && make -s install) >"$base/$target.log" 2>&1 || {
       tail -n 30 "$base/$target.log" >&2
       return 1
@@ -74,5 +72,9 @@ Linux)
   fi
   ;;
 Darwin) build aarch64-apple-darwin --install-name-dir=@rpath --enable-avfoundation --enable-indev=avfoundation ;;
-*) build x86_64-pc-windows-msvc --toolchain=msvc --target-os=win64 --arch=x86_64 --enable-indev=dshow ;;
+*)
+  # The compiler of Microsoft breaks down over tables with nothing in them. One small parser that nobody uses puts
+  # something into that of libavformat/cbs.c, which writing MPEG-4 files brings along.
+  build x86_64-pc-windows-msvc --toolchain=msvc --target-os=win64 --arch=x86_64 --enable-indev=dshow --enable-parser=apv
+  ;;
 esac
