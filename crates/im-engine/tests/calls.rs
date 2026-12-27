@@ -5,7 +5,7 @@ mod common;
 use std::sync::atomic::Ordering::SeqCst;
 
 use common::{ANH, World, wait};
-use im_engine::{CallEnd, CallState, CallStep};
+use im_engine::{CallEnd, CallState, CallStep, Output};
 use im_model::{AccountId, ErrorCode};
 use serde_json::json;
 
@@ -81,6 +81,24 @@ fn a_friend_is_called_and_talks() {
     assert_eq!((asked(&world, "endcall"), asked(&world, "cancel")), (1, 0));
     world.engine().dismiss_call();
     assert_eq!(world.engine().call_state(), None);
+}
+
+#[test]
+fn without_a_microphone_one_still_hears_the_other_side() {
+    let mut world = World::new();
+    world.sound = Output::Deaf;
+    world.restart();
+    let account = world.sign_in(ME);
+    call(&world, account);
+    until(&world, CallStep::Ringing);
+    wait("it to be told early", || state(&world).deaf);
+    picked_up(&world);
+    until(&world, CallStep::Talking);
+    let relay = world.server.relay();
+    wait("silence to be sent", || relay.sounds.load(SeqCst) > 20);
+    assert!(state(&world).deaf && state(&world).level == 0);
+    world.engine().hang_up_call();
+    until(&world, CallStep::Over(CallEnd::HungUp));
 }
 
 #[test]

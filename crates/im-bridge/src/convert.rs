@@ -356,6 +356,7 @@ pub(crate) fn call_item(call: Option<CallState>) -> ffi::CallItem {
             step: ffi::CallStep::None,
             talked_ms: 0,
             muted: false,
+            deaf: false,
             weak: false,
             level: 0,
         };
@@ -382,6 +383,7 @@ pub(crate) fn call_item(call: Option<CallState>) -> ffi::CallItem {
         },
         talked_ms: i64::try_from(call.talked.as_millis()).unwrap_or(i64::MAX),
         muted: call.muted,
+        deaf: call.deaf,
         weak: call.weak,
         level: call.level,
     }

@@ -11,10 +11,10 @@ mod talk;
 
 pub use film::{Film, FilmFacts, FilmPicture, FilmState};
 pub use player::{Output, Player, PlayerState, Unavailable};
-pub use recorder::{NotEncoded, Recorder, RecorderState, Recording};
+pub use recorder::{NotEncoded, Recorder, RecorderState, Recording, has_microphone};
 pub use sound::{NotASound, Sound};
 pub use speech::{
     NoSpeech, SPEECH_FRAME, SPEECH_RATE, Speech, SpeechCleaner, SpeechDecoder, SpeechEncoder,
     SpeechFrame,
 };
-pub use talk::Talk;
+pub use talk::{Found, Talk};

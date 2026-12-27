@@ -1,8 +1,9 @@
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use cpal::{FromSample, SampleFormat, SizedSample, Stream, StreamConfig};
+use cpal::{ErrorKind, FromSample, SampleFormat, SizedSample, Stream, StreamConfig};
 
 use crate::Sound;
 
@@ -12,6 +13,8 @@ pub enum Output {
     Loudspeaker,
     /// Nobody hears it, but time passes. For tests.
     Nowhere,
+    /// The same without a microphone. For tests.
+    Deaf,
 }
 
 /// There is no loudspeaker, or it cannot be used.
@@ -184,14 +187,14 @@ impl Player {
     }
 
     fn open(&self) -> Result<Device, Unavailable> {
-        if self.output == Output::Nowhere {
+        if self.output != Output::Loudspeaker {
             return Ok(Device::Clock(Instant::now()));
         }
         let tape = Tape {
             track: self.track.clone(),
             rate: default_rate(self.output).ok_or(Unavailable)?,
         };
-        open_output(self.output, Arc::new(tape)).map(Device::Stream)
+        open_output(self.output, Arc::new(tape), Gone::default()).map(Device::Stream)
     }
 }
 
@@ -220,16 +223,33 @@ pub(crate) trait Mixer: Send + Sync + 'static {
 
 /// Samples per second of the loudspeaker, if there is one.
 pub(crate) fn default_rate(output: Output) -> Option<u32> {
-    if output == Output::Nowhere {
+    if output != Output::Loudspeaker {
         return None;
     }
     let device = cpal::default_host().default_output_device()?;
     Some(device.default_output_config().ok()?.sample_rate())
 }
 
+/// Set once a device is gone, or is not the one that the person has chosen any more.
+pub(crate) type Gone = Arc<AtomicBool>;
+
+/// Errors also tell of sound that stumbled, which means nothing.
+pub(crate) fn notice(gone: &Gone, error: &cpal::Error) {
+    if matches!(
+        error.kind(),
+        ErrorKind::DeviceNotAvailable | ErrorKind::StreamInvalidated
+    ) {
+        gone.store(true, Relaxed);
+    }
+}
+
 /// Lets it be heard until the stream is dropped.
-pub(crate) fn open_output(output: Output, mixer: Arc<dyn Mixer>) -> Result<Stream, Unavailable> {
-    if output == Output::Nowhere {
+pub(crate) fn open_output(
+    output: Output,
+    mixer: Arc<dyn Mixer>,
+    gone: Gone,
+) -> Result<Stream, Unavailable> {
+    if output != Output::Loudspeaker {
         return Err(Unavailable);
     }
     let unavailable = |error: cpal::Error| {
@@ -243,11 +263,11 @@ pub(crate) fn open_output(output: Output, mixer: Arc<dyn Mixer>) -> Result<Strea
     let format = config.sample_format();
     let config = StreamConfig::from(config);
     let stream = match format {
-        SampleFormat::F32 => stream::<f32>(&device, config, mixer),
-        SampleFormat::I16 => stream::<i16>(&device, config, mixer),
-        SampleFormat::I32 => stream::<i32>(&device, config, mixer),
-        SampleFormat::U16 => stream::<u16>(&device, config, mixer),
-        SampleFormat::U8 => stream::<u8>(&device, config, mixer),
+        SampleFormat::F32 => stream::<f32>(&device, config, mixer, gone),
+        SampleFormat::I16 => stream::<i16>(&device, config, mixer, gone),
+        SampleFormat::I32 => stream::<i32>(&device, config, mixer, gone),
+        SampleFormat::U16 => stream::<u16>(&device, config, mixer, gone),
+        SampleFormat::U8 => stream::<u8>(&device, config, mixer, gone),
         other => {
             log::info!("no sound: the device wants {other}");
             return Err(Unavailable);
@@ -262,6 +282,7 @@ fn stream<T: SizedSample + FromSample<f32>>(
     device: &cpal::Device,
     config: StreamConfig,
     mixer: Arc<dyn Mixer>,
+    gone: Gone,
 ) -> Result<Stream, cpal::Error> {
     let channels = usize::from(config.channels.max(1));
     // Pairs are written into this first, so that the mixer need not know what the device takes.
@@ -286,7 +307,10 @@ fn stream<T: SizedSample + FromSample<f32>>(
                 }
             }
         },
-        |error| log::info!("sound: {error}"),
+        move |error| {
+            log::info!("sound: {error}");
+            notice(&gone, &error);
+        },
         None,
     )
 }

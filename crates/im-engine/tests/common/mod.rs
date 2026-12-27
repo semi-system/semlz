@@ -60,6 +60,8 @@ pub struct World {
     pub server: TestServer,
     pub folder: TempDir,
     pub secrets: Arc<Memory>,
+    /// From the next start on.
+    pub sound: im_engine::Output,
     engine: Option<Engine>,
     done: Mutex<HashMap<RequestId, Result<(), ErrorCode>>>,
 }
@@ -75,6 +77,7 @@ impl World {
             server,
             folder: tempfile::tempdir().unwrap(),
             secrets: Arc::default(),
+            sound: im_engine::Output::Nowhere,
             engine: None,
             done: Mutex::default(),
         };
@@ -90,7 +93,7 @@ impl World {
             profile: SessionProfile::default(),
             secrets: self.secrets.clone(),
             http: HttpClient::for_tests("TestAgent/1", Duration::from_secs(5)),
-            sound: im_engine::Output::Nowhere,
+            sound: self.sound,
             updates: self.server.updates(),
             relay: self.server.relay_address(),
         };

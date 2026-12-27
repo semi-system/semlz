@@ -77,6 +77,7 @@ struct CallRow
     int step = 0;
     qint64 talked = 0; // in ms
     bool muted = false;
+    bool deaf = false; // Nobody hears us, because there is no microphone.
     bool weak = false;
     int level = 0; // from 0 to 255
 

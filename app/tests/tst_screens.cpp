@@ -1082,6 +1082,34 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void aCallWithoutAMicrophoneSaysSo()
+    {
+        qputenv("SEMLZ_TEST_DEAF", "1");
+        World world;
+        qunsetenv("SEMLZ_TEST_DEAF");
+        QVERIFY(world.open());
+        QQuickView window;
+        window.engine()->addImageProvider(u"media"_s, new PictureProvider(world.core.get()));
+        window.setInitialProperties({{u"call"_s, QVariant::fromValue(&world.call)}});
+        window.loadFromModule("App", "CallPanel");
+        window.show();
+        QVERIFY(world.click(u"startCall"_s));
+        QTRY_COMPARE(world.call.step(), CallController::Ringing);
+        world.core->tellFakeServer(u"call act"_s, u"answer:4711:0"_s);
+        QTRY_COMPARE(world.call.step(), CallController::Talking);
+        const QQuickItem *button = window.rootObject()->findChild<QQuickItem *>(u"callMute"_s);
+        QTRY_VERIFY(button->property("barred").toBool());
+        QCOMPARE(button->property("text").toString(), u"Không có micro. Cắm vào là dùng được ngay."_s);
+        QTest::mouseClick(&window, Qt::LeftButton, {}, button->mapToScene({30, 30}).toPoint());
+        QTest::qWait(150);
+        QVERIFY(!world.call.muted());
+        if (const QString target = qEnvironmentVariable("SCREENSHOTS"); !target.isEmpty())
+            window.grabWindow().save(QDir(target).filePath(u"call-deaf.png"_s));
+        world.call.hangUp();
+        QTRY_COMPARE(world.call.step(), CallController::HungUp);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
     void labelsAreEdited()
     {
         World world;

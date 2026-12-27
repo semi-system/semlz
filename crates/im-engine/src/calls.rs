@@ -9,13 +9,15 @@ use im_call::order::{Next, Order as Queue};
 use im_call::relay::{self, FromRelay, Parties};
 use im_call::{rtcp, rtp};
 use im_chat::{CallNews, Invitation, Meeting, Reach, Relay};
-use im_codec::{Output, SPEECH_FRAME, Speech, SpeechDecoder, SpeechEncoder, Talk};
+use im_codec::{
+    Found, Output, SPEECH_FRAME, Speech, SpeechDecoder, SpeechEncoder, Talk, has_microphone,
+};
 use im_model::{AccountId, ErrorCode};
 use im_transport::{AuthorizedSession, HttpClient};
 use tokio::net::UdpSocket;
 use tokio::runtime::Handle;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
-use tokio::task::spawn_blocking;
+use tokio::task::{JoinHandle, spawn_blocking};
 use tokio::time::{Interval, MissedTickBehavior, interval, sleep_until, timeout};
 
 use crate::account::Account;
@@ -39,6 +41,8 @@ const WEAK_LOSS: u8 = 26;
 const ECHOES: u32 = 7;
 /// How many packets can be asked for again: two seconds of them.
 const KEPT: usize = 100;
+/// How often a device that is missing is looked for.
+const LOOK_EVERY: Duration = Duration::from_secs(2);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CallStep {
@@ -80,6 +84,8 @@ pub struct CallState {
     /// How long they have been talking, also after the end.
     pub talked: Duration,
     pub muted: bool,
+    /// The other side cannot hear us because there is no microphone. One that comes is used at once.
+    pub deaf: bool,
     pub weak: bool,
     /// How loud it is here, from 0 to 255.
     pub level: u8,
@@ -258,6 +264,7 @@ impl Calls {
                 },
                 talked: Duration::ZERO,
                 muted: false,
+                deaf: false,
                 weak: false,
                 level: 0,
             },
@@ -268,6 +275,13 @@ impl Calls {
         drop(active);
         self.ring();
         self.changes.mark(Change::Call);
+        // Better to learn of it while it rings than when somebody asks whether we are there.
+        let calls = self.clone();
+        self.runtime.spawn_blocking(move || {
+            if !has_microphone(calls.sound) {
+                calls.change(|active| active.state.deaf = true);
+            }
+        });
         Some(taken)
     }
 
@@ -541,7 +555,12 @@ impl Course {
         let mut reports = every(REPORT_EVERY);
         let mut pings = every(PING_EVERY);
         let mut heard = Instant::now();
-        log::info!("call: the devices are open");
+        let mut looks = every(LOOK_EVERY);
+        let mut search: Option<JoinHandle<Found>> = None;
+        log::info!(
+            "call: the devices are open, a microphone {}",
+            talk.has_microphone()
+        );
         loop {
             tokio::select! {
                 order = self.orders.recv() => match order {
@@ -564,10 +583,19 @@ impl Course {
                     }
                     let level = talk.level();
                     let weak = lines.is_weak || silent > WEAK_AFTER;
+                    let deaf = !talk.has_microphone();
                     self.change(|active| {
                         active.state.level = active.state.level.saturating_sub(24).max(level);
                         active.state.weak = weak && active.since.is_some();
+                        active.state.deaf = deaf;
                     });
+                }
+                _ = looks.tick(), if search.is_none() => {
+                    search = talk.search().map(spawn_blocking);
+                }
+                found = async { search.as_mut().expect("it is there").await }, if search.is_some() => {
+                    search = None;
+                    talk.take_over(found.unwrap_or_default());
                 }
                 _ = reports.tick() => {
                     way.send(relay::report, &lines.report()).await;

@@ -6,7 +6,7 @@ use std::time::Instant;
 
 use cpal::Stream;
 
-use crate::player::{Mixer, default_rate, open_output};
+use crate::player::{Gone, Mixer, default_rate, open_output};
 use crate::{NotASound, Output};
 
 /// Larger pictures are made smaller while they are decoded.
@@ -336,7 +336,7 @@ impl Film {
         self.stage().playing = true;
         let mut device = lock(&self.device);
         if device.is_none() && self.info.has_sound != 0 {
-            *device = open_output(self.output, self.scene.clone()).ok();
+            *device = open_output(self.output, self.scene.clone(), Gone::default()).ok();
         }
         let mut stage = self.stage();
         stage.clock = device.is_none().then(Instant::now);

@@ -256,6 +256,8 @@ mod ffi {
         step: CallStep,
         talked_ms: i64,
         muted: bool,
+        /// Nobody hears us, because there is no microphone.
+        deaf: bool,
         weak: bool,
         level: u8,
     }

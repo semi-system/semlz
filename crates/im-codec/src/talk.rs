@@ -1,12 +1,13 @@
 //! The microphone and the loudspeaker during a call, both at once.
 
 use std::collections::VecDeque;
+use std::sync::atomic::Ordering::Relaxed;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use cpal::Stream;
 
-use crate::player::{Mixer, default_rate, open_output};
+use crate::player::{Gone, Mixer, default_rate, open_output};
 use crate::recorder::open_input;
 use crate::resample::Resampler;
 use crate::{Output, SPEECH_FRAME, SPEECH_RATE, Speech, SpeechCleaner, SpeechFrame, Unavailable};
@@ -112,51 +113,124 @@ impl Mixer for Ear {
     }
 }
 
-enum Devices {
-    #[expect(dead_code, reason = "held for as long as somebody talks")]
-    Streams(Stream, Stream),
-    /// For tests: up to when time has passed. The microphone hears a quiet tone.
-    Clock(Instant),
+/// One that is open.
+struct Device {
+    #[expect(dead_code, reason = "held for as long as it is wanted")]
+    stream: Stream,
+    gone: Gone,
 }
 
-/// Holds both devices until it is dropped.
+impl Device {
+    fn is_there(&self) -> bool {
+        !self.gone.load(Relaxed)
+    }
+}
+
+/// What was found while looking for devices that are missing.
+#[derive(Default)]
+pub struct Found {
+    microphone: Option<Device>,
+    loudspeaker: Option<Device>,
+}
+
+/// Holds both devices until it is dropped. Either may be missing, come later or be exchanged: whoever talks
+/// goes on, and hears or is heard as far as possible.
 pub struct Talk {
     line: Arc<Mutex<Line>>,
     cleaner: SpeechCleaner,
-    devices: Devices,
+    output: Output,
+    found: Found,
+    /// Up to when time has passed without a microphone.
+    until: Instant,
     muted: bool,
 }
 
+/// Opens those that are wanted, as far as they are there. This takes a moment, and may make the system ask
+/// the person.
+fn look(line: &Arc<Mutex<Line>>, output: Output, wanted: (bool, bool)) -> Found {
+    if output != Output::Loudspeaker {
+        return Found::default();
+    }
+    let microphone = || {
+        let (line, gone) = (line.clone(), Gone::default());
+        let stream = open_input(gone.clone(), move |rate| {
+            let mut resampler = Resampler::new(rate, SPEECH_RATE);
+            move |samples: &[f32]| {
+                let mut line = lock(&line);
+                resampler.push(samples, |sample| line.hear(sample));
+            }
+        });
+        stream.ok().map(|stream| Device { stream, gone })
+    };
+    let loudspeaker = || {
+        let ear = Ear {
+            line: line.clone(),
+            resampler: Mutex::new((
+                Resampler::new(SPEECH_RATE, default_rate(output)?),
+                VecDeque::new(),
+            )),
+        };
+        let gone = Gone::default();
+        let stream = open_output(output, Arc::new(ear), gone.clone()).ok()?;
+        Some(Device { stream, gone })
+    };
+    Found {
+        microphone: wanted.0.then(microphone).flatten(),
+        loudspeaker: wanted.1.then(loudspeaker).flatten(),
+    }
+}
+
 impl Talk {
-    /// Takes a moment, and may make the system ask the person.
+    /// Takes a moment, and may make the system ask the person. Only fails if there is neither a microphone nor
+    /// a loudspeaker.
     pub fn start(output: Output, speech: &Speech) -> Result<Self, Unavailable> {
         let line = Arc::new(Mutex::new(Line::default()));
         let cleaner = speech.cleaner().map_err(|_| Unavailable)?;
-        let devices = match output {
-            Output::Nowhere => Devices::Clock(Instant::now()),
-            Output::Loudspeaker => {
-                let rate = default_rate(output).ok_or(Unavailable)?;
-                let ear = Ear {
-                    line: line.clone(),
-                    resampler: Mutex::new((Resampler::new(SPEECH_RATE, rate), VecDeque::new())),
-                };
-                let microphone = line.clone();
-                let heard = open_input(move |rate| {
-                    let mut resampler = Resampler::new(rate, SPEECH_RATE);
-                    move |samples: &[f32]| {
-                        let mut line = lock(&microphone);
-                        resampler.push(samples, |sample| line.hear(sample));
-                    }
-                })?;
-                Devices::Streams(heard, open_output(output, Arc::new(ear))?)
-            }
-        };
+        let found = look(&line, output, (true, true));
+        if output == Output::Loudspeaker
+            && found.microphone.is_none()
+            && found.loudspeaker.is_none()
+        {
+            return Err(Unavailable);
+        }
         Ok(Self {
             line,
             cleaner,
-            devices,
+            output,
+            found,
+            until: Instant::now(),
             muted: false,
         })
+    }
+
+    /// Whether anybody can hear us.
+    pub fn has_microphone(&self) -> bool {
+        self.output == Output::Nowhere
+            || self.found.microphone.as_ref().is_some_and(Device::is_there)
+    }
+
+    /// Looks for what is missing, if anything is. To be called on a thread that may wait, and what it returns goes
+    /// to [`Self::take_over`].
+    pub fn search(&self) -> Option<impl FnOnce() -> Found + Send + use<>> {
+        let there = |device: &Option<Device>| device.as_ref().is_some_and(Device::is_there);
+        let wanted = (
+            !there(&self.found.microphone),
+            !there(&self.found.loudspeaker),
+        );
+        let (line, output) = (self.line.clone(), self.output);
+        (output == Output::Loudspeaker && wanted != (false, false))
+            .then_some(move || look(&line, output, wanted))
+    }
+
+    pub fn take_over(&mut self, found: Found) {
+        if found.microphone.is_some() {
+            log::info!("call: there is a microphone now");
+            self.found.microphone = found.microphone;
+        }
+        if found.loudspeaker.is_some() {
+            log::info!("call: there is a loudspeaker now");
+            self.found.loudspeaker = found.loudspeaker;
+        }
     }
 
     /// The next 20 ms from the other side. To be called as often as that.
@@ -191,18 +265,28 @@ impl Talk {
         }
     }
 
+    /// Without a microphone time passes all the same, and the other side goes on getting something.
     fn advance(&mut self) {
-        let Devices::Clock(until) = &mut self.devices else {
-            return;
-        };
         const FRAME: Duration = Duration::from_millis(20);
-        while until.elapsed() >= FRAME {
-            *until += FRAME;
+        if self.found.microphone.as_ref().is_some_and(Device::is_there) {
+            self.until = Instant::now();
+            return;
+        }
+        while self.until.elapsed() >= FRAME {
+            self.until += FRAME;
             let mut line = lock(&self.line);
             for n in 0..SPEECH_FRAME {
-                line.next_to_play();
+                if self.output != Output::Loudspeaker {
+                    line.next_to_play();
+                }
+                // Tests hear a quiet tone.
                 let turn = n as f32 * 500.0 / SPEECH_RATE as f32 * std::f32::consts::TAU;
-                line.hear(turn.sin() * 0.1);
+                let loud = if self.output == Output::Nowhere {
+                    0.1
+                } else {
+                    0.0
+                };
+                line.hear(turn.sin() * loud);
             }
         }
     }
@@ -312,6 +396,19 @@ mod tests {
         talk.mute(true);
         std::thread::sleep(Duration::from_millis(45));
         assert_eq!(talk.take(), Some([0.0; SPEECH_FRAME]));
+        assert_eq!(talk.level(), 0);
+    }
+
+    #[test]
+    fn whoever_has_no_microphone_goes_on_in_silence() {
+        let speech = Speech::load().unwrap();
+        let mut talk = Talk::start(Output::Deaf, &speech).unwrap();
+        assert!(!talk.has_microphone());
+        std::thread::sleep(Duration::from_millis(45));
+        assert!(
+            talk.take().is_some(),
+            "the other side goes on getting packets"
+        );
         assert_eq!(talk.level(), 0);
     }
 }

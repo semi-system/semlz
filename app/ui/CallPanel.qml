@@ -18,20 +18,23 @@ Rectangle {
         property color fill: Theme.field
         property color ink: Theme.text
         property bool turned
+        // Cannot be used now. It still tells why, which a disabled button would not.
+        property bool barred
         width: 60
         height: 60
         background: Rectangle {
             radius: 30
             color: round.fill
-            opacity: round.down ? 0.75 : 1
+            opacity: round.barred ? 0.45 : round.down ? 0.75 : 1
             border { width: round.visualFocus ? 2 : 0; color: Theme.text }
         }
         ToolTip.visible: hovered
         ToolTip.delay: 600
         ToolTip.text: text
-        HoverHandler { cursorShape: Qt.PointingHandCursor }
+        HoverHandler { cursorShape: round.barred ? Qt.ForbiddenCursor : Qt.PointingHandCursor }
         Icon {
             anchors.centerIn: parent
+            opacity: round.barred ? 0.45 : 1
             name: round.drawing
             size: 26
             color: round.ink
@@ -107,11 +110,13 @@ Rectangle {
         Round {
             objectName: "callMute"
             visible: !panel.asked
-            drawing: panel.call.muted ? "microphoneOff" : "microphone"
-            fill: panel.call.muted ? Theme.text : Theme.field
-            ink: panel.call.muted ? Theme.card : Theme.text
-            text: Words.of(panel.call.muted ? "call.unmute" : "call.mute")
-            onClicked: panel.call.setMuted(!panel.call.muted)
+            readonly property bool off: panel.call.muted && !panel.call.deaf
+            barred: panel.call.deaf
+            drawing: panel.call.muted || panel.call.deaf ? "microphoneOff" : "microphone"
+            fill: off ? Theme.text : Theme.field
+            ink: off ? Theme.card : Theme.text
+            text: Words.of(panel.call.deaf ? "call.deaf" : panel.call.muted ? "call.unmute" : "call.mute")
+            onClicked: if (!panel.call.deaf) panel.call.setMuted(!panel.call.muted)
         }
         Round {
             objectName: "callEnd"

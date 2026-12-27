@@ -43,7 +43,10 @@ pub(crate) fn start(waker: Arc<dyn Waker>, data_dir: &Path) -> Result<Core, Erro
         password_url: server.url(),
         http: server.client(),
         secrets: Arc::new(FileSecrets::new(data_dir)),
-        sound: im_engine::Output::Nowhere,
+        sound: match std::env::var_os("SEMLZ_TEST_DEAF") {
+            None => im_engine::Output::Nowhere,
+            Some(_) => im_engine::Output::Deaf,
+        },
         updates: server.updates(),
         relay: server.relay_address(),
         ..config
