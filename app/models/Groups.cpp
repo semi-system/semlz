@@ -74,10 +74,12 @@ void Groups::take(const Group &group)
         emit groupChanged();
     }
     // Lists that stay the same keep their place on the screen.
-    const QVariantList members = toList(group, group.members), waiting = toList(group, group.waiting);
-    if (members != m_members || waiting != m_waiting) {
+    const QVariantList members = toList(group, group.members), waiting = toList(group, group.waiting),
+                       blocked = toList(group, group.blocked);
+    if (members != m_members || waiting != m_waiting || blocked != m_blocked) {
         m_members = members;
         m_waiting = waiting;
+        m_blocked = blocked;
         emit membersChanged();
     }
 }

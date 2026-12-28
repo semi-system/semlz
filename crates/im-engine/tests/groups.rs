@@ -117,6 +117,23 @@ fn whoever_waits_is_let_in() {
 }
 
 #[test]
+fn whoever_is_blocked_leaves_and_can_be_unblocked() {
+    let (world, account) = start();
+    let before = group(&world, account, GROUP).unwrap();
+    assert!(before.blocked.is_empty());
+    let last = before.members.last().unwrap().clone();
+    act(&world, account, GroupAct::Block(last.id.clone())).unwrap();
+    let info = group(&world, account, GROUP).unwrap();
+    assert_eq!(info.members.len(), before.members.len() - 1);
+    assert_eq!(
+        (&info.blocked[0].id, &info.blocked[0].name),
+        (&last.id, &last.name)
+    );
+    act(&world, account, GroupAct::Unblock(last.id)).unwrap();
+    assert!(group(&world, account, GROUP).unwrap().blocked.is_empty());
+}
+
+#[test]
 fn a_group_is_made_and_left() {
     let (world, account) = start();
     let people = [ANH.to_owned(), BINH.to_owned()];

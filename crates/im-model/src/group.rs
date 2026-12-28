@@ -68,6 +68,8 @@ pub struct GroupInfo {
     pub link: String,
     /// Those who wait for a yes, if we may give it.
     pub waiting: Vec<Member>,
+    /// Those who may not come back, if we manage the group.
+    pub blocked: Vec<Member>,
 }
 
 impl GroupInfo {

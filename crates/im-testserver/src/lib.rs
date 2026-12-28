@@ -75,6 +75,7 @@ struct Group {
     link: String,
     /// Those who want to join: ids and names.
     waiting: Vec<(String, String)>,
+    blocked: Vec<(String, String)>,
     avatar: String,
     /// As in `contract/http/group_board/board.list.json`.
     board: Vec<Value>,
@@ -1340,6 +1341,7 @@ fn new_group(
         settings: json!({"signAdminMsg": 1, "enableMsgHistory": 1}),
         link: String::new(),
         waiting: vec![],
+        blocked: vec![],
         avatar: String::new(),
         board: vec![],
     }
@@ -1550,6 +1552,9 @@ fn gather(user: &mut User, uid: &str, path: &str, body: &Value) -> Option<Value>
         | "updateinfo"
         | "pending-mems/list"
         | "pending-mems/review"
+        | "blockedmems/list"
+        | "blockedmems/add"
+        | "blockedmems/remove"
             if !manages =>
         {
             return refused;
@@ -1558,6 +1563,20 @@ fn gather(user: &mut User, uid: &str, path: &str, body: &Value) -> Option<Value>
             let users = group.waiting.iter();
             let users = users.map(|(id, name)| json!({"uid": id, "dpn": name, "avatar": ""}));
             return sent(json!({"time": 1, "users": Value::from_iter(users)}));
+        }
+        "blockedmems/list" => {
+            let users = group.blocked.iter();
+            let users = users.map(|(id, name)| json!({"id": id, "dName": name, "avatar": ""}));
+            return sent(json!({"blocked_members": Value::from_iter(users), "has_more": 0}));
+        }
+        "blockedmems/add" => {
+            let these = group.members.iter().filter(|(id, _)| people.contains(id));
+            group.blocked.extend(these.cloned());
+            "block_member"
+        }
+        "blockedmems/remove" => {
+            group.blocked.retain(|(id, _)| !people.contains(id));
+            "unblock_member"
         }
         "pending-mems/review" => {
             let (these, others) = std::mem::take(&mut group.waiting)

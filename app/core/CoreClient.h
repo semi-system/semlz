@@ -218,6 +218,7 @@ struct Group
     QList<bool> settings; // in the order of GroupSetting in the engine
     QString link;
     QList<GroupMember> waiting;
+    QList<GroupMember> blocked;
 };
 
 struct FilmState

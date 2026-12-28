@@ -17,6 +17,9 @@ const HAS_TO_WAIT: i64 = 240;
 pub enum GroupAct {
     Add(Vec<String>),
     Remove(String),
+    /// Removes them, and nobody can let them in again before `Unblock`.
+    Block(String),
+    Unblock(String),
     Rename(String),
     /// A JPEG.
     SetPicture(Vec<u8>),
@@ -86,7 +89,28 @@ pub async fn load_group(
         let users = users.filter_map(|user| read_member(user, ["uid", "dpn"]));
         info.waiting = users.collect();
     }
+    if info.is_managed_by_us() {
+        info.blocked = blocked(http, session, group).await;
+    }
     Ok(info)
+}
+
+/// As many as the service tells before something goes wrong.
+async fn blocked(http: &HttpClient, session: &AuthorizedSession, group: &str) -> Vec<Member> {
+    let mut found = Vec::new();
+    for page in 1..=20 {
+        let body =
+            json!({"grid": group, "page": page, "count": 50, "imei": session.identity.device_id});
+        let path = "/api/group/blockedmems/list";
+        let answer = http.call(session, Service::Group, Method::Get, path, Some(&body));
+        let Ok(answer) = answer.await else { break };
+        let people = answer["blocked_members"].as_array().into_iter().flatten();
+        found.extend(people.filter_map(|one| read_member(one, ["id", "dName"])));
+        if answer["has_more"] != 1 {
+            break;
+        }
+    }
+    found
 }
 
 pub(crate) async fn fetch(
@@ -166,6 +190,14 @@ pub async fn act(
             (Method::Post, "/api/group/invite/v2", body)
         }
         GroupAct::Remove(person) => (Method::Post, "/api/group/kickout", with(&[person])),
+        GroupAct::Block(person) => {
+            let body = json!({"grid": group, "members": [person]});
+            (Method::Get, "/api/group/blockedmems/add", body)
+        }
+        GroupAct::Unblock(person) => {
+            let body = json!({"grid": group, "members": [person]});
+            (Method::Get, "/api/group/blockedmems/remove", body)
+        }
         GroupAct::Rename(name) if name.trim().is_empty() => return Err(ErrorCode::Rejected),
         GroupAct::Rename(name) => {
             let body = json!({"grid": group, "gname": name.trim(), "imei": device});
@@ -210,6 +242,19 @@ pub async fn act(
     match act {
         GroupAct::Add(people) => all_went_well(&answer, people.len()),
         GroupAct::Remove(_) => all_went_well(&answer, 1),
+        GroupAct::Block(person) => {
+            // Blocking may have removed them already, which is no failure.
+            let body = with(&[person]);
+            let path = "/api/group/kickout";
+            let gone = http.call(session, Service::Group, Method::Post, path, Some(&body));
+            gone.await.map_or_else(
+                |error| match error {
+                    ServiceError::Refused { .. } => Ok(()),
+                    error => Err(error.into()),
+                },
+                |_| Ok(()),
+            )
+        }
         GroupAct::Answer { person, .. } => match answer[person].as_i64() {
             // Someone else was faster.
             None | Some(0 | NOT_WAITING | ALREADY_THERE) => Ok(()),

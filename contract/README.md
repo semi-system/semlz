@@ -174,6 +174,9 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 |---|---|---|---|
 | [GET /api/group/admins/add](http/group/group.admins.add.json) | Makes people deputies | no | [groups.rs](../crates/im-contacts/src/groups.rs) |
 | [GET /api/group/admins/remove](http/group/group.admins.remove.json) | Makes deputies ordinary members again | no | [groups.rs](../crates/im-contacts/src/groups.rs) |
+| [GET /api/group/blockedmems/add](http/group/group.blockedmems.add.json) | Keeps members from joining a group again | no | [groups.rs](../crates/im-contacts/src/groups.rs) |
+| [GET /api/group/blockedmems/list](http/group/group.blockedmems.list.json) | Those who may not join a group again | no | [groups.rs](../crates/im-contacts/src/groups.rs) |
+| [GET /api/group/blockedmems/remove](http/group/group.blockedmems.remove.json) | Lets people join a group again | no | [groups.rs](../crates/im-contacts/src/groups.rs) |
 | [GET /api/group/change-owner](http/group/group.change-owner.json) | Makes someone else the owner | no | [groups.rs](../crates/im-contacts/src/groups.rs) |
 | [POST /api/group/create/v2](http/group/group.create.v2.json) | Creates a group | no | [groups.rs](../crates/im-contacts/src/groups.rs) |
 | [POST /api/group/deletemsg](http/group/group.deletemsg.json) | Deletes messages of a group on our side | no | [remove.rs](../crates/im-chat/src/remove.rs) |

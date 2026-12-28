@@ -1799,6 +1799,14 @@ private slots:
         QVERIFY2(world.find(u"member 1000005"_s), "only asked so far");
         QVERIFY(world.click(u"confirmGroup"_s));
         QTRY_VERIFY(!world.find(u"member 1000005"_s));
+        QVERIFY(world.click(u"member 1000009"_s));
+        QVERIFY(world.click(u"menu block"_s));
+        QVERIFY(world.click(u"confirmGroup"_s));
+        QTRY_VERIFY(!world.find(u"member 1000009"_s));
+        QTRY_VERIFY(world.find(u"unblock 1000009"_s));
+        world.picture(u"group-blocked"_s);
+        QVERIFY(world.click(u"unblock 1000009"_s));
+        QTRY_VERIFY(!world.find(u"unblock 1000009"_s));
 
         QVERIFY(world.click(u"addMembers"_s));
         QTRY_VERIFY(world.find(u"recipient d:1000003"_s));

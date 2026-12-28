@@ -888,7 +888,7 @@ Group CoreClient::takeGroup(quint64 request)
     };
     Group group{.id = toQt(item.id), .name = toQt(item.name), .avatar = toQt(item.avatar), .about = toQt(item.about),
                 .members = members(item.members), .total = int(item.total), .role = int(item.role), .settings = {},
-                .link = toQt(item.link), .waiting = members(item.waiting)};
+                .link = toQt(item.link), .waiting = members(item.waiting), .blocked = members(item.blocked)};
     for (const bool on : item.settings)
         group.settings.append(on);
     return group;

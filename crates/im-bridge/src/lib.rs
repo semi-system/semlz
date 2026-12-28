@@ -123,6 +123,7 @@ mod ffi {
         settings: Vec<bool>,
         link: String,
         waiting: Vec<MemberItem>,
+        blocked: Vec<MemberItem>,
     }
 
     enum GroupDeed {
@@ -139,6 +140,8 @@ mod ffi {
         CloseLink,
         LetIn,
         TurnAway,
+        Block,
+        Unblock,
     }
 
     enum FriendDeed {
@@ -1452,6 +1455,8 @@ impl Core {
         let act = match deed {
             ffi::GroupDeed::Add => GroupAct::Add(people),
             ffi::GroupDeed::Remove => GroupAct::Remove(one),
+            ffi::GroupDeed::Block => GroupAct::Block(one),
+            ffi::GroupDeed::Unblock => GroupAct::Unblock(one),
             ffi::GroupDeed::Rename => GroupAct::Rename(words.into()),
             ffi::GroupDeed::Promote => GroupAct::Promote(one),
             ffi::GroupDeed::Demote => GroupAct::Demote(one),
