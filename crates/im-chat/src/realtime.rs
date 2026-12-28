@@ -17,6 +17,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::calls::{CallNews, call_news};
 use crate::content::unfold;
+use crate::group_news::group_news;
 use crate::parse::{id, number, parse_messages};
 use crate::reactions::parse_reactions;
 use crate::receipts::{parse_receipts, parse_typing};
@@ -489,6 +490,7 @@ impl Link {
         let pull = connection.pulls.get_mut(&queue);
         let live = pull.as_ref().is_none_or(|pull| !pull.history);
         let mut messages = parse_messages(data, &self.session.remote_uid, live);
+        messages.extend(self.group_news(data).await);
         if let Some(secrets) = &self.settings.secrets {
             secrets.open_all(&mut messages).await;
         }
@@ -548,6 +550,22 @@ impl Link {
             }
         }
         Ok(())
+    }
+
+    /// What was done to groups. Only some of the names come with it.
+    async fn group_news(&self, data: &Value) -> Vec<IncomingMessage> {
+        let own = &self.session.remote_uid;
+        let mut messages = Vec::new();
+        for news in controls(data).filter_map(|content| group_news(&content, own)) {
+            let mut names = HashMap::new();
+            for person in news.nameless() {
+                if let Ok(Some(name)) = self.store.name_of(person).await {
+                    names.insert(person.clone(), name);
+                }
+            }
+            messages.push(news.into_message(own, &names));
+        }
+        messages
     }
 
     async fn greet(&mut self, connection: &mut Connection, data: &Value) -> Result<(), End> {

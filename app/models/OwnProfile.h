@@ -4,6 +4,8 @@
 
 #include <QUrl>
 
+#include <optional>
+
 // What others see of the current account, and changing it.
 class OwnProfile : public QObject
 {
@@ -43,7 +45,7 @@ public:
 
     // Whether there is such a day, written like 01/02/1990, and it is over.
     Q_INVOKABLE static bool isBirthday(const QString &text);
-    // Only asks for what is different. Ends with `saved` or `failed`.
+    // Only asks for what is different. Ends with `saved`, `failed` or `wordsDropped`.
     Q_INVOKABLE void save(const QString &name, const QString &birthday, Gender gender, const QString &about);
     Q_INVOKABLE void setPicture(const QUrl &file);
 
@@ -53,6 +55,8 @@ signals:
     void busyChanged();
     void saved();
     void failed();
+    // The service said yes to the words about us, and has the old ones still.
+    void wordsDropped();
     void loadingFailed();
     void badPicture();
 
@@ -65,4 +69,5 @@ private:
     QSet<quint64> m_requests;
     bool m_closes = false; // Something typed was saved, and not only a picture.
     bool m_failed = false;
+    std::optional<QString> m_words; // that were asked for
 };

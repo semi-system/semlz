@@ -355,7 +355,8 @@ static QList<MessageRow> toRows(const rust::Vec<ffi::MessageItem> &items)
                      .outgoing = item.outgoing,
                      .kind = toQt(item.kind),
                      .state = toQt(item.state),
-                     .recalled = item.recalled,
+                     .recalled = item.recalled || item.removed,
+                     .removed = item.removed,
                      .onServer = item.on_server,
                      .answerable = item.answerable,
                      .reached = item.reached == ffi::Reached::Eyes     ? MessageRow::Eyes
@@ -586,6 +587,11 @@ quint64 CoreClient::recall(const QString &account, const QList<qint64> &localIds
     return (*d->core)->recall(Utf8(account), toRust(localIds));
 }
 
+quint64 CoreClient::bringBack(const QString &account, const QList<qint64> &localIds)
+{
+    return (*d->core)->bring_back(Utf8(account), toRust(localIds));
+}
+
 quint64 CoreClient::hide(const QString &account, const QList<qint64> &localIds)
 {
     return (*d->core)->hide(Utf8(account), toRust(localIds));
@@ -723,7 +729,7 @@ static Person personFrom(const ffi::PersonItem &item)
     Person person{.id = toQt(item.id), .name = toQt(item.name), .ownName = toQt(item.own_name), .avatar = toQt(item.avatar),
                   .largeAvatar = toQt(item.large_avatar), .about = toQt(item.about), .birthday = toQt(item.birthday), .gender = Person::Gender(quint8(item.gender)),
                   .cover = toQt(item.cover), .phone = toQt(item.phone), .groups = {}, .isFriend = item.is_friend,
-                  .isBlocked = item.is_blocked, .words = toQt(item.words), .received = item.received};
+                  .isBlocked = item.is_blocked, .isOfficial = item.is_official, .words = toQt(item.words), .received = item.received};
     for (const rust::String &group : item.groups)
         person.groups.append(toQt(group));
     return person;
@@ -1269,7 +1275,7 @@ QList<PinRow> CoreClient::takePins(quint64 request)
 {
     QList<PinRow> rows;
     for (const ffi::PinItem &item : (*d->core)->take_pins(request))
-        rows.append({.id = toQt(item.id), .message = toQt(item.message)});
+        rows.append({.id = toQt(item.id), .message = toQt(item.message), .creator = toQt(item.creator), .created = item.created_ms});
     return rows;
 }
 

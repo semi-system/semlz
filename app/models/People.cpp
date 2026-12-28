@@ -222,6 +222,7 @@ QVariantMap People::toMap(const Person &person) const
             {u"groups"_s, groups},
             {u"isFriend"_s, person.isFriend},
             {u"isBlocked"_s, person.isBlocked},
+            {u"isOfficial"_s, person.isOfficial},
             {u"words"_s, person.words}};
 }
 

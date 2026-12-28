@@ -167,8 +167,13 @@ fn rich(kind: &str, content: &Value, who: &str) -> Option<Content> {
     ]);
     let mut attachment = Attachment {
         thumb: first(&[&content["thumb"], &content["thumbUrl"]]).unwrap_or_default(),
-        width: size("width"),
-        height: size("height"),
+        // Films have other names for them.
+        width: Some(size("width"))
+            .filter(|side| *side != 0)
+            .unwrap_or_else(|| size("video_width")),
+        height: Some(size("height"))
+            .filter(|side| *side != 0)
+            .unwrap_or_else(|| size("video_height")),
         duration_ms: size("duration"),
         ..Attachment::default()
     };

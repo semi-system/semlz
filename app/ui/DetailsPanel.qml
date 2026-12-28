@@ -10,6 +10,7 @@ Rectangle {
     required property ConversationModel conversations
     required property Groups groups
     required property Board board
+    required property PinModel pins
     required property string title
     required property string face
     readonly property string key: messages.conversationKey
@@ -21,6 +22,16 @@ Rectangle {
     // "", "members", "settings", "board" or "shared".
     property string page
     property bool renaming
+    // What the board shows: "all", "pins", "notes" or "polls".
+    property string part: "all"
+    function startRenaming() {
+        page = "";
+        scroll.contentY = 0;
+        renaming = true;
+    }
+    function askToLeave() {
+        leaving.active = true;
+    }
     signal closeChosen()
     signal personChosen(string id)
     // Someone for the group, or a new group with this person.
@@ -52,6 +63,7 @@ Rectangle {
     color: Theme.window
     onKeyChanged: {
         page = "";
+        part = "all";
         renaming = false;
         scroll.contentY = 0;
     }
@@ -809,22 +821,61 @@ Rectangle {
             spacing: 10
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: SmoothBar {}
-            model: panel.board.items
-            header: Row {
+            model: {
+                const pins = panel.pins.pins.map((pin, place) => ({ pin: pin, place: place }));
+                const items = panel.board.items;
+                return panel.part === "pins" ? pins : panel.part === "notes" ? items.filter(item => !item.poll)
+                       : panel.part === "polls" ? items.filter(item => item.poll) : pins.concat(items);
+            }
+            header: Column {
                 x: 16
-                height: 46
-                spacing: 8
-                ActionButton {
-                    objectName: "boardPoll"
-                    implicitHeight: 34
-                    text: Words.of("poll.create")
-                    onClicked: panel.pollWanted()
+                spacing: 10
+                bottomPadding: panel.part === "pins" ? 0 : 12
+                Row {
+                    spacing: 14
+                    Repeater {
+                        model: ["all", "pins", "notes", "polls"]
+                        AbstractButton {
+                            id: tab
+                            required property string modelData
+                            readonly property bool current: panel.part === modelData
+                            objectName: "board " + modelData
+                            height: 34
+                            text: Words.of("board." + modelData)
+                            onClicked: panel.part = modelData
+                            contentItem: Text {
+                                text: tab.text
+                                verticalAlignment: Text.AlignVCenter
+                                color: tab.current ? Theme.accent : tab.hovered || tab.visualFocus ? Theme.text : Theme.dim
+                                font { pixelSize: 13; weight: tab.current ? Font.DemiBold : Font.Normal }
+                            }
+                            background: Rectangle {
+                                visible: tab.current || tab.visualFocus
+                                y: tab.height - 4
+                                height: 2
+                                radius: 1
+                                color: Theme.accent
+                            }
+                        }
+                    }
                 }
-                ActionButton {
-                    objectName: "boardNote"
-                    implicitHeight: 34
-                    text: Words.of("note.create")
-                    onClicked: panel.noteWanted("", "")
+                Row {
+                    visible: panel.part !== "pins"
+                    spacing: 8
+                    ActionButton {
+                        objectName: "boardPoll"
+                        visible: panel.part !== "notes"
+                        implicitHeight: 34
+                        text: Words.of("poll.create")
+                        onClicked: panel.pollWanted()
+                    }
+                    ActionButton {
+                        objectName: "boardNote"
+                        visible: panel.part !== "polls"
+                        implicitHeight: 34
+                        text: Words.of("note.create")
+                        onClicked: panel.noteWanted("", "")
+                    }
                 }
             }
             delegate: Item {
@@ -845,7 +896,64 @@ Rectangle {
                     x: 28
                     y: 12
                     width: parent.width - 56
-                    sourceComponent: entry.modelData.poll ? pollEntry : noteEntry
+                    sourceComponent: entry.modelData.pin ? pinEntry : entry.modelData.poll ? pollEntry : noteEntry
+                }
+                Component {
+                    id: pinEntry
+                    Item {
+                        objectName: "board pin " + entry.modelData.place
+                        implicitHeight: Math.max(36, said.height)
+                        HoverHandler { cursorShape: Qt.PointingHandCursor }
+                        TapHandler { onTapped: panel.pins.open(entry.modelData.place) }
+                        Icon {
+                            y: 2
+                            name: "pin"
+                            size: 18
+                            color: Theme.accent
+                        }
+                        Column {
+                            id: said
+                            anchors { left: parent.left; leftMargin: 28; right: release.left; rightMargin: 6 }
+                            spacing: 4
+                            Text {
+                                width: parent.width
+                                text: entry.modelData.pin.text
+                                textFormat: Text.PlainText
+                                wrapMode: Text.Wrap
+                                maximumLineCount: 3
+                                elide: Text.ElideRight
+                                color: Theme.text
+                                font.pixelSize: 14
+                            }
+                            Text {
+                                width: parent.width
+                                text: {
+                                    const who = panel.groups.members.find(member => member.id === entry.modelData.pin.creator)?.name;
+                                    const by = who ? Words.of("pin.by", { name: who }) : Words.of("pin.pinned");
+                                    return [entry.modelData.pin.name, by, entry.modelData.pin.time].filter(part => part).join(" · ");
+                                }
+                                textFormat: Text.PlainText
+                                wrapMode: Text.Wrap
+                                color: Theme.dim
+                                font.pixelSize: 12
+                            }
+                            Text {
+                                text: Words.of("pin.original")
+                                color: Theme.accent
+                                font { pixelSize: 13; weight: Font.DemiBold }
+                            }
+                        }
+                        SureButton {
+                            id: release
+                            objectName: "boardRelease"
+                            anchors.right: parent.right
+                            enabled: !panel.pins.busy
+                            drawing: "close"
+                            text: Words.of("pin.release")
+                            sureText: Words.of("pin.releaseSure")
+                            onConfirmed: panel.pins.release(entry.modelData.pin.id)
+                        }
+                    }
                 }
                 Component {
                     id: pollEntry

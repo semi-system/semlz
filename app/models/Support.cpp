@@ -1,8 +1,12 @@
 #include "Support.h"
 
 #include <QCoreApplication>
+#include <QDate>
 #include <QDesktopServices>
+#include <QDir>
 #include <QFileInfo>
+#include <QSaveFile>
+#include <QStandardPaths>
 #include <QSysInfo>
 #include <QUrlQuery>
 
@@ -46,10 +50,30 @@ void Support::report() const
     QDesktopServices::openUrl(reportPage(QCoreApplication::applicationVersion(), QSysInfo::prettyProductName()));
 }
 
-void Support::openLog() const
+QUrl Support::placeForLog() const
 {
-    if (QFileInfo::exists(logFile))
-        QDesktopServices::openUrl(QUrl::fromLocalFile(logFile));
+    const QDir folder(QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation));
+    const QString name = QCoreApplication::applicationName() + QDate::currentDate().toString(u"'-log-'yyyy-MM-dd'.txt'"_s);
+    return QUrl::fromLocalFile(folder.filePath(name));
+}
+
+void Support::saveLog(const QUrl &file)
+{
+    QFile now(logFile);
+    // What was written before the log became too long. As in the engine.
+    QFile before(QFileInfo(logFile).dir().filePath(QFileInfo(logFile).completeBaseName() + u".old.txt"_s));
+    const QString path = file.toLocalFile();
+    const auto isLog = [&](const QFile &one) { return QFileInfo(one.fileName()) == QFileInfo(path); };
+    QSaveFile copy(path);
+    if (path.isEmpty() || isLog(now) || isLog(before) || !now.open(QFile::ReadOnly) || !copy.open(QFile::WriteOnly))
+        return emit logNotSaved();
+    if (before.open(QFile::ReadOnly))
+        copy.write(before.readAll());
+    copy.write(now.readAll());
+    if (copy.commit())
+        emit logSaved(path);
+    else
+        emit logNotSaved();
 }
 
 void Support::openPrivacy() const

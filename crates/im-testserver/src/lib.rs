@@ -11,7 +11,7 @@ use axum::extract::{DefaultBodyLimit, OriginalUri, Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
-use axum::{Json, Router};
+use axum::{Form, Json, Router};
 use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
 use im_crypto::{RequestCipher, SessionKey, seal_password, sign};
 use im_transport::{HttpClient, encode_frame};
@@ -119,6 +119,8 @@ struct User {
     labels: String,
     /// People who are no friends: id, name and phone number.
     strangers: Vec<(String, String, String)>,
+    /// Says that the words about ourselves were taken, and drops them.
+    drops_words: bool,
     /// Requests by others and by us: id and words.
     received: Vec<(String, String)>,
     asked_friends: Vec<(String, String)>,
@@ -250,7 +252,7 @@ impl TestServer {
         self.shared.lock().changing = true;
     }
 
-    /// Lets the user sign in without a code. Other passwords are refused with code 9001.
+    /// Lets the user sign in without a code. Other passwords are refused with code 18017.
     pub fn set_password(&self, uid: &str, phone: &str, password: &str) {
         let mut state = self.shared.lock();
         let user = state.users.get_mut(uid).unwrap();
@@ -364,6 +366,10 @@ impl TestServer {
 
     /// Gives all friends of the user this picture.
     /// The same picture as large as there is.
+    pub fn drop_words(&self, uid: &str) {
+        self.shared.lock().users.get_mut(uid).unwrap().drops_words = true;
+    }
+
     pub fn set_large_avatar(&self, uid: &str, url: &str) {
         let mut state = self.shared.lock();
         state.users.get_mut(uid).unwrap().large_avatar = Some(url.into());
@@ -931,8 +937,8 @@ fn session_cookie(uid: &str) -> String {
     format!("zpw_sek=user-{uid}; Path=/; Secure")
 }
 
-async fn by_password(State(shared): State<Arc<Shared>>, Query(params): Query<Params>) -> Response {
-    let (cipher, body) = match open("loginbypasswv2", params, "ref") {
+async fn by_password(State(shared): State<Arc<Shared>>, Form(params): Form<Params>) -> Response {
+    let (cipher, body) = match open("loginbypasswv2", params, "") {
         Ok(request) => request,
         Err(refusal) => return refusal,
     };
@@ -950,7 +956,7 @@ async fn by_password(State(shared): State<Arc<Shared>>, Query(params): Query<Par
             sealed(&cipher, &json!({"error_code": 0, "data": {}})),
         )
             .into_response(),
-        None => sealed(&cipher, &json!({"error_code": 9001})),
+        None => sealed(&cipher, &json!({"error_code": 18017})),
     }
 }
 
@@ -1281,7 +1287,9 @@ fn arrange(user: &mut User, path: &str, body: &Value) -> Option<Value> {
             json!("")
         }
         "/api/social/profile/status" => {
-            user.own.2 = body["status"].as_str().unwrap().into();
+            if !user.drops_words {
+                user.own.2 = body["status"].as_str().unwrap().into();
+            }
             json!("")
         }
         "/api/conv/addUnreadMark" => {
@@ -1717,7 +1725,7 @@ fn acquaint(user: &mut User, path: &str, body: &Value) -> Option<Value> {
             .map(|(_, name)| name)
             .or(stranger.map(|(_, name, _)| name));
         json!({"userId": id, "displayName": name, "zaloName": name, "avatar": user.avatar, "cover": user.avatar, "status": "Xin chào", "sdob": "01/02/1990", "gender": 1, "phoneNumber": "84900000002",
-            "isFr": i32::from(friend.is_some()), "isBlocked": i32::from(user.blocked.iter().any(|one| one == id))})
+            "type": i32::from(name.is_some_and(|name| name.ends_with(" OA"))), "isFr": i32::from(friend.is_some()), "isBlocked": i32::from(user.blocked.iter().any(|one| one == id))})
     };
     let done = json!({"error_code": 0, "data": ""});
     Some(match path {

@@ -38,5 +38,5 @@ body:
     id: log
     attributes:
       label: Log / Nhật ký
-      description: Settings, About, Open the log. It holds no messages, names or phone numbers. The last lines are enough.
+      description: Settings, About, Save the log. It holds no messages, names or phone numbers. The last lines are enough.
       render: text

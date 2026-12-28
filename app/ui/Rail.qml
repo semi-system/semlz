@@ -32,56 +32,82 @@ Rectangle {
         }
     }
 
-    Column {
+    // However many there are, what is below them stays where it can be reached.
+    Flickable {
         id: people
-        y: 13
+        objectName: "accounts"
+        readonly property real room: gear.y - sections.height - 26
+        function showCurrent() {
+            const place = rail.accounts.all.findIndex(one => one.account === rail.accounts.current);
+            const face = faces.children[place];
+            if (face)
+                contentY = Math.max(0, Math.min(Math.max(face.y + face.height + 21 - height, contentY), face.y));
+        }
         width: parent.width
-        spacing: 12
+        height: Math.min(contentHeight, room)
+        contentHeight: faces.height + 21
+        interactive: contentHeight > height
+        clip: interactive
+        boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.vertical: SmoothBar {}
+        onHeightChanged: showCurrent()
+        Connections {
+            target: rail.accounts
+            function onCurrentChanged() { Qt.callLater(people.showCurrent); }
+        }
 
-        Repeater {
-            model: rail.accounts.all
+        Column {
+            id: faces
+            y: 13
+            width: rail.width
+            spacing: 12
 
-            AbstractButton {
-                id: person
-                required property var modelData
-                readonly property bool current: modelData.account === rail.accounts.current
+            Repeater {
+                model: rail.accounts.all
 
-                objectName: current ? "me" : "other"
-                anchors.horizontalCenter: parent.horizontalCenter
-                text: modelData.name || Theme.unnamed
-                contentItem: Avatar {
-                    implicitWidth: 38
-                    implicitHeight: 38
-                    name: person.text
-                    source: person.modelData.avatar
-                }
-                background: Rectangle {
-                    radius: width / 2
-                    anchors { fill: parent; margins: -3 }
-                    color: "transparent"
-                    border {
-                        width: person.visualFocus || (person.current && (menu.active || rail.accounts.all.length > 1)) ? 2 : 0
-                        color: Theme.accent
+                AbstractButton {
+                    id: person
+                    required property var modelData
+                    readonly property bool current: modelData.account === rail.accounts.current
+
+                    objectName: current ? "me" : "other"
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: modelData.name || Theme.unnamed
+                    contentItem: Avatar {
+                        implicitWidth: 38
+                        implicitHeight: 38
+                        name: person.text
+                        source: person.modelData.avatar
                     }
-                }
-                onPressed: turn.press()
-                onClicked: {
-                    if (!current)
-                        rail.accounts.current = modelData.account;
-                    else if (turn.opens())
-                        menu.active = true;
-                }
+                    background: Rectangle {
+                        radius: width / 2
+                        anchors { fill: parent; margins: -3 }
+                        color: "transparent"
+                        border {
+                            width: person.visualFocus || (person.current && (menu.active || rail.accounts.all.length > 1)) ? 2 : 0
+                            color: Theme.accent
+                        }
+                    }
+                    onPressed: turn.press()
+                    onClicked: {
+                        if (!current)
+                            rail.accounts.current = modelData.account;
+                        else if (turn.opens())
+                            menu.active = true;
+                    }
 
-                Badge {
-                    anchors { right: parent.right; rightMargin: -6; top: parent.top; topMargin: -4 }
-                    count: person.current ? 0 : person.modelData.unread
+                    Badge {
+                        anchors { right: parent.right; rightMargin: -6; top: parent.top; topMargin: -4 }
+                        count: person.current ? 0 : person.modelData.unread
+                    }
                 }
             }
         }
     }
 
     Column {
-        anchors { horizontalCenter: parent.horizontalCenter; top: people.bottom; topMargin: 21 }
+        id: sections
+        anchors { horizontalCenter: parent.horizontalCenter; top: people.bottom; topMargin: 13 }
         spacing: 8
 
         Repeater {

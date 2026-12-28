@@ -1,6 +1,6 @@
 # Semlz
 
-A messenger for Windows, Linux and macOS that works with Zalo accounts. The core is written in Rust, the interface in C++ and Qt 6.
+A messenger for Windows and Linux that works with Zalo accounts. It can be built for macOS too, but is neither tested nor packaged there for now. The core is written in Rust, the interface in C++ and Qt 6.
 
 **Unofficial.** Semlz is not affiliated with or endorsed by VNG or Zalo. It talks to a service that does not publish its protocol: it may stop working at any
 time, and accounts that use it may be restricted. Try it with a spare account first.

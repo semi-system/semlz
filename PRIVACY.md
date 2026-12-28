@@ -39,6 +39,9 @@ Under Privacy you can choose whether others are told that you have read or are w
 Semlz can show what a message said that has been recalled, if it had reached this computer before. With a switch, which is off at first, that goes for pictures that
 nobody has looked at as well. Others can do the same with yours.
 
+A message that you remove for yourself is only hidden on this computer. It stays here, encrypted like the others, so that you can bring it back. It is deleted when you delete the history of the conversation,
+or everything that is kept of the account.
+
 ## Deleting it
 
 Signing out can delete everything that is kept of an account. Removing the application on Windows asks whether to delete all of it. Neither changes anything on your phone or

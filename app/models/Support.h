@@ -13,7 +13,7 @@ class Support : public QObject
     Q_PROPERTY(QString website READ website CONSTANT)
 
 public:
-    // The log of this run. Without one, there is nothing to open.
+    // The log of this run. Without one, there is nothing to save.
     static void setLog(const QString &file);
 
     // The form for a new report, in which the version and the system are filled in.
@@ -22,6 +22,12 @@ public:
     static QString website();
     Q_INVOKABLE void openWebsite() const;
     Q_INVOKABLE void report() const;
-    Q_INVOKABLE void openLog() const;
+    // Writes a copy of the log to a place that somebody has chosen, with what is older than this run.
+    Q_INVOKABLE void saveLog(const QUrl &file);
+    Q_INVOKABLE QUrl placeForLog() const;
     Q_INVOKABLE void openPrivacy() const;
+
+signals:
+    void logSaved(const QString &path);
+    void logNotSaved();
 };

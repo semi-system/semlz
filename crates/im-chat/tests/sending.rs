@@ -218,6 +218,7 @@ fn original() -> MessageRow {
         outgoing: false,
         state: MessageState::Sent,
         recalled: false,
+        removed: false,
         reached: Default::default(),
         expires_ms: 0,
         seen_by: vec![],

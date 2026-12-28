@@ -1853,7 +1853,7 @@ dependencies = [
 
 [[package]]
 name = "im-auth"
-version = "26.12.28"
+version = "26.12.29"
 dependencies = [
  "argon2",
  "axum",
@@ -1883,7 +1883,7 @@ dependencies = [
 
 [[package]]
 name = "im-bridge"
-version = "26.12.28"
+version = "26.12.29"
 dependencies = [
  "cxx",
  "im-engine",
@@ -1895,11 +1895,11 @@ dependencies = [
 
 [[package]]
 name = "im-call"
-version = "26.12.28"
+version = "26.12.29"
 
 [[package]]
 name = "im-chat"
-version = "26.12.28"
+version = "26.12.29"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -1924,7 +1924,7 @@ dependencies = [
 
 [[package]]
 name = "im-codec"
-version = "26.12.28"
+version = "26.12.29"
 dependencies = [
  "cc",
  "cpal",
@@ -1935,7 +1935,7 @@ dependencies = [
 
 [[package]]
 name = "im-contacts"
-version = "26.12.28"
+version = "26.12.29"
 dependencies = [
  "axum",
  "im-crypto",
@@ -1950,7 +1950,7 @@ dependencies = [
 
 [[package]]
 name = "im-crypto"
-version = "26.12.28"
+version = "26.12.29"
 dependencies = [
  "aes",
  "aes-gcm",
@@ -1974,7 +1974,7 @@ dependencies = [
 
 [[package]]
 name = "im-engine"
-version = "26.12.28"
+version = "26.12.29"
 dependencies = [
  "getrandom 0.4.4",
  "im-auth",
@@ -2003,7 +2003,7 @@ dependencies = [
 
 [[package]]
 name = "im-media"
-version = "26.12.28"
+version = "26.12.29"
 dependencies = [
  "axum",
  "bytes",
@@ -2024,14 +2024,14 @@ dependencies = [
 
 [[package]]
 name = "im-model"
-version = "26.12.28"
+version = "26.12.29"
 dependencies = [
  "getrandom 0.4.4",
 ]
 
 [[package]]
 name = "im-ocr"
-version = "26.12.28"
+version = "26.12.29"
 dependencies = [
  "image",
  "libloading",
@@ -2040,7 +2040,7 @@ dependencies = [
 
 [[package]]
 name = "im-pdf"
-version = "26.12.28"
+version = "26.12.29"
 dependencies = [
  "hayro",
  "libc",
@@ -2049,7 +2049,7 @@ dependencies = [
 
 [[package]]
 name = "im-store"
-version = "26.12.28"
+version = "26.12.29"
 dependencies = [
  "getrandom 0.4.4",
  "im-model",
@@ -2063,7 +2063,7 @@ dependencies = [
 
 [[package]]
 name = "im-testserver"
-version = "26.12.28"
+version = "26.12.29"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -2083,7 +2083,7 @@ dependencies = [
 
 [[package]]
 name = "im-transport"
-version = "26.12.28"
+version = "26.12.29"
 dependencies = [
  "aes",
  "aes-gcm",
@@ -2108,7 +2108,7 @@ dependencies = [
 
 [[package]]
 name = "im-update"
-version = "26.12.28"
+version = "26.12.29"
 dependencies = [
  "axum",
  "bytes",
@@ -2126,7 +2126,7 @@ dependencies = [
 
 [[package]]
 name = "im-webrtc"
-version = "26.12.28"
+version = "26.12.29"
 dependencies = [
  "sonora",
 ]

@@ -480,6 +480,16 @@ impl Live {
         });
     }
 
+    pub(crate) fn bring_back(&self, request: RequestId, account: &AccountId, local_ids: Vec<i64>) {
+        self.with_account(request, account, async move |_, account| {
+            let mut result = Ok(());
+            for local_id in local_ids {
+                result = result.and(account.bring_back(local_id).await);
+            }
+            result
+        });
+    }
+
     pub(crate) fn mark_read(
         &self,
         request: RequestId,
@@ -1909,7 +1919,7 @@ impl Shared {
                     login_with_qr(http, auth, profile, identity, sender, stop).await
                 }
                 Method::Password(who) => {
-                    let auth = config.password_url.clone();
+                    let auth = config.auth_url.clone();
                     login_with_password(http, auth, profile, identity, who, sender, stop).await
                 }
             }

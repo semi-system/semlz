@@ -31,8 +31,12 @@ def ffmpeg():
     return re.search(r"^version=(\S+)", script, re.M)[1], re.search(r"^sum=(\w{64})", script, re.M)[1]
 
 
-def notes():
+def notes(built):
+    """Only names the systems that something was built for."""
     name, number = branding("APP_NAME"), version()
+    mac = (built / "macos").is_dir()
+    mac_file = f"| macOS 12 or later, Apple silicon | `{name}-{number}-macos-arm64.dmg` |\n" if mac else ""
+    mac_help = "- macOS: open it once, then **Open Anyway** in the system settings under **Privacy & Security**.\n" if mac else ""
     return f"""{name} {number} is an unofficial client: not affiliated with or endorsed by VNG or Zalo. Try it with a spare account first.
 
 | System | File |
@@ -40,13 +44,11 @@ def notes():
 | Windows 10 and 11 | `{name}-{number}-windows-x86_64-setup.exe`, or the `.zip` without installing |
 | Debian, Ubuntu, Mint | `{branding("APP_ID")}_{number}_amd64.deb` |
 | Other Linux systems | `{name}-{number}-linux-x86_64.tar.gz` |
-| macOS 12 or later, Apple silicon | `{name}-{number}-macos-arm64.dmg` |
-
+{mac_file}
 The programs are signed with a certificate of our own, so the systems warn about an unknown publisher the first time:
 
 - Windows: **More info**, then **Run anyway**. It installs for you alone and needs no administrator.
-- macOS: open it once, then **Open Anyway** in the system settings under **Privacy & Security**.
-
+{mac_help}
 `SHA256SUMS.sig` is an Ed25519 signature of the
 checksums with the key in [packaging/update.pub]({PAGE}/blob/v{number}/packaging/update.pub); the application checks it before it installs an update.
 
@@ -80,7 +82,7 @@ def sums_of(folder):
 
 def main():
     if sys.argv[1] == "--notes":
-        return print(notes())
+        return print(notes(Path(sys.argv[2])))
     built, output = (Path(argument).resolve() for argument in sys.argv[1:3])
     name, number = branding("APP_NAME"), version()
     tag = os.environ.get("GITHUB_REF_NAME", "")
@@ -104,7 +106,8 @@ def main():
 
         shutil.copy2(one(built / "linux", "*.deb"), output)
         shutil.copy2(one(built / "linux", "*.tar.gz"), output / f"{name}-{number}-linux-x86_64.tar.gz")
-        shutil.copy2(one(built / "macos", "*.dmg"), output / f"{name}-{number}-macos-arm64.dmg")
+        if (built / "macos").is_dir():
+            shutil.copy2(one(built / "macos", "*.dmg"), output / f"{name}-{number}-macos-arm64.dmg")
 
         release, checksum = ffmpeg()
         sources = output / f"ffmpeg-{release}.tar.xz"

@@ -71,8 +71,6 @@ pub const WINDOW_MAX: usize = 200;
 pub struct EngineConfig {
     pub data_dir: PathBuf,
     pub auth_url: Url,
-    /// Passwords are accepted by another address than codes.
-    pub password_url: Url,
     pub profile: SessionProfile,
     pub secrets: Arc<dyn SecretStore>,
     pub http: HttpClient,
@@ -99,7 +97,6 @@ impl EngineConfig {
         let config = Self {
             data_dir: data_dir.into(),
             auth_url: url("https://wpa.chat.zalo.me/"),
-            password_url: url("https://wpa.zaloapp.com/"),
             http: HttpClient::new(&profile.user_agent),
             profile,
             secrets,
@@ -548,6 +545,11 @@ impl Engine {
     /// [`Self::recall`] does.
     pub fn hide(&self, account: &AccountId, local_ids: Vec<i64>) -> RequestId {
         self.command(|live, request| live.hide(request, account, local_ids))
+    }
+
+    /// Takes back [`Self::hide`] on this computer. Other devices do not get them back.
+    pub fn bring_back(&self, account: &AccountId, local_ids: Vec<i64>) -> RequestId {
+        self.command(|live, request| live.bring_back(request, account, local_ids))
     }
 
     /// Sends a message again that failed or whose result is unclear.
@@ -1050,10 +1052,13 @@ impl Engine {
     }
 
     /// How much room the pictures of each account may take. If there are more, those that were not looked at for the
-    /// longest time go at once. They can be fetched again.
+    /// longest time go at once. They can be fetched again. 0 is as much as there is.
     pub fn limit_pictures(&self, megabytes: u32) {
         if let Some(live) = self.live() {
-            live.limit_pictures(u64::from(megabytes.max(50)) << 20);
+            live.limit_pictures(match megabytes {
+                0 => u64::MAX,
+                some => u64::from(some.max(50)) << 20,
+            });
         }
     }
 

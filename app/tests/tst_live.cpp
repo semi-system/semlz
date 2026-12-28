@@ -152,7 +152,7 @@ private slots:
         World world;
         world.login.startPassword(u"0900 000 001"_s, u"sai"_s);
         QTRY_COMPARE(world.login.state(), LoginController::Refused);
-        QCOMPARE(world.login.serverCode(), 9001);
+        QCOMPARE(world.login.serverCode(), 18017);
         QCOMPARE(world.accounts.current(), QString());
 
         world.login.startPassword(u"+84900000001"_s, u"đúng rồi"_s);

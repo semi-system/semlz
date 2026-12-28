@@ -30,6 +30,8 @@ pub struct Person {
     pub groups: Vec<String>,
     pub is_friend: bool,
     pub is_blocked: bool,
+    /// Not a person but an official account. Nobody becomes its friend, and it has no card to pass on.
+    pub is_official: bool,
 }
 
 /// Someone who wants to become a friend, or whom we have asked.

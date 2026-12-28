@@ -1,6 +1,7 @@
 #include "MessageModel.h"
 
 #include "ContentText.h"
+#include "Faces.h"
 #include "Language.h"
 #include "Looks.h"
 #include "PictureProvider.h"
@@ -14,6 +15,7 @@
 #include <QGuiApplication>
 #include <QImage>
 #include <QMimeData>
+#include <QProcess>
 #include <QStandardPaths>
 #include <QUrl>
 
@@ -108,12 +110,13 @@ MessageModel::MessageModel(CoreClient *core, QObject *parent) : RowModel(parent)
         if (const auto action = m_actions.constFind(request); action != m_actions.constEnd()) {
             const Action what = *action;
             m_actions.erase(action);
+            const auto [address, purpose] = m_saving.take(request);
             if (errorCode)
                 emit actionFailed(what);
             else if (what == Forwarding)
                 emit forwarded();
             else if (what == Saving)
-                emit fileSaved(m_core->takePath(request));
+                kept(address, m_core->takePath(request), purpose);
             else if (what == Finding && m_soughtIn == m_conversationKey)
                 openAt(m_conversationKey, m_core->takePlace(request));
         }
@@ -238,6 +241,20 @@ void MessageModel::setRecalledStyle(const QString &style)
     if (style == m_recalledStyle)
         return;
     m_recalledStyle = style;
+    showAnew();
+}
+
+void MessageModel::setShowRemoved(bool show)
+{
+    if (show == m_showRemoved)
+        return;
+    m_showRemoved = show;
+    showAnew();
+}
+
+// Other rows than before may be left out.
+void MessageModel::showAnew()
+{
     emit recalledStyleChanged();
     if (m_core && !m_conversationKey.isEmpty())
         setRows(m_core->messageWindow(m_account, m_conversationKey));
@@ -508,6 +525,12 @@ void MessageModel::hide(const QVariantList &localIds)
         m_actions.insert(m_core->hide(m_account, oldestFirst(localIds)), Hiding);
 }
 
+void MessageModel::bringBack(const QVariantList &localIds)
+{
+    if (m_core && !localIds.isEmpty())
+        m_actions.insert(m_core->bringBack(m_account, oldestFirst(localIds)), Hiding);
+}
+
 void MessageModel::forward(const QVariantList &localIds, const QStringList &conversationKeys)
 {
     if (m_core && !localIds.isEmpty() && !conversationKeys.isEmpty())
@@ -572,14 +595,14 @@ static bool hasContent(const MessageRow &row)
 
 bool MessageModel::isRevealed(const MessageRow &row) const
 {
-    return hasContent(row) && (m_recalledStyle == u"show" || m_revealed.contains(row.localId));
+    return !row.removed && hasContent(row) && (m_recalledStyle == u"show" || m_revealed.contains(row.localId));
 }
 
 // What stands in the bubble. Files and links have a card of their own.
 QString MessageModel::textOf(const MessageRow &row) const
 {
     if (row.recalled && !isRevealed(row))
-        return words(u"content.recalled"_s);
+        return words(row.removed ? u"content.removed"_s : u"content.recalled"_s);
     switch (row.kind) {
     case MessageKind::File:
     case MessageKind::Voice:
@@ -594,7 +617,7 @@ QString MessageModel::textOf(const MessageRow &row) const
         return {};
     case MessageKind::Photo:
     case MessageKind::Video:
-        return row.body;
+        return withFaces(row.body);
     case MessageKind::Drawn:
         return row.attachment.name == u"reminder" ? row.body : row.body + u'\n' + words(u"content.onThePhone"_s);
     default:
@@ -696,7 +719,7 @@ QList<MessageModel::Shown> MessageModel::joined(const QList<MessageRow> &oldestF
     QList<Shown> rows;
     rows.reserve(oldestFirst.size());
     for (const MessageRow &row : oldestFirst) {
-        if (row.recalled && m_recalledStyle == u"hide")
+        if (row.removed ? !m_showRemoved : row.recalled && m_recalledStyle == u"hide")
             continue;
         const bool more = !rows.isEmpty() && fits(row) && fits(rows.last())
             && rows.last().attachment.album == row.attachment.album && rows.last().senderId == row.senderId
@@ -787,21 +810,96 @@ void MessageModel::savePicture(const QString &source)
 
 void MessageModel::saveFileOf(const MessageRow &message)
 {
-    const MessageRow *row = &message;
-    if (!m_core || row->attachment.url.isEmpty())
+    save(message, Keeping);
+}
+
+QString MessageModel::nameFor(const MessageRow &message)
+{
+    if (message.kind == MessageKind::File)
+        return message.attachment.name;
+    // The others have no names of their own.
+    const QString usual = message.kind == MessageKind::Voice   ? u"aac"_s
+                          : message.kind == MessageKind::Video ? u"mp4"_s
+                          : message.kind == MessageKind::Gif   ? u"gif"_s
+                                                               : u"jpg"_s;
+    const QString ending = QFileInfo(QUrl(message.attachment.url).fileName()).suffix();
+    return QDateTime::fromMSecsSinceEpoch(message.timestamp).toString(u"'Zalo' yyyy-MM-dd HH-mm-ss"_s) + u'.'
+        + (ending.size() > 2 && ending.size() < 5 ? ending : usual);
+}
+
+void MessageModel::save(const MessageRow &message, Purpose purpose)
+{
+    const QString &url = message.attachment.url;
+    if (!m_core || url.isEmpty())
         return;
-    QString name = row->attachment.name;
-    if (row->kind != MessageKind::File) {
-        // These have no names of their own.
-        const QString usual = row->kind == MessageKind::Voice   ? u"aac"_s
-                              : row->kind == MessageKind::Video ? u"mp4"_s
-                              : row->kind == MessageKind::Gif   ? u"gif"_s
-                                                                : u"jpg"_s;
-        const QString ending = QFileInfo(QUrl(row->attachment.url).fileName()).suffix();
-        name = QDateTime::fromMSecsSinceEpoch(row->timestamp).toString(u"'Zalo' yyyy-MM-dd HH-mm-ss"_s) + u'.'
-            + (ending.size() > 2 && ending.size() < 5 ? ending : usual);
+    const quint64 request = m_core->saveFile(m_account, url, Preferences::instance().folder("downloads"), nameFor(message));
+    m_actions.insert(request, Saving);
+    m_saving.insert(request, {url, purpose});
+}
+
+QString MessageModel::savedPath(const MessageRow &message) const
+{
+    if (const QString path = m_saved.value(message.attachment.url); QFileInfo(path).isFile())
+        return path;
+    // It may have been on another day.
+    const QString name = message.attachment.name;
+    if (message.kind != MessageKind::File || message.attachment.size == 0 || name != QFileInfo(name).fileName())
+        return {};
+    const QFileInfo file(QDir(Preferences::instance().folder("downloads")).filePath(name));
+    return file.isFile() && quint64(file.size()) == message.attachment.size ? file.filePath() : QString();
+}
+
+void MessageModel::fetchFor(qint64 localId, Purpose purpose)
+{
+    const MessageRow *row = find(localId);
+    if (!row)
+        return;
+    if (const QString path = savedPath(*row); !path.isEmpty())
+        use(path, purpose);
+    else
+        save(*row, purpose);
+}
+
+static std::function<void(const QString &)> &folderOpener()
+{
+    static std::function<void(const QString &)> opener;
+    return opener;
+}
+
+void MessageModel::setFolderOpener(std::function<void(const QString &)> opener)
+{
+    folderOpener() = std::move(opener);
+}
+
+void MessageModel::kept(const QString &address, const QString &path, Purpose purpose)
+{
+    m_saved[address] = path;
+    for (int n = 0; n < m_rows.size(); ++n) {
+        if (m_rows[n].attachment.url == address)
+            emit dataChanged(index(n), index(n), {SavedRole});
     }
-    m_actions.insert(m_core->saveFile(m_account, row->attachment.url, Preferences::instance().folder("downloads"), name), Saving);
+    use(path, purpose);
+}
+
+void MessageModel::use(const QString &path, Purpose purpose)
+{
+    if (purpose == Keeping)
+        return emit fileSaved(path);
+    if (purpose == Opening)
+        return openFile(path);
+    if (folderOpener())
+        return folderOpener()(path);
+#if defined(Q_OS_WIN)
+    // It wants the quotes in the middle.
+    QProcess explorer;
+    explorer.setProgram(qEnvironmentVariable("WINDIR") + u"\\explorer.exe"_s);
+    explorer.setNativeArguments(u"/select,\""_s + QDir::toNativeSeparators(path) + u'"');
+    explorer.startDetached();
+#elif defined(Q_OS_MACOS)
+    QProcess::startDetached(u"/usr/bin/open"_s, {u"-R"_s, path});
+#else
+    QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(path).path()));
+#endif
 }
 
 // In the middle of the conversation, and not among what somebody wrote.
@@ -861,10 +959,12 @@ QVariant MessageModel::data(const QModelIndex &index, int role) const
         return textOf(*row);
     case RecalledRole:
         return row->recalled;
+    case RemovedRole:
+        return row->removed;
     case RevealedRole:
         return isRevealed(*row);
     case RevealableRole:
-        return row->recalled && hasContent(*row) && m_recalledStyle != u"show";
+        return row->recalled && !row->removed && hasContent(*row) && m_recalledStyle != u"show";
     case SenderNameRole:
         return row->senderName;
     case SenderIdRole:
@@ -972,6 +1072,8 @@ QVariant MessageModel::data(const QModelIndex &index, int role) const
         return row->seenBy;
     case ReachedRole:
         return int(row->reached);
+    case SavedRole:
+        return row->kind == MessageKind::File && !savedPath(*row).isEmpty();
     case StyledRole:
         return row->recalled || row->kind != MessageKind::Text
                    ? QString()
@@ -994,11 +1096,11 @@ QHash<int, QByteArray> MessageModel::roleNames() const
             {TimestampRole, "timestamp"}, {TimeRole, "time"},       {OutgoingRole, "outgoing"},
             {StateRole, "messageState"}, {SupportedRole, "supported"},
             {FirstInGroupRole, "firstInGroup"}, {LastInGroupRole, "lastInGroup"}, {DayRole, "day"},
-            {RecalledRole, "recalled"}, {RevealedRole, "revealed"}, {RevealableRole, "revealable"},
+            {RecalledRole, "recalled"}, {RemovedRole, "removed"}, {RevealedRole, "revealed"}, {RevealableRole, "revealable"},
             {KindRole, "kind"},         {NameRole, "attachmentName"}, {DetailRole, "attachmentDetail"},
             {UrlRole, "url"},           {FaceRole, "face"},           {MomentRole, "moment"},      {BankCardRole, "bankCard"}, {PollRole, "poll"}, {VoiceWordsRole, "voiceWords"},           {QuoteNameRole, "quoteName"}, {QuoteTextRole, "quoteText"},
             {PicturesRole, "pictures"},   {ReactionsRole, "reactions"}, {ProgressRole, "progress"}, {OnServerRole, "onServer"}, {AnswerableRole, "answerable"}, {ForwardableRole, "forwardable"},
-            {ReachedRole, "reached"},   {StyledRole, "styled"}, {SeenByRole, "seenBy"}, {TranslatedRole, "translated"}, {TranslatableRole, "translatable"}};
+            {ReachedRole, "reached"},   {StyledRole, "styled"}, {SavedRole, "saved"}, {SeenByRole, "seenBy"}, {TranslatedRole, "translated"}, {TranslatableRole, "translatable"}};
 }
 
 void MessageModel::copyWords(const QString &words)

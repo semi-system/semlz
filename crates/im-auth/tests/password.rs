@@ -6,7 +6,7 @@ use axum::extract::{Query, State};
 use axum::http::{HeaderMap, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
-use axum::{Json, Router};
+use axum::{Form, Json, Router};
 use im_auth::{LoginState, PhoneLogin, login_with_password, new_identity};
 use im_crypto::{RequestCipher, seal_password, sign};
 use im_model::ErrorCode;
@@ -40,11 +40,8 @@ impl Default for Server {
     }
 }
 
-fn open(tag: &str, mut params: Params, unsigned: Option<&str>) -> (RequestCipher, Value) {
+fn open(tag: &str, mut params: Params) -> (RequestCipher, Value) {
     let signature = params.remove("signkey").unwrap();
-    if let Some(unsigned) = unsigned {
-        assert!(params.remove(unsigned).is_some(), "{unsigned}");
-    }
     assert_eq!(sign(tag, &params), signature, "{tag}");
     let cipher = RequestCipher::from_parts(&params["zcid"], &params["zcid_ext"]);
     let body = serde_json::from_slice(&cipher.open(&params["params"]).unwrap()).unwrap();
@@ -55,8 +52,8 @@ fn sealed(cipher: &RequestCipher, inner: &Value) -> Response {
     Json(json!({"error_code": 0, "data": cipher.seal(&inner.to_string())})).into_response()
 }
 
-async fn by_password(State(s): State<Arc<Server>>, Query(params): Query<Params>) -> Response {
-    let (cipher, body) = open("loginbypasswv2", params, Some("ref"));
+async fn by_password(State(s): State<Arc<Server>>, Form(params): Form<Params>) -> Response {
+    let (cipher, body) = open("loginbypasswv2", params);
     s.asked.lock().unwrap().push(body);
     tokio::time::sleep(s.delay).await;
     let mut response = sealed(&cipher, &s.answer);
@@ -74,7 +71,7 @@ async fn login_info(
 ) -> Response {
     let cookie = headers[header::COOKIE].to_str().unwrap().to_owned();
     s.info_cookies.lock().unwrap().push(cookie);
-    let (cipher, _) = open("getlogininfo", params, None);
+    let (cipher, _) = open("getlogininfo", params);
     let fixture = include_str!("../../../docs/protocol/fixtures/login_info.json");
     sealed(&cipher, &serde_json::from_str(fixture).unwrap())
 }

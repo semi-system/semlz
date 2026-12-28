@@ -36,8 +36,11 @@ void OwnProfile::setMessages(MessageModel *messages)
             return;
         emit busyChanged();
         const bool closes = std::exchange(m_closes, false);
+        const auto wanted = std::exchange(m_words, {});
         if (std::exchange(m_failed, false))
             emit failed();
+        else if (wanted && *wanted != m_me.about)
+            emit wordsDropped();
         else if (closes)
             emit saved();
     });
@@ -72,8 +75,10 @@ void OwnProfile::save(const QString &name, const QString &birthday, Gender gende
     const QString account = m_messages->account();
     if (name.trimmed() != m_me.ownName || birthday.trimmed() != m_me.birthday || gender != this->gender())
         m_requests.insert(core()->changeWhoIAm(account, name, birthday, Person::Gender(gender)));
-    if (about.trimmed() != m_me.about)
+    if (about.trimmed() != m_me.about) {
+        m_words = about.trimmed();
         m_requests.insert(core()->changeAboutMe(account, about));
+    }
     if (!busy()) {
         emit saved();
         return;

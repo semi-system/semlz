@@ -55,8 +55,8 @@ Cookies come with `Set-Cookie` at any step, so collect them from every answer. A
 
 ## Signing in with phone number and password
 
-`POST https://wpa.zaloapp.com/api/login/loginByPasswv2`, tag `loginbypasswv2`. All fields are in the query as when asking for a QR code, and
-the body is empty. `ref=https://chat.zalo.me` is added after signing. **[one source: ctdozlite]**
+`POST https://wpa.chat.zalo.me/api/login/loginByPasswv2`, tag `loginbypasswv2`. The fields are the same as when asking for a QR code, but they are
+in the body as a form. In the query they are refused with 18022. **[live, 2026-12-28]**, only with a number that nobody has.
 
 ```json
 {"phone_num": "0900000001", "iso_country_code": "VN", "password": "<encrypted>", "salt": "<8 characters>",
@@ -71,15 +71,23 @@ Encrypting the password, with `h = UPPER_HEX(SHA256("9fc5vEW3-{phone_num}-{devic
 
 This only hides the password, because the key follows from fields that are sent along. What really protects it is HTTPS.
 
-It worked if `error_code` is 0 and there is a cookie `zpw_sek`, or `data.zpw_sek`. Then fetch the session's details from the same server
-`wpa.zaloapp.com`. **[unclear]**
+It worked if `error_code` is 0 and there is a cookie `zpw_sek`, or `data.zpw_sek`. Then fetch the session's details from the same server.
+**[unclear]**
 
 | Code | Meaning |
 |---|---|
 | 18060, 18022 | Wrong encryption or signature. The password was not looked at **[live]** |
-| anything but 0 | Refused. The codes for a wrong password, a captcha or a locked account: **[unclear]** |
+| 18017 | Wrong number or password **[live, 2026-12-28]** |
+| 18013, 18058 | Wrong number, wrong password |
+| 18040 | No password was set |
+| 18007, 18014 | Locked, not active |
+| 18012, 18028, 18037 | Too often |
+| 18023, 18027, 18029 | A captcha is wrong, too old, or wanted |
+| 18036, 18070, 18071 | A question or a confirmation is wanted |
+| 18077 | Only a QR code will do |
+| 18025, 18072 | Wrong parameters, too old a client |
 
-Since we do not know which code asks for a captcha, the application shows the number as it is and offers the QR code instead of guessing.
+The application cannot show captchas or ask for confirmations, so it offers the QR code then. Any other number is shown as it is.
 
 The phone number is sent in its national form, starting with 0. **[unclear]** Only Vietnamese numbers are supported.
 

@@ -46,16 +46,11 @@ Rectangle {
     // The person ended the session and does not want to see the messages now.
     signal signedOutHere()
 
-    // Shows what is about to be sent to the open conversation.
+    // Lays files beside the text that is being written.
     function offerFiles(urls) {
         const files = messages.describeFiles(urls);
-        if (files.length === 0 || !composer.ready)
-            return;
-        if (sending.active)
-            sending.item.files = sending.item.files.concat(files.filter(file => !sending.item.files.some(known => known.path === file.path)));
-        else
-            sending.setSource("SendDialog.qml", { files: files, to: title, visible: true });
-        sending.active = true;
+        if (files.length > 0 && composer.ready)
+            composer.attach(files);
     }
     // The one that was open last.
     property string settingsPage: "looks"
@@ -75,12 +70,16 @@ Rectangle {
         viewer.start = viewer.pictures.findIndex(picture => picture.localId === localId);
         viewer.active = viewer.start >= 0;
     }
-    function showBoard() {
+    // Opens the panel and does something there.
+    function inPanel(act) {
         panel.wanted = true;
         Qt.callLater(() => {
             if (panel.item)
-                panel.item.page = "board";
+                act(panel.item);
         });
+    }
+    function showBoard() {
+        inPanel(shown => shown.page = "board");
     }
     // One that belongs to no message.
     function showPicture(source, otherwise) {
@@ -139,7 +138,7 @@ Rectangle {
     }
     readonly property Groups groups: Groups {
         messages: view.messages
-        key: panel.active ? view.messages.conversationKey : ""
+        key: panel.active || groupCard.active ? view.messages.conversationKey : ""
         onTroubled: trouble => view.toldOf(trouble === Groups.Partly ? "group.trouble.partly"
                                            : trouble === Groups.HasToWait ? "group.trouble.waiting"
                                            : trouble === Groups.NoSuchGroup ? "group.trouble.noGroup"
@@ -177,6 +176,7 @@ Rectangle {
         view.messages.tellSeen: Preferences.tellSeen
         view.messages.tellTyping: Preferences.tellTyping
         view.messages.recalledStyle: Preferences.recalled
+        view.messages.showRemoved: Preferences.showRemoved
     }
     Binding {
         target: view.messages
@@ -415,10 +415,14 @@ Rectangle {
                     source: view.face
                     objectName: "headerFace"
                     readonly property bool someone: view.messages.conversationKey.startsWith("d:")
-                    HoverHandler { enabled: parent.someone; cursorShape: Qt.PointingHandCursor }
+                    HoverHandler { cursorShape: Qt.PointingHandCursor }
                     TapHandler {
-                        enabled: parent.someone
-                        onTapped: view.finder.show(view.messages.conversationKey.slice(2))
+                        onTapped: {
+                            if (parent.someone)
+                                view.finder.show(view.messages.conversationKey.slice(2));
+                            else
+                                groupCard.active = true;
+                        }
                     }
                 }
                 Text {
@@ -525,7 +529,7 @@ Rectangle {
                 onFailed: view.reminderRefused()
             }
             PinModel {
-                id: pinned
+                id: pinBoard
                 messages: view.messages
                 onFailed: view.pinRefused()
             }
@@ -533,7 +537,7 @@ Rectangle {
                 id: pinStrip
                 anchors { left: parent.left; right: parent.right; top: header.bottom }
                 z: 2
-                pins: pinned
+                pins: pinBoard
             }
             ReminderStrip {
                 onChangeChosen: reminder => {
@@ -590,11 +594,17 @@ Rectangle {
                 onReactionChosen: (localId, icon) => view.messages.react(localId, icon)
                 onCopyChosen: localId => view.messages.copy([localId])
                 onTranslateChosen: localId => view.messages.translate(localId)
-                onPinChosen: localId => pinned.pin(localId)
+                onPinChosen: localId => pinBoard.pin(localId)
                 onQuoteChosen: localId => view.messages.openQuoted(localId)
                 onRecallChosen: localId => view.messages.recall([localId])
                 onHideChosen: localId => hideQuestion.ask([localId])
+                onBringBackChosen: localId => view.messages.bringBack([localId])
                 onForwardChosen: localId => forwardDialog.choose([localId])
+                onSaveChosen: localId => view.messages.saveFile(localId)
+                onOpenChosen: localId => view.messages.openSaved(localId)
+                onFolderChosen: localId => view.messages.showInFolder(localId)
+                canKeep: view.contacts.notesKey !== "" && view.contacts.notesKey !== view.messages.conversationKey
+                onKeepChosen: localId => view.messages.forward([localId], [view.contacts.notesKey])
                 onBankCardAsked: url => view.messages.loadBankCard(url)
                 onWordsCopied: words => view.messages.copyWords(words)
                 onLinkChosen: url => view.openLink(url)
@@ -700,7 +710,15 @@ Rectangle {
                 }
                 onFilesWanted: view.chooseFiles(false)
                 onFilesPasted: urls => view.offerFiles(urls)
-                onSubmitted: (text, people, styles, due, page) => {
+                onSubmitted: (text, people, styles, due, page, paths) => {
+                    if (paths.length > 0) {
+                        // Words under a picture answer nobody, call nobody and have no styles. Then they go on their own.
+                        const plain = !composer.answering && styles.length === 0 && !people.some(person => text.includes("@" + person.name));
+                        view.messages.sendFiles(paths, plain ? text : "");
+                        list.jumpToNewest();
+                        if (plain || text.trim() === "")
+                            return;
+                    }
                     view.messages.send(text, due > 0 ? 0 : composer.answering?.localId ?? 0, people, styles, due, page);
                     if (due === 0)
                         list.jumpToNewest();
@@ -762,6 +780,7 @@ Rectangle {
             conversations: view.conversations
             groups: view.groups
             board: view.board
+            pins: pinBoard
             title: view.title
             face: view.face
             onCloseChosen: panel.wanted = false
@@ -785,6 +804,29 @@ Rectangle {
                 view.messages.copyWords(text);
                 view.toldOf("group.linkCopied");
             }
+        }
+    }
+    Loader {
+        id: groupCard
+        active: false
+        sourceComponent: GroupCard {
+            groups: view.groups
+            messages: view.messages
+            title: view.title
+            face: view.face
+            visible: true
+            onPictureChosen: source => view.showPicture(source, "")
+            onPersonChosen: id => view.finder.show(id)
+            onSharedChosen: (shared, item) => {
+                if (item.film)
+                    view.openFilm(view.messages, item.localId, item.url);
+                else
+                    view.openPicture(shared, item.localId);
+            }
+            onPageChosen: page => view.inPanel(shown => shown.page = page)
+            onRenameChosen: view.inPanel(shown => shown.startRenaming())
+            onLeaveChosen: view.inPanel(shown => shown.askToLeave())
+            onClosed: groupCard.active = false
         }
     }
     Loader {
@@ -991,25 +1033,10 @@ Rectangle {
             }
         }
     }
-    Loader {
-        id: sending
-        active: false
-    }
-    Connections {
-        target: sending.item
-        ignoreUnknownSignals: true
-        function onClosed() { sending.active = false; }
-        function onMoreChosen() { view.chooseFiles(false); }
-        function onSubmitted(paths, words) {
-            view.messages.sendFiles(paths, words);
-            list.jumpToNewest();
-        }
-    }
-    // What was chosen for one conversation must not go to another.
     Connections {
         target: view.messages
         function onConversationKeyChanged() {
-            sending.active = false;
+            groupCard.active = false;
             list.stopChoosing();
         }
     }
@@ -1139,7 +1166,7 @@ Rectangle {
         sourceComponent: Question {
             id: hiding
             title: hideQuestion.localIds.length > 1 ? Words.of("hide.titleSeveral", { count: hideQuestion.localIds.length }) : Words.of("hide.title")
-            message: hideQuestion.localIds.length > 1 ? Words.of("hide.messageSeveral") : Words.of("hide.message")
+            message: Words.of(hideQuestion.localIds.length > 1 ? "hide.messageSeveral" : "hide.message")
             onClosed: hideQuestion.active = false
             buttons: [
                 ActionButton {

@@ -91,7 +91,6 @@ impl World {
         let config = EngineConfig {
             data_dir: self.folder.path().into(),
             auth_url: self.server.url(),
-            password_url: self.server.url(),
             profile: SessionProfile::default(),
             secrets: self.secrets.clone(),
             http: HttpClient::for_tests("TestAgent/1", Duration::from_secs(5)),

@@ -15,7 +15,7 @@ fn place(kind: ConversationKind) -> ConversationId {
 fn a_pin(id: &str, kind: i64, message: &str) -> Value {
     let about = json!({"client_msg_id": "17", "global_msg_id": message, "msg_type": 32,
         "senderName": "Ánh", "senderUid": "1000002", "title": " Ảnh "});
-    json!({"id": id, "type": kind, "creatorId": "1000003", "params": about.to_string()})
+    json!({"id": id, "type": kind, "creatorId": "1000003", "createTime": 1_700_000_000_736_i64, "params": about.to_string()})
 }
 
 #[tokio::test]
@@ -39,6 +39,7 @@ async fn pins_of_groups_and_of_two_people_are_read() {
         let known = pins(&client(), &session, &place(kind)).await.unwrap();
         assert_eq!(known.len(), 1, "{known:?}");
         assert_eq!((&*known[0].id, &*known[0].creator), ("70", "1000003"));
+        assert_eq!(known[0].created_ms, 1_700_000_000_736);
         let message = Quote {
             kind: MessageKind::Photo,
             server_id: "5".into(),

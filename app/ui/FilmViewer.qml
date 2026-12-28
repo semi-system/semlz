@@ -26,7 +26,8 @@ Popup {
         Keys.onLeftPressed: film.skip(-5)
         Keys.onRightPressed: film.skip(5)
 
-        TapHandler { onTapped: viewer.close() }
+        // Here and below, only for itself. Otherwise what lies under the popup is clicked as well.
+        TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: viewer.close() }
         Item {
             id: screen
             readonly property real room: Math.min(1, (hall.width - 80) * Screen.devicePixelRatio / Math.max(1, film.size.width),
@@ -46,7 +47,7 @@ Popup {
                 height: sideways ? parent.width : parent.height
                 rotation: degrees
             }
-            TapHandler { onTapped: film.toggle() }
+            TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: film.toggle() }
         }
         Column {
             anchors.centerIn: parent

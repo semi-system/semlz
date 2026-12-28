@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.28)
 include(branding.cmake)
-project(${APP_ID} VERSION 26.12.28 LANGUAGES C CXX)
+project(${APP_ID} VERSION 26.12.29 LANGUAGES C CXX)
 
 option(TEST_HOOKS "Let tests trigger failures inside the engine" OFF)
 option(SANITIZE "Build the C++ side with AddressSanitizer and UBSan" OFF)
@@ -134,7 +134,7 @@ qt_add_library(app_models STATIC
   app/models/Board.cpp app/models/Board.h
   app/models/CallController.cpp app/models/CallController.h
   app/models/CallPicture.cpp app/models/CallPicture.h
-  app/models/Credits.cpp app/models/Credits.h
+  app/models/Credits.cpp app/models/Credits.h app/models/Faces.cpp app/models/Faces.h
   app/models/ContactModel.cpp app/models/ContactModel.h
   app/models/ContentText.cpp app/models/ContentText.h
   app/models/ConversationModel.cpp app/models/ConversationModel.h
@@ -191,8 +191,8 @@ target_compile_definitions(app_models PRIVATE APP_ID="${APP_ID}")
 
 set_source_files_properties(app/ui/Theme.qml app/ui/Words.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set(qml_files)
-foreach(file ActionButton Avatar Badge BannerCard BankCard BlockedList CallCard CallPanel CallWindow Letters LicenceText LinkCard ChatView ChoosingBar Composer ContactList CutTools CutView ConversationList ConversationMenu FileCard FilePasswordDialog FilmViewer FormatBar GifPage Glide DetailsPanel HiddenDoor HiddenPinDialog HistoryCard HistoryFileCard Icon LabelsDialog LanguageButton LaterDialog LaterStrip ListTabs LockScreen OwnProfileDialog PasscodeDialog NoteDialog PersonCard PhoneBackupCard PollCard PollDialog IconButton Login Main MentionList MenuList
-             MessageList MessageMenu MovingSticker Notice PdfViewer PictureGrid PictureViewer PinStrip PopupMenu PullEdge Question QuickDialog QuickList Rail RecipientDialog ReactionPill ReminderCard ReminderDialog ReminderStrip RequestList RowBar Root ScreenCutter SearchResults SeenList Segmented SendDialog SendingRing SettingRow SettingsView Skeleton SmoothBar StatusBanner SureButton StickerPanel TextInputField
+foreach(file ActionButton Attached Avatar Badge BannerCard BankCard BlockedList CallCard CallPanel CallWindow Letters LicenceText LinkCard ChatView ChoosingBar Composer ContactList CutTools CutView ConversationList ConversationMenu FileCard FilePasswordDialog FilmViewer FormatBar GifPage GroupCard Glide DetailsPanel HiddenDoor HiddenPinDialog HistoryCard HistoryFileCard Icon LabelsDialog LanguageButton LaterDialog LaterStrip ListTabs LockScreen OwnProfileDialog PasscodeDialog NoteDialog PersonCard PhoneBackupCard PollCard PollDialog IconButton Login Main MentionList MenuList
+             MessageList MessageMenu MovingSticker Notice PdfViewer PictureGrid PictureViewer PinStrip PopupMenu PullEdge Question QuickDialog QuickList Rail RecipientDialog ReactionPill ReminderCard ReminderDialog ReminderStrip RequestList RowBar Root ScreenCutter SearchResults SeenList Segmented SendingRing SettingRow SettingsView Skeleton SmoothBar StatusBanner SureButton StickerPanel TextInputField
              RecordingBar OverlayButton Theme TickBox Toast ToggleSwitch Turn UpdateCard VoiceCard Words)
   set_source_files_properties(app/ui/${file}.qml PROPERTIES QT_RESOURCE_ALIAS ${file}.qml)
   list(APPEND qml_files app/ui/${file}.qml)

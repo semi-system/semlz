@@ -180,7 +180,7 @@ impl Backup {
         }
         transaction.commit()?;
         let messages = {
-            let mut query = db.prepare("SELECT id FROM messages WHERE server_id IS NOT NULL ORDER BY conversation, ts_ms, id")?;
+            let mut query = db.prepare("SELECT id FROM messages WHERE server_id IS NOT NULL AND removed = 0 ORDER BY conversation, ts_ms, id")?;
             let ids = query.query_map([], |row| row.get(0))?;
             ids.collect::<Result<_, _>>()?
         };

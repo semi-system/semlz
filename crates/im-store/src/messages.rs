@@ -15,7 +15,7 @@ const COLUMNS: &str =
     "m.id, m.server_id, m.client_id, m.sender_id, m.sender_name, m.body, m.kind, m.ts_ms,
     m.outgoing, m.state, m.recalled, coalesce(p.avatar, ''),
     iif(m.outgoing = 0 OR m.server_id IS NULL, 0,
-        (m.ts_ms <= k.seen_ms) + (m.ts_ms <= k.delivered_ms)), m.expires_ms";
+        (m.ts_ms <= k.seen_ms) + (m.ts_ms <= k.delivered_ms)), m.expires_ms, m.removed";
 
 /// A query for whole messages, up to where conditions follow. `source` calls them `m`.
 fn select(source: &str) -> String {
@@ -345,10 +345,26 @@ fn fill_in(
     Ok(true)
 }
 
+const OPEN: &str = "%1$s";
+
+/// What is shown of such words until they are mended, which most never are: only new messages come again. The first place
+/// is for whoever did it, but in what the service draws it is for what it is about, and that is lost.
+pub(crate) fn without_gaps(words: String, kind: MessageKind, who: &str) -> String {
+    match kind {
+        MessageKind::Notice if words.contains(OPEN) => {
+            words.replace(OPEN, who).replace("%2$s", "…").trim().into()
+        }
+        MessageKind::Drawn if words.contains(OPEN) => {
+            let words = words.replace(OPEN, "").replace("%2$s", "");
+            words.trim_matches([' ', ':', '–']).into()
+        }
+        _ => words,
+    }
+}
+
 /// Earlier versions kept the words of the service with places left open in them, such as `%1$s`. Now that the message
 /// comes again, they are written as they should be.
 fn mend(db: &Connection, conversation: i64, message: &IncomingMessage) -> Result<bool, StoreError> {
-    const OPEN: &str = "%1$s";
     if message.body.contains(OPEN) || message.body.is_empty() {
         return Ok(false);
     }
@@ -428,8 +444,8 @@ fn adopt_time(
 fn find_latest(db: &Connection, conversation: i64) -> Result<(), StoreError> {
     db.prepare_cached(
         "UPDATE conversations SET (last_message, last_ts_ms, preview) =
-             (SELECT m.id, coalesce(m.ts_ms, 0), coalesce(m.body, '') FROM (SELECT ?1 AS c)
-              LEFT JOIN messages m ON m.conversation = c ORDER BY m.ts_ms DESC, m.id DESC LIMIT 1)
+             (SELECT m.id, coalesce(m.ts_ms, 0), iif(m.removed = 0, m.body, '') FROM (SELECT ?1 AS c)
+              LEFT JOIN messages m ON m.conversation = c ORDER BY m.removed, m.ts_ms DESC, m.id DESC LIMIT 1)
          WHERE id = ?1",
     )?
     .execute([conversation])?;
@@ -736,7 +752,8 @@ pub(crate) fn latest_incoming(
         return Ok(None);
     };
     let query = select("messages m")
-        + "WHERE m.conversation = ?1 AND m.outgoing = 0 AND (?2 IS NULL OR m.id <= ?2) ORDER BY m.ts_ms DESC, m.id DESC LIMIT 1";
+        // The service only knows its own numbers.
+        + "WHERE m.conversation = ?1 AND m.outgoing = 0 AND m.server_id NOT LIKE 'c%' AND (?2 IS NULL OR m.id <= ?2) ORDER BY m.ts_ms DESC, m.id DESC LIMIT 1";
     let mut query = db.prepare_cached(&query)?;
     let found = query.query_row(params![conversation, until], read_row);
     Ok(found.optional()?)
@@ -784,9 +801,12 @@ pub(crate) fn set_attachment(
 }
 
 /// Removes a message here for good. Returns where it was, or `None` if there is no such message.
+/// It stays, marked as removed, until it is wanted back or everything in the conversation is deleted.
 pub(crate) fn hide(db: &Connection, row: i64) -> Result<Option<ConversationId>, StoreError> {
     let known: Option<(i64, Option<String>)> = db
-        .prepare_cached("SELECT conversation, server_id FROM messages WHERE id = ?1")?
+        .prepare_cached(
+            "SELECT conversation, server_id FROM messages WHERE id = ?1 AND removed = 0",
+        )?
         .query_row([row], |row| Ok((row.get(0)?, row.get(1)?)))
         .optional()?;
     let Some((conversation, server_id)) = known else {
@@ -800,9 +820,34 @@ pub(crate) fn hide(db: &Connection, row: i64) -> Result<Option<ConversationId>, 
         .execute(params![conversation, server_id])?;
     }
     db.execute("DELETE FROM messages_text WHERE rowid = ?1", [row])?;
-    db.execute("DELETE FROM messages WHERE id = ?1", [row])?;
+    db.execute("UPDATE messages SET removed = 1 WHERE id = ?1", [row])?;
     find_latest(db, conversation)?;
     Ok(Some(id))
+}
+
+/// Takes back that a message was removed here. `None` if it was not, or is gone.
+pub(crate) fn bring_back(db: &Connection, row: i64) -> Result<Option<ConversationId>, StoreError> {
+    let known: Option<(i64, Option<String>, String, i64)> = db
+        .prepare_cached(
+            "SELECT conversation, server_id, body, kind FROM messages WHERE id = ?1 AND removed = 1",
+        )?
+        .query_row([row], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+        })
+        .optional()?;
+    let Some((conversation, server_id, body, kind)) = known else {
+        return Ok(None);
+    };
+    db.execute("UPDATE messages SET removed = 0 WHERE id = ?1", [row])?;
+    db.execute(
+        "DELETE FROM hidden WHERE conversation = ?1 AND server_id = ?2",
+        params![conversation, server_id],
+    )?;
+    if kind_from(kind) != MessageKind::Unsupported {
+        index_text(db, row, &body)?;
+    }
+    find_latest(db, conversation)?;
+    Ok(Some(conversation_of(db, row)?))
 }
 
 pub(crate) fn search(
@@ -866,7 +911,7 @@ pub(crate) fn shared(
     };
     let query = select("messages m")
         + &format!(
-            "WHERE m.conversation = ?1 AND m.recalled = 0 AND (m.kind IN ({kinds}) {or_text})
+            "WHERE m.conversation = ?1 AND m.recalled = 0 AND m.removed = 0 AND (m.kind IN ({kinds}) {or_text})
              ORDER BY m.ts_ms DESC, m.id DESC LIMIT ?2"
         );
     let mut query = db.prepare_cached(&query)?;
@@ -901,16 +946,18 @@ pub(crate) fn raw(db: &Connection, row: i64) -> Result<Option<String>, StoreErro
 }
 
 fn read_row(row: &Row<'_>) -> rusqlite::Result<MessageRow> {
+    let kind = kind_from(row.get(6)?);
+    let sender_name: String = row.get(4)?;
     Ok(MessageRow {
         local_id: row.get(0)?,
         server_id: row.get(1)?,
         client_id: row.get::<_, Option<i64>>(2)?.map(i64::cast_unsigned),
         sender_id: row.get(3)?,
-        sender_name: row.get(4)?,
-        body: row.get(5)?,
-        kind: kind_from(row.get(6)?),
-        attachment: content::read_attachment(row, 14)?,
-        quote: content::read_quote(row, 14)?,
+        body: without_gaps(row.get(5)?, kind, &sender_name),
+        sender_name,
+        kind,
+        attachment: content::read_attachment(row, 15)?,
+        quote: content::read_quote(row, 15)?,
         reactions: Vec::new(),
         ts_ms: row.get(7)?,
         outgoing: row.get(8)?,
@@ -928,6 +975,7 @@ fn read_row(row: &Row<'_>) -> rusqlite::Result<MessageRow> {
             _ => Reached::Eyes,
         },
         expires_ms: row.get(13)?,
+        removed: row.get(14)?,
         seen_by: Vec::new(),
         mentions: Vec::new(),
         styles: Vec::new(),

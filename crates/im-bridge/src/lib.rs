@@ -91,6 +91,7 @@ mod ffi {
         groups: Vec<String>,
         is_friend: bool,
         is_blocked: bool,
+        is_official: bool,
         /// What was said with a request.
         words: String,
         /// Of a request: by them, or else by us.
@@ -376,6 +377,9 @@ mod ffi {
     struct PinItem {
         id: String,
         message: QuoteItem,
+        /// Who pinned it, and when.
+        creator: String,
+        created_ms: i64,
     }
 
     /// All empty if there is none.
@@ -423,6 +427,8 @@ mod ffi {
         kind: MessageKind,
         state: MessageState,
         recalled: bool,
+        /// Removed here. It can be brought back.
+        removed: bool,
         /// Whether the server knows it, so that others can find it.
         on_server: bool,
         /// Whether an answer can name it.
@@ -821,6 +827,7 @@ mod ffi {
         fn react(self: &Core, account: &str, local_id: i64, icon: &str) -> u64;
         fn recall(self: &Core, account: &str, local_ids: Vec<i64>) -> u64;
         fn hide(self: &Core, account: &str, local_ids: Vec<i64>) -> u64;
+        fn bring_back(self: &Core, account: &str, local_ids: Vec<i64>) -> u64;
         fn retry_send(self: &Core, account: &str, local_id: i64) -> u64;
         /// `tell` lets the others know that we have seen their messages.
         fn mark_read(self: &Core, account: &str, conversation: &str, tell: bool) -> u64;
@@ -1644,6 +1651,12 @@ impl Core {
         self.account_command(account, |engine, account| engine.recall(account, local_ids))
     }
 
+    fn bring_back(&self, account: &str, local_ids: Vec<i64>) -> RequestId {
+        self.account_command(account, |engine, account| {
+            engine.bring_back(account, local_ids)
+        })
+    }
+
     fn hide(&self, account: &str, local_ids: Vec<i64>) -> RequestId {
         self.account_command(account, |engine, account| engine.hide(account, local_ids))
     }
@@ -2299,6 +2312,8 @@ impl Core {
         let items = items.map(|pin| ffi::PinItem {
             id: pin.id,
             message: convert::quote_item(Some(&pin.message)),
+            creator: pin.creator,
+            created_ms: pin.created_ms,
         });
         items.collect()
     }

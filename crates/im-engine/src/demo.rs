@@ -230,6 +230,7 @@ impl Demo {
             outgoing,
             state: MessageState::Sent,
             recalled: false,
+            removed: false,
             reached: Reached::Server,
             expires_ms: 0,
             seen_by: vec![],

@@ -256,6 +256,34 @@ private slots:
         QCOMPARE(durationText(3'900'000), u"1:05:00"_s);
         QCOMPARE(reactionEmoji(u"/-heart"_s), u"❤️"_s);
         QCOMPARE(reactionEmoji(u"chưa biết"_s), u"🙂"_s);
+        QCOMPARE(reactionEmoji(u"🎄"_s), u"🎄"_s);
+    }
+
+    void whatHappensToAGroupIsPutInWords()
+    {
+        const auto told = [](const QStringList &parts) { return contentText(MessageKind::Notice, u"\u0001group\t"_s + parts.join(u'\t')); };
+        const QString you = u"\u0001you"_s;
+        QCOMPARE(told({u"update_avatar"_s, u"An"_s, {}, u"0"_s, {}}), u"An đổi ảnh đại diện nhóm"_s);
+        QCOMPARE(told({u"update_avatar"_s, {}, {}, u"0"_s, {}}), u"Có người đổi ảnh đại diện nhóm"_s);
+        QCOMPARE(told({u"update"_s, you, {}, u"0"_s, u"Đi biển"_s}), u"Bạn đổi tên nhóm thành “Đi biển”"_s);
+        QCOMPARE(told({u"join"_s, you, u"An\u0002Bình"_s, u"4"_s, {}}), u"An, Bình, 4 người khác được bạn thêm vào nhóm"_s);
+        QCOMPARE(told({u"add_admin"_s, u"An"_s, you, u"0"_s, {}}), u"Bạn trở thành phó nhóm"_s);
+        QCOMPARE(contentText(MessageKind::Notice, u"An đã ghim tin"_s), u"An đã ghim tin"_s);
+    }
+
+    void signsThatAreFacesAreDrawn()
+    {
+        const auto drawn = [](const QString &text) { return contentText(MessageKind::Text, text); };
+        QCOMPARE(drawn(u":))"_s), u"😎"_s);
+        QCOMPARE(drawn(u"Ok nha :-(( /-HEART\n:d"_s), u"Ok nha 😭 ❤️\n😁"_s);
+        QCOMPARE(drawn(u":)):))/-strong"_s), u"😎😎👍"_s);
+        // Only on their own, as in the official clients.
+        for (const QString &text : {u"chào:))"_s, u"https://a.vn/:)"_s, u"10:30"_s, u"a - b"_s, u":))a"_s, u":"_s, QString()})
+            QCOMPARE(drawn(text), text);
+        QCOMPARE(contentText(MessageKind::File, u":).pdf"_s), u"Tệp: :).pdf"_s);
+        // Beside what has styles or leads somewhere, at the right place.
+        QCOMPARE(styledText(u"đậm :)) hết"_s, {}, {{.start = 0, .length = 3, .look = u"b"_s}}), u"<b>đậm</b> 😎 hết"_s);
+        QCOMPARE(styledText(u"a :)) b"_s, {}, {{.start = 0, .length = 7, .look = u"b"_s}}), u"<b>a </b><b>😎</b><b> b</b>"_s);
     }
 
     void theListCanBeNarrowedDown()

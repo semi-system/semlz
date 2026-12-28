@@ -24,8 +24,15 @@ ListView {
     signal pinChosen(var localId)
     signal quoteChosen(var localId)
     signal forwardChosen(var localId)
+    signal saveChosen(var localId)
+    signal openChosen(var localId)
+    signal folderChosen(var localId)
+    // Whether something can be put among our own notes, which are elsewhere.
+    property bool canKeep: false
+    signal keepChosen(var localId)
     signal recallChosen(var localId)
     signal hideChosen(var localId)
+    signal bringBackChosen(var localId)
     signal linkChosen(string url)
     signal bankCardAsked(string url)
     signal wordsCopied(string words)
@@ -159,6 +166,8 @@ ListView {
         required property bool lastInGroup
         required property int messageState
         required property bool recalled
+        // By us, here. Then it counts as recalled, too.
+        required property bool removed
         required property bool revealed
         required property bool revealable
         required property int kind
@@ -181,6 +190,7 @@ ListView {
         required property int reached
         required property var seenBy
         required property string styled
+        required property bool saved
         required property string translated
         required property bool translatable
         readonly property bool hidden: recalled && !revealed
@@ -214,14 +224,16 @@ ListView {
             const parts = pictures.map(picture => picture.localId).filter(id => id !== undefined);
             list.choose({
                 row: localId, ids: parts.length > 0 ? parts : [localId], words: body !== "" && !hidden && supported, forwardable: forwardable,
-                hideable: messageState !== MessageList.Sending
+                hideable: messageState !== MessageList.Sending && !removed
             });
         }
         function openMenu(x, y, part) {
             // Of an album, only the picture that was pointed at.
             const target = part ?? localId;
             menu.message = {
-                localId: target, row: localId, outgoing: outgoing, onServer: onServer, answerable: answerable, forwardable: forwardable, recalled: recalled,
+                localId: target, row: localId, outgoing: outgoing, onServer: onServer, answerable: answerable, forwardable: forwardable, recalled: recalled, removed: removed,
+                savable: !hidden && messageState !== MessageList.Sending && [MessageModel.File, MessageModel.Photo, MessageModel.Video, MessageModel.Gif, MessageModel.Voice].includes(kind),
+                isFile: kind === MessageModel.File, keepable: list.canKeep,
                 translatable: translatable, translated: translated !== "",
                 sending: messageState === MessageList.Sending, words: body !== "" && !hidden && supported,
                 mine: reactions.filter(reaction => reaction.mine).map(reaction => reaction.icon)
@@ -473,6 +485,10 @@ ListView {
 
                     progress: row.progress
                     onStopChosen: list.stopChosen(row.localId)
+                    keepable: row.kind === MessageModel.File && row.settled && !list.choosing
+                    saved: row.saved
+                    onSaveChosen: list.saveChosen(row.localId)
+                    onFolderChosen: list.folderChosen(row.localId)
 
                     TapHandler {
                         enabled: row.progress < 0
@@ -618,6 +634,23 @@ ListView {
                     }
                 }
             }
+            Loader {
+                active: row.removed
+                x: row.outgoing ? footText.x - width - 10 : footText.x + footText.width + 10
+
+                sourceComponent: Text {
+                    objectName: "bringBack"
+                    text: Words.of("message.bringBack")
+                    color: Theme.accent
+                    font { pixelSize: 12; weight: Font.DemiBold }
+
+                    HoverHandler { cursorShape: Qt.PointingHandCursor }
+                    TapHandler {
+                        margin: 6
+                        onTapped: list.bringBackChosen(row.localId)
+                    }
+                }
+            }
             // Rare, so it is only created when needed.
             Loader {
                 active: row.troubled
@@ -683,8 +716,13 @@ ListView {
             onTranslateChosen: list.translateChosen(menu.message.row)
             onPinChosen: list.pinChosen(menu.message.localId)
             onForwardChosen: list.forwardChosen(menu.message.localId)
+            onSaveChosen: list.saveChosen(menu.message.localId)
+            onOpenChosen: list.openChosen(menu.message.localId)
+            onFolderChosen: list.folderChosen(menu.message.localId)
+            onKeepChosen: list.keepChosen(menu.message.localId)
             onRecallChosen: list.recallChosen(menu.message.localId)
             onHideChosen: list.hideChosen(menu.message.localId)
+            onBringBackChosen: list.bringBackChosen(menu.message.localId)
             onSeveralChosen: {
                 list.chosen = [];
                 list.choosing = true;

@@ -48,8 +48,31 @@ Rectangle {
             switch (login.serverCode) {
             case 0:
                 return Words.of("login.problem.verify");
+            case 18013: // No such number.
+            case 18017:
+            case 18058:
+                return Words.of("login.problem.password");
+            case 18040:
+                return Words.of("login.problem.noPassword");
+            case 18007:
+            case 18014:
+                return Words.of("login.problem.locked");
+            case 18012:
+            case 18028:
+            case 18037:
+                return Words.of("login.problem.tooOften");
+            case 18023: // Letters in a picture are to be read,
+            case 18027:
+            case 18029:
+            case 18036: // a question is to be answered,
+            case 18070: // or something is to be confirmed on the phone.
+            case 18071:
+            case 18077:
+                return Words.of("login.problem.verify");
             case 18022:
+            case 18025:
             case 18060:
+            case 18072:
                 return Words.of("login.problem.outdated");
             default:
                 return Words.of("login.problem.refused", { code: login.serverCode });

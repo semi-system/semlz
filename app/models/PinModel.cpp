@@ -1,5 +1,8 @@
 #include "PinModel.h"
 
+#include "Faces.h"
+#include "TimeText.h"
+
 using namespace Qt::StringLiterals;
 
 void PinModel::setMessages(MessageModel *messages)
@@ -61,7 +64,8 @@ void PinModel::show(const QList<PinRow> &pins)
     m_pins = pins;
     m_shown.clear();
     for (const PinRow &pin : pins)
-        m_shown.append(QVariantMap{{u"id"_s, pin.id}, {u"name"_s, pin.message.senderName}, {u"text"_s, pin.message.text.simplified()}});
+        m_shown.append(QVariantMap{{u"id"_s, pin.id}, {u"name"_s, pin.message.senderName}, {u"text"_s, withFaces(pin.message.text.simplified())},
+                                   {u"creator"_s, pin.creator}, {u"time"_s, pin.created ? listTime(pin.created, QDateTime::currentDateTime()) : QString()}});
     emit pinsChanged();
 }
 

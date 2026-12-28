@@ -73,14 +73,14 @@ pub async fn profile(
     read_person(&data["changed_profiles"][id]).ok_or(ErrorCode::NotFound)
 }
 
-/// The names of people who are no friends, as far as they can be had. Those of friends are known already.
-pub async fn names_of(
+/// People who are no friends, as far as they can be had. Friends are known already.
+pub async fn strangers(
     http: &HttpClient,
     session: &AuthorizedSession,
     people: &[String],
-) -> Vec<(String, String)> {
+) -> Vec<Person> {
     const TOGETHER: usize = 50;
-    let mut names = Vec::new();
+    let mut all = Vec::new();
     for some in people.chunks(TOGETHER) {
         let versions: Vec<_> = some.iter().map(|id| format!("{id}_0")).collect();
         let body = json!({
@@ -90,13 +90,16 @@ pub async fn names_of(
         let path = "/api/social/friend/getprofiles/v2";
         let answer = http.call(session, Service::Profile, Method::Post, path, Some(&body));
         let data = answer.await.unwrap_or_default();
-        let found = some.iter().filter_map(|id| {
+        let found = some.iter();
+        all.extend(found.filter_map(|id| {
             let person = read_person(&data["changed_profiles"][id])?;
-            Some((id.clone(), person.name))
-        });
-        names.extend(found.filter(|(_, name)| !name.is_empty()));
+            Some(Person {
+                id: id.clone(),
+                ..person
+            })
+        }));
     }
-    names
+    all
 }
 
 /// The address of someone's picture as large as there is, or empty. It is extra as well.
@@ -252,6 +255,7 @@ pub(crate) fn read_person(value: &Value) -> Option<Person> {
     let own_name = clean_name(&text(["zaloName", "zalo_name"]).unwrap_or_default());
     let name = clean_name(&text(["displayName", "display_name"]).unwrap_or_default());
     let is = |name: &str| value[name].as_i64() == Some(1) || value[name] == true;
+    let is_official = value["type"].as_i64().is_some_and(|kind| kind >= 1);
     Some(Person {
         id,
         name: if name.is_empty() {
@@ -263,8 +267,12 @@ pub(crate) fn read_person(value: &Value) -> Option<Person> {
         avatar: crate::text(&value["avatar"]).unwrap_or_default(),
         large_avatar: String::new(),
         about: crate::text(&value["status"]).unwrap_or_default(),
-        birthday: crate::text(&value["sdob"]).unwrap_or_default(),
+        // Official accounts have these fields as well, with something in them that means nothing.
+        birthday: crate::text(&value["sdob"])
+            .filter(|_| !is_official)
+            .unwrap_or_default(),
         gender: match value["gender"].as_i64() {
+            _ if is_official => Gender::Unknown,
             Some(0) => Gender::Male,
             Some(1) => Gender::Female,
             _ => Gender::Unknown,
@@ -274,6 +282,7 @@ pub(crate) fn read_person(value: &Value) -> Option<Person> {
         groups: Vec::new(),
         is_friend: is("isFr"),
         is_blocked: is("isBlocked"),
+        is_official,
     })
 }
 

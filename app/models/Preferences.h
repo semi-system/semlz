@@ -80,6 +80,8 @@ class Preferences : public QObject
     // Messages that were taken back: "ask" keeps them covered until asked, "show" always shows what
     // they said, "hide" leaves them out.
     Q_PROPERTY(QString recalled MEMBER m_recalled NOTIFY changed)
+    // Whether a line stands where a message was removed here, from which it can be brought back.
+    Q_PROPERTY(bool showRemoved MEMBER m_showRemoved NOTIFY changed)
 
 public:
     // There is one, and it exists before QML asks for it.
@@ -155,6 +157,7 @@ private:
     bool m_tellSeen = true;
     bool m_tellTyping = true;
     QString m_recalled = QStringLiteral("ask");
+    bool m_showRemoved = false;
 
     QString m_file;
     QVariantMap m_defaults;

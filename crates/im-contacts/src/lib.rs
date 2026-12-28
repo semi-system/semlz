@@ -22,8 +22,8 @@ pub use groups::{
 };
 pub use own::{OwnChange, change_me, me};
 pub use people::{
-    FriendAct, act as befriend, find_by_phone, groups_with, large_avatar, names_of, profile,
-    requests as friend_requests,
+    FriendAct, act as befriend, find_by_phone, groups_with, large_avatar, profile,
+    requests as friend_requests, strangers,
 };
 
 const GROUPS_PER_REQUEST: usize = 50;

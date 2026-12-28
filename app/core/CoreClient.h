@@ -139,6 +139,7 @@ struct Person
     QStringList groups; // the ids of those that both of us are in
     bool isFriend = false;
     bool isBlocked = false;
+    bool isOfficial = false; // and not a person
     QString words; // said with a request
     bool received = false; // Of a request: by them, or else by us.
 };
@@ -344,6 +345,8 @@ struct PinRow
 {
     QString id;
     Quote message;
+    QString creator;
+    qint64 created = 0;
 
     bool operator==(const PinRow &) const = default;
 };
@@ -391,6 +394,7 @@ struct MessageRow
     MessageKind kind = MessageKind::Text;
     State state = Sent;
     bool recalled = false; // then `body` is what it said, or empty if that is not known
+    bool removed = false; // here, and can be brought back; then `recalled` is set as well
     bool onServer = true;    // so that others can find it
     bool answerable = true;
     enum Reached { Server, Device, Eyes };
@@ -533,6 +537,8 @@ public:
     quint64 react(const QString &account, qint64 localId, const QString &icon);
     quint64 recall(const QString &account, const QList<qint64> &localIds);
     quint64 hide(const QString &account, const QList<qint64> &localIds);
+    // Takes that back on this computer.
+    quint64 bringBack(const QString &account, const QList<qint64> &localIds);
     quint64 retrySend(const QString &account, qint64 localId);
     // `tell` lets the others know that we have seen their messages.
     quint64 markRead(const QString &account, const QString &conversationKey, bool tell = true);

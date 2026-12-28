@@ -77,6 +77,52 @@ pub(crate) fn name_unknown(db: &Connection, people: &[Contact]) -> Result<(), St
     Ok(())
 }
 
+pub(crate) fn name_of(db: &Connection, person: &str) -> Result<Option<String>, StoreError> {
+    let mut query = db.prepare_cached(
+        "SELECT iif(title <> '', title, peer_name) name FROM conversations WHERE kind = ?1 AND remote_id = ?2 AND name <> ''",
+    )?;
+    let of_theirs = params![kind_number(ConversationKind::Direct), person];
+    let known = query.query_row(of_theirs, |row| row.get(0)).optional()?;
+    if known.is_some() {
+        return Ok(known);
+    }
+    // Among the latest messages, because all of them would take long.
+    let mut query = db.prepare_cached(
+        "SELECT sender_name FROM (SELECT sender_id, sender_name FROM messages ORDER BY id DESC LIMIT 5000)
+         WHERE sender_id = ?1 AND sender_name <> '' LIMIT 1",
+    )?;
+    Ok(query.query_row([person], |row| row.get(0)).optional()?)
+}
+
+/// Those who wrote with us but are no friends, the latest first. No list tells how they look.
+pub(crate) fn strangers(db: &Connection) -> Result<Vec<String>, StoreError> {
+    let mut query = db.prepare_cached(
+        "SELECT remote_id FROM conversations
+         WHERE kind = ?1 AND last_message IS NOT NULL AND NOT (title <> '' AND listed = 1)
+         ORDER BY last_ts_ms DESC LIMIT 200",
+    )?;
+    let ids = query.query_map([kind_number(ConversationKind::Direct)], |row| row.get(0))?;
+    Ok(ids.collect::<Result<_, _>>()?)
+}
+
+/// How people look who are no friends. What the list of friends says is not touched.
+pub(crate) fn show_faces(db: &Connection, people: &[Contact]) -> Result<(), StoreError> {
+    let mut update = db.prepare_cached(
+        "INSERT INTO conversations (kind, remote_id, title, avatar, listed) VALUES (?1, ?2, ?3, ?4, 0)
+         ON CONFLICT DO UPDATE SET avatar = excluded.avatar
+         WHERE avatar <> excluded.avatar AND NOT (title <> '' AND listed = 1)",
+    )?;
+    for person in people.iter().filter(|person| !person.avatar.is_empty()) {
+        update.execute(params![
+            kind_number(person.id.kind),
+            person.id.remote_id,
+            person.name,
+            person.avatar
+        ])?;
+    }
+    Ok(())
+}
+
 /// Under which our own picture is kept. Nobody has this id, and without a title it is no contact.
 pub(crate) const OURSELVES: &str = "me";
 
@@ -128,26 +174,28 @@ pub(crate) fn mark_read(
 pub(crate) fn list(db: &Connection) -> Result<Vec<ConversationSummary>, StoreError> {
     let mut query = db.prepare_cached(
         "SELECT c.kind, c.remote_id, iif(c.title <> '', c.title, c.peer_name), c.preview, c.last_ts_ms,
-                c.unread, m.outgoing, m.sender_name, m.recalled, m.kind, c.avatar, c.pinned, c.muted_until_ms, c.label, c.marked,
+                c.unread, m.outgoing, m.sender_name, m.recalled, iif(m.removed, 0, m.kind), c.avatar, c.pinned, c.muted_until_ms, c.label, c.marked,
                 c.hidden, c.lifetime_ms, c.aside
          FROM conversations c JOIN messages m ON m.id = c.last_message
          ORDER BY c.pinned = 0, c.pinned, c.last_ts_ms DESC, c.id DESC",
     )?;
     let rows = query.query_map([], |row| {
         let kind = kind_from(row.get(0)?);
+        let preview_kind = crate::content::kind_from(row.get(9)?);
+        let preview_sender: String = row.get(7)?;
         Ok(ConversationSummary {
             id: ConversationId {
                 kind,
                 remote_id: row.get(1)?,
             },
             title: row.get(2)?,
-            preview: row.get(3)?,
+            preview: messages::without_gaps(row.get(3)?, preview_kind, &preview_sender),
             last_ts_ms: row.get(4)?,
             unread: row.get(5)?,
             preview_outgoing: row.get(6)?,
-            preview_sender: row.get(7)?,
+            preview_sender,
             preview_recalled: row.get(8)?,
-            preview_kind: crate::content::kind_from(row.get(9)?),
+            preview_kind,
             avatar: row.get(10)?,
             pinned: row.get::<_, i64>(11)? > 0,
             muted_until_ms: row.get(12)?,

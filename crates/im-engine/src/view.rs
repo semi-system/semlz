@@ -3,6 +3,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use im_model::{AccountId, ConversationId, ErrorCode, MessageRow};
 use im_store::{Store, StoreError};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
+use tokio::sync::watch;
 
 use crate::{Change, ChangeSet, PAGE_SIZE, Paging, RequestId, WINDOW_MAX};
 
@@ -12,6 +13,8 @@ use crate::{Change, ChangeSet, PAGE_SIZE, Paging, RequestId, WINDOW_MAX};
 pub(crate) struct View {
     window: Arc<Mutex<Option<Window>>>,
     orders: UnboundedSender<Order>,
+    /// Tells that other messages are shown.
+    turned: watch::Sender<()>,
 }
 
 struct Window {
@@ -51,10 +54,12 @@ impl View {
         let view = Self {
             window: Arc::default(),
             orders,
+            turned: watch::Sender::default(),
         };
         let worker = Worker {
             window: view.window.clone(),
             changes,
+            turned: view.turned.clone(),
         };
         (view, worker.run(waiting))
     }
@@ -69,6 +74,20 @@ impl View {
             .as_ref()
             .filter(|w| w.account == *account && w.conversation == *conversation);
         shown.map(|w| w.rows.clone()).unwrap_or_default()
+    }
+
+    pub(crate) fn turned(&self) -> watch::Receiver<()> {
+        self.turned.subscribe()
+    }
+
+    /// Who wrote what is shown of this account without having a picture, and where.
+    pub(crate) fn faceless(&self, account: AccountId) -> Option<(ConversationId, Vec<String>)> {
+        let window = lock(&self.window);
+        let shown = window.as_ref().filter(|w| w.account == account)?;
+        let nameless = |row: &&MessageRow| !row.outgoing && row.sender_avatar.is_empty();
+        let people = shown.rows.iter().filter(nameless);
+        let people = people.map(|row| row.sender_id.clone()).collect();
+        Some((shown.conversation.clone(), people))
     }
 
     pub(crate) fn page(
@@ -110,6 +129,7 @@ impl View {
 struct Worker {
     window: Arc<Mutex<Option<Window>>>,
     changes: Arc<ChangeSet>,
+    turned: watch::Sender<()>,
 }
 
 impl Worker {
@@ -292,6 +312,7 @@ impl Worker {
         let change = Change::Messages(window.account, window.conversation.clone());
         *lock(&self.window) = Some(window);
         self.changes.mark(change);
+        self.turned.send_replace(());
     }
 }
 

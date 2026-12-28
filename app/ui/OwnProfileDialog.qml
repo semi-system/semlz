@@ -38,6 +38,7 @@ Question {
         }
         onSaved: dialog.close()
         onFailed: dialog.problem = Words.of("own.failed")
+        onWordsDropped: dialog.problem = Words.of("own.wordsDropped")
         onBadPicture: dialog.problem = Words.of("group.trouble.picture")
         onLoadingFailed: {
             dialog.troubled("own.notLoaded");
@@ -72,7 +73,8 @@ Question {
                 source: profile.avatar
                 objectName: "ownFace"
                 HoverHandler { enabled: profile.largeAvatar !== ""; cursorShape: Qt.PointingHandCursor }
-                TapHandler { enabled: profile.largeAvatar !== ""; onTapped: dialog.pictureChosen(profile.largeAvatar, profile.avatar) }
+                // Here and below, only for itself. Otherwise what lies under the popup is clicked as well.
+                TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; enabled: profile.largeAvatar !== ""; onTapped: dialog.pictureChosen(profile.largeAvatar, profile.avatar) }
             }
             ActionButton {
                 objectName: "ownPicture"

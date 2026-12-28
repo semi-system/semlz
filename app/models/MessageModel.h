@@ -11,6 +11,8 @@
 #include <QUrl>
 #include <QtQmlIntegration/qqmlintegration.h>
 
+#include <functional>
+
 // The loaded part of one conversation, newest first: row 0 is the bottom of the screen.
 class MessageModel : public RowModel
 {
@@ -31,6 +33,8 @@ class MessageModel : public RowModel
     Q_PROPERTY(bool tellTyping MEMBER m_tellTyping NOTIFY sharingChanged)
     // "ask", "show" or "hide": see Preferences.
     Q_PROPERTY(QString recalledStyle READ recalledStyle WRITE setRecalledStyle NOTIFY recalledStyleChanged)
+    // Whether a line stands for what was removed here. Otherwise it is left out.
+    Q_PROPERTY(bool showRemoved READ showRemoved WRITE setShowRemoved NOTIFY recalledStyleChanged)
     // How much space pictures take on this machine, in words. Empty until measured.
     Q_PROPERTY(QString pictureSpace READ pictureSpace NOTIFY pictureSpaceChanged)
     // Everyone in the open group: `id`, `name` and `avatar`. Loaded when first asked for.
@@ -41,9 +45,9 @@ class MessageModel : public RowModel
 public:
     enum Role { LocalIdRole = Qt::UserRole, BodyRole, SenderNameRole, SenderIdRole, SenderAvatarRole, TimestampRole, TimeRole,
                 OutgoingRole, StateRole, SupportedRole, FirstInGroupRole, LastInGroupRole, DayRole,
-                RecalledRole, RevealedRole, RevealableRole, KindRole, NameRole, DetailRole, UrlRole, FaceRole, MomentRole, BankCardRole, PollRole, VoiceWordsRole,
+                RecalledRole, RemovedRole, RevealedRole, RevealableRole, KindRole, NameRole, DetailRole, UrlRole, FaceRole, MomentRole, BankCardRole, PollRole, VoiceWordsRole,
                 QuoteNameRole, QuoteTextRole, PicturesRole, ReactionsRole, ProgressRole, OnServerRole, AnswerableRole, ForwardableRole,
-                ReachedRole, StyledRole, SeenByRole, TranslatedRole, TranslatableRole };
+                ReachedRole, StyledRole, SavedRole, SeenByRole, TranslatedRole, TranslatableRole };
     // The same order as MessageKind.
     enum Kind { Text, Unsupported, Photo, Sticker, File, Voice, Video, Gif, Link, Notice, Contact, Location, Reminder, BankCard, Drawn, Poll, Call };
     Q_ENUM(Kind)
@@ -89,6 +93,8 @@ public:
     // These four take one or several messages, whatever their order.
     Q_INVOKABLE void recall(const QVariantList &localIds);
     Q_INVOKABLE void hide(const QVariantList &localIds);
+    // Those that have RemovedRole.
+    Q_INVOKABLE void bringBack(const QVariantList &localIds);
     // Sends what they say to all of these conversations.
     Q_INVOKABLE void forward(const QVariantList &localIds, const QStringList &conversationKeys);
     // Sends the contact cards of these people into the open conversation.
@@ -102,11 +108,16 @@ public:
     // `url` and `name` of a file that can be looked at here, or nothing.
     Q_INVOKABLE QVariantMap readable(qint64 localId) const;
     static QVariantMap readableOf(const MessageRow &message);
-    // Saves the picture or file of a message where downloads go.
     Q_INVOKABLE void copyWords(const QString &words);
     // Has `BankCardRole` filled.
     Q_INVOKABLE void loadBankCard(const QString &url);
+    // Saves the picture or file of a message where downloads go.
     Q_INVOKABLE void saveFile(qint64 localId);
+    // Those that are not saved yet are saved before.
+    Q_INVOKABLE void openSaved(qint64 localId) { fetchFor(localId, Opening); }
+    Q_INVOKABLE void showInFolder(qint64 localId) { fetchFor(localId, Showing); }
+    // For tests: is called instead of showing a folder.
+    static void setFolderOpener(std::function<void(const QString &)> opener);
     // One that is in no message, by its source.
     Q_INVOKABLE void savePicture(const QString &source);
     // The same for a message that may not be loaded.
@@ -143,6 +154,8 @@ public:
     Q_INVOKABLE void openQuoted(qint64 localId);
     void openOriginal(const Quote &quote);
     QString recalledStyle() const { return m_recalledStyle; }
+    bool showRemoved() const { return m_showRemoved; }
+    void setShowRemoved(bool show);
     void setRecalledStyle(const QString &style);
     QString pictureSpace() const { return m_pictureSpace; }
     Q_INVOKABLE void measurePictures();
@@ -195,9 +208,18 @@ private:
     QList<Shown> joined(const QList<MessageRow> &oldestFirst) const;
     QVariantMap picture(const MessageRow &row) const;
     void open();
+    enum Purpose { Keeping, Opening, Showing };
+    void fetchFor(qint64 localId, Purpose purpose);
+    void save(const MessageRow &message, Purpose purpose);
+    void kept(const QString &address, const QString &path, Purpose purpose);
+    void use(const QString &path, Purpose purpose);
+    static QString nameFor(const MessageRow &message);
+    // Where the file of the message was saved, or empty.
+    QString savedPath(const MessageRow &message) const;
     // Also finds a picture that is part of an album.
     const MessageRow *find(qint64 localId) const;
     bool isRevealed(const MessageRow &row) const;
+    void showAnew();
     QString textOf(const MessageRow &row) const;
     void markRead();
     // How a row looks because of its neighbours.
@@ -224,6 +246,8 @@ private:
     };
     QHash<quint64, Sending> m_sending;
     QHash<quint64, Action> m_actions;
+    QHash<quint64, std::pair<QString, Purpose>> m_saving; // the address
+    QHash<QString, QString> m_saved; // from the address to the path
     QString m_soughtIn; // the conversation in which an original is looked for
     // Those that were asked for, by address. Empty ones could not be read.
     QHash<QString, QVariantMap> m_bankCards;
@@ -239,6 +263,7 @@ private:
     bool m_reading = false;
     bool m_tellSeen = true;
     QString m_recalledStyle = QStringLiteral("ask");
+    bool m_showRemoved = false;
     QString m_pictureSpace;
     quint64 m_measuring = 0;
     quint64 m_clearing = 0;

@@ -420,6 +420,16 @@ Item {
                     onChosen: value => Preferences.recalled = value
                 }
             }
+            SettingRow {
+                title: Words.of("settings.showRemoved")
+                detail: Words.of("settings.showRemoved.detail")
+                ToggleSwitch {
+                    objectName: "showRemoved"
+                    text: Words.of("settings.showRemoved")
+                    checked: Preferences.showRemoved
+                    onToggled: Preferences.showRemoved = checked
+                }
+            }
             Heading { text: Words.of("settings.ofAccount") }
             SettingRow {
                 enabled: settings.accounts.status === AccountController.Online
@@ -625,9 +635,9 @@ Item {
                 detail: Words.of("settings.pictures.room.detail")
                 Segmented {
                     objectName: "pictureRoom"
-                    options: [500, 1024, 2048, 5120, 10240].map(room => ({
+                    options: [500, 1024, 2048, 5120, 10240, 0].map(room => ({
                         value: room,
-                        text: room < 1024 ? Words.of("settings.log.megabytes", { size: room }) : Words.of("settings.gigabytes", { size: room / 1024 })
+                        text: room === 0 ? Words.of("settings.noLimit") : room < 1024 ? Words.of("settings.log.megabytes", { size: room }) : Words.of("settings.gigabytes", { size: room / 1024 })
                     }))
                     value: Preferences.pictureRoom
                     onChosen: value => Preferences.pictureRoom = value
@@ -824,10 +834,30 @@ Item {
                 Row {
                     spacing: 8
                     ActionButton {
-                        objectName: "openLog"
+                        objectName: "saveLog"
                         implicitHeight: 34
                         text: Words.of("settings.report.log")
-                        onClicked: Support.openLog()
+                        onClicked: logPlace.active = true
+
+                        Loader {
+                            id: logPlace
+                            active: false
+                            sourceComponent: FileDialog {
+                                title: Words.of("settings.report.log")
+                                fileMode: FileDialog.SaveFile
+                                defaultSuffix: "txt"
+                                nameFilters: ["TXT (*.txt)"]
+                                onAccepted: {
+                                    Support.saveLog(selectedFile);
+                                    logPlace.active = false;
+                                }
+                                onRejected: logPlace.active = false
+                            }
+                            onLoaded: {
+                                item.selectedFile = Support.placeForLog();
+                                item.open();
+                            }
+                        }
                     }
                     ActionButton {
                         objectName: "report"

@@ -70,7 +70,7 @@ fn the_log_tells_what_happened_but_no_secrets() {
     for expected in [
         "/api/login/loginByPasswv2: 200",
         "/api/message/sms: 200",
-        "code 9001",
+        "code 18017",
         "Expired",
     ] {
         assert!(log.contains(expected), "{expected:?} is missing in\n{log}");

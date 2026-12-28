@@ -150,17 +150,15 @@ Popup {
                     source: card.person.cover ? card.person.cover + "?fill&radius=" + Math.round(16 * sharp) : ""
                     sourceSize: Qt.size(Math.round(width * sharp), Math.round(height * sharp))
                     HoverHandler { enabled: !!card.person.cover; cursorShape: Qt.PointingHandCursor }
-                    TapHandler { enabled: !!card.person.cover; onTapped: card.pictureChosen(card.person.cover, "") }
                 }
                 Rectangle {
+                    id: round
                     x: 16
                     y: 86
                     width: 92
                     height: 92
                     radius: 46
                     color: Theme.card
-                    // The cover lies under it, and is not meant.
-                    MouseArea { anchors.fill: parent }
                     Avatar {
                         objectName: "personPicture"
                         anchors.centerIn: parent
@@ -169,7 +167,21 @@ Popup {
                         name: card.person.name ?? ""
                         source: card.person.avatar ?? ""
                         HoverHandler { enabled: !!card.person.largeAvatar; cursorShape: Qt.PointingHandCursor }
-                        TapHandler { enabled: !!card.person.largeAvatar; onTapped: card.pictureChosen(card.person.largeAvatar, card.person.avatar) }
+                    }
+                }
+                // For both pictures. The one of the person lies over the cover, and is meant wherever its circle is.
+                Item {
+                    anchors.fill: parent
+                    TapHandler {
+                        // Only for itself. Otherwise what lies under the card is clicked as well.
+                        gesturePolicy: TapHandler.ReleaseWithinBounds
+                        onTapped: point => {
+                            const inCircle = Math.hypot(point.position.x - round.x - 46, point.position.y - round.y - 46) <= 46;
+                            if (inCircle && card.person.largeAvatar)
+                                card.pictureChosen(card.person.largeAvatar, card.person.avatar);
+                            else if (!inCircle && point.position.y < 130 && card.person.cover)
+                                card.pictureChosen(card.person.cover, "");
+                        }
                     }
                 }
                 Row {
@@ -280,7 +292,7 @@ Popup {
                 }
                 Deed {
                     objectName: "personAsk"
-                    visible: card.mode === "" && !card.person.isFriend && !card.person.isBlocked && !card.person.asked && !card.person.asking
+                    visible: card.mode === "" && !card.person.isOfficial && !card.person.isFriend && !card.person.isBlocked && !card.person.asked && !card.person.asking
                     kind: "main"
                     text: Words.of("person.ask")
                     onClicked: card.begin("ask")
@@ -299,6 +311,8 @@ Popup {
                 spacing: 9
                 Text {
                     x: 20
+                    visible: facts.some(fact => fact.value !== "")
+                    readonly property var facts: parent.children.filter(child => child.value !== undefined)
                     text: Words.of("person.about")
                     color: Theme.text
                     font { pixelSize: 15; weight: Font.DemiBold }
@@ -362,6 +376,7 @@ Popup {
                 }
                 Entry {
                     objectName: "personShare"
+                    visible: !card.person.isOfficial
                     drawing: "card"
                     text: Words.of("person.share")
                     onClicked: card.shareChosen(card.person.id)

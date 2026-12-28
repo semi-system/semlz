@@ -42,7 +42,8 @@ jobs:
         include:
           - { name: linux, runner: ubuntu-22.04 }
           - { name: windows, runner: windows-2022 }
-          - { name: macos, runner: macos-15 }
+          # Left out, here and below, because there is seldom a machine for it, and everything waits for it then:
+          # - { name: macos, runner: macos-15 }
 
     steps:
       - uses: actions/checkout@v7
@@ -102,7 +103,7 @@ jobs:
         include:
           - { name: linux, runner: ubuntu-22.04, host: linux, arch: linux_gcc_64, folder: gcc_64, archives: qtbase qtdeclarative icu }
           - { name: windows, runner: windows-2022, host: windows, arch: win64_msvc2022_64, folder: msvc2022_64, archives: qtbase qtdeclarative qttools d3dcompiler_47 }
-          - { name: macos, runner: macos-15, host: mac, arch: clang_64, folder: macos, archives: qtbase qtdeclarative }
+          # - { name: macos, runner: macos-15, host: mac, arch: clang_64, folder: macos, archives: qtbase qtdeclarative }
 
     steps:
       - uses: actions/checkout@v7

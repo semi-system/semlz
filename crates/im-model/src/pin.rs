@@ -9,4 +9,6 @@ pub struct Pin {
     pub message: Quote,
     /// Who pinned it.
     pub creator: String,
+    /// When, or 0.
+    pub created_ms: i64,
 }

@@ -223,6 +223,29 @@ impl Store {
         written.await.unwrap_or(Err(StoreError::Closed))
     }
 
+    /// How somebody is called here, if they are known at all.
+    pub async fn name_of(&self, person: &str) -> Result<Option<String>, StoreError> {
+        let person = person.to_owned();
+        self.read(move |db| conversations::name_of(db, &person))
+            .await
+    }
+
+    /// The ids of those who wrote with us but are no friends.
+    pub async fn strangers(&self) -> Result<Vec<String>, StoreError> {
+        self.read(conversations::strangers).await
+    }
+
+    /// How people look who are no friends.
+    pub async fn show_faces(&self, people: Vec<Contact>) -> Result<(), StoreError> {
+        self.write(move |db| {
+            let transaction = db.transaction()?;
+            conversations::show_faces(&transaction, &people)?;
+            transaction.commit()?;
+            Ok(())
+        })
+        .await
+    }
+
     /// For people who have no name here yet.
     pub async fn name_unknown(&self, people: Vec<Contact>) -> Result<(), StoreError> {
         self.write(move |db| {
@@ -362,7 +385,19 @@ impl Store {
             .await
     }
 
-    /// Removes a message here for good, even if the server sends it again. Returns where it was.
+    /// Takes back [`Self::hide`] `None` if it was not removed.
+    pub async fn bring_back(&self, local_id: i64) -> Result<Option<ConversationId>, StoreError> {
+        self.write(move |db| {
+            let transaction = db.transaction()?;
+            let conversation = messages::bring_back(&transaction, local_id)?;
+            transaction.commit()?;
+            Ok(conversation)
+        })
+        .await
+    }
+
+    /// Removes a message here, even if the server sends it again. It is only marked, so that it can be brought back. Returns
+    /// where it was.
     pub async fn hide(&self, local_id: i64) -> Result<Option<ConversationId>, StoreError> {
         self.write(move |db| {
             let transaction = db.transaction()?;
