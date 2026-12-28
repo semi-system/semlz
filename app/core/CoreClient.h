@@ -391,6 +391,7 @@ struct MessageRow
     MessageKind kind = MessageKind::Text;
     State state = Sent;
     bool recalled = false; // then `body` is what it said, or empty if that is not known
+    bool removed = false; // here, and can be brought back; then `recalled` is set as well
     bool onServer = true;    // so that others can find it
     bool answerable = true;
     enum Reached { Server, Device, Eyes };
@@ -533,6 +534,10 @@ public:
     quint64 react(const QString &account, qint64 localId, const QString &icon);
     quint64 recall(const QString &account, const QList<qint64> &localIds);
     quint64 hide(const QString &account, const QList<qint64> &localIds);
+    // Takes that back on this computer, for messages that were kept.
+    quint64 bringBack(const QString &account, const QList<qint64> &localIds);
+    // Whether they are kept. If not, those that were are deleted.
+    void keepRemoved(bool keep);
     quint64 retrySend(const QString &account, qint64 localId);
     // `tell` lets the others know that we have seen their messages.
     quint64 markRead(const QString &account, const QString &conversationKey, bool tell = true);

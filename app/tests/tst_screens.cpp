@@ -636,6 +636,39 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void whatWasRemovedCanBeBroughtBack()
+    {
+        World world;
+        QVERIFY(world.open());
+        Preferences::instance().setProperty("keepRemoved", true);
+        world.core->keepRemoved(true); // Done by the application itself otherwise.
+        world.core->tellFakeServer(u"write"_s, u"để rồi xóa"_s);
+        QTRY_COMPARE(world.newestBody(), u"để rồi xóa"_s);
+        const int before = world.messages.rowCount();
+        const auto remove = [&] {
+            const QQuickItem *list = world.find(u"messageList"_s);
+            QTest::mouseClick(&world.view, Qt::RightButton, {}, list->mapToScene({100, list->height() - 50}).toPoint());
+            return world.click(u"menu hide"_s) && world.click(u"confirmHide"_s);
+        };
+        QVERIFY(remove());
+        QTRY_COMPARE(world.newestBody(), u"Bạn đã xóa tin này"_s);
+        QCOMPARE(world.messages.rowCount(), before);
+        QVERIFY(!world.messages.index(0).data(MessageModel::RevealableRole).toBool());
+        QTRY_COMPARE(world.text(u"bringBack"_s), u"Khôi phục"_s);
+        QTest::qWait(60);
+        world.picture(u"removed"_s);
+        QVERIFY(world.click(u"bringBack"_s));
+        QTRY_COMPARE(world.newestBody(), u"để rồi xóa"_s);
+        // Without the choice it is gone for good.
+        QVERIFY(remove());
+        QTRY_COMPARE(world.newestBody(), u"Bạn đã xóa tin này"_s);
+        world.core->keepRemoved(false);
+        QTRY_COMPARE(world.messages.rowCount(), before - 1);
+        Preferences::instance().reset();
+        Preferences::instance().setProperty("language", u"vi"_s);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
     void aButtonClosesWhatItHasOpened()
     {
         World world;

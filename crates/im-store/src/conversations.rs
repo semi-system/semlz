@@ -128,7 +128,7 @@ pub(crate) fn mark_read(
 pub(crate) fn list(db: &Connection) -> Result<Vec<ConversationSummary>, StoreError> {
     let mut query = db.prepare_cached(
         "SELECT c.kind, c.remote_id, iif(c.title <> '', c.title, c.peer_name), c.preview, c.last_ts_ms,
-                c.unread, m.outgoing, m.sender_name, m.recalled, m.kind, c.avatar, c.pinned, c.muted_until_ms, c.label, c.marked,
+                c.unread, m.outgoing, m.sender_name, m.recalled, iif(m.removed, 0, m.kind), c.avatar, c.pinned, c.muted_until_ms, c.label, c.marked,
                 c.hidden, c.lifetime_ms, c.aside
          FROM conversations c JOIN messages m ON m.id = c.last_message
          ORDER BY c.pinned = 0, c.pinned, c.last_ts_ms DESC, c.id DESC",

@@ -162,6 +162,8 @@ pub struct MessageRow {
     pub state: MessageState,
     /// Its sender took it back. `body` is what it said, or empty if it never reached us.
     pub recalled: bool,
+    /// Somebody has removed it here, and can bring it back. `body` is what it said.
+    pub removed: bool,
     /// How far one of our own messages has got. In groups, how far with anybody.
     pub reached: Reached,
     /// Who has seen one of our own messages in a group, as far as they let others know.

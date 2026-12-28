@@ -594,6 +594,7 @@ Rectangle {
                 onQuoteChosen: localId => view.messages.openQuoted(localId)
                 onRecallChosen: localId => view.messages.recall([localId])
                 onHideChosen: localId => hideQuestion.ask([localId])
+                onBringBackChosen: localId => view.messages.bringBack([localId])
                 onForwardChosen: localId => forwardDialog.choose([localId])
                 onBankCardAsked: url => view.messages.loadBankCard(url)
                 onWordsCopied: words => view.messages.copyWords(words)
@@ -1139,7 +1140,8 @@ Rectangle {
         sourceComponent: Question {
             id: hiding
             title: hideQuestion.localIds.length > 1 ? Words.of("hide.titleSeveral", { count: hideQuestion.localIds.length }) : Words.of("hide.title")
-            message: hideQuestion.localIds.length > 1 ? Words.of("hide.messageSeveral") : Words.of("hide.message")
+            message: Words.of(hideQuestion.localIds.length > 1 ? "hide.messageSeveral" : "hide.message") + kept
+            readonly property string kept: Preferences.keepRemoved ? " " + Words.of("hide.kept") : ""
             onClosed: hideQuestion.active = false
             buttons: [
                 ActionButton {

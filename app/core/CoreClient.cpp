@@ -355,7 +355,8 @@ static QList<MessageRow> toRows(const rust::Vec<ffi::MessageItem> &items)
                      .outgoing = item.outgoing,
                      .kind = toQt(item.kind),
                      .state = toQt(item.state),
-                     .recalled = item.recalled,
+                     .recalled = item.recalled || item.removed,
+                     .removed = item.removed,
                      .onServer = item.on_server,
                      .answerable = item.answerable,
                      .reached = item.reached == ffi::Reached::Eyes     ? MessageRow::Eyes
@@ -584,6 +585,16 @@ static rust::Vec<int64_t> toRust(const QList<qint64> &ids)
 quint64 CoreClient::recall(const QString &account, const QList<qint64> &localIds)
 {
     return (*d->core)->recall(Utf8(account), toRust(localIds));
+}
+
+quint64 CoreClient::bringBack(const QString &account, const QList<qint64> &localIds)
+{
+    return (*d->core)->bring_back(Utf8(account), toRust(localIds));
+}
+
+void CoreClient::keepRemoved(bool keep)
+{
+    (*d->core)->keep_removed(keep);
 }
 
 quint64 CoreClient::hide(const QString &account, const QList<qint64> &localIds)

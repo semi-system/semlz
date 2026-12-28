@@ -41,7 +41,7 @@ class MessageModel : public RowModel
 public:
     enum Role { LocalIdRole = Qt::UserRole, BodyRole, SenderNameRole, SenderIdRole, SenderAvatarRole, TimestampRole, TimeRole,
                 OutgoingRole, StateRole, SupportedRole, FirstInGroupRole, LastInGroupRole, DayRole,
-                RecalledRole, RevealedRole, RevealableRole, KindRole, NameRole, DetailRole, UrlRole, FaceRole, MomentRole, BankCardRole, PollRole, VoiceWordsRole,
+                RecalledRole, RemovedRole, RevealedRole, RevealableRole, KindRole, NameRole, DetailRole, UrlRole, FaceRole, MomentRole, BankCardRole, PollRole, VoiceWordsRole,
                 QuoteNameRole, QuoteTextRole, PicturesRole, ReactionsRole, ProgressRole, OnServerRole, AnswerableRole, ForwardableRole,
                 ReachedRole, StyledRole, SeenByRole, TranslatedRole, TranslatableRole };
     // The same order as MessageKind.
@@ -89,6 +89,8 @@ public:
     // These four take one or several messages, whatever their order.
     Q_INVOKABLE void recall(const QVariantList &localIds);
     Q_INVOKABLE void hide(const QVariantList &localIds);
+    // Those that have RemovedRole.
+    Q_INVOKABLE void bringBack(const QVariantList &localIds);
     // Sends what they say to all of these conversations.
     Q_INVOKABLE void forward(const QVariantList &localIds, const QStringList &conversationKeys);
     // Sends the contact cards of these people into the open conversation.

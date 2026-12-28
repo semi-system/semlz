@@ -420,6 +420,16 @@ Item {
                     onChosen: value => Preferences.recalled = value
                 }
             }
+            SettingRow {
+                title: Words.of("settings.keepRemoved")
+                detail: Words.of("settings.keepRemoved.detail")
+                ToggleSwitch {
+                    objectName: "keepRemoved"
+                    text: Words.of("settings.keepRemoved")
+                    checked: Preferences.keepRemoved
+                    onToggled: Preferences.keepRemoved = checked
+                }
+            }
             Heading { text: Words.of("settings.ofAccount") }
             SettingRow {
                 enabled: settings.accounts.status === AccountController.Online

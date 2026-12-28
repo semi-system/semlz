@@ -149,7 +149,7 @@ async fn what_is_here_already_stays_as_it_is() {
     write(&old).await;
     new.store.apply(both, None).await.unwrap();
     let rows = new.store.window(&anh, None, 10).await.unwrap();
-    new.store.hide(rows[0].local_id).await.unwrap();
+    new.store.hide(rows[0].local_id, false).await.unwrap();
     let named = Contact {
         id: anh.clone(),
         name: "Tên mới".into(),

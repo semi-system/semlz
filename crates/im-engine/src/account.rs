@@ -682,6 +682,9 @@ impl Account {
         self.lock().media = Some(Arc::new(media));
         let _ = store.reparse(READER, parse_stored).await;
         let _ = store.expire(now_ms()).await;
+        if self.gates.forgets_removed() {
+            let _ = store.forget_removed().await;
+        }
         let avatar = store.own_avatar().await.unwrap_or_default();
         {
             let mut state = self.lock();
@@ -1629,9 +1632,28 @@ impl Account {
             )
             .await?;
         }
-        store.hide(local_id).await.map_err(internal)?;
+        let keep = self.gates.keeps_removed();
+        store.hide(local_id, keep).await.map_err(internal)?;
         self.refresh_views(vec![conversation]).await;
         Ok(())
+    }
+
+    /// Takes back that a message was removed, on this computer. The service cannot do it.
+    pub(crate) async fn bring_back(&self, local_id: i64) -> Result<(), ErrorCode> {
+        let store = self.store().ok_or(ErrorCode::Unavailable)?;
+        let changed = store.bring_back(local_id).await.map_err(internal)?;
+        self.refresh_views(vec![changed.ok_or(ErrorCode::NotFound)?])
+            .await;
+        Ok(())
+    }
+
+    /// Nothing that was removed can be brought back any more.
+    pub(crate) async fn forget_removed(&self) {
+        let Some(store) = self.store() else { return };
+        let changed = store.forget_removed().await.unwrap_or_default();
+        if !changed.is_empty() {
+            self.refresh_views(changed).await;
+        }
     }
 
     pub(crate) async fn close_store(&self) {

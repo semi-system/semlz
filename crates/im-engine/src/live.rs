@@ -480,6 +480,16 @@ impl Live {
         });
     }
 
+    pub(crate) fn bring_back(&self, request: RequestId, account: &AccountId, local_ids: Vec<i64>) {
+        self.with_account(request, account, async move |_, account| {
+            let mut result = Ok(());
+            for local_id in local_ids {
+                result = result.and(account.bring_back(local_id).await);
+            }
+            result
+        });
+    }
+
     pub(crate) fn mark_read(
         &self,
         request: RequestId,
@@ -1598,6 +1608,17 @@ impl Live {
 
     pub(crate) fn fetch_ahead(&self, ahead: bool) {
         self.shared.gates.fetch_ahead(ahead);
+    }
+
+    pub(crate) fn keep_removed(&self, keep: bool) {
+        self.shared.gates.keep_removed(keep);
+        let Some(runtime) = self.runtime.as_ref().filter(|_| !keep) else {
+            return;
+        };
+        for account in &*lock(&self.shared.accounts) {
+            let account = account.clone();
+            runtime.spawn(async move { account.forget_removed().await });
+        }
     }
 
     pub(crate) fn limit_pictures(&self, bytes: u64) {

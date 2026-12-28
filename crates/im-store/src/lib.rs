@@ -362,11 +362,38 @@ impl Store {
             .await
     }
 
-    /// Removes a message here for good, even if the server sends it again. Returns where it was.
-    pub async fn hide(&self, local_id: i64) -> Result<Option<ConversationId>, StoreError> {
+    /// Takes back [`Self::hide`] for a message that was kept. `None` if there is none.
+    pub async fn bring_back(&self, local_id: i64) -> Result<Option<ConversationId>, StoreError> {
         self.write(move |db| {
             let transaction = db.transaction()?;
-            let conversation = messages::hide(&transaction, local_id)?;
+            let conversation = messages::bring_back(&transaction, local_id)?;
+            transaction.commit()?;
+            Ok(conversation)
+        })
+        .await
+    }
+
+    /// Deletes everything that [`Self::hide`] has kept. Returns where there was something.
+    pub async fn forget_removed(&self) -> Result<Vec<ConversationId>, StoreError> {
+        self.write(|db| {
+            let transaction = db.transaction()?;
+            let changed = messages::forget_removed(&transaction)?;
+            transaction.commit()?;
+            Ok(changed)
+        })
+        .await
+    }
+
+    /// Removes a message here, even if the server sends it again. Unless it is kept, that is for good. Returns where it
+    /// was.
+    pub async fn hide(
+        &self,
+        local_id: i64,
+        keep: bool,
+    ) -> Result<Option<ConversationId>, StoreError> {
+        self.write(move |db| {
+            let transaction = db.transaction()?;
+            let conversation = messages::hide(&transaction, local_id, keep)?;
             transaction.commit()?;
             Ok(conversation)
         })

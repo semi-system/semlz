@@ -15,7 +15,7 @@ const COLUMNS: &str =
     "m.id, m.server_id, m.client_id, m.sender_id, m.sender_name, m.body, m.kind, m.ts_ms,
     m.outgoing, m.state, m.recalled, coalesce(p.avatar, ''),
     iif(m.outgoing = 0 OR m.server_id IS NULL, 0,
-        (m.ts_ms <= k.seen_ms) + (m.ts_ms <= k.delivered_ms)), m.expires_ms";
+        (m.ts_ms <= k.seen_ms) + (m.ts_ms <= k.delivered_ms)), m.expires_ms, m.removed";
 
 /// A query for whole messages, up to where conditions follow. `source` calls them `m`.
 fn select(source: &str) -> String {
@@ -428,8 +428,8 @@ fn adopt_time(
 fn find_latest(db: &Connection, conversation: i64) -> Result<(), StoreError> {
     db.prepare_cached(
         "UPDATE conversations SET (last_message, last_ts_ms, preview) =
-             (SELECT m.id, coalesce(m.ts_ms, 0), coalesce(m.body, '') FROM (SELECT ?1 AS c)
-              LEFT JOIN messages m ON m.conversation = c ORDER BY m.ts_ms DESC, m.id DESC LIMIT 1)
+             (SELECT m.id, coalesce(m.ts_ms, 0), iif(m.removed = 0, m.body, '') FROM (SELECT ?1 AS c)
+              LEFT JOIN messages m ON m.conversation = c ORDER BY m.removed, m.ts_ms DESC, m.id DESC LIMIT 1)
          WHERE id = ?1",
     )?
     .execute([conversation])?;
@@ -784,7 +784,12 @@ pub(crate) fn set_attachment(
 }
 
 /// Removes a message here for good. Returns where it was, or `None` if there is no such message.
-pub(crate) fn hide(db: &Connection, row: i64) -> Result<Option<ConversationId>, StoreError> {
+/// With `keep` it stays, marked as removed, until it is wanted back or [`forget_removed`] is called.
+pub(crate) fn hide(
+    db: &Connection,
+    row: i64,
+    keep: bool,
+) -> Result<Option<ConversationId>, StoreError> {
     let known: Option<(i64, Option<String>)> = db
         .prepare_cached("SELECT conversation, server_id FROM messages WHERE id = ?1")?
         .query_row([row], |row| Ok((row.get(0)?, row.get(1)?)))
@@ -800,9 +805,64 @@ pub(crate) fn hide(db: &Connection, row: i64) -> Result<Option<ConversationId>, 
         .execute(params![conversation, server_id])?;
     }
     db.execute("DELETE FROM messages_text WHERE rowid = ?1", [row])?;
-    db.execute("DELETE FROM messages WHERE id = ?1", [row])?;
+    if keep {
+        db.execute("UPDATE messages SET removed = 1 WHERE id = ?1", [row])?;
+    } else {
+        db.execute("DELETE FROM messages WHERE id = ?1", [row])?;
+    }
     find_latest(db, conversation)?;
     Ok(Some(id))
+}
+
+/// Takes back that a message was removed here. `None` if it was not, or is gone.
+pub(crate) fn bring_back(db: &Connection, row: i64) -> Result<Option<ConversationId>, StoreError> {
+    let known: Option<(i64, Option<String>, String, i64)> = db
+        .prepare_cached(
+            "SELECT conversation, server_id, body, kind FROM messages WHERE id = ?1 AND removed = 1",
+        )?
+        .query_row([row], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+        })
+        .optional()?;
+    let Some((conversation, server_id, body, kind)) = known else {
+        return Ok(None);
+    };
+    db.execute("UPDATE messages SET removed = 0 WHERE id = ?1", [row])?;
+    db.execute(
+        "DELETE FROM hidden WHERE conversation = ?1 AND server_id = ?2",
+        params![conversation, server_id],
+    )?;
+    if kind_from(kind) != MessageKind::Unsupported {
+        index_text(db, row, &body)?;
+    }
+    find_latest(db, conversation)?;
+    Ok(Some(conversation_of(db, row)?))
+}
+
+/// Deletes what was removed here for good. Returns where there was something.
+pub(crate) fn forget_removed(db: &Connection) -> Result<Vec<ConversationId>, StoreError> {
+    let conversations: Vec<(i64, ConversationId)> = {
+        let mut query = db.prepare_cached(
+            "SELECT DISTINCT c.id, c.kind, c.remote_id FROM messages m JOIN conversations c ON c.id = m.conversation
+             WHERE m.removed = 1",
+        )?;
+        let rows = query.query_map([], |row| {
+            let kind = crate::conversations::kind_from(row.get(1)?);
+            let remote_id = row.get(2)?;
+            Ok((row.get(0)?, ConversationId { kind, remote_id }))
+        })?;
+        rows.collect::<Result<_, _>>()?
+    };
+    if conversations.is_empty() {
+        return Ok(Vec::new());
+    }
+    db.execute("DELETE FROM messages WHERE removed = 1", [])?;
+    let mut changed = Vec::new();
+    for (row, id) in conversations {
+        find_latest(db, row)?;
+        changed.push(id);
+    }
+    Ok(changed)
 }
 
 pub(crate) fn search(
@@ -866,7 +926,7 @@ pub(crate) fn shared(
     };
     let query = select("messages m")
         + &format!(
-            "WHERE m.conversation = ?1 AND m.recalled = 0 AND (m.kind IN ({kinds}) {or_text})
+            "WHERE m.conversation = ?1 AND m.recalled = 0 AND m.removed = 0 AND (m.kind IN ({kinds}) {or_text})
              ORDER BY m.ts_ms DESC, m.id DESC LIMIT ?2"
         );
     let mut query = db.prepare_cached(&query)?;
@@ -909,8 +969,8 @@ fn read_row(row: &Row<'_>) -> rusqlite::Result<MessageRow> {
         sender_name: row.get(4)?,
         body: row.get(5)?,
         kind: kind_from(row.get(6)?),
-        attachment: content::read_attachment(row, 14)?,
-        quote: content::read_quote(row, 14)?,
+        attachment: content::read_attachment(row, 15)?,
+        quote: content::read_quote(row, 15)?,
         reactions: Vec::new(),
         ts_ms: row.get(7)?,
         outgoing: row.get(8)?,
@@ -928,6 +988,7 @@ fn read_row(row: &Row<'_>) -> rusqlite::Result<MessageRow> {
             _ => Reached::Eyes,
         },
         expires_ms: row.get(13)?,
+        removed: row.get(14)?,
         seen_by: Vec::new(),
         mentions: Vec::new(),
         styles: Vec::new(),

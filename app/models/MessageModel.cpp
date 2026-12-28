@@ -508,6 +508,12 @@ void MessageModel::hide(const QVariantList &localIds)
         m_actions.insert(m_core->hide(m_account, oldestFirst(localIds)), Hiding);
 }
 
+void MessageModel::bringBack(const QVariantList &localIds)
+{
+    if (m_core && !localIds.isEmpty())
+        m_actions.insert(m_core->bringBack(m_account, oldestFirst(localIds)), Hiding);
+}
+
 void MessageModel::forward(const QVariantList &localIds, const QStringList &conversationKeys)
 {
     if (m_core && !localIds.isEmpty() && !conversationKeys.isEmpty())
@@ -572,14 +578,14 @@ static bool hasContent(const MessageRow &row)
 
 bool MessageModel::isRevealed(const MessageRow &row) const
 {
-    return hasContent(row) && (m_recalledStyle == u"show" || m_revealed.contains(row.localId));
+    return !row.removed && hasContent(row) && (m_recalledStyle == u"show" || m_revealed.contains(row.localId));
 }
 
 // What stands in the bubble. Files and links have a card of their own.
 QString MessageModel::textOf(const MessageRow &row) const
 {
     if (row.recalled && !isRevealed(row))
-        return words(u"content.recalled"_s);
+        return words(row.removed ? u"content.removed"_s : u"content.recalled"_s);
     switch (row.kind) {
     case MessageKind::File:
     case MessageKind::Voice:
@@ -696,7 +702,7 @@ QList<MessageModel::Shown> MessageModel::joined(const QList<MessageRow> &oldestF
     QList<Shown> rows;
     rows.reserve(oldestFirst.size());
     for (const MessageRow &row : oldestFirst) {
-        if (row.recalled && m_recalledStyle == u"hide")
+        if (row.recalled && !row.removed && m_recalledStyle == u"hide")
             continue;
         const bool more = !rows.isEmpty() && fits(row) && fits(rows.last())
             && rows.last().attachment.album == row.attachment.album && rows.last().senderId == row.senderId
@@ -861,10 +867,12 @@ QVariant MessageModel::data(const QModelIndex &index, int role) const
         return textOf(*row);
     case RecalledRole:
         return row->recalled;
+    case RemovedRole:
+        return row->removed;
     case RevealedRole:
         return isRevealed(*row);
     case RevealableRole:
-        return row->recalled && hasContent(*row) && m_recalledStyle != u"show";
+        return row->recalled && !row->removed && hasContent(*row) && m_recalledStyle != u"show";
     case SenderNameRole:
         return row->senderName;
     case SenderIdRole:
@@ -994,7 +1002,7 @@ QHash<int, QByteArray> MessageModel::roleNames() const
             {TimestampRole, "timestamp"}, {TimeRole, "time"},       {OutgoingRole, "outgoing"},
             {StateRole, "messageState"}, {SupportedRole, "supported"},
             {FirstInGroupRole, "firstInGroup"}, {LastInGroupRole, "lastInGroup"}, {DayRole, "day"},
-            {RecalledRole, "recalled"}, {RevealedRole, "revealed"}, {RevealableRole, "revealable"},
+            {RecalledRole, "recalled"}, {RemovedRole, "removed"}, {RevealedRole, "revealed"}, {RevealableRole, "revealable"},
             {KindRole, "kind"},         {NameRole, "attachmentName"}, {DetailRole, "attachmentDetail"},
             {UrlRole, "url"},           {FaceRole, "face"},           {MomentRole, "moment"},      {BankCardRole, "bankCard"}, {PollRole, "poll"}, {VoiceWordsRole, "voiceWords"},           {QuoteNameRole, "quoteName"}, {QuoteTextRole, "quoteText"},
             {PicturesRole, "pictures"},   {ReactionsRole, "reactions"}, {ProgressRole, "progress"}, {OnServerRole, "onServer"}, {AnswerableRole, "answerable"}, {ForwardableRole, "forwardable"},

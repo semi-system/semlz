@@ -16,6 +16,7 @@ Popup {
     signal forwardChosen()
     signal recallChosen()
     signal hideChosen()
+    signal bringBackChosen()
     signal severalChosen()
     signal translateChosen()
 
@@ -27,7 +28,8 @@ Popup {
         { name: "translate", icon: "globe", text: message.translated ? Words.of("message.untranslate") : Words.of("message.translate"), shown: message.translated || (ready && message.translatable), run: menu.translateChosen },
         { name: "pin", icon: "pin", text: Words.of("message.pin"), shown: settled && message.answerable, run: menu.pinChosen },
         { name: "recall", icon: "undo", text: Words.of("message.recall"), danger: true, shown: settled && message.outgoing && message.answerable, run: menu.recallChosen },
-        { name: "hide", icon: "trash", text: Words.of("message.hide"), danger: true, shown: (ready || !message.onServer) && !message.sending, run: menu.hideChosen },
+        { name: "hide", icon: "trash", text: Words.of("message.hide"), danger: true, shown: (ready || !message.onServer) && !message.sending && !message.removed, run: menu.hideChosen },
+        { name: "bringBack", icon: "undo", text: Words.of("message.bringBack"), shown: message.removed, run: menu.bringBackChosen },
         { name: "several", icon: "tick", text: Words.of("message.several"), shown: ready, run: menu.severalChosen }
     ].filter(action => action.shown)
     // The same codes as in the engine.

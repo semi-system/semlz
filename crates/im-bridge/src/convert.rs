@@ -286,6 +286,7 @@ pub(crate) fn message_item(row: &MessageRow) -> ffi::MessageItem {
             })
             .collect(),
         recalled: row.recalled,
+        removed: row.removed,
         state: match row.state {
             MessageState::Sending => ffi::MessageState::Sending,
             MessageState::Sent => ffi::MessageState::Sent,

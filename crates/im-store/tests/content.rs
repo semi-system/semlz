@@ -381,13 +381,54 @@ async fn a_hidden_message_does_not_come_back() {
     let both = vec![message(&a, "1", 1, "còn"), message(&a, "2", 2, "xóa")];
     f.store.apply(both.clone(), None).await.unwrap();
     let id = rows(&f.store, &a).await[1].local_id;
-    assert_eq!(f.store.hide(id).await.unwrap(), Some(a.clone()));
+    assert_eq!(f.store.hide(id, false).await.unwrap(), Some(a.clone()));
     assert!(f.store.apply(both, None).await.unwrap().is_empty());
     let left = rows(&f.store, &a).await;
     assert_eq!((left.len(), &*left[0].body), (1, "còn"));
     assert_eq!(f.store.conversations().await.unwrap()[0].preview, "còn");
     assert!(f.store.search("xoa", None, 5).await.unwrap().is_empty());
-    assert_eq!(f.store.hide(id).await.unwrap(), None);
+    assert_eq!(f.store.hide(id, false).await.unwrap(), None);
+}
+
+#[tokio::test]
+async fn what_was_removed_can_be_brought_back_while_it_is_kept() {
+    let f = fixture();
+    let a = direct("7");
+    let both = vec![message(&a, "1", 1, "còn"), message(&a, "2", 2, "xóa")];
+    f.store.apply(both.clone(), None).await.unwrap();
+    let id = rows(&f.store, &a).await[1].local_id;
+    let removed = async || {
+        let rows = rows(&f.store, &a).await;
+        rows.iter().map(|row| row.removed).collect::<Vec<_>>()
+    };
+    let preview = async || f.store.conversations().await.unwrap()[0].preview.clone();
+    assert_eq!(f.store.hide(id, true).await.unwrap(), Some(a.clone()));
+    assert_eq!(removed().await, [false, true]);
+    // Nobody comes across it elsewhere, and it does not come twice.
+    assert_eq!(preview().await, "còn");
+    assert!(f.store.search("xoa", None, 5).await.unwrap().is_empty());
+    assert!(f.store.apply(both.clone(), None).await.unwrap().is_empty());
+
+    assert_eq!(f.store.bring_back(id).await.unwrap(), Some(a.clone()));
+    assert_eq!(f.store.bring_back(id).await.unwrap(), None);
+    assert_eq!(removed().await, [false, false]);
+    assert_eq!(preview().await, "xóa");
+    assert_eq!(f.store.search("xoa", None, 5).await.unwrap().len(), 1);
+    assert!(f.store.apply(both.clone(), None).await.unwrap().is_empty());
+
+    // The only ones left still have a place in the list, which does not say what they were.
+    for row in rows(&f.store, &a).await {
+        f.store.hide(row.local_id, true).await.unwrap();
+    }
+    assert_eq!(preview().await, "");
+    assert_eq!(
+        f.store.forget_removed().await.unwrap(),
+        std::slice::from_ref(&a)
+    );
+    assert!(f.store.forget_removed().await.unwrap().is_empty());
+    assert!(rows(&f.store, &a).await.is_empty());
+    assert!(f.store.conversations().await.unwrap().is_empty());
+    assert!(f.store.apply(both, None).await.unwrap().is_empty());
 }
 
 #[tokio::test]
@@ -399,7 +440,7 @@ async fn a_conversation_without_messages_leaves_the_list() {
         .await
         .unwrap();
     f.store
-        .hide(rows(&f.store, &a).await[0].local_id)
+        .hide(rows(&f.store, &a).await[0].local_id, false)
         .await
         .unwrap();
     assert!(f.store.conversations().await.unwrap().is_empty());
