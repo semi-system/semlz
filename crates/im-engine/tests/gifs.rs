@@ -18,7 +18,7 @@ fn one_that_was_found_is_sent_and_passed_on() {
     };
     let (gifs, more) = look("", 0);
     assert_eq!((gifs.len(), more), (3, true));
-    assert_eq!(look("", 3).1, false);
+    assert!(!look("", 3).1);
     assert!(look("nothing", 0).0.is_empty());
 
     let request = engine.send_gif(&account, &with(ANH), gifs[1].clone());
