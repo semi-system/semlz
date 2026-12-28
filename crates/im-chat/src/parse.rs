@@ -74,7 +74,8 @@ fn parse(
 
 /// See "Recalling" in docs/protocol/messages.md.
 fn recalls(entry: &Value) -> Option<Recalled> {
-    if entry["msgType"] != "chat.undo" {
+    // The official client treats a deletion for everyone the same as a recall: both take the message back.
+    if entry["msgType"] != "chat.undo" && entry["msgType"] != "chat.delete.everyone" {
         return None;
     }
     let content = content::unfold(&entry["content"]);

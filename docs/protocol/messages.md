@@ -54,7 +54,9 @@ sent.
 ## Recalling
 
 Arrives as a message of its own over the same ways as ordinary ones: `msgType` is `chat.undo`, and `content` is an object, or JSON as text,
-that points to the original. **[agreed]**
+that points to the original. **[agreed]** A deletion for everyone arrives the same way with `msgType` `chat.delete.everyone`; the official
+client treats it exactly like a recall, so we read its `content` with the same fields. **[from the official client; the wire shape is not yet
+confirmed against a captured event]**
 
 | Field in `content` | Meaning |
 |---|---|
