@@ -1,0 +1,19 @@
+{
+  "what": "Says whether we come to what a group is reminded of",
+  "seen": null,
+  "request": {
+    "service": "group_board",
+    "method": "POST",
+    "path": "/api/board/topic/updateEventResponse",
+    "params": {
+      "grid": "1000000000000000068",
+      "type": 1,
+      "eventId": "1000000080",
+      "imei": "<text 69>"
+    }
+  },
+  "notes": [
+    "`type` 1 is yes and 2 is no.",
+    "A reminder of a group then has `responseMem`: `{acceptMember, rejectMember, myResp}`, two counts and our own answer, 0 for none."
+  ]
+}

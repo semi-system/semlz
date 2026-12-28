@@ -860,6 +860,32 @@ impl Engine {
         self.command(|live, request| live.reminders(request, account, of, what))
     }
 
+    /// Everyone in the conversation hears of it. Collect the new list with [`Self::take_reminders`].
+    pub fn change_reminder(
+        &self,
+        account: &AccountId,
+        of: &ConversationId,
+        id: &str,
+        title: &str,
+        start_ms: i64,
+        repeat: Repeat,
+    ) -> RequestId {
+        let what = Reminding::Change(id.into(), title.into(), start_ms, repeat);
+        self.command(|live, request| live.reminders(request, account, of, what))
+    }
+
+    /// Tells a group whether we come. Collect the new list with [`Self::take_reminders`].
+    pub fn answer_reminder(
+        &self,
+        account: &AccountId,
+        of: &ConversationId,
+        id: &str,
+        comes: bool,
+    ) -> RequestId {
+        let what = Reminding::Answer(id.into(), comes);
+        self.command(|live, request| live.reminders(request, account, of, what))
+    }
+
     /// For everyone. Collect the new list with [`Self::take_reminders`].
     pub fn remove_reminder(&self, account: &AccountId, of: &ConversationId, id: &str) -> RequestId {
         let what = Reminding::Remove(id.into());

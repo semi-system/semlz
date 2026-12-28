@@ -189,6 +189,10 @@ pub enum BoardAct {
 pub(crate) enum Reminding {
     Look,
     Create(String, i64, Repeat),
+    /// The id first.
+    Change(String, String, i64, Repeat),
+    /// Whether we come.
+    Answer(String, bool),
     Remove(String),
 }
 
@@ -985,6 +989,19 @@ impl Live {
                 Reminding::Look => {}
                 Reminding::Create(title, start, repeat) => {
                     im_chat::create_reminder(http, &session, &of, &title, start, repeat).await?;
+                }
+                Reminding::Change(id, title, start, repeat) => {
+                    let known = im_chat::reminders(http, &session, &of).await?;
+                    let old = known.iter().find(|one| one.id == id);
+                    let old = old.ok_or(ErrorCode::NotFound)?;
+                    im_chat::change_reminder(http, &session, &of, old, &title, start, repeat)
+                        .await?;
+                }
+                Reminding::Answer(id, comes) => {
+                    if of.kind != ConversationKind::Group {
+                        return Err(ErrorCode::Rejected);
+                    }
+                    im_chat::answer_reminder(http, &session, &of.remote_id, &id, comes).await?;
                 }
                 Reminding::Remove(id) => {
                     im_chat::remove_reminder(http, &session, &of, &id).await?;

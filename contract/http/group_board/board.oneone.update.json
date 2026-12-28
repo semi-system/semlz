@@ -1,0 +1,15 @@
+{
+  "what": "Changes a reminder between two people",
+  "seen": null,
+  "request": {
+    "service": "group_board",
+    "method": "POST",
+    "path": "/api/board/oneone/update",
+    "params": {
+      "objectData": "{\"toUid\":\"100000000000000072\",\"type\":0,\"color\":-16245706,\"emoji\":\"⏰\",\"startTime\":1700000000000,\"duration\":-1,\"params\":{\"title\":\"<text 5>\"},\"needPin\":false,\"repeat\":0,\"creatorUid\":\"100000000000000067\",\"reminderId\":\"1000000080\"}"
+    }
+  },
+  "notes": [
+    "As with `create`, and `reminderId` says which one."
+  ]
+}

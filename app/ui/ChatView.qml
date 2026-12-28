@@ -536,6 +536,10 @@ Rectangle {
                 pins: pinned
             }
             ReminderStrip {
+                onChangeChosen: reminder => {
+                    reminderDialog.changes = reminder;
+                    reminderDialog.active = true;
+                }
                 id: strip
                 anchors { left: parent.left; right: parent.right; top: pinStrip.bottom }
                 z: 1
@@ -563,8 +567,11 @@ Rectangle {
             }
             Loader {
                 id: reminderDialog
+                property var changes
                 active: false
+                onActiveChanged: if (!active) changes = undefined
                 sourceComponent: ReminderDialog {
+                    changes: reminderDialog.changes
                     reminders: board
                     visible: true
                     onClosed: reminderDialog.active = false

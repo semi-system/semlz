@@ -1,6 +1,6 @@
 {
   "what": "Tells the service how a call went",
-  "seen": "not yet",
+  "seen": null,
   "request": {
     "service": "voice_call",
     "method": "GET",

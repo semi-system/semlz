@@ -1185,6 +1185,16 @@ quint64 CoreClient::createReminder(const QString &account, const QString &conver
     return (*d->core)->create_reminder(Utf8(account), Utf8(conversationKey), Utf8(title), start, quint8(repeat));
 }
 
+quint64 CoreClient::changeReminder(const QString &account, const QString &conversationKey, const QString &id, const QString &title, qint64 start, int repeat)
+{
+    return (*d->core)->change_reminder(Utf8(account), Utf8(conversationKey), Utf8(id), Utf8(title), start, quint8(repeat));
+}
+
+quint64 CoreClient::answerReminder(const QString &account, const QString &conversationKey, const QString &id, bool comes)
+{
+    return (*d->core)->answer_reminder(Utf8(account), Utf8(conversationKey), Utf8(id), comes);
+}
+
 quint64 CoreClient::removeReminder(const QString &account, const QString &conversationKey, const QString &id)
 {
     return (*d->core)->remove_reminder(Utf8(account), Utf8(conversationKey), Utf8(id));
@@ -1194,7 +1204,8 @@ QList<ReminderRow> CoreClient::takeReminders(quint64 request)
 {
     QList<ReminderRow> rows;
     for (const ffi::ReminderItem &item : (*d->core)->take_reminders(request))
-        rows.append({.id = toQt(item.id), .title = toQt(item.title), .start = item.start_ms, .repeat = item.repeat, .ours = item.ours});
+        rows.append({.id = toQt(item.id), .title = toQt(item.title), .start = item.start_ms, .repeat = item.repeat, .ours = item.ours,
+                     .yes = int(item.yes), .no = int(item.no), .answer = item.answer});
     return rows;
 }
 

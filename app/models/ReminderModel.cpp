@@ -67,7 +67,12 @@ void ReminderModel::show(const QList<ReminderRow> &reminders)
         coming.append(QVariantMap{{u"id"_s, reminder.id},
                                   {u"title"_s, reminder.title},
                                   {u"repeat"_s, reminder.repeat ? words(repeats.value(reminder.repeat)) : QString()},
-                                  {u"moment"_s, momentParts(reminder.start)}});
+                                  {u"moment"_s, momentParts(reminder.start)},
+                                  {u"start"_s, reminder.start},
+                                  {u"kind"_s, reminder.repeat},
+                                  {u"yes"_s, reminder.yes},
+                                  {u"no"_s, reminder.no},
+                                  {u"answer"_s, reminder.answer}});
     }
     if (coming == m_coming)
         return;
@@ -103,7 +108,7 @@ qint64 ReminderModel::soon()
     return (QDateTime::currentMSecsSinceEpoch() / hour + 1) * hour;
 }
 
-void ReminderModel::change(quint64 request)
+void ReminderModel::wait(quint64 request)
 {
     m_change = request;
     emit busyChanged();
@@ -112,11 +117,23 @@ void ReminderModel::change(quint64 request)
 void ReminderModel::create(const QString &title, qint64 time, Repeat repeat)
 {
     if (m_messages && !m_change && !title.trimmed().isEmpty())
-        change(m_messages->core()->createReminder(m_messages->account(), m_messages->conversationKey(), title.trimmed(), time, repeat));
+        wait(m_messages->core()->createReminder(m_messages->account(), m_messages->conversationKey(), title.trimmed(), time, repeat));
+}
+
+void ReminderModel::change(const QString &id, const QString &title, qint64 time, Repeat repeat)
+{
+    if (m_messages && !m_change && !title.trimmed().isEmpty())
+        wait(m_messages->core()->changeReminder(m_messages->account(), m_messages->conversationKey(), id, title.trimmed(), time, repeat));
+}
+
+void ReminderModel::answer(const QString &id, bool comes)
+{
+    if (m_messages && !m_change)
+        wait(m_messages->core()->answerReminder(m_messages->account(), m_messages->conversationKey(), id, comes));
 }
 
 void ReminderModel::remove(const QString &id)
 {
     if (m_messages && !m_change)
-        change(m_messages->core()->removeReminder(m_messages->account(), m_messages->conversationKey(), id));
+        wait(m_messages->core()->removeReminder(m_messages->account(), m_messages->conversationKey(), id));
 }

@@ -1029,6 +1029,13 @@ fn remind(user: &mut User, path: &str, body: &Value) -> Option<Value> {
             user.reminders.push(reminder.clone());
             json!({"error_code": 0, "data": reminder})
         }
+        "/api/board/oneone/update" => {
+            let new = data(&body["objectData"]);
+            let id = &new["reminderId"];
+            let old = user.reminders.iter_mut();
+            *old.into_iter().find(|entry| entry["reminderId"] == *id)? = new.clone();
+            json!({"error_code": 0, "data": new})
+        }
         "/api/board/oneone/remove" => {
             let kept = |entry: &Value| entry["reminderId"] != body["reminderId"];
             user.reminders.retain(kept);
@@ -1440,15 +1447,32 @@ impl Inner {
             self.push_poll(uid, &group, &content);
             return sent(answer);
         }
+        let asked: Value = body["objectData"]
+            .as_str()
+            .and_then(|text| serde_json::from_str(text).ok())
+            .unwrap_or_default();
         let group = body["group_id"]
             .as_str()
-            .or_else(|| body["grid"].as_str())?;
+            .or_else(|| body["grid"].as_str())
+            .or_else(|| asked["group_id"].as_str())?;
         let board = &mut user.groups.iter_mut().find(|one| one.id == group)?.board;
         let note = json!({"id": body["topicId"].as_str().map_or(number.to_string(), Into::into), "params": body["params"],
-            "creatorId": uid, "createTime": 1, "startTime": body["startTime"]});
+            "creatorId": uid, "createTime": 1, "startTime": body["startTime"], "repeat": body["repeat"]});
         let answer = match path {
             "/api/board/list" => json!({"count": board.len(), "items": board}),
-            "/api/board/listReminder" => json!([]),
+            "/api/board/listReminder" => board
+                .iter()
+                .filter(|item| item["data"]["startTime"].as_i64() > Some(0))
+                .cloned()
+                .collect(),
+            "/api/board/topic/updateEventResponse" => {
+                let one = board
+                    .iter_mut()
+                    .find(|item| item["data"]["id"] == body["eventId"])?;
+                let count = |kind: i64| i32::from(body["type"] == kind);
+                one["data"]["responseMem"] = json!({"acceptMember": count(1), "rejectMember": count(2), "myResp": body["type"]});
+                json!("")
+            }
             "/api/board/topic/createv2" => {
                 board.insert(0, json!({"boardType": 1, "data": note}));
                 note

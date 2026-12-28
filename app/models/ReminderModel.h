@@ -10,8 +10,8 @@ class ReminderModel : public QObject
     Q_OBJECT
     QML_ELEMENT
     Q_PROPERTY(MessageModel *messages READ messages WRITE setMessages NOTIFY messagesChanged REQUIRED)
-    // Those still to come, the next one first: `id`, `title`, `repeat` in words or empty, and `moment` as in a
-    // message.
+    // Those still to come, the next one first: `id`, `title`, `repeat` in words or empty, `moment` as in a
+    // message, `start` in ms, `kind` as below, and of a group `yes` and `no`, how many come, and `answer`, ours: 0 none, 1 yes, 2 no.
     Q_PROPERTY(QVariantList coming READ coming NOTIFY comingChanged)
     // A change is under way.
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
@@ -36,6 +36,9 @@ public:
     Q_INVOKABLE static qint64 soon();
 
     Q_INVOKABLE void create(const QString &title, qint64 time, Repeat repeat);
+    Q_INVOKABLE void change(const QString &id, const QString &title, qint64 time, Repeat repeat);
+    // Only in a group.
+    Q_INVOKABLE void answer(const QString &id, bool comes);
     Q_INVOKABLE void remove(const QString &id);
 
 signals:
@@ -48,7 +51,7 @@ signals:
 private:
     void load();
     void show(const QList<ReminderRow> &reminders);
-    void change(quint64 request);
+    void wait(quint64 request);
 
     QPointer<MessageModel> m_messages;
     QVariantList m_coming;

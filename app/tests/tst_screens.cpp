@@ -789,6 +789,17 @@ private slots:
         QTRY_COMPARE(world.text(u"nextReminder"_s), u"Họp dự án, phòng lớn"_s);
         QTRY_VERIFY(!world.find(u"reminderTitle"_s));
 
+        // It is changed.
+        QVERIFY(world.click(u"nextReminder"_s));
+        QVERIFY(world.click(u"changeReminder"_s));
+        QTRY_COMPARE(world.find(u"reminderTitle"_s)->property("text").toString(), u"Họp dự án, phòng lớn"_s);
+        QCOMPARE(world.find(u"reminderTime"_s)->property("text").toString(), u"09:00"_s);
+        world.find(u"reminderTitle"_s)->setProperty("text", u"Họp dự án, phòng nhỏ"_s);
+        world.picture(u"reminder-change"_s);
+        QVERIFY(world.click(u"createReminder"_s));
+        QTRY_COMPARE(world.text(u"nextReminder"_s), u"Họp dự án, phòng nhỏ"_s);
+        QTRY_VERIFY(!world.find(u"reminderTitle"_s));
+
         // Someone else makes an earlier one.
         world.core->tellFakeServer(u"remind"_s, u"%1:Gọi khách hàng"_s.arg(QDateTime::currentMSecsSinceEpoch() + 3600 * 1000));
         QTRY_COMPARE(world.text(u"nextReminder"_s), u"Gọi khách hàng"_s);
@@ -804,6 +815,21 @@ private slots:
         // Another conversation has none.
         world.messages.setConversationKey(u"d:1000003"_s);
         QTRY_VERIFY(!world.find(u"nextReminder"_s));
+
+        // In a group everybody says whether they come.
+        world.core->tellFakeServer(u"write in group"_s, u"Mai họp nhé"_s);
+        QTRY_COMPARE(world.conversations.rowCount(), 3);
+        world.messages.setConversationKey(u"g:9000001"_s);
+        QVERIFY(world.click(u"remind"_s));
+        QTRY_VERIFY(world.find(u"reminderTitle"_s));
+        world.insert(u"Họp lớp"_s);
+        QVERIFY(world.click(u"createReminder"_s));
+        QTRY_COMPARE(world.text(u"nextReminder"_s), u"Họp lớp"_s);
+        QTRY_VERIFY(!world.find(u"reminderTitle"_s));
+        QVERIFY(world.click(u"nextReminder"_s));
+        QVERIFY(world.click(u"reminderYes"_s));
+        QTRY_COMPARE(world.find(u"reminderYes"_s)->property("text").toString(), u"Tham gia · 1"_s);
+        world.picture(u"reminder-answers"_s);
         QCOMPARE(world.warnings, QStringList());
     }
 
