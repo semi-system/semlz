@@ -427,7 +427,9 @@ fn a_call_can_be_kept_in_files() {
     until(&world, CallStep::Ringing);
     world.engine().accept_call();
     until(&world, CallStep::Talking);
-    let base = folder.path().join("Cuộc gọi 1.2");
+    // Not every system has a folder for downloads from the beginning.
+    let folder = folder.path().join("downloads");
+    let base = folder.join("Cuộc gọi 1.2");
     world.engine().tape_call(Some(base));
     wait("it to go on", || state(&world).taping.seconds == Some(1));
     // Now there is something to see, which needs another kind of file.
@@ -448,16 +450,16 @@ fn a_call_can_be_kept_in_files() {
     assert!(bytes.len() > 20_000, "{}", bytes.len());
 
     // One that is still going on ends with the call.
-    world.engine().tape_call(Some(folder.path().join("b")));
+    world.engine().tape_call(Some(folder.join("b")));
     wait("it to go on", || state(&world).taping.seconds == Some(1));
     world.engine().hang_up_call();
     until(&world, CallStep::Over(CallEnd::HungUp));
     let last = state(&world).taping;
     assert_eq!(
         (last.file, last.failed),
-        (Some(folder.path().join("b.mp4")), false)
+        (Some(folder.join("b.mp4")), false)
     );
-    assert_eq!(std::fs::read_dir(folder.path()).unwrap().count(), 3);
+    assert_eq!(std::fs::read_dir(folder).unwrap().count(), 3);
 }
 
 #[test]
@@ -468,7 +470,9 @@ fn a_place_that_cannot_be_written_to_is_told() {
     until(&world, CallStep::Ringing);
     world.engine().accept_call();
     until(&world, CallStep::Talking);
-    let nowhere = world.folder.path().join("no folder").join("a");
+    let file = world.folder.path().join("a file");
+    std::fs::write(&file, "").unwrap();
+    let nowhere = file.join("a");
     world.engine().tape_call(Some(nowhere));
     wait("the reason", || state(&world).taping.failed);
     assert_eq!(state(&world).step, CallStep::Talking);
