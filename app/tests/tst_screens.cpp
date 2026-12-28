@@ -157,6 +157,17 @@ class ScreensTest : public QObject
         }
         void press(Qt::Key key, Qt::KeyboardModifiers modifiers = {}) { QTest::keyClick(&view, key, modifiers); }
 
+        // Scrolls the settings to it, and clicks.
+        bool clickSetting(const QString &name)
+        {
+            if (!QTest::qWaitFor([&] { return find(name) != nullptr; }))
+                return false;
+            QQuickItem *scroll = find(u"settingsScroll"_s), *content = scroll->property("contentItem").value<QQuickItem *>();
+            const qreal most = scroll->property("contentHeight").toReal() - scroll->height();
+            scroll->setProperty("contentY", std::clamp<qreal>(find(name)->mapToItem(content, {0, 0}).y() - 200, 0, std::max<qreal>(0, most)));
+            return click(name);
+        }
+
         // Signs in, receives a message from each of two people and opens the newer one.
         bool open()
         {
@@ -387,12 +398,24 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void settingsSayWhoseTheyAre()
+    {
+        World world;
+        QVERIFY(world.open());
+        QVERIFY(world.click(u"section-settings"_s));
+        for (const char *page : {"account", "looks", "privacy", "data"}) {
+            QVERIFY(world.click(u"page "_s + QLatin1String(page)));
+            QTest::qWait(150);
+            world.picture(u"settings-own-"_s + QLatin1String(page));
+        }
+        QCOMPARE(world.warnings, QStringList());
+    }
+
     void theChosenFolderIsShownAtOnce()
     {
         World world;
         QVERIFY(world.open());
         QVERIFY(world.click(u"section-settings"_s));
-        QVERIFY(world.click(u"page data"_s));
         const auto shows = [&](const QString &words) {
             QList<QQuickItem *> items{world.view.contentItem()};
             while (!items.isEmpty()) {
@@ -1058,10 +1081,10 @@ private slots:
             }
             return true;
         };
-        QVERIFY(twice(u"me"_s, u"addAccount"_s));
         QVERIFY(twice(u"chooseSticker"_s, u"tab-emoji"_s));
         QVERIFY(twice(u"chooseEmoji"_s, u"tab-emoji"_s));
         QVERIFY(world.click(u"section-settings"_s));
+        QVERIFY(world.click(u"page looks"_s));
         QVERIFY(twice(u"language"_s, u"menu language vi"_s));
         QVERIFY(world.click(u"page calls"_s));
         for (const QString &sort : {u"microphone"_s, u"loudspeaker"_s, u"camera"_s})
@@ -3511,30 +3534,29 @@ private slots:
         QVERIFY(world.open());
         const auto choice = [](const char *name) { return Preferences::instance().property(name); };
         QVERIFY(world.click(u"section-settings"_s));
+        QVERIFY(world.click(u"page looks"_s));
         QVERIFY(world.click(u"option 20"_s));
         QCOMPARE(choice("textSize").toInt(), 20);
         world.picture(u"settings-looks"_s);
-        QVERIFY(world.click(u"page privacy"_s));
+        QVERIFY(world.click(u"page account"_s));
         // Kept by the service, unlike the one below.
         QTRY_VERIFY(world.accounts.settingsKnown());
         const auto kept = [&](const QString &name) { return world.accounts.settings().value(name).toInt(); };
         QCOMPARE(kept(u"display_seen_status"_s), 1);
         world.core->tellFakeServer(u"refuse"_s, u"1"_s);
-        QVERIFY(world.click(u"setting display_seen_status"_s));
+        QVERIFY(world.clickSetting(u"setting display_seen_status"_s));
         QTRY_COMPARE(world.text(u"toast"_s), u"Không đổi được cài đặt. Hãy thử lại."_s);
         QVERIFY(world.find(u"setting display_seen_status"_s)->property("checked").toBool());
         world.core->tellFakeServer(u"refuse"_s, u""_s);
-        QVERIFY(world.click(u"setting display_seen_status"_s));
+        QVERIFY(world.clickSetting(u"setting display_seen_status"_s));
         QTRY_COMPARE(kept(u"display_seen_status"_s), 0);
         QVERIFY(!world.find(u"setting display_seen_status"_s)->property("checked").toBool());
         world.picture(u"settings-account"_s);
-        world.find(u"settingsScroll"_s)->setProperty("contentY", 240);
-        QVERIFY(world.click(u"setting accept_stranger_call"_s));
+        QVERIFY(world.clickSetting(u"setting accept_stranger_call"_s));
         QVERIFY(world.click(u"menu accept_stranger_call 4"_s));
         QTRY_COMPARE(kept(u"accept_stranger_call"_s), 4);
         QTRY_COMPARE(world.text(u"setting accept_stranger_call"_s), u"Bạn bè và người từng liên hệ"_s);
-        world.find(u"settingsScroll"_s)->setProperty("contentY", 0);
-        QVERIFY(world.click(u"tellSeen"_s));
+        QVERIFY(world.clickSetting(u"tellSeen"_s));
         QCOMPARE(choice("tellSeen").toBool(), false);
         QTRY_COMPARE(world.messages.property("tellSeen").toBool(), false);
         world.picture(u"settings-privacy"_s);
@@ -3547,26 +3569,24 @@ private slots:
         QCOMPARE(choice("microphone").toString(), u"test-2"_s);
         QCOMPARE(world.text(u"choose microphone"_s), u"Test 2"_s);
         QCOMPARE(choice("loudspeaker").toString(), QString());
-        QVERIFY(world.click(u"takeCalls"_s));
+        QVERIFY(world.clickSetting(u"takeCalls"_s));
         QCOMPARE(choice("takeCalls").toBool(), false);
         world.picture(u"settings-calls"_s);
         QVERIFY(world.click(u"page data"_s));
         QCOMPARE(choice("logDays").toInt(), 14);
-        world.find(u"settingsScroll"_s)->setProperty("contentY", 440);
-        QVERIFY(world.click(u"option 0"_s));
+        QVERIFY(world.clickSetting(u"option 0"_s));
         QCOMPARE(choice("pictureRoom").toInt(), 0);
-        QVERIFY(world.click(u"option 2048"_s));
+        QVERIFY(world.clickSetting(u"option 2048"_s));
         QCOMPARE(choice("pictureRoom").toInt(), 2048);
         QVERIFY(!choice("fetchAhead").toBool());
-        QVERIFY(world.click(u"fetchAhead"_s));
+        QVERIFY(world.clickSetting(u"fetchAhead"_s));
         QVERIFY(choice("fetchAhead").toBool());
         Preferences::instance().setProperty("fetchAhead", false);
-        world.find(u"settingsScroll"_s)->setProperty("contentY", 640);
-        QVERIFY(world.click(u"option 30"_s));
-        QVERIFY(world.click(u"option 50"_s));
+        QVERIFY(world.clickSetting(u"option 30"_s));
+        QVERIFY(world.clickSetting(u"option 50"_s));
         QCOMPARE(choice("logDays").toInt(), 30);
         QCOMPARE(choice("logSize").toInt(), 50);
-        for (const QString &page : {u"news"_s, u"messages"_s, u"data"_s, u"about"_s}) {
+        for (const QString &page : {u"account"_s, u"data"_s, u"about"_s}) {
             QVERIFY(world.click(u"page "_s + page));
             QTest::qWait(60);
             world.picture(u"settings-"_s + page);
@@ -4307,6 +4327,7 @@ private slots:
         QVERIFY(world.open());
         world.picture(u"chat-english"_s);
         QVERIFY(world.click(u"section-settings"_s));
+        QVERIFY(world.click(u"page looks"_s));
         QTRY_COMPARE(world.text(u"openLanguages"_s), u"Open the folder"_s);
         world.picture(u"settings-english"_s);
         QVERIFY(world.click(u"language"_s));

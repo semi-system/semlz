@@ -96,6 +96,7 @@ public:
     // Whether this is a conversation with one other person.
     Q_INVOKABLE static bool canCall(const QString &conversationKey, const QString &notesKey);
     // `shows` whether they are to see us.
+    QString account() const { return m_call.account; }
     Q_INVOKABLE void call(const QString &account, const QString &conversationKey, bool shows = false);
     Q_INVOKABLE void show(bool shows);
     // Counted as in `screens`.

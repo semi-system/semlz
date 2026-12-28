@@ -98,6 +98,10 @@ public:
     // Reads the choices from a file and keeps them there from now on. Without a call to it nothing
     // is saved.
     void keepIn(const QString &file);
+    // From now on, those that every account has for itself are those of this one. Empty is nobody's.
+    void useAccount(const QString &account);
+    // The same for one that is not shown.
+    QVariant choiceOf(const QString &account, const char *choice) const;
     Q_INVOKABLE void reset();
 
     // For "downloads" or "recordings": the chosen folder, or the usual one while that is not there.
@@ -131,7 +135,8 @@ signals:
 
 private:
     Preferences();
-    void save() const;
+    void save();
+    QString fileOf(const QString &account) const;
 
     QString m_language;
     QString m_theme = QStringLiteral("system");
@@ -172,4 +177,7 @@ private:
 
     QString m_file;
     QVariantMap m_defaults;
+    QString m_account;
+    // What an account has that has chosen nothing else.
+    QVariantMap m_forEveryone;
 };

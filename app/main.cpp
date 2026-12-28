@@ -180,6 +180,7 @@ int main(int argc, char *argv[])
     ConversationModel conversations(core.get());
     MessageModel messages(core.get());
     const auto showCurrent = [&] {
+        Preferences::instance().useAccount(accounts.current());
         contacts.setAccount(accounts.current());
         conversations.setAccount(accounts.current());
         messages.setAccount(accounts.current());
@@ -228,7 +229,7 @@ int main(int argc, char *argv[])
                     callEngine.reset();
             });
         }
-        call.setDiscreet(!appLock.known() || appLock.locked() || (call.incoming() && !choices.notifyContent()));
+        call.setDiscreet(!appLock.known() || appLock.locked() || (call.incoming() && !choices.choiceOf(call.account(), "notifyContent").toBool()));
         if (callEngine)
             return;
         callEngine = std::make_unique<QQmlApplicationEngine>();
@@ -321,10 +322,10 @@ int main(int argc, char *argv[])
                          [&](const QString &account, const QString &key, const QString &title, const QString &text, int others) {
                              newsAccount = account;
                              newsKey = key;
-                             if (!choices.notify())
+                             if (!choices.choiceOf(account, "notify").toBool())
                                  return;
                              const QString more = others > 0 ? u'\n' + words(u"news.more"_s, {{u"count"_s, others}}) : QString();
-                             if (choices.notifyContent() && appLock.known() && !appLock.locked())
+                             if (choices.choiceOf(account, "notifyContent").toBool() && appLock.known() && !appLock.locked())
                                  tray->notify(title.isEmpty() ? app.applicationDisplayName() : title, text + more);
                              else
                                  tray->notify(app.applicationDisplayName(), words(u"news.hidden"_s));

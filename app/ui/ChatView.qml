@@ -50,7 +50,7 @@ Rectangle {
             composer.attach(files);
     }
     // The one that was open last.
-    property string settingsPage: "looks"
+    property string settingsPage: "account"
     readonly property bool finding: !atPeople && (search.text.trim() !== "" || search.within !== "")
     function endSearch() {
         search.clear();
@@ -195,11 +195,9 @@ Rectangle {
         height: parent.height
         requests: view.finder.received.length + view.finder.invitations.length
         accounts: view.accounts
-        onNewAccountChosen: view.newAccountChosen()
-        onProfileChosen: ownProfile.active = true
-        onSignOutChosen: {
-            signOutQuestion.active = true;
-            signOutQuestion.item.open();
+        onAccountChosen: {
+            view.settingsPage = "account";
+            section = "settings";
         }
     }
 
@@ -377,6 +375,15 @@ Rectangle {
             historyFile: view.historyFile
             phoneBackup: view.phoneBackup
             call: view.call
+            face: rail.face
+            statusText: rail.statusText
+            ended: rail.ended
+            onNewAccountChosen: view.newAccountChosen()
+            onProfileChosen: ownProfile.active = true
+            onSignOutChosen: {
+                signOutQuestion.active = true;
+                signOutQuestion.item.open();
+            }
         }
     }
     Item {
