@@ -42,7 +42,7 @@ const LATE_MS: i64 = 5 * 60 * 1000;
 /// While something waits for its time. A computer that has slept may have missed it.
 const LOOK_AT_CLOCK: Duration = Duration::from_secs(20);
 /// To be raised whenever messages can be shown that an earlier version could not.
-const READER: u32 = 4;
+const READER: u32 = 5;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AccountStatus {
@@ -867,6 +867,11 @@ impl Account {
                     }
                     RealtimeEvent::Link(LinkState::Expired) => self.expire(),
                     RealtimeEvent::Stored(conversations) => changed.extend(conversations),
+                    RealtimeEvent::Pictures(addresses) => {
+                        if let Some(media) = self.media() {
+                            media.fetch_ahead(addresses);
+                        }
+                    }
                     RealtimeEvent::Reminders => {
                         self.changes.mark(Change::Reminders(self.id));
                     }

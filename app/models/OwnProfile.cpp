@@ -49,6 +49,11 @@ QString OwnProfile::phone() const
     return People::phoneText(m_me.phone);
 }
 
+QString OwnProfile::largeAvatar() const
+{
+    return m_messages && !m_me.largeAvatar.isEmpty() ? PictureProvider::source(m_messages->account(), m_me.largeAvatar) : avatar();
+}
+
 QString OwnProfile::avatar() const
 {
     return m_messages ? PictureProvider::source(m_messages->account(), m_me.avatar) : QString();

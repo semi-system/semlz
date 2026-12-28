@@ -102,12 +102,12 @@ impl Phone<'_> {
         &self,
         about: &Value,
         key: ArchiveKey,
+        file: Vec<u8>,
         from_ms: i64,
         tell: &mut impl FnMut(TransferStep),
         keep: &UnboundedSender<Vec<IncomingMessage>>,
     ) -> Result<(), ErrorCode> {
         let text = |name: &str| about[name].as_str().unwrap_or_default().to_owned();
-        let file = self.fetch(&text("url")).await?;
         log::info!("the archive of the phone has {} bytes", file.len());
         let sum = Some(text("checksum_code")).filter(|sum| !sum.is_empty());
         let sum = sum.unwrap_or_else(|| text("checksum"));

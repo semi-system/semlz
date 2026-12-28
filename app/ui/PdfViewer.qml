@@ -74,7 +74,7 @@ Popup {
             clip: true
             model: document.count
             cacheBuffer: Math.max(0, height)
-            ScrollBar.vertical: ScrollBar {}
+            ScrollBar.vertical: SmoothBar {}
 
             delegate: Item {
                 id: leaf

@@ -160,7 +160,7 @@ pub async fn tell_seen(
         MessageKind::Voice => "chat.voice",
         MessageKind::Video => "chat.video.msg",
         MessageKind::Gif => "chat.gif",
-        MessageKind::Link | MessageKind::Contact => "chat.recommended",
+        MessageKind::Link | MessageKind::Contact | MessageKind::Call => "chat.recommended",
         MessageKind::Location => "chat.location.new",
         MessageKind::Notice | MessageKind::Reminder => "chat.ecard",
         MessageKind::BankCard | MessageKind::Drawn => "chat.webcontent",

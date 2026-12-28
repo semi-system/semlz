@@ -121,6 +121,12 @@ void SharedModel::saveFile(qint64 localId)
         m_messages->saveFileOf(*row);
 }
 
+QVariantMap SharedModel::readable(qint64 localId) const
+{
+    const auto row = std::ranges::find(m_rows, localId, &MessageRow::localId);
+    return row != m_rows.end() ? MessageModel::readableOf(*row) : QVariantMap();
+}
+
 QVariantList SharedModel::allPictures() const
 {
     QVariantList pictures;

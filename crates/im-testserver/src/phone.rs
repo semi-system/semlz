@@ -20,12 +20,16 @@ pub enum PhoneSays {
     Android,
     /// The same, and nobody wants to.
     AndroidNo,
+    /// Says nothing until it is woken, while the service still offers a file that is long gone.
+    Asleep,
 }
 
 pub(crate) struct Phone {
     says: PhoneSays,
     /// Conversation, sender, time and text.
     written: Vec<(String, String, i64, String)>,
+    /// What it was asked while it slept.
+    missed: Option<Value>,
 }
 
 #[derive(Default)]
@@ -77,10 +81,21 @@ impl Phone {
         Self {
             says,
             written: written.collect(),
+            missed: None,
         }
     }
 
-    pub(crate) fn answer(&self, request: &Value) -> Answer {
+    /// Somebody wakes it.
+    pub(crate) fn wake(&mut self) -> Answer {
+        let missed = self.missed.take();
+        let Some(request) = missed.filter(|_| self.says == PhoneSays::Asleep) else {
+            return Answer::default();
+        };
+        self.says = PhoneSays::Yes;
+        self.answer(&request)
+    }
+
+    pub(crate) fn answer(&mut self, request: &Value) -> Answer {
         let sync = &request["syncId"];
         let status = |status: i64| ("transfer_status", json!({"syncId": sync, "status": status}));
         let mut answer = Answer {
@@ -89,6 +104,10 @@ impl Phone {
         };
         match self.says {
             PhoneSays::Android | PhoneSays::AndroidNo => return Answer::default(),
+            PhoneSays::Asleep => {
+                self.missed = Some(request.clone());
+                return Answer::default();
+            }
             PhoneSays::Asking => return answer,
             PhoneSays::No => answer.controls.push(status(6)),
             PhoneSays::Busy => answer.controls.push(status(8)),
@@ -113,6 +132,11 @@ impl Phone {
             PhoneSays::Android => {}
             PhoneSays::AndroidNo => {
                 answer.controls.push(confirm(0));
+                return answer;
+            }
+            PhoneSays::Asleep => {
+                let about = json!({"url": "$files/long-gone", "file_name": "backup.db.crypt", "encrypted_key": ""});
+                answer.controls.push(("syncmsg_info", about));
                 return answer;
             }
             _ => return answer,

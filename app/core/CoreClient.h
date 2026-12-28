@@ -38,7 +38,7 @@ struct LoginStatus
 };
 
 // The same order as in the engine's MessageKind.
-enum class MessageKind { Text, Unsupported, Photo, Sticker, File, Voice, Video, Gif, Link, Notice, Contact, Location, Reminder, BankCard, Drawn, Poll };
+enum class MessageKind { Text, Unsupported, Photo, Sticker, File, Voice, Video, Gif, Link, Notice, Contact, Location, Reminder, BankCard, Drawn, Poll, Call };
 
 struct ConversationRow
 {
@@ -129,6 +129,7 @@ struct Person
     QString name;
     QString ownName;
     QString avatar;
+    QString largeAvatar; // or empty
     QString about;
     QString birthday;
     enum Gender { Unknown, Male, Female } gender = Unknown;
@@ -571,6 +572,8 @@ public:
     void showScreenInCall(int index, const QRect &place);
     // How much room the pictures of each account may take.
     void limitPictures(int megabytes);
+    // Whether pictures are fetched as soon as they arrive.
+    void fetchAhead(bool ahead);
     // Whether calls to us ring here, or only on the phone.
     void takeCalls(bool taken);
     // What is plugged in. Collect the answer with the same request number.

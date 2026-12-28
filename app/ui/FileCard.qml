@@ -8,6 +8,8 @@ Item {
     // Someone's picture instead of the drawing, for `title`.
     property bool person
     property string face
+    // A small picture instead of the drawing, for a page.
+    property string picture
     property string title
     property string detail
     property real room
@@ -30,13 +32,21 @@ Item {
         width: 44
         height: 44
         radius: 9
-        color: Theme.accent
+        color: small.status === Image.Ready ? "transparent" : Theme.accent
 
         Icon {
-            visible: card.progress < 0
+            visible: card.progress < 0 && small.status !== Image.Ready
             anchors.centerIn: parent
             name: card.icon
             color: Theme.accentText
+        }
+        Image {
+            id: small
+            readonly property int side: Math.round(width * Screen.devicePixelRatio)
+            anchors.fill: parent
+            source: card.picture ? card.picture + "?fill&radius=" + Math.round(9 * Screen.devicePixelRatio) : ""
+            sourceSize: Qt.size(side, side)
+            visible: status === Image.Ready
         }
         Loader {
             active: card.progress >= 0

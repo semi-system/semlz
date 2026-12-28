@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.28)
 include(branding.cmake)
-project(${APP_ID} VERSION 0.1.0 LANGUAGES C CXX)
+project(${APP_ID} VERSION 26.12.28 LANGUAGES C CXX)
 
 option(TEST_HOOKS "Let tests trigger failures inside the engine" OFF)
 option(SANITIZE "Build the C++ side with AddressSanitizer and UBSan" OFF)
@@ -191,8 +191,8 @@ target_compile_definitions(app_models PRIVATE APP_ID="${APP_ID}")
 
 set_source_files_properties(app/ui/Theme.qml app/ui/Words.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set(qml_files)
-foreach(file ActionButton Avatar Badge BankCard BlockedList CallPanel CallWindow Letters LicenceText LinkCard ChatView ChoosingBar Composer ContactList CutTools CutView ConversationList ConversationMenu FileCard FilePasswordDialog FilmViewer FormatBar GifPage DetailsPanel HiddenDoor HiddenPinDialog HistoryCard HistoryFileCard Icon LabelsDialog LanguageButton LaterDialog LaterStrip ListTabs LockScreen OwnProfileDialog PasscodeDialog NoteDialog PersonCard PhoneBackupCard PollCard PollDialog IconButton Login Main MentionList MenuList
-             MessageList MessageMenu MovingSticker Notice PdfViewer PictureGrid PictureViewer PinStrip PopupMenu Question QuickDialog QuickList Rail RecipientDialog ReactionPill ReminderCard ReminderDialog ReminderStrip RequestList Root ScreenCutter SearchResults SeenList Segmented SendDialog SendingRing SettingRow SettingsView Skeleton StatusBanner SureButton StickerPanel TextInputField
+foreach(file ActionButton Avatar Badge BankCard BlockedList CallCard CallPanel CallWindow Letters LicenceText LinkCard ChatView ChoosingBar Composer ContactList CutTools CutView ConversationList ConversationMenu FileCard FilePasswordDialog FilmViewer FormatBar GifPage Glide DetailsPanel HiddenDoor HiddenPinDialog HistoryCard HistoryFileCard Icon LabelsDialog LanguageButton LaterDialog LaterStrip ListTabs LockScreen OwnProfileDialog PasscodeDialog NoteDialog PersonCard PhoneBackupCard PollCard PollDialog IconButton Login Main MentionList MenuList
+             MessageList MessageMenu MovingSticker Notice PdfViewer PictureGrid PictureViewer PinStrip PopupMenu Question QuickDialog QuickList Rail RecipientDialog ReactionPill ReminderCard ReminderDialog ReminderStrip RequestList RowBar Root ScreenCutter SearchResults SeenList Segmented SendDialog SendingRing SettingRow SettingsView Skeleton SmoothBar StatusBanner SureButton StickerPanel TextInputField
              RecordingBar OverlayButton Theme TickBox Toast ToggleSwitch UpdateCard VoiceCard Words)
   set_source_files_properties(app/ui/${file}.qml PROPERTIES QT_RESOURCE_ALIAS ${file}.qml)
   list(APPEND qml_files app/ui/${file}.qml)
@@ -204,6 +204,7 @@ qt_add_qml_module(app_models URI App NO_PLUGIN OUTPUT_DIRECTORY "${CMAKE_BINARY_
   QML_FILES ${qml_files})
 # What Cisco wants people to be able to read.
 qt_add_resources(app_models terms PREFIX /terms BASE crates/im-codec/openh264 FILES crates/im-codec/openh264/BINARY_LICENSE.txt)
+qt_add_resources(app_models icon PREFIX /icon BASE packaging FILES packaging/icon.png)
 qt_add_resources(app_models credits PREFIX /credits BASE app/credits FILES app/credits/credits.json)
 qt_add_resources(app_models languages PREFIX /languages BASE app/languages
   FILES app/languages/en.json app/languages/vi.json)

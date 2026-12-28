@@ -7,6 +7,8 @@ Window {
 
     required property CallController call
     property string theme
+    // The part of the display that somebody is looking at which nothing covers. Without it, this display.
+    property rect room
 
     // With a picture of the other side it is larger, in the form of the picture, and can be made any size.
     readonly property size sight: call.sight
@@ -42,8 +44,10 @@ Window {
     minimumHeight: 380
     maximumHeight: 380
     Component.onCompleted: {
-        x = Screen.virtualX + Screen.desktopAvailableWidth - width - 24;
-        y = Screen.virtualY + Screen.desktopAvailableHeight - height - 48;
+        // `desktopAvailableWidth` would be that of all displays together.
+        const place = room.width > 0 ? room : Qt.rect(Screen.virtualX, Screen.virtualY, Screen.width, Screen.height - 48);
+        x = place.x + place.width - width - 24;
+        y = place.y + place.height - height - 24;
         if (sight.width > 0)
             fit();
     }

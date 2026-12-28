@@ -45,7 +45,8 @@ pub(crate) fn read(entry: &Value) -> Content {
             ..Content::default()
         })
     } else {
-        rich(kind, &unfold(body))
+        let who = entry["dName"].as_str().unwrap_or_default();
+        rich(kind, &unfold(body), who)
     };
     Content {
         quote,
@@ -72,6 +73,32 @@ fn unsupported(why: &str) -> Content {
 fn bank_card(content: &Value, params: &Value) -> Option<String> {
     let page = &params["pcItem"]["data_url"];
     (content["action"] == "zinstant.bankcard").then(|| address(page))?
+}
+
+/// See [`MessageKind::Call`].
+fn call_words(content: &Value, params: &Value) -> Option<String> {
+    let action = content["action"].as_str()?.strip_prefix("recommened.")?;
+    if !matches!(action, "misscall" | "calltime" | "calling" | "receivecall") {
+        return None;
+    }
+    let by_us = &params["isCaller"];
+    let by_us = by_us.as_bool().or_else(|| Some(number(by_us)? != 0));
+    let by_us = by_us.unwrap_or(action == "calling");
+    let end = match (action == "misscall", number(&params["reason"])) {
+        (false, _) => "took",
+        (_, Some(3)) => "declined",
+        _ if !by_us => "missed",
+        (_, Some(1)) => "busy",
+        (_, Some(4 | 5)) => "cancelled",
+        _ => "unanswered",
+    };
+    let way = if by_us { "out" } else { "in" };
+    let what = if number(&params["calltype"]) == Some(1) {
+        "video"
+    } else {
+        "audio"
+    };
+    Some(format!("{way} {what} {end}"))
 }
 
 /// What is to be done and when, in ms.
@@ -105,7 +132,29 @@ pub(crate) fn unfold(value: &Value) -> Value {
     }
 }
 
-fn rich(kind: &str, content: &Value) -> Option<Content> {
+/// The service leaves places open in what it writes: `%1$s` stands for the first of `values`, and so on.
+fn filled(words: &str, values: &[&str]) -> String {
+    let mut whole = String::new();
+    let mut rest = words;
+    while let Some(at) = rest.find('%') {
+        let (before, after) = rest.split_at(at);
+        whole += before;
+        let digits = after[1..].bytes().take_while(u8::is_ascii_digit).count();
+        let place = after[1..=digits].parse::<usize>().ok();
+        let open = place.filter(|place| *place > 0 && after[1 + digits..].starts_with("$s"));
+        rest = if let Some(place) = open {
+            whole += values.get(place - 1).copied().unwrap_or_default().trim();
+            &after[digits + 3..]
+        } else {
+            whole.push('%');
+            &after[1..]
+        };
+    }
+    whole += rest;
+    whole.trim().to_owned()
+}
+
+fn rich(kind: &str, content: &Value, who: &str) -> Option<Content> {
     let params = unfold(&content["params"]);
     let text = |name: &str| content[name].as_str().unwrap_or_default().trim().to_owned();
     let size = |name: &str| small(&params[name]);
@@ -189,9 +238,16 @@ fn rich(kind: &str, content: &Value) -> Option<Content> {
             attachment.url = url;
             (MessageKind::Contact, attachment.name.clone())
         }
+        "chat.recommended" if call_words(content, &params).is_some() => {
+            attachment = Attachment {
+                duration_ms: size("duration").saturating_mul(1000),
+                ..Attachment::default()
+            };
+            (MessageKind::Call, call_words(content, &params)?)
+        }
         "chat.link" | "chat.recommended" => {
             let action = content["action"].as_str().unwrap_or_default();
-            // The same type also carries contact cards and notices about calls.
+            // The same type also carries contact cards and more.
             if !matches!(action, "" | "recommened.link") {
                 return None;
             }
@@ -228,21 +284,25 @@ fn rich(kind: &str, content: &Value) -> Option<Content> {
         }
         "group.poll" => {
             let words = &params["msg"];
-            return notice(
-                words["vi"]
-                    .as_str()
-                    .or_else(|| words["en"].as_str())?
-                    .trim(),
-            );
+            let words = words["vi"].as_str().or_else(|| words["en"].as_str())?;
+            let question = params["question"].as_str().unwrap_or_default();
+            return notice(&filled(words, &[who, question]));
         }
         "chat.webcontent" if bank_card(content, &params).is_some() => {
             attachment.url = bank_card(content, &params)?;
             (MessageKind::BankCard, String::new())
         }
         "chat.webcontent" => {
-            let words = &params["customMsg"]["msg"];
+            let written = &params["customMsg"];
+            let words = &written["msg"];
             let what = words["vi"].as_str().or_else(|| words["en"].as_str())?;
-            return notice(what.trim()).map(|content| Content {
+            let mut marked = ["highLightsV2", "highLights"].iter();
+            let marked = marked.find_map(|name| written[*name].as_array());
+            let marked = marked.into_iter().flatten();
+            let values: Vec<_> = marked
+                .map(|one| one["dpn"].as_str().unwrap_or_default())
+                .collect();
+            return notice(&filled(what, &values)).map(|content| Content {
                 kind: MessageKind::Drawn,
                 ..content
             });

@@ -99,6 +99,17 @@ pub async fn names_of(
     names
 }
 
+/// The address of someone's picture as large as there is, or empty. It is extra as well.
+pub async fn large_avatar(http: &HttpClient, session: &AuthorizedSession, id: &str) -> String {
+    let body = json!({"fid": id, "imei": session.identity.device_id});
+    let path = "/api/social/profile/avatar";
+    let answer = http.call(session, Service::Profile, Method::Get, path, Some(&body));
+    let data = answer.await.unwrap_or_default();
+    let address = ["full_avatar", "bk_full_avatar"].iter();
+    let mut address = address.filter_map(|name| crate::text(&data[*name]));
+    address.next().unwrap_or_default()
+}
+
 /// The ids of groups that someone is in as well. They are extra, so failing to get them does no harm.
 pub async fn groups_with(http: &HttpClient, session: &AuthorizedSession, id: &str) -> Vec<String> {
     let body = json!({
@@ -245,6 +256,7 @@ pub(crate) fn read_person(value: &Value) -> Option<Person> {
         },
         own_name,
         avatar: crate::text(&value["avatar"]).unwrap_or_default(),
+        large_avatar: String::new(),
         about: crate::text(&value["status"]).unwrap_or_default(),
         birthday: crate::text(&value["sdob"]).unwrap_or_default(),
         gender: match value["gender"].as_i64() {

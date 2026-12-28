@@ -2,9 +2,10 @@
 
 mod common;
 
-use common::{World, wait};
+use common::{ANH, World, wait, with};
 use im_engine::{Change, Frame};
 use im_model::{AccountId, ErrorCode};
+use serde_json::json;
 
 const ME: &str = "1000001";
 const FRAME: Frame = Frame {
@@ -204,4 +205,44 @@ fn what_is_written_in_a_picture_is_read() {
     let request = engine.load_words(&account, &nothing);
     world.answer(request).unwrap();
     assert_eq!(engine.take_words(request), Some(vec![]));
+}
+
+#[test]
+fn pictures_are_fetched_before_anybody_looks_if_that_is_wanted() {
+    let world = World::new();
+    let account = world.sign_in(ME);
+    let engine = world.engine();
+    let send = |name: &str| {
+        let small = world.server.put_file(&format!("small-{name}"), PNG.into());
+        let large = world.server.put_file(name, PNG.into());
+        let params = json!({"hd": large, "width": 2, "height": 1}).to_string();
+        let content = json!({"href": small, "thumb": small, "params": params});
+        world.server.push_other(ME, ANH, "chat.photo", content);
+        large
+    };
+    let reads = |name: &str| {
+        (
+            world.server.file_reads(name),
+            world.server.file_reads(&format!("small-{name}")),
+        )
+    };
+    send("one.png");
+    wait("the first", || world.info(account).unread == 1);
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    assert_eq!(reads("one.png"), (0, 0), "nobody has asked for that");
+
+    engine.fetch_ahead(true);
+    let large = send("two.png");
+    wait("both sizes", || reads("two.png") == (1, 1));
+    // It is here, whatever becomes of the message.
+    let row = |_: ()| engine.message_window(&account, &with(ANH)).len();
+    assert_eq!(row(()), 0, "nobody has looked");
+    assert_eq!(load(&world, account, &large), Ok((2, 1)));
+    assert_eq!(reads("two.png"), (1, 1));
+
+    engine.fetch_ahead(false);
+    send("three.png");
+    wait("the third", || world.info(account).unread == 3);
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    assert_eq!(reads("three.png"), (0, 0));
 }

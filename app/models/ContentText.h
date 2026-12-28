@@ -13,5 +13,8 @@ QString fileDetail(const QString &name, quint64 size);
 QString sizeText(quint64 bytes);
 // "0:12", "1:05:00"
 QString durationText(quint32 ms);
+// Of the three words of a call: see MessageKind::Call in crates/im-model.
+QString callTitle(const QString &call);
+QString callDetail(const QString &call, quint32 ms);
 // The picture for one of the server's codes.
 QString reactionEmoji(const QString &icon);

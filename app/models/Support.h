@@ -10,6 +10,7 @@ class Support : public QObject
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
+    Q_PROPERTY(QString website READ website CONSTANT)
 
 public:
     // The log of this run. Without one, there is nothing to open.
@@ -18,6 +19,8 @@ public:
     // The form for a new report, in which the version and the system are filled in.
     static QUrl reportPage(const QString &version, const QString &system);
 
+    static QString website();
+    Q_INVOKABLE void openWebsite() const;
     Q_INVOKABLE void report() const;
     Q_INVOKABLE void openLog() const;
     Q_INVOKABLE void openPrivacy() const;

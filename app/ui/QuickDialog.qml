@@ -54,7 +54,7 @@ Question {
             spacing: 2
             model: dialog.quick.all
             boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: ScrollBar {}
+            ScrollBar.vertical: SmoothBar {}
 
             delegate: Rectangle {
                 id: entry

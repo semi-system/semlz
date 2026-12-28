@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::fs::File;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 
 use im_media::{Frame, MediaCache, Picture, decode, free_path};
@@ -29,6 +29,10 @@ pub(crate) struct Gates {
     fetching: Semaphore,
     decoding: Semaphore,
     room: Arc<AtomicU64>,
+    /// Whether pictures are fetched as soon as they arrive.
+    ahead: AtomicBool,
+    /// So that those wait which nobody looks at.
+    in_advance: Semaphore,
 }
 
 impl Default for Gates {
@@ -37,6 +41,8 @@ impl Default for Gates {
             fetching: Semaphore::new(4),
             decoding: Semaphore::new(2),
             room: Arc::new(AtomicU64::new(CACHE_LIMIT)),
+            ahead: AtomicBool::new(false),
+            in_advance: Semaphore::new(2),
         }
     }
 }
@@ -45,6 +51,10 @@ impl Gates {
     /// Tells whether that is less than before. Then accounts that are open need [`Media::trim`].
     pub(crate) fn limit(&self, bytes: u64) -> bool {
         self.room.swap(bytes, Relaxed) > bytes
+    }
+
+    pub(crate) fn fetch_ahead(&self, ahead: bool) {
+        self.ahead.store(ahead, Relaxed);
     }
 }
 
@@ -88,6 +98,21 @@ impl Media {
     ) -> Result<(), ErrorCode> {
         let kept = spawn_blocking(move || self.cache.put(&address, &bytes)).await;
         kept.ok().and_then(Result::ok).ok_or(ErrorCode::Internal)
+    }
+
+    /// Fetches these for later, if that is wanted. Who sent them may recall them before anybody looks.
+    pub(crate) fn fetch_ahead(self: &Arc<Self>, addresses: Vec<String>) {
+        if !self.gates.ahead.load(Relaxed) {
+            return;
+        }
+        let media = self.clone();
+        tokio::spawn(async move {
+            for address in addresses {
+                let _turn = media.gates.in_advance.acquire().await;
+                // Whoever looks at it later finds out what is wrong.
+                let _ = media.clone().bytes(address).await;
+            }
+        });
     }
 
     /// What is at the address, from this machine if it was fetched before.

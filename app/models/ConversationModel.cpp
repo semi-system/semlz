@@ -319,7 +319,7 @@ QVariant ConversationModel::data(const QModelIndex &index, int role) const
     case UnreadRole:
         return row->unread;
     case AvatarRole:
-        return PictureProvider::source(m_account, row->avatar);
+        return PictureProvider::face(m_account, row->title, row->avatar);
     case PinnedRole:
         return row->pinned;
     case MutedRole:
@@ -389,5 +389,5 @@ bool ConversationModel::isMuted(const QString &key) const
 QString ConversationModel::avatarOf(const QString &key) const
 {
     const auto row = std::ranges::find(m_all, key, &ConversationRow::key);
-    return row == m_all.end() ? QString() : PictureProvider::source(m_account, row->avatar);
+    return row == m_all.end() ? QString() : PictureProvider::face(m_account, row->title, row->avatar);
 }

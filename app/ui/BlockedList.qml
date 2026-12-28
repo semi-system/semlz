@@ -10,7 +10,7 @@ ListView {
 
     clip: true
     boundsBehavior: Flickable.StopAtBounds
-    ScrollBar.vertical: ScrollBar {}
+    ScrollBar.vertical: SmoothBar {}
     model: people.blocked
     Component.onCompleted: people.loadBlocked()
 

@@ -35,6 +35,9 @@ pub enum MessageKind {
     /// A question to a group: `size` is the number of the poll, whose answers are asked for when it is
     /// shown.
     Poll,
+    /// A call that is over. The text is made of three words: `in` or `out`, `audio` or `video`, and how it ended: `took`,
+    /// `missed`, `busy`, `unanswered`, `declined` or `cancelled`. `duration_ms` is how long it took.
+    Call,
 }
 
 /// The text of an unsupported message that only its two devices can read.

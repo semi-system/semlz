@@ -5,7 +5,7 @@ A messenger for Windows, Linux and macOS that works with Zalo accounts. The core
 **Unofficial.** Semlz is not affiliated with or endorsed by VNG or Zalo. It talks to a service that does not publish its protocol: it may stop working at any
 time, and accounts that use it may be restricted. Try it with a spare account first.
 
-The project is under development, and nothing has been released yet.
+The project is under development. Versions are on the [page with the releases](https://github.com/semi-system/semlz/releases).
 
 ## What works
 
@@ -23,7 +23,7 @@ The project is under development, and nothing has been released yet.
 - Friends and groups: finding, asking, approving, roles, blocking, invitations, settings and links; polls and notes
 - Older messages from the phone, after someone agrees there; the history in one file that opens with a password; messages back to the phone
 - Search that ignores accents; labels, two boxes, pinned and silenced conversations; messages pinned for everyone
-- Calls with one person, with sound and video; showing the screen in them (not on Wayland); keeping a call in a file
+- Calls with one person, with sound and video, which stand in the conversation afterwards; showing the screen in them (not on Wayland); keeping a call in a file
 - Staying in the system tray; light and dark
 
 Not yet: calls in groups. End-to-end encrypted conversations are there for texts and answers between two people, but switched off, because they have not been tried

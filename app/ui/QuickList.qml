@@ -30,7 +30,7 @@ Rectangle {
         clip: true
         model: list.found
         boundsBehavior: Flickable.StopAtBounds
-        ScrollBar.vertical: ScrollBar {}
+        ScrollBar.vertical: SmoothBar {}
 
         delegate: Rectangle {
             id: row

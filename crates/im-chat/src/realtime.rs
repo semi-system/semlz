@@ -5,8 +5,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use im_model::{ConversationId, ErrorCode};
-use im_store::{Cursor, Store, StoreError};
+use im_model::{ConversationId, ErrorCode, MessageKind};
+use im_store::{Cursor, IncomingMessage, Store, StoreError};
 use im_transport::{
     AuthorizedSession, Backoff, Frame, HttpClient, NetError, Socket, SocketEvent, shape,
 };
@@ -66,6 +66,8 @@ pub enum RealtimeEvent {
     Link(LinkState),
     /// These conversations changed in the store.
     Stored(Vec<ConversationId>),
+    /// Pictures that others have just sent: where they are, small and large.
+    Pictures(Vec<String>),
     FileReady(ReadyFile),
     /// Someone is writing: where, and who.
     Typing(Vec<(ConversationId, String)>),
@@ -250,6 +252,18 @@ struct Link {
     /// Queues whose first reading was cut short, so that history still follows.
     unfinished: HashSet<(u16, u8)>,
     requests: u64,
+}
+
+/// Where the pictures are that others have just sent.
+fn pictures(messages: &[IncomingMessage]) -> Vec<String> {
+    let fresh = messages
+        .iter()
+        .filter(|message| message.live && !message.outgoing && message.kind == MessageKind::Photo);
+    let places = fresh
+        .filter_map(|message| message.attachment.as_ref())
+        .flat_map(|file| [&file.thumb, &file.url]);
+    let places = places.filter(|place| place.starts_with("http"));
+    places.cloned().collect()
 }
 
 enum End {
@@ -479,6 +493,7 @@ impl Link {
             secrets.open_all(&mut messages).await;
         }
         let reactions = parse_reactions(data, &self.session.remote_uid);
+        let pictures = pictures(&messages);
 
         // Only answers to our own requests move a cursor. An empty queue is remembered as well.
         let known = self.cursors.contains_key(&queue);
@@ -513,6 +528,9 @@ impl Link {
             }
             if !changed.is_empty() {
                 let _ = self.events.send(RealtimeEvent::Stored(changed)).await;
+            }
+            if !pictures.is_empty() {
+                let _ = self.events.send(RealtimeEvent::Pictures(pictures)).await;
             }
         }
         if let (Some(pull), Some(last_id)) = (pull, moved) {

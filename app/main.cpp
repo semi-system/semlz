@@ -28,6 +28,7 @@
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QCursor>
 #include <QScreen>
 #include <QStandardPaths>
 #include <QTimer>
@@ -189,6 +190,7 @@ int main(int argc, char *argv[])
         core->chooseDevice(DeviceRow::Camera, choices.camera());
         core->allowOpenH264(choices.openH264());
         core->limitPictures(choices.pictureRoom());
+        core->fetchAhead(choices.fetchAhead());
         core->limitLog(choices.logDays(), choices.logSize());
     };
     QObject::connect(&choices, &Preferences::changed, &app, tellCore);
@@ -206,7 +208,10 @@ int main(int argc, char *argv[])
             return;
         callEngine = std::make_unique<QQmlApplicationEngine>();
         callEngine->addImageProvider(u"media"_s, new PictureProvider(core.get()));
-        callEngine->setInitialProperties({{u"call"_s, QVariant::fromValue(&call)}, {u"theme"_s, parser.value(theme)}});
+        // Where somebody is looking: at our window, or else where they point.
+        const QScreen *seen = window() ? window()->screen() : app.screenAt(QCursor::pos());
+        const QRect room = (seen ? seen : app.primaryScreen())->availableGeometry();
+        callEngine->setInitialProperties({{u"call"_s, QVariant::fromValue(&call)}, {u"theme"_s, parser.value(theme)}, {u"room"_s, QRectF(room)}});
         callEngine->loadFromModule("App", "CallWindow");
     };
     QObject::connect(&call, &CallController::changed, &app, showCall);

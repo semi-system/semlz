@@ -81,6 +81,7 @@ mod ffi {
         name: String,
         own_name: String,
         avatar: String,
+        large_avatar: String,
         about: String,
         birthday: String,
         gender: Gender,
@@ -468,6 +469,7 @@ mod ffi {
         BankCard,
         Drawn,
         Poll,
+        Call,
     }
 
     /// Fields that do not apply are empty or 0.
@@ -941,6 +943,8 @@ mod ffi {
         fn show_screen_in_call(self: &Core, index: i32, x: i32, y: i32, width: i32, height: i32);
         /// How much room the pictures of each account may take.
         fn limit_pictures(self: &Core, megabytes: u32);
+        /// Whether pictures are fetched as soon as they arrive.
+        fn fetch_ahead(self: &Core, ahead: bool);
         /// Whether calls to us ring here, or only on the phone.
         fn take_calls(self: &Core, are_taken: bool);
         /// What is plugged in.
@@ -2072,6 +2076,10 @@ impl Core {
 
     fn limit_pictures(&self, megabytes: u32) {
         guard(|| self.engine.limit_pictures(megabytes));
+    }
+
+    fn fetch_ahead(&self, ahead: bool) {
+        guard(|| self.engine.fetch_ahead(ahead));
     }
 
     fn take_calls(&self, are_taken: bool) {

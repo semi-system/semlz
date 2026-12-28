@@ -15,6 +15,7 @@ Popup {
     property bool showsGroups
     signal writeChosen(string key)
     signal shareChosen(string id)
+    signal pictureChosen(string source)
 
     objectName: "personCard"
     parent: Overlay.overlay
@@ -65,7 +66,7 @@ Popup {
         contentHeight: all.height
         clip: true
         boundsBehavior: Flickable.StopAtBounds
-        ScrollBar.vertical: ScrollBar {}
+        ScrollBar.vertical: SmoothBar {}
 
         Column {
             id: all
@@ -141,11 +142,14 @@ Popup {
                     color: Theme.field
                 }
                 Image {
+                    objectName: "personCover"
                     readonly property real sharp: Screen.devicePixelRatio
                     width: parent.width
                     height: 130
                     source: card.person.cover ? card.person.cover + "?fill&radius=" + Math.round(16 * sharp) : ""
                     sourceSize: Qt.size(Math.round(width * sharp), Math.round(height * sharp))
+                    HoverHandler { enabled: !!card.person.cover; cursorShape: Qt.PointingHandCursor }
+                    TapHandler { enabled: !!card.person.cover; onTapped: card.pictureChosen(card.person.cover) }
                 }
                 Rectangle {
                     x: 16
@@ -154,12 +158,17 @@ Popup {
                     height: 92
                     radius: 46
                     color: Theme.card
+                    // The cover lies under it, and is not meant.
+                    MouseArea { anchors.fill: parent }
                     Avatar {
+                        objectName: "personPicture"
                         anchors.centerIn: parent
                         width: 84
                         height: 84
                         name: card.person.name ?? ""
                         source: card.person.avatar ?? ""
+                        HoverHandler { enabled: !!card.person.largeAvatar; cursorShape: Qt.PointingHandCursor }
+                        TapHandler { enabled: !!card.person.largeAvatar; onTapped: card.pictureChosen(card.person.largeAvatar) }
                     }
                 }
                 Row {

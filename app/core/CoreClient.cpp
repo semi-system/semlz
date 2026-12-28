@@ -79,6 +79,8 @@ MessageKind toQt(ffi::MessageKind kind)
         return MessageKind::Drawn;
     case ffi::MessageKind::Poll:
         return MessageKind::Poll;
+    case ffi::MessageKind::Call:
+        return MessageKind::Call;
     }
     Q_UNREACHABLE_RETURN(MessageKind::Unsupported);
 }
@@ -719,7 +721,7 @@ void CoreClient::stopVoice()
 static Person personFrom(const ffi::PersonItem &item)
 {
     Person person{.id = toQt(item.id), .name = toQt(item.name), .ownName = toQt(item.own_name), .avatar = toQt(item.avatar),
-                  .about = toQt(item.about), .birthday = toQt(item.birthday), .gender = Person::Gender(quint8(item.gender)),
+                  .largeAvatar = toQt(item.large_avatar), .about = toQt(item.about), .birthday = toQt(item.birthday), .gender = Person::Gender(quint8(item.gender)),
                   .cover = toQt(item.cover), .phone = toQt(item.phone), .groups = {}, .isFriend = item.is_friend,
                   .isBlocked = item.is_blocked, .words = toQt(item.words), .received = item.received};
     for (const rust::String &group : item.groups)
@@ -1361,6 +1363,11 @@ void CoreClient::showScreenInCall(int index, const QRect &place)
 void CoreClient::limitPictures(int megabytes)
 {
     (*d->core)->limit_pictures(quint32(qMax(1, megabytes)));
+}
+
+void CoreClient::fetchAhead(bool ahead)
+{
+    (*d->core)->fetch_ahead(ahead);
 }
 
 void CoreClient::takeCalls(bool taken)

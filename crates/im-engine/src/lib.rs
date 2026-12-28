@@ -1031,6 +1031,14 @@ impl Engine {
         }
     }
 
+    /// Whether pictures of others are fetched as soon as they arrive, also those that nobody looks at. They are kept like
+    /// all others, and can be seen here even if they are recalled.
+    pub fn fetch_ahead(&self, ahead: bool) {
+        if let Some(live) = self.live() {
+            live.fetch_ahead(ahead);
+        }
+    }
+
     /// Whether calls to us ring here. Otherwise the phone rings alone, and nobody is told that we are here.
     pub fn take_calls(&self, are_taken: bool) {
         if let Some(live) = self.live() {

@@ -26,6 +26,7 @@
 #include <QQuickView>
 #include <QPainter>
 #include <QSignalSpy>
+#include <QStyleHints>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
@@ -587,6 +588,25 @@ private slots:
         QTRY_COMPARE(world.text(u"personName"_s), u"Lê Phượng"_s);
         QVERIFY(world.click(u"personWrite"_s));
         QTRY_COMPARE(world.messages.conversationKey(), u"d:1000003"_s);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void callsStandInTheConversation()
+    {
+        World world;
+        QVERIFY(world.open());
+        const auto send = [&](const QString &action, const QString &params) {
+            world.core->tellFakeServer(u"send other"_s, u"chat.recommended:{\"action\":\"recommened."_s + action + u"\",\"params\":"_s + params + u'}');
+        };
+        send(u"calltime"_s, u"{\"isCaller\":0,\"calltype\":1,\"duration\":75}"_s);
+        QTRY_COMPARE(world.text(u"callTitle"_s), u"Cuộc gọi video"_s);
+        QCOMPARE(world.text(u"callDetail"_s), u"Gọi đến · 1:15"_s);
+        send(u"misscall"_s, u"{\"isCaller\":0,\"calltype\":0,\"duration\":0,\"reason\":2}"_s);
+        QTRY_COMPARE(world.messages.index(0).data(MessageModel::NameRole).toString(), u"Cuộc gọi nhỡ"_s);
+        QVERIFY(world.messages.index(0).data(MessageModel::DetailRole).toString().isEmpty());
+        QTest::qWait(60);
+        world.picture(u"calls-in-conversation"_s);
+        QVERIFY(world.find(u"callBack"_s));
         QCOMPARE(world.warnings, QStringList());
     }
 
@@ -1194,7 +1214,9 @@ private slots:
         QVERIFY(world.open());
         QQmlApplicationEngine engine;
         engine.addImageProvider(u"media"_s, new PictureProvider(world.core.get()));
-        engine.setInitialProperties({{u"call"_s, QVariant::fromValue(&world.call)}});
+        // A second display, as it lies beside the first one.
+        const QRectF room(1920, 0, 1920, 1040);
+        engine.setInitialProperties({{u"call"_s, QVariant::fromValue(&world.call)}, {u"room"_s, room}});
         QStringList warnings;
         connect(&engine, &QQmlEngine::warnings, &engine, [&](const QList<QQmlError> &errors) {
             for (const QQmlError &error : errors)
@@ -1214,6 +1236,8 @@ private slots:
         QVERIFY(in(u"callUnseen"_s)->isVisible() && !in(u"callPicture"_s)->isVisible());
         QTRY_COMPARE(window->size(), QSize(320, 380));
         const QPoint corner(window->x() + window->width(), window->y() + window->height());
+        QCOMPARE(corner, QPoint(3840 - 24, 1040 - 24));
+        QVERIFY(room.contains(QRectF(window->geometry())));
         QVERIFY(QTest::qWaitForWindowExposed(window));
         QTRY_COMPARE(in(u"callStatus"_s)->mapToScene({in(u"callStatus"_s)->width() / 2, 0}).x(), 160.0);
         picture(u"call-video-incoming"_s);
@@ -1557,6 +1581,17 @@ private slots:
         QTRY_VERIFY(world.find(u"letters"_s) && world.find(u"letters"_s)->property("enabled").toBool());
         world.picture(u"picture-automatic"_s);
         Preferences::instance().setProperty("readPictures", false);
+        world.press(Qt::Key_Escape);
+        QTRY_VERIFY(!world.find(u"viewed"_s));
+
+        // The same from what the conversation shares.
+        QVERIFY(world.click(u"showDetails"_s));
+        const QString shared = u"sharedPicture "_s + QString::number(world.messages.index(0).data(MessageModel::LocalIdRole).toLongLong());
+        QTRY_VERIFY(world.find(shared));
+        QVERIFY(world.click(shared));
+        QTRY_VERIFY(world.find(u"readPicture"_s));
+        QVERIFY(world.click(u"readPicture"_s));
+        QTRY_VERIFY(world.find(u"letters"_s) && world.find(u"letters"_s)->property("enabled").toBool());
         world.press(Qt::Key_Escape);
         QTRY_VERIFY(!world.find(u"viewed"_s));
         QCOMPARE(world.warnings, QStringList());
@@ -1992,7 +2027,8 @@ private slots:
         QSignalSpy ready(&updater, &Updater::ready);
         QVERIFY(world.open());
         QVERIFY(world.click(u"section-settings"_s));
-        QVERIFY(world.click(u"page about"_s));
+        QVERIFY(world.click(u"versionBelow"_s));
+        QTRY_VERIFY(world.text(u"version"_s).startsWith(u"Phiên bản "_s));
         // Only looked at, because pressing them opens the browser.
         for (const QString &button : {u"openLog"_s, u"report"_s, u"openPrivacy"_s})
             QVERIFY(world.find(button));
@@ -2157,6 +2193,120 @@ private slots:
         world.picture(u"faces"_s);
         const QImage window = world.view.grabWindow();
         QCOMPARE(window.pixelColor((QPointF(64 + 18 + 22, 64 + 34 + 34) * window.devicePixelRatio()).toPoint()), QColor(200, 120, 60));
+        // Both pictures of a person can be looked at.
+        QVERIFY(world.click(u"headerFace"_s));
+        QTRY_VERIFY(world.find(u"personPicture"_s) && !world.text(u"personName"_s).isEmpty());
+        QTRY_VERIFY(!world.find(u"personPicture"_s)->property("source").toString().isEmpty());
+        for (const QString &name : {u"personPicture"_s, u"personCover"_s}) {
+            QVERIFY(world.click(name));
+            QTRY_VERIFY(world.find(u"viewed"_s));
+            QTRY_COMPARE(world.find(u"viewed"_s)->property("status").toInt(), 1);
+            QTest::qWait(200);
+            world.picture(u"look-at-"_s + name);
+            QVERIFY(world.click(u"savePicture"_s));
+            QTRY_VERIFY(!world.text(u"toast"_s).isEmpty());
+            world.press(Qt::Key_Escape);
+            QTRY_VERIFY(!world.find(u"viewed"_s));
+            QVERIFY2(world.find(u"personName"_s), "only the picture is closed");
+        }
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void theBarPullsMessagesEvenly()
+    {
+        World world;
+        QVERIFY(world.open());
+        for (int n = 0; n < 300; ++n)
+            world.core->tellFakeServer(u"write"_s, u"%1 "_s.arg(n) + u"chữ dài ngắn khác nhau "_s.repeated(1 + (n * 7) % 23));
+        QQuickItem *list = world.find(u"messageList"_s);
+        const auto text = [&](int row) { return world.messages.index(row).data(MessageModel::BodyRole).toString(); };
+        QTRY_VERIFY_WITH_TIMEOUT(text(0).startsWith(u"299 "), 20000);
+        QTRY_COMPARE(list->property("toNewest").toReal(), 0.0);
+        // The number of the message in the middle of the view.
+        const auto middle = [&] {
+            int row = -1;
+            QMetaObject::invokeMethod(list, "indexAt", Q_RETURN_ARG(int, row), Q_ARG(qreal, 1), Q_ARG(qreal, list->property("contentY").toReal() + list->height() / 2));
+            return row < 0 ? -1 : text(row).section(u' ', 0, 0).toInt();
+        };
+        const auto *bar = world.find(u"messageBar"_s);
+        QVERIFY(bar);
+        const auto handle = [&] { return bar->mapToScene({bar->width() / 2, (bar->property("position").toReal() + bar->property("size").toReal() / 2) * bar->height()}).toPoint(); };
+        const QPoint begin = handle();
+        QTest::mousePress(&world.view, Qt::LeftButton, {}, begin);
+        int before = middle();
+        QVERIFY(before > 280);
+        for (int n = 1; n <= 40; ++n) {
+            QTest::mouseMove(&world.view, begin - QPoint(0, n * 5));
+            QTest::qWait(10);
+            const int now = middle();
+            QVERIFY2(now >= 0 && now <= before && before - now < 12, qPrintable(u"%1 after %2"_s.arg(now).arg(before)));
+            before = now;
+        }
+        QVERIFY(before < 265);
+        QTest::mouseRelease(&world.view, Qt::LeftButton, {}, begin - QPoint(0, 200));
+        QTest::qWait(50);
+        QVERIFY2((handle() - begin + QPoint(0, 200)).manhattanLength() < 12, "it stays where it was let go");
+        // Down to the end again.
+        const QPoint held = handle();
+        QTest::mousePress(&world.view, Qt::LeftButton, {}, held);
+        QTest::mouseMove(&world.view, begin + QPoint(0, 30));
+        QTest::qWait(20);
+        QTest::mouseMove(&world.view, begin + QPoint(0, 60));
+        QTest::mouseRelease(&world.view, Qt::LeftButton, {}, begin + QPoint(0, 60));
+        QTRY_VERIFY(list->property("toNewest").toReal() < 1);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void theWheelGlides()
+    {
+        World world;
+        QVERIFY(world.open());
+        for (int n = 0; n < 100; ++n)
+            world.core->tellFakeServer(u"write"_s, u"%1 "_s.arg(n) + u"chữ dài ngắn khác nhau "_s.repeated(1 + (n * 7) % 23));
+        QTRY_VERIFY_WITH_TIMEOUT(world.messages.index(0).data(MessageModel::BodyRole).toString().startsWith(u"99 "), 20000);
+        QQuickItem *list = world.find(u"messageList"_s);
+        QTRY_COMPARE(list->property("toNewest").toReal(), 0.0);
+        const QPoint at = list->mapToScene({200, 300}).toPoint();
+        const auto turn = [&](int notch) {
+            QWheelEvent wheel(at, world.view.mapToGlobal(at), {}, {0, notch}, Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+            QCoreApplication::sendEvent(&world.view, &wheel);
+        };
+        const auto away = [&] { return list->property("toNewest").toReal(); };
+        // How far what is seen has moved. The height of everything is no measure, for it is guessed again and again.
+        QQuickItem *seen = nullptr;
+        qreal place = 0;
+        const auto look = [&] {
+            QMetaObject::invokeMethod(list, "itemAt", Q_RETURN_ARG(QQuickItem *, seen), Q_ARG(qreal, 1), Q_ARG(qreal, list->property("contentY").toReal() + 150));
+            place = seen ? seen->mapToItem(list, QPointF(0, seen->height())).y() : -1;
+        };
+        const auto moved = [&] {
+            const qreal way = seen ? seen->mapToItem(list, QPointF(0, seen->height())).y() - place : -1;
+            look();
+            return way;
+        };
+        qreal whole = 0;
+        look();
+        for (int n = 0; n < 6; ++n) {
+            turn(120);
+            for (int wait = 0; wait < 3; ++wait) {
+                QTest::qWait(25);
+                const qreal way = moved();
+                QVERIFY2(way > 1 && way < 150, qPrintable(u"%1 after notch %2"_s.arg(way).arg(n)));
+                whole += way;
+            }
+        }
+        for (int wait = 0; wait < 60; ++wait) {
+            QTest::qWait(16);
+            whole += moved();
+        }
+        const qreal expected = 6 * 36 * QGuiApplication::styleHints()->wheelScrollLines();
+        QVERIFY2(qAbs(whole - expected) < 4, qPrintable(u"%1 instead of %2"_s.arg(whole).arg(expected)));
+        // Back to the end, and not beyond it.
+        for (int n = 0; n < 9; ++n)
+            turn(-120);
+        QTRY_VERIFY(away() < 1);
+        QTest::qWait(100);
+        QVERIFY(away() > -1);
         QCOMPARE(world.warnings, QStringList());
     }
 
@@ -2283,7 +2433,7 @@ private slots:
         QVERIFY(world.click(u"menu accept_stranger_call 4"_s));
         QTRY_COMPARE(kept(u"accept_stranger_call"_s), 4);
         QTRY_COMPARE(world.text(u"setting accept_stranger_call"_s), u"Bạn bè và người từng liên hệ"_s);
-        world.find(u"settingsScroll"_s)->setProperty("contentY", 700);
+        world.find(u"settingsScroll"_s)->setProperty("contentY", 0);
         QVERIFY(world.click(u"tellSeen"_s));
         QCOMPARE(choice("tellSeen").toBool(), false);
         QTRY_COMPARE(world.messages.property("tellSeen").toBool(), false);
@@ -2305,6 +2455,11 @@ private slots:
         world.find(u"settingsScroll"_s)->setProperty("contentY", 440);
         QVERIFY(world.click(u"option 2048"_s));
         QCOMPARE(choice("pictureRoom").toInt(), 2048);
+        QVERIFY(!choice("fetchAhead").toBool());
+        QVERIFY(world.click(u"fetchAhead"_s));
+        QVERIFY(choice("fetchAhead").toBool());
+        Preferences::instance().setProperty("fetchAhead", false);
+        world.find(u"settingsScroll"_s)->setProperty("contentY", 640);
         QVERIFY(world.click(u"option 30"_s));
         QVERIFY(world.click(u"option 50"_s));
         QCOMPARE(choice("logDays").toInt(), 30);
@@ -2701,6 +2856,16 @@ private slots:
         Preferences::instance().setProperty("downloads", QString());
         world.press(Qt::Key_Escape);
         QTRY_VERIFY(!world.find(u"pdfPages"_s));
+
+        // The same from what the conversation shares.
+        QVERIFY(world.click(u"showDetails"_s));
+        const QString shared = u"shared "_s + QString::number(world.messages.index(0).data(MessageModel::LocalIdRole).toLongLong());
+        QTRY_VERIFY(world.find(shared));
+        QVERIFY(world.click(shared));
+        QTRY_VERIFY(world.find(u"pdfPages"_s));
+        QTRY_COMPARE(world.find(u"pdfPages"_s)->property("count").toInt(), 3);
+        world.press(Qt::Key_Escape);
+        QTRY_VERIFY(!world.find(u"pdfPages"_s));
         QCOMPARE(world.warnings, QStringList());
     }
 
@@ -2790,13 +2955,14 @@ private slots:
         tap(1);
         QTRY_COMPARE(world.text(u"chosenCount"_s), u"Đã chọn 2 tin"_s);
         QVERIFY(world.find(u"sure recallAll"_s)->isEnabled());
-        // What somebody else wrote cannot be taken back.
+        // What somebody else wrote cannot be taken back. The others can.
         tap(3);
         QTRY_COMPARE(world.text(u"chosenCount"_s), u"Đã chọn 3 tin"_s);
-        QTRY_VERIFY(!world.find(u"sure recallAll"_s)->isEnabled());
+        QVERIFY(world.click(u"sure recallAll"_s));
+        QTRY_COMPARE(world.text(u"yes recallAll"_s), u"Thu hồi 2 tin"_s);
         world.picture(u"choosing"_s);
         tap(3);
-        QTRY_VERIFY(world.find(u"sure recallAll"_s)->isEnabled());
+        QTRY_COMPARE(world.text(u"chosenCount"_s), u"Đã chọn 2 tin"_s);
         QVERIFY(world.click(u"copyAll"_s));
         QTRY_VERIFY(!world.find(u"choosingBar"_s));
         QCOMPARE(QGuiApplication::clipboard()->text(), u"hai\nba"_s);
@@ -2810,9 +2976,24 @@ private slots:
         QTRY_VERIFY(world.messages.index(0).data(MessageModel::RecalledRole).toBool() && world.messages.index(1).data(MessageModel::RecalledRole).toBool());
         QVERIFY(!world.messages.index(2).data(MessageModel::RecalledRole).toBool());
 
+        // The menu of a single message has no place here: it would act on that one alone.
+        world.clickOn(row(2), Qt::RightButton);
+        QVERIFY(world.click(u"menu several"_s));
+        QTRY_COMPARE(world.text(u"chosenCount"_s), u"Đã chọn 1 tin"_s);
+        world.clickOn(row(0), Qt::RightButton);
+        QTRY_COMPARE(world.text(u"chosenCount"_s), u"Đã chọn 2 tin"_s);
+        QVERIFY(!world.find(u"menu recall"_s) && !world.find(u"menu several"_s));
+        // One of them is recalled already. That keeps nobody from recalling the other.
+        QVERIFY(world.click(u"sure recallAll"_s));
+        QTRY_COMPARE(world.text(u"yes recallAll"_s), u"Thu hồi 1 tin"_s);
+        QVERIFY(world.click(u"yes recallAll"_s));
+        QTRY_VERIFY(world.messages.index(2).data(MessageModel::RecalledRole).toBool());
+        QTRY_VERIFY(!world.find(u"choosingBar"_s));
+
         world.clickOn(row(2), Qt::RightButton);
         QVERIFY(world.click(u"menu several"_s));
         tap(0);
+        QTRY_VERIFY(!world.find(u"sure recallAll"_s)->isEnabled());
         QVERIFY(world.click(u"hideAll"_s));
         QVERIFY(world.click(u"confirmHide"_s));
         QTRY_COMPARE(world.messages.rowCount(), before + 1);
@@ -2895,7 +3076,6 @@ private slots:
             QVERIFY(world.open());
             QVERIFY(world.click(u"section-settings"_s));
             QVERIFY(world.click(u"page privacy"_s));
-            world.find(u"settingsScroll"_s)->setProperty("contentY", 500);
             QVERIFY(world.click(u"setPasscode"_s));
             QTRY_COMPARE(world.view.focusObject(), world.find(u"newPasscode"_s));
             world.insert(u"123"_s);

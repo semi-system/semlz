@@ -20,6 +20,8 @@ class OwnProfile : public QObject
     Q_PROPERTY(QString phone READ phone NOTIFY changed)
     // For an Avatar.
     Q_PROPERTY(QString avatar READ avatar NOTIFY changed)
+    // The same one, for looking at it.
+    Q_PROPERTY(QString largeAvatar READ largeAvatar NOTIFY changed)
 
 public:
     enum Gender { Unknown, Male, Female };
@@ -37,6 +39,7 @@ public:
     QString about() const { return m_me.about; }
     QString phone() const;
     QString avatar() const;
+    QString largeAvatar() const;
 
     // Whether there is such a day, written like 01/02/1990, and it is over.
     Q_INVOKABLE static bool isBirthday(const QString &text);

@@ -41,6 +41,8 @@ public:
     bool loading() const { return m_request != 0 || m_later.isActive(); }
 
     Q_INVOKABLE void saveFile(qint64 localId);
+    // As in MessageModel.
+    Q_INVOKABLE QVariantMap readable(qint64 localId) const;
     // For a viewer, the oldest first: `localId` and `source` of the pictures without the films.
     Q_INVOKABLE QVariantList allPictures() const;
 

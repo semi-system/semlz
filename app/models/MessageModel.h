@@ -45,7 +45,7 @@ public:
                 QuoteNameRole, QuoteTextRole, PicturesRole, ReactionsRole, ProgressRole, OnServerRole, AnswerableRole, ForwardableRole,
                 ReachedRole, StyledRole, SeenByRole, TranslatedRole, TranslatableRole };
     // The same order as MessageKind.
-    enum Kind { Text, Unsupported, Photo, Sticker, File, Voice, Video, Gif, Link, Notice, Contact, Location, Reminder, BankCard, Drawn, Poll };
+    enum Kind { Text, Unsupported, Photo, Sticker, File, Voice, Video, Gif, Link, Notice, Contact, Location, Reminder, BankCard, Drawn, Poll, Call };
     Q_ENUM(Kind)
     enum Action { Reacting, Recalling, Hiding, Saving, SendingFiles, Forwarding, SendingContact, Finding, Encrypting, Translating };
     Q_ENUM(Action)
@@ -84,6 +84,8 @@ public:
     Q_INVOKABLE void retry(qint64 localId);
     // Adds our reaction with this icon, or takes back all of ours if it is one of them.
     Q_INVOKABLE void react(qint64 localId, const QString &icon);
+    // Those of these messages that we can take back as they are now.
+    Q_INVOKABLE QVariantList recallable(const QVariantList &localIds) const;
     // These four take one or several messages, whatever their order.
     Q_INVOKABLE void recall(const QVariantList &localIds);
     Q_INVOKABLE void hide(const QVariantList &localIds);
@@ -99,11 +101,14 @@ public:
     Q_INVOKABLE QVariantList allPictures() const;
     // `url` and `name` of a file that can be looked at here, or nothing.
     Q_INVOKABLE QVariantMap readable(qint64 localId) const;
+    static QVariantMap readableOf(const MessageRow &message);
     // Saves the picture or file of a message where downloads go.
     Q_INVOKABLE void copyWords(const QString &words);
     // Has `BankCardRole` filled.
     Q_INVOKABLE void loadBankCard(const QString &url);
     Q_INVOKABLE void saveFile(qint64 localId);
+    // One that is in no message, by its source.
+    Q_INVOKABLE void savePicture(const QString &source);
     // The same for a message that may not be loaded.
     void saveFileOf(const MessageRow &message);
     // With whatever the system uses for it. Programs are only shown in their folder.
@@ -147,6 +152,8 @@ public:
 
     // -1 if the message is not here.
     Q_INVOKABLE int rowOf(qint64 localId) const;
+    // 0 if there is no such row.
+    Q_INVOKABLE qint64 idAt(int row) const;
 
     // Takes rows oldest first, as the engine delivers them.
     void setRows(const QList<MessageRow> &oldestFirst);
