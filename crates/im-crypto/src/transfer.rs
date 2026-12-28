@@ -333,10 +333,38 @@ fn challenge(commitment: &Key, point: &EdwardsPoint, message: &[u8]) -> Scalar {
     Scalar::from_bytes_mod_order_wide(&hash.finalize().into())
 }
 
+/// The other way round: fields of a record, at their places.
+pub mod records {
+    pub fn varint(mut number: u64) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        while number >= 0x80 {
+            bytes.push(number as u8 | 0x80);
+            number >>= 7;
+        }
+        bytes.push(number as u8);
+        bytes
+    }
+
+    pub fn number(place: u64, value: u64) -> Vec<u8> {
+        [varint(place << 3), varint(value)].concat()
+    }
+
+    pub fn bytes(place: u64, value: &[u8]) -> Vec<u8> {
+        [
+            varint(place << 3 | 2),
+            varint(value.len() as u64),
+            value.to_vec(),
+        ]
+        .concat()
+    }
+}
+
 /// The side of the phone, for tests.
 #[cfg(feature = "test-support")]
 pub mod phone {
     use super::*;
+
+    pub use super::records::{bytes, number, varint};
 
     fn seal(key: &Key, msg: &[u8], aad: &[u8]) -> Vec<u8> {
         let nonce = [9; NONCE];
@@ -359,29 +387,6 @@ pub mod phone {
         signature[32..].copy_from_slice(&answer.to_bytes());
         signature[63] |= sign;
         signature
-    }
-
-    pub fn varint(mut number: u64) -> Vec<u8> {
-        let mut bytes = Vec::new();
-        while number >= 0x80 {
-            bytes.push(number as u8 | 0x80);
-            number >>= 7;
-        }
-        bytes.push(number as u8);
-        bytes
-    }
-
-    pub fn number(place: u64, value: u64) -> Vec<u8> {
-        [varint(place << 3), varint(value)].concat()
-    }
-
-    pub fn bytes(place: u64, value: &[u8]) -> Vec<u8> {
-        [
-            varint(place << 3 | 2),
-            varint(value.len() as u64),
-            value.to_vec(),
-        ]
-        .concat()
     }
 
     /// With its length before it, as in a file.

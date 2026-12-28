@@ -64,13 +64,15 @@ pub enum Service {
     Call,
     /// The ids behind the numbers that phones with Android use.
     Numbers,
+    /// What the phone is to restore.
+    Backup,
     /// The settings of the account, which are kept where one signs in.
     Account,
 }
 
 impl Service {
     /// Those in the service's list of addresses, which is all but `Account`.
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 17] = [
         Self::Profile,
         Self::Conversation,
         Self::Chat,
@@ -87,6 +89,7 @@ impl Service {
         Self::Quick,
         Self::Call,
         Self::Numbers,
+        Self::Backup,
     ];
 
     /// How the service calls it in its list of addresses.
@@ -108,6 +111,7 @@ impl Service {
             Self::Quick => "quick_message",
             Self::Call => "voice_call",
             Self::Numbers => "zwid",
+            Self::Backup => "backuppcmobile",
             Self::Account => "auth",
         }
     }

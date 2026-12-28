@@ -117,10 +117,11 @@ impl HttpClient {
         )
     }
 
-    /// Sends a piece of a file as a form with one field.
+    /// Sends a piece of a file in a form, after a field of words if there is one.
     pub(crate) async fn post_piece(
         &self,
         url: Url,
+        words: Option<(&str, &str)>,
         field: &str,
         file_name: &str,
         piece: Bytes,
@@ -136,8 +137,14 @@ impl HttpClient {
             .replace('"', "%22")
             .replace('\r', "%0D")
             .replace('\n', "%0A");
+        let words = words.map(|(name, value)| {
+            format!(
+                "--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n"
+            )
+        });
+        let words = words.unwrap_or_default();
         let head = format!(
-            "--{boundary}\r\nContent-Disposition: form-data; name=\"{field}\"; filename=\"{file_name}\"\r\n\
+            "{words}--{boundary}\r\nContent-Disposition: form-data; name=\"{field}\"; filename=\"{file_name}\"\r\n\
              Content-Type: application/octet-stream\r\n\r\n"
         );
         let tail = format!("\r\n--{boundary}--\r\n");
