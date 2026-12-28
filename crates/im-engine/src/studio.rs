@@ -1,13 +1,13 @@
-//! Our own picture in a call: from the camera to H.264, on a thread of its own.
+//! What we show in a call, ourselves or a screen: from the camera to H.264, on a thread of its own.
 
 use std::path::Path;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use im_codec::{
-    Camera, CodedPicture, DeviceKind, NoCamera, OpenH264, Output, Pace, PictureCoder,
+    Camera, CodedPicture, DeviceKind, NoCamera, OpenH264, Output, Pace, PictureCoder, View,
     chosen_device, is_chosen,
 };
 use tokio::sync::mpsc::{Receiver, Sender, channel, error::TrySendError};
@@ -18,6 +18,8 @@ use crate::sight::Window;
 const PICTURES_PER_SECOND: u32 = 24;
 const BITS: std::ops::RangeInclusive<u32> = 120_000..=900_000;
 const FIRST_BITS: u32 = 500_000;
+/// Small letters take more, and there are fewer pictures.
+const MOST_BITS_OF_SCREEN: u32 = 1_800_000;
 /// Between two looks at the camera.
 const LOOK_EVERY: Duration = Duration::from_millis(5);
 /// A camera that says nothing for so long is gone.
@@ -29,12 +31,15 @@ const WAITING: usize = 8;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NotShown {
     NoCamera,
+    /// The system does not let us look at it.
+    NoScreen,
     /// OpenH264 cannot be fetched, or there is none for this computer.
     NoCoder,
 }
 
 #[derive(Default)]
 struct Wishes {
+    view: Mutex<View>,
     ends: AtomicBool,
     whole: AtomicBool,
     bits: AtomicU32,
@@ -50,11 +55,14 @@ pub(crate) struct Studio {
 
 impl Studio {
     /// Takes a moment, and may make the system ask the person.
-    pub(crate) fn open(output: Output, library: &Path) -> Result<Self, NotShown> {
+    pub(crate) fn open(output: Output, library: &Path, view: View) -> Result<Self, NotShown> {
         let library = OpenH264::load(library).map_err(|_| NotShown::NoCoder)?;
         let choice = chosen_device(DeviceKind::Camera);
-        let camera = Camera::open_wanted(output).map_err(|NoCamera| NotShown::NoCamera)?;
-        let wishes = Arc::new(Wishes::default());
+        let camera = Camera::open_view(output, view).map_err(|NoCamera| nothing(view))?;
+        let wishes = Arc::new(Wishes {
+            view: Mutex::new(view),
+            ..Wishes::default()
+        });
         wishes.bits.store(FIRST_BITS, Ordering::Relaxed);
         let window = Window::default();
         let (sender, made) = channel(WAITING);
@@ -63,7 +71,7 @@ impl Studio {
             move || {
                 film(
                     output,
-                    (camera, choice),
+                    (camera, view, choice),
                     &library,
                     &wishes,
                     &window,
@@ -86,6 +94,12 @@ impl Studio {
         self.window.clone()
     }
 
+    /// Shows something else from now on. If that is not possible it ends, instead of going on with what nobody wants
+    /// to be seen any more.
+    pub(crate) fn turn_to(&self, view: View) {
+        *lock(&self.wishes.view) = view;
+    }
+
     /// The next one with its time, or `None` once the camera is gone.
     pub(crate) async fn next(&mut self) -> Option<(CodedPicture, u32)> {
         self.made.recv().await
@@ -104,7 +118,11 @@ impl Studio {
             6..=25 => bits,
             _ => bits - bits / 5,
         };
-        let bits = bits.clamp(*BITS.start(), *BITS.end());
+        let most = match *lock(&self.wishes.view) {
+            View::Camera => *BITS.end(),
+            View::Screen(_) => MOST_BITS_OF_SCREEN,
+        };
+        let bits = bits.clamp(*BITS.start(), most);
         self.wishes.bits.store(bits, Ordering::Relaxed);
     }
 }
@@ -115,10 +133,22 @@ impl Drop for Studio {
     }
 }
 
-/// The camera comes with what was chosen when it was opened.
+/// Why there is nothing to see.
+pub(crate) fn nothing(view: View) -> NotShown {
+    match view {
+        View::Camera => NotShown::NoCamera,
+        View::Screen(_) => NotShown::NoScreen,
+    }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The camera comes with what it shows, and with what was chosen when it was opened.
 fn film(
     output: Output,
-    (mut camera, mut choice): (Camera, String),
+    (mut camera, mut view, mut choice): (Camera, View, String),
     library: &OpenH264,
     wishes: &Wishes,
     window: &Window,
@@ -129,12 +159,19 @@ fn film(
     let mut last = Instant::now();
     let mut due = begun;
     while !wishes.ends.load(Ordering::Relaxed) {
-        if !is_chosen(DeviceKind::Camera, &choice) {
+        let wanted = *lock(&wishes.view);
+        let is_other = wanted != view;
+        if is_other || view == View::Camera && !is_chosen(DeviceKind::Camera, &choice) {
             choice = chosen_device(DeviceKind::Camera);
-            // If it cannot be used, or is the same one, we stay with what we have.
-            if let Ok(other) = Camera::open_wanted(output) {
-                camera = other;
-                last = Instant::now();
+            match Camera::open_view(output, wanted) {
+                Ok(other) => {
+                    camera = other;
+                    view = wanted;
+                    last = Instant::now();
+                }
+                Err(NoCamera) if is_other => break,
+                // Another camera that cannot be used, or is the same one: we stay with what we have.
+                Err(NoCamera) => {}
             }
         }
         let taken = match camera.take() {

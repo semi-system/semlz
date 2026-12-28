@@ -1,0 +1,18 @@
+{
+  "what": "Tells the other side that a screen begins to be shown, or ends",
+  "seen": null,
+  "request": {
+    "method": "GET",
+    "params": {
+      "callId": 100000001,
+      "status": 1,
+      "uidTo": "1000000000000000001"
+    },
+    "path": "/api/voicecall/requestsharescreen",
+    "service": "voice_call"
+  },
+  "response": {},
+  "notes": [
+    "`status` 1 is for the beginning and 0 for the end, as we assume. The names are those of the official client for computers; the picture goes the way of the camera's."
+  ]
+}

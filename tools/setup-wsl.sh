@@ -10,6 +10,7 @@ packages=(
   qml6-module-qtquick-layouts qml6-module-qtquick-window
   qml6-module-qtqml-workerscript qml6-module-qtquick-templates
   qt6-wayland fcitx5-frontend-qt6
+  libxcb-shm0-dev libxcb-xfixes0-dev
   xvfb xauth fonts-noto-core fonts-noto-color-emoji
 )
 

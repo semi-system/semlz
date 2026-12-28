@@ -14,12 +14,14 @@ parts=(
   --enable-avdevice --disable-avfilter --disable-debug
   --enable-shared --disable-static --enable-small
   --enable-demuxer=aac,mov,mp3,gif --enable-parser=aac,gif,h264,mpegaudio
-  --enable-decoder=aac,h264,mp3,gif,mjpeg,rawvideo --enable-encoder=aac --enable-muxer=adts,ipod
+  --enable-decoder=aac,bmp,h264,mp3,gif,mjpeg,rawvideo --enable-encoder=aac --enable-muxer=adts,ipod
 )
-# Where each system has its cameras.
-cameras=(linux --enable-indev=v4l2 windows --enable-indev=dshow macos --enable-avfoundation --enable-indev=avfoundation)
+# Where each system has its cameras, and what is on its screens. One part serves for both on macOS.
+linux=(--enable-indev=v4l2,xcbgrab --enable-libxcb --enable-libxcb-shm --enable-libxcb-xfixes)
+windows=(--enable-indev=dshow,gdigrab)
+macos=(--enable-avfoundation --enable-indev=avfoundation)
 # Another choice of parts is another build.
-name=$version-$(printf '%s\n' "$sum" "${parts[@]}" "${cameras[@]}" | cksum | cut -d' ' -f1)
+name=$version-$(printf '%s\n' "$sum" "${parts[@]}" "${linux[@]}" "${windows[@]}" "${macos[@]}" | cksum | cut -d' ' -f1)
 base="${FFMPEG_BASE:-$HOME/build/semlz/tools/ffmpeg}/$name"
 archive="$base/ffmpeg-$version.tar.xz"
 
@@ -64,17 +66,17 @@ build() {
 
 case "$(uname -s)" in
 Linux)
-  build x86_64-unknown-linux-gnu --enable-indev=v4l2
+  build x86_64-unknown-linux-gnu "${linux[@]}"
   if command -v x86_64-w64-mingw32-gcc-posix >/dev/null; then
     build x86_64-pc-windows-gnu --enable-cross-compile --target-os=mingw32 --arch=x86_64 \
       --cross-prefix=x86_64-w64-mingw32- --cc=x86_64-w64-mingw32-gcc-posix --extra-ldflags=-static-libgcc \
-      --enable-indev=dshow
+      "${windows[@]}"
   fi
   ;;
-Darwin) build aarch64-apple-darwin --install-name-dir=@rpath --enable-avfoundation --enable-indev=avfoundation ;;
+Darwin) build aarch64-apple-darwin --install-name-dir=@rpath "${macos[@]}" ;;
 *)
   # The compiler of Microsoft breaks down over tables with nothing in them. One small parser that nobody uses puts
   # something into that of libavformat/cbs.c, which writing MPEG-4 files brings along.
-  build x86_64-pc-windows-msvc --toolchain=msvc --target-os=win64 --arch=x86_64 --enable-indev=dshow --enable-parser=apv
+  build x86_64-pc-windows-msvc --toolchain=msvc --target-os=win64 --arch=x86_64 "${windows[@]}" --enable-parser=apv
   ;;
 esac

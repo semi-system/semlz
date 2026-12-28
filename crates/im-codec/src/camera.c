@@ -1,4 +1,4 @@
-// Takes pictures from a camera through FFmpeg's devices, and makes them small enough for a call.
+// Takes pictures from a camera, or of a screen, through FFmpeg's devices, and makes them small enough for a call.
 
 #include <stdint.h>
 #include <stdio.h>
@@ -12,11 +12,13 @@
 #include <libswscale/swscale.h>
 
 #if defined(_WIN32)
-static const char SYSTEM[] = "dshow", BEFORE[] = "video=";
+static const char SYSTEM[] = "dshow", BEFORE[] = "video=", SCREENS[] = "gdigrab";
 #elif defined(__APPLE__)
-static const char SYSTEM[] = "avfoundation", BEFORE[] = "";
+static const char SYSTEM[] = "avfoundation", BEFORE[] = "", SCREENS[] = "avfoundation";
+// It counts screens among the cameras, under this name and a number.
+#define SCREEN_NAME "Capture screen "
 #else
-static const char SYSTEM[] = "v4l2", BEFORE[] = "";
+static const char SYSTEM[] = "v4l2", BEFORE[] = "", SCREENS[] = "x11grab";
 #endif
 
 typedef struct ImCamera {
@@ -32,6 +34,7 @@ typedef struct ImCamera {
     int stream;
     int most_width;
     int most_height;
+    int is_screen;
 } ImCamera;
 
 typedef struct {
@@ -42,17 +45,27 @@ typedef struct {
     const uint8_t *rgba;
 } ImTaken;
 
-static const AVInputFormat *system_format(void)
+// In pixels of the screens themselves, whatever the system enlarges.
+typedef struct {
+    int32_t index;
+    int32_t x;
+    int32_t y;
+    int32_t width;
+    int32_t height;
+    int32_t pictures_per_second;
+} ImScreen;
+
+static const AVInputFormat *find_format(const char *name)
 {
     av_log_set_level(AV_LOG_QUIET);
     avdevice_register_all();
-    return av_find_input_format(SYSTEM);
+    return av_find_input_format(name);
 }
 
 // Tells `found` the id and the name of each camera. The first is the one the system prefers, as far as it says.
 void im_camera_list(void (*found)(void *, const char *, const char *), void *with)
 {
-    const AVInputFormat *format = system_format();
+    const AVInputFormat *format = find_format(SYSTEM);
     AVDeviceInfoList *list = NULL;
     if (!format || avdevice_list_input_sources(format, NULL, NULL, &list) < 0)
         return;
@@ -62,6 +75,10 @@ void im_camera_list(void (*found)(void *, const char *, const char *), void *wit
             int sees = device->nb_media_types == 0;
             for (int type = 0; type < device->nb_media_types; ++type)
                 sees |= device->media_types[type] == AVMEDIA_TYPE_VIDEO;
+#if defined(SCREEN_NAME)
+            const char *name = device->device_description;
+            sees &= !name || strncmp(name, SCREEN_NAME, sizeof SCREEN_NAME - 1) != 0;
+#endif
             if (sees && device->device_name && (n == list->default_device) == (turn == 0))
                 found(with, device->device_name, device->device_description ? device->device_description : "");
         }
@@ -106,15 +123,48 @@ static int open_device(ImCamera *camera, const AVInputFormat *format, const char
     return 0;
 }
 
-ImCamera *im_camera_open(const char *id, int most_width, int most_height)
+static int open_screen(ImCamera *camera, const AVInputFormat *format, const ImScreen *screen)
 {
-    const AVInputFormat *format = system_format();
+    char size[32], rate[16], url[256] = "";
+    AVDictionary *options = NULL;
+    snprintf(rate, sizeof rate, "%d", (int)screen->pictures_per_second);
+    av_dict_set(&options, "framerate", rate, 0);
+#if defined(__APPLE__)
+    (void)size;
+    snprintf(url, sizeof url, SCREEN_NAME "%d", (int)screen->index);
+    av_dict_set(&options, "capture_cursor", "1", 0);
+#else
+    snprintf(size, sizeof size, "%dx%d", (int)screen->width, (int)screen->height);
+    av_dict_set(&options, "video_size", size, 0);
+    av_dict_set(&options, "draw_mouse", "1", 0);
+#if defined(_WIN32)
+    snprintf(url, sizeof url, "desktop");
+    av_dict_set_int(&options, "offset_x", screen->x, 0);
+    av_dict_set_int(&options, "offset_y", screen->y, 0);
+#else
+    const char *display = getenv("DISPLAY");
+    snprintf(url, sizeof url, "%s+%d,%d", display ? display : "", (int)screen->x, (int)screen->y);
+#endif
+#endif
+    camera->file = avformat_alloc_context();
+    if (camera->file)
+        camera->file->flags |= AVFMT_FLAG_NONBLOCK;
+    const int opened = camera->file ? avformat_open_input(&camera->file, url, format, &options) : -1;
+    av_dict_free(&options);
+    return opened >= 0;
+}
+
+// Either a camera, by its id, or a screen.
+static ImCamera *open_any(const char *id, const ImScreen *screen, int most_width, int most_height)
+{
+    const AVInputFormat *format = find_format(screen ? SCREENS : SYSTEM);
     ImCamera *camera = format ? calloc(1, sizeof *camera) : NULL;
-    const size_t room = strlen(id) + sizeof BEFORE;
+    const size_t room = (id ? strlen(id) : 0) + sizeof BEFORE;
     char *url = malloc(room);
     if (!camera || !url)
         goto failed;
-    snprintf(url, room, "%s%s", BEFORE, id);
+    snprintf(url, room, "%s%s", BEFORE, id ? id : "");
+    camera->is_screen = screen != NULL;
     camera->most_width = most_width;
     camera->most_height = most_height;
     camera->packet = av_packet_alloc();
@@ -124,7 +174,7 @@ ImCamera *im_camera_open(const char *id, int most_width, int most_height)
     camera->for_sent = sws_alloc_context();
     camera->for_shown = sws_alloc_context();
     if (!camera->packet || !camera->frame || !camera->sent || !camera->shown || !camera->for_sent || !camera->for_shown
-        || !open_device(camera, format, url))
+        || !(screen ? open_screen(camera, format, screen) : open_device(camera, format, url)))
         goto failed;
     camera->for_sent->flags = camera->for_shown->flags = SWS_BILINEAR;
     const AVCodec *codec = NULL;
@@ -143,6 +193,16 @@ failed:
     free(url);
     im_camera_close(camera);
     return NULL;
+}
+
+ImCamera *im_camera_open(const char *id, int most_width, int most_height)
+{
+    return open_any(id, NULL, most_width, most_height);
+}
+
+ImCamera *im_screen_open(const ImScreen *screen, int most_width, int most_height)
+{
+    return open_any(NULL, screen, most_width, most_height);
 }
 
 static int prepare(AVFrame *picture, int format, int width, int height)
@@ -179,12 +239,12 @@ static int paint(ImCamera *camera)
 }
 
 // Returns 1 with the latest picture, which stays until the next call, 0 if there is no new one, and -1 if the camera
-// is gone. Never waits.
+// is gone. Never waits for a camera, and for a screen at most until its next picture.
 int im_camera_take(ImCamera *camera, ImTaken *taken)
 {
     int fresh = 0;
     // What has piled up is passed over.
-    for (int most = 0; most < 30; ++most) {
+    for (int most = 0; most < 30 && !(fresh && camera->is_screen); ++most) {
         const int read = av_read_frame(camera->file, camera->packet);
         if (read == AVERROR(EAGAIN))
             break;

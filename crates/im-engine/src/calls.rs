@@ -14,7 +14,7 @@ use im_call::{picture, rtcp, rtp};
 use im_chat::{CallNews, Invitation, Meeting, Reach, Relay};
 use im_codec::{
     CodedPicture, FilmPicture, Found, OpenH264, Output, SPEECH_FRAME, Speech, SpeechDecoder,
-    SpeechEncoder, Talk, has_microphone,
+    SpeechEncoder, Talk, View, has_microphone,
 };
 use im_model::{AccountId, ErrorCode};
 use im_transport::{AuthorizedSession, HttpClient};
@@ -28,7 +28,7 @@ use tokio::time::{Interval, MissedTickBehavior, interval, sleep_until, timeout};
 use crate::account::Account;
 use crate::bell::{Bell, Ring};
 use crate::sight::{Sight, Window};
-use crate::studio::{NotShown, Studio};
+use crate::studio::{NotShown, Studio, nothing};
 use crate::tape::{Ours, Recorder, Taping};
 use crate::{Change, ChangeSet};
 
@@ -116,6 +116,8 @@ pub struct CallState {
     pub deaf: bool,
     pub weak: bool,
     pub showing: Showing,
+    /// It is a screen that is shown or prepared, and not we ourselves.
+    pub shows_screen: bool,
     /// The size of our own picture, if there is one.
     pub own_sight: Option<(u32, u32)>,
     /// What is kept of it.
@@ -129,7 +131,7 @@ enum Order {
     Accept,
     HangUp,
     Mute(bool),
-    Show(bool),
+    Show(Option<View>),
     /// Keeps the call in this file, whose name still needs an ending, or ends that.
     Tape(Option<PathBuf>),
 }
@@ -238,8 +240,8 @@ impl Calls {
         self.is_quiet.store(!are_taken, Ordering::Relaxed);
     }
 
-    pub(crate) fn show(&self, shows: bool) -> Result<(), ErrorCode> {
-        self.order(Order::Show(shows))
+    pub(crate) fn show(&self, view: Option<View>) -> Result<(), ErrorCode> {
+        self.order(Order::Show(view))
     }
 
     pub(crate) fn tape(&self, base: Option<PathBuf>) -> Result<(), ErrorCode> {
@@ -289,7 +291,7 @@ impl Calls {
             .begin(account.id, person, false, shows, None)
             .ok_or(ErrorCode::Rejected)?;
         let mut course = Course::new(self, account, session, person, orders);
-        course.shows = shows;
+        course.shows = shows.then_some(View::Camera);
         tokio::spawn(course.run(None));
         Ok(())
     }
@@ -363,6 +365,7 @@ impl Calls {
                 deaf: false,
                 weak: false,
                 showing: Showing::Off,
+                shows_screen: false,
                 own_sight: None,
                 taping: Taping::default(),
                 level: 0,
@@ -462,8 +465,10 @@ struct Course {
     session: Arc<AuthorizedSession>,
     person: String,
     orders: UnboundedReceiver<Order>,
-    /// What was wished for before anybody has picked up.
-    shows: bool,
+    /// What is shown, or was wished for before anybody has picked up.
+    shows: Option<View>,
+    /// The other side believes that it sees a screen.
+    told_of_screen: bool,
 }
 
 impl Course {
@@ -482,7 +487,8 @@ impl Course {
             session,
             person: person.into(),
             orders,
-            shows: false,
+            shows: None,
+            told_of_screen: false,
         }
     }
 
@@ -520,7 +526,7 @@ impl Course {
             &self.session,
             &self.person,
             new_number(),
-            self.shows,
+            self.shows.is_some(),
         )
         .await;
         let meeting = match asked {
@@ -544,7 +550,7 @@ impl Course {
             &meeting,
             way.relay,
             &way.reached,
-            self.shows,
+            self.shows.is_some(),
         );
         match rings.await {
             Ok(()) => {}
@@ -567,7 +573,7 @@ impl Course {
                         way.choose(relay);
                         // Nothing is lost if this is: they notice when they hear us.
                         let _ = im_chat::confirm_call(&self.http, &self.session, &self.person, call).await;
-                        let is_video = self.shows;
+                        let is_video = self.shows.is_some();
                         return self.talk(speech, way, call, is_video).await;
                     }
                     Some(Order::News(CallNews::Refused(_) | CallNews::Over(_))) => return CallEnd::Declined,
@@ -627,14 +633,40 @@ impl Course {
     }
 
     /// Before anybody has picked up, the camera stays off.
-    fn wish(&mut self, shows: bool) {
-        self.shows = shows;
-        let showing = if shows {
+    fn wish(&mut self, view: Option<View>) {
+        self.shows = view;
+        let showing = if view.is_some() {
             Showing::Preparing
         } else {
             Showing::Off
         };
+        self.change(|active| {
+            active.state.showing = showing;
+            active.state.shows_screen = matches!(view, Some(View::Screen(_)));
+        });
+    }
+
+    /// Nothing is shown any more, or not yet.
+    async fn stop_showing(&mut self, way: &mut Way, call: u32, showing: Showing) {
+        self.wish(None);
         self.change(|active| active.state.showing = showing);
+        self.tell_of_studio(None);
+        way.tell_camera(false).await;
+        self.tell_devices(call, false);
+        self.tell_of_screen(call);
+    }
+
+    /// Lets the other side know when a screen begins or ends. The picture does not wait for it.
+    fn tell_of_screen(&mut self, call: u32) {
+        let is_screen = matches!(self.shows, Some(View::Screen(_)));
+        if std::mem::replace(&mut self.told_of_screen, is_screen) == is_screen {
+            return;
+        }
+        let (http, session, person) =
+            (self.http.clone(), self.session.clone(), self.person.clone());
+        tokio::spawn(async move {
+            let _ = im_chat::tell_of_screen(&http, &session, &person, call, is_screen).await;
+        });
     }
 
     fn has_hung_up(&mut self) -> bool {
@@ -692,9 +724,9 @@ impl Course {
         let mut sight = Sight::new(window.clone());
         let mut own = OwnPictures::new(lines.sender.source());
         let mut opening: Option<JoinHandle<Result<Studio, NotShown>>> = None;
-        if self.shows {
-            self.wish(true);
-            opening = self.open_studio();
+        if let Some(view) = self.shows {
+            self.wish(Some(view));
+            opening = self.open_studio(view);
         }
         way.tell_camera(false).await;
         let mut recorder = None;
@@ -728,17 +760,20 @@ impl Course {
                         talk.mute(muted);
                         self.change(|active| active.state.muted = muted);
                     }
-                    Some(Order::Show(true)) if opening.is_none() && own.studio.is_none() => {
-                        self.wish(true);
-                        opening = self.open_studio();
+                    Some(Order::Show(Some(view))) if self.shows != Some(view) => {
+                        self.wish(Some(view));
+                        if let Some(studio) = &own.studio {
+                            studio.turn_to(view);
+                            self.change(|active| active.state.showing = Showing::On);
+                            self.tell_of_screen(call);
+                        } else {
+                            opening = self.open_studio(view);
+                        }
                     }
-                    Some(Order::Show(false)) => {
+                    Some(Order::Show(None)) => {
                         opening = None;
                         own.studio = None;
-                        self.wish(false);
-                        self.tell_of_studio(None);
-                        way.tell_camera(false).await;
-                        self.tell_devices(call, false);
+                        self.stop_showing(way, call, Showing::Off).await;
                     }
                     Some(Order::Tape(Some(base))) if recorder.is_none() => {
                         recorder = self.start_recorder(base, &window);
@@ -768,10 +803,11 @@ impl Course {
                             }
                             way.tell_camera(true).await;
                             self.tell_devices(call, true);
+                            self.tell_of_screen(call);
                         }
                         Err(why) => {
-                            log::info!("call: no picture of us: {why:?}");
-                            self.shows = false;
+                            log::info!("call: nothing to show: {why:?}");
+                            self.wish(None);
                             self.change(|active| active.state.showing = Showing::Failed(why));
                         }
                     }
@@ -779,11 +815,8 @@ impl Course {
                 made = async { own.studio.as_mut().expect("it is there").next().await }, if own.studio.is_some() => {
                     let Some((picture, time)) = made else {
                         own.studio = None;
-                        self.shows = false;
-                        self.tell_of_studio(None);
-                        self.change(|active| active.state.showing = Showing::Failed(NotShown::NoCamera));
-                        way.tell_camera(false).await;
-                        self.tell_devices(call, false);
+                        let why = nothing(self.shows.unwrap_or_default());
+                        self.stop_showing(way, call, Showing::Failed(why)).await;
                         continue;
                     };
                     for packet in own.pack(&mut lines.sender, &picture, time) {
@@ -886,13 +919,13 @@ impl Course {
 
 impl Course {
     /// Fetches OpenH264 first if it is not here yet.
-    fn open_studio(&self) -> Option<JoinHandle<Result<Studio, NotShown>>> {
+    fn open_studio(&self, view: View) -> Option<JoinHandle<Result<Studio, NotShown>>> {
         let calls = self.calls.upgrade()?;
         let sound = self.sound;
         Some(tokio::spawn(async move {
             let library = calls.openh264.get().await.ok_or(NotShown::NoCoder)?;
-            let opened = spawn_blocking(move || Studio::open(sound, &library));
-            opened.await.unwrap_or(Err(NotShown::NoCamera))
+            let opened = spawn_blocking(move || Studio::open(sound, &library, view));
+            opened.await.unwrap_or(Err(nothing(view)))
         }))
     }
 

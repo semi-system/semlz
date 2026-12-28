@@ -20,7 +20,7 @@ The project is under development, and nothing has been released yet.
 - Friends and groups: finding, asking, approving, roles, settings and links; polls and notes
 - Older messages from the phone, after someone agrees there; the history in one file that opens with a password
 - Search that ignores accents; labels, two boxes, pinned and silenced conversations; messages pinned for everyone
-- Calls with one person, with sound and video; keeping a call in a file
+- Calls with one person, with sound and video; showing the screen in them (not on Wayland); keeping a call in a file
 - Staying in the system tray; light and dark
 
 Not yet: calls in groups, end-to-end encrypted conversations.

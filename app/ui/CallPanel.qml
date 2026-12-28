@@ -10,6 +10,8 @@ Rectangle {
     // Whether there is a picture of the other side.
     readonly property bool sees: call.sight.width > 0
     readonly property color ink: sees ? "#ffffff" : Theme.text
+    // Whether they see us, or a screen, or soon will.
+    readonly property bool shows: call.showing === CallController.On || call.showing === CallController.Preparing
     readonly property bool talks: call.step === CallController.Talking || call.step === CallController.Connecting
     // Whether it was said that the other side is not told of a recording.
     property bool warns
@@ -38,7 +40,7 @@ Rectangle {
         property bool turned
         // Cannot be used now. It still tells why, which a disabled button would not.
         property bool barred
-        width: panel.asked ? 60 : 52
+        width: panel.asked ? 60 : 48
         height: width
         background: Rectangle {
             radius: width / 2
@@ -164,7 +166,8 @@ Rectangle {
             text: panel.warns ? Words.of("call.tape.warning")
                   : panel.call.tapeFailed ? Words.of("call.tape.failed")
                   : panel.call.taping ? Words.of("call.tape.going", { time: panel.call.tapeTime })
-                  : panel.call.showing === CallController.Preparing ? Words.of("call.show.preparing")
+                  : panel.call.showing === CallController.Preparing ? Words.of(panel.call.showsScreen ? "call.screen.preparing" : "call.show.preparing")
+                  : panel.call.showing === CallController.NoScreen ? Words.of("call.screen.none")
                   : panel.call.showing === CallController.NoCamera ? Words.of("call.show.noCamera")
                   : panel.call.showing === CallController.NoCoder ? Words.of(Preferences.openH264 ? "call.show.noCoder" : "call.show.off")
                   : panel.call.tapeName !== "" ? Words.of("call.tape.done", { name: panel.call.tapeName })
@@ -195,7 +198,7 @@ Rectangle {
     }
     Row {
         anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: panel.sees ? 18 : 34 }
-        spacing: panel.asked ? 34 : 16
+        spacing: panel.asked ? 34 : 12
         visible: panel.call.busy
 
         Round {
@@ -211,13 +214,40 @@ Rectangle {
         }
         Round {
             objectName: "callShow"
-            readonly property bool shows: panel.call.showing === CallController.On || panel.call.showing === CallController.Preparing
+            readonly property bool shows: panel.shows && !panel.call.showsScreen
             visible: !panel.asked
             drawing: shows ? "camera" : "cameraOff"
             fill: shows ? Theme.text : Theme.field
             ink: shows ? Theme.card : Theme.text
             text: Words.of(shows ? "call.show.stop" : "call.show.start")
             onClicked: panel.call.show(!shows)
+        }
+        Round {
+            id: screenButton
+            objectName: "callScreen"
+            readonly property bool shows: panel.shows && panel.call.showsScreen
+            visible: panel.talks && panel.call.screens.length > 0
+            drawing: "screen"
+            fill: shows ? Theme.text : Theme.field
+            ink: shows ? Theme.card : Theme.text
+            text: Words.of(shows ? "call.screen.stop" : "call.screen.start")
+            onClicked: {
+                if (shows)
+                    panel.call.show(false);
+                else if (panel.call.screens.length === 1)
+                    panel.call.showScreen(0);
+                else
+                    screens.open();
+            }
+
+            PopupMenu {
+                id: screens
+                x: (screenButton.width - width) / 2
+                y: -height - 8
+                actions: panel.call.screens.map((name, index) => ({
+                    name: "screen " + index, icon: "screen", text: name, run: () => panel.call.showScreen(index)
+                }))
+            }
         }
         Round {
             objectName: "callTape"

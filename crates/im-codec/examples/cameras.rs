@@ -1,9 +1,10 @@
-//! Names the cameras, microphones and loudspeakers of this computer. With the word `look`, also opens the first camera for two seconds and tells what
+//! Names the cameras, microphones and loudspeakers of this computer. With the word `screen`
+//! and its width and height, looks at the first screen instead of the first camera. With the word `look`, also opens the first camera for two seconds and tells what
 //! kind of pictures it gives. Nothing is kept.
 
 use std::time::{Duration, Instant};
 
-use im_codec::{Camera, DeviceKind, Output, devices};
+use im_codec::{Camera, DeviceKind, Output, ScreenPlace, View, devices};
 
 fn main() {
     for kind in [DeviceKind::Microphone, DeviceKind::Loudspeaker] {
@@ -17,12 +18,24 @@ fn main() {
     for camera in &list {
         println!("  {}", camera.name);
     }
-    if std::env::args().nth(1).as_deref() != Some("look") {
-        return;
-    }
-    let Some(first) = list.first() else { return };
+    let words: Vec<String> = std::env::args().skip(1).collect();
     let start = Instant::now();
-    let Ok(mut camera) = Camera::open(Output::Loudspeaker, &first.id) else {
+    let opened = match words.first().map(String::as_str) {
+        Some("look") => Camera::open_view(Output::Loudspeaker, View::Camera),
+        Some("screen") => {
+            let side = |n: usize| words.get(n).and_then(|side| side.parse().ok()).unwrap_or(0);
+            let place = ScreenPlace {
+                index: 0,
+                x: 0,
+                y: 0,
+                width: side(1),
+                height: side(2),
+            };
+            Camera::open_view(Output::Loudspeaker, View::Screen(place))
+        }
+        _ => return,
+    };
+    let Ok(mut camera) = opened else {
         println!("it cannot be opened");
         return;
     };

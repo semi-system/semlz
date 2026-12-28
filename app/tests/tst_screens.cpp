@@ -1252,6 +1252,15 @@ private slots:
         QCOMPARE(QFileInfo(kept).absolutePath(), QStandardPaths::writableLocation(QStandardPaths::MoviesLocation));
         QVERIFY(kept.endsWith(u".mp4") && QFileInfo(kept).size() > 10'000);
         QFile::remove(kept);
+        // A screen takes the place of the camera.
+        QVERIFY(!world.call.screens().isEmpty());
+        press(u"callScreen"_s);
+        QTRY_COMPARE(world.call.ownSight(), QSize(640, 360));
+        QVERIFY(world.call.showsScreen());
+        picture(u"call-screen"_s);
+        press(u"callShow"_s);
+        QTRY_COMPARE(world.call.ownSight(), QSize(320, 240));
+        QVERIFY(!world.call.showsScreen());
         press(u"callShow"_s);
         QTRY_COMPARE(world.call.showing(), CallController::Off);
         QTRY_VERIFY(!in(u"ownPicture"_s)->isVisible());

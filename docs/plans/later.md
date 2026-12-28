@@ -4,6 +4,9 @@ Wanted by the user, but only after every basic function is there (decided on 202
 
 ## End-to-end encrypted conversations
 
+More is known since: see [the plan](2026-12-28-m8-the-last-four.md).
+
+
 They are recognized, and a line in place of each message says that they cannot be read. More is not possible with what is known (looked up on 2026-12-27):
 
 - The service has hosts of their own for them, `chat_e2e` and `group_e2e` in the list of addresses, and settings under `e2ee` in the answer to signing in. Messages have `isE2EE: 1`.

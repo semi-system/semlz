@@ -272,6 +272,7 @@ mod ffi {
         On,
         NoCamera,
         NoCoder,
+        NoScreen,
     }
 
     /// Empty with the step `None`.
@@ -285,6 +286,8 @@ mod ffi {
         width: u32,
         height: u32,
         showing: CallShowing,
+        /// It is a screen, and not we ourselves.
+        shows_screen: bool,
         /// Of our own picture, or 0 if there is none.
         own_width: u32,
         own_height: u32,
@@ -865,6 +868,8 @@ mod ffi {
         fn take_own_picture(self: &Core) -> PictureItem;
         /// Switches our camera on or off. The first time, this fetches OpenH264 from Cisco.
         fn show_in_call(self: &Core, shows: bool);
+        /// Shows a screen instead, counted from 0 and at this place in its own pixels.
+        fn show_screen_in_call(self: &Core, index: i32, x: i32, y: i32, width: i32, height: i32);
         /// Whether calls to us ring here, or only on the phone.
         fn take_calls(self: &Core, are_taken: bool);
         /// What is plugged in.
@@ -1863,6 +1868,17 @@ impl Core {
 
     fn show_in_call(&self, shows: bool) {
         guard(|| self.engine.show_in_call(shows));
+    }
+
+    fn show_screen_in_call(&self, index: i32, x: i32, y: i32, width: i32, height: i32) {
+        let place = im_engine::ScreenPlace {
+            index,
+            x,
+            y,
+            width,
+            height,
+        };
+        guard(|| self.engine.show_screen_in_call(place));
     }
 
     fn take_calls(&self, are_taken: bool) {

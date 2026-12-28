@@ -39,9 +39,10 @@ pub use changes::{Change, ChangeSet, LoginId, RequestId, Waker};
 use demo::DemoSource;
 pub use im_auth::{AccountSettings, FileSecrets, LoginState, PhoneLogin};
 pub use im_chat::{BankCard, TransferStep};
+use im_codec::View;
 pub use im_codec::{
     DeviceKind, DeviceName, Film, FilmPicture, FilmState, Output, PlayerState, RecorderState,
-    choose_device,
+    ScreenPlace, choose_device,
 };
 pub use im_contacts::{FriendAct, GroupAct, LabelChange, OwnChange};
 pub use im_media::{Frame, Picture};
@@ -906,7 +907,15 @@ impl Engine {
     /// wish. The first time, this fetches OpenH264 from Cisco.
     pub fn show_in_call(&self, shows: bool) {
         if let Some(live) = self.live() {
-            let _ = live.calls().show(shows);
+            let _ = live.calls().show(shows.then_some(View::Camera));
+        }
+    }
+
+    /// Shows a screen instead of ourselves, as [`CallState::shows_screen`] tells. [`Self::show_in_call`] goes back or
+    /// ends it.
+    pub fn show_screen_in_call(&self, place: ScreenPlace) {
+        if let Some(live) = self.live() {
+            let _ = live.calls().show(Some(View::Screen(place)));
         }
     }
 
