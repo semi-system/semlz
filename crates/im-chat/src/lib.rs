@@ -5,6 +5,7 @@ mod bank_card;
 mod board;
 mod calls;
 mod content;
+pub mod encrypted;
 mod history;
 mod parse;
 mod phone_backup;

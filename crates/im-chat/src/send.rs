@@ -45,20 +45,24 @@ pub async fn send(
     let Some((service, path, body)) = request(session, message) else {
         return SendOutcome::Rejected(ErrorCode::Rejected);
     };
-    match http
-        .call(session, service, Method::Post, path, Some(&body))
-        .await
-    {
-        Ok(data) => SendOutcome::Accepted {
-            server_id: id(&data["msgId"]),
-        },
-        // The request arrived, but the answer was lost, unreadable, or came from a gateway.
-        Err(
-            ServiceError::Net(NetError::NoReply | NetError::TooLarge)
-            | ServiceError::Http(500..)
-            | ServiceError::Protocol,
-        ) => SendOutcome::Uncertain,
-        Err(error) => SendOutcome::Rejected(error.into()),
+    let sent = http.call(session, service, Method::Post, path, Some(&body));
+    SendOutcome::of(sent.await)
+}
+
+impl SendOutcome {
+    pub(crate) fn of(answer: Result<Value, ServiceError>) -> Self {
+        match answer {
+            Ok(data) => SendOutcome::Accepted {
+                server_id: id(&data["msgId"]),
+            },
+            // The request arrived, but the answer was lost, unreadable, or came from a gateway.
+            Err(
+                ServiceError::Net(NetError::NoReply | NetError::TooLarge)
+                | ServiceError::Http(500..)
+                | ServiceError::Protocol,
+            ) => SendOutcome::Uncertain,
+            Err(error) => SendOutcome::Rejected(error.into()),
+        }
     }
 }
 
