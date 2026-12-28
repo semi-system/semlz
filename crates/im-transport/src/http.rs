@@ -2,7 +2,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bytes::{Bytes, BytesMut};
-use reqwest::header::{CONTENT_TYPE, COOKIE, HeaderMap, HeaderValue, LOCATION, ORIGIN, REFERER};
+use reqwest::header::{
+    CONTENT_RANGE, CONTENT_TYPE, COOKIE, HeaderMap, HeaderValue, LOCATION, ORIGIN, RANGE, REFERER,
+};
 use reqwest::{Client, RequestBuilder, redirect};
 use tokio::time::timeout;
 use url::Url;
@@ -14,6 +16,15 @@ const REPLY_TIMEOUT: Duration = Duration::from_secs(20);
 /// For questions that the server answers only once something has happened.
 const PATIENT_TIMEOUT: Duration = Duration::from_secs(65);
 /// Large files take as long as they take, as long as something arrives.
+/// What the server says about the file that a piece belongs to.
+#[derive(Clone, Copy, Debug)]
+pub struct Part {
+    /// Of the whole file, if that is known.
+    pub size: Option<u64>,
+    /// Whether it can be asked for from any place on.
+    pub can_begin_anywhere: bool,
+}
+
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(6 * 3600);
 const STALLED: Duration = Duration::from_secs(30);
 const MAX_REDIRECTS: usize = 4;
@@ -166,8 +177,29 @@ impl HttpClient {
     /// returned without a piece.
     pub async fn download(
         &self,
-        mut url: Url,
+        url: Url,
         mut sink: impl FnMut(&[u8], Option<u64>) -> bool,
+    ) -> Result<u16, NetError> {
+        let sink = |piece: &[u8], part: Part| sink(piece, part.size);
+        self.pieces(url, None, sink).await
+    }
+
+    /// The same from a place inside of the file on. The status is 206 if the server knows how to do that. Otherwise it only
+    /// hands over pieces if that place is the beginning.
+    pub async fn download_from(
+        &self,
+        url: Url,
+        from: u64,
+        sink: impl FnMut(&[u8], Part) -> bool,
+    ) -> Result<u16, NetError> {
+        self.pieces(url, Some(from), sink).await
+    }
+
+    async fn pieces(
+        &self,
+        mut url: Url,
+        from: Option<u64>,
+        mut sink: impl FnMut(&[u8], Part) -> bool,
     ) -> Result<u16, NetError> {
         for _ in 0..=MAX_REDIRECTS {
             if url.scheme() == "http" && !self.trusts(&url) {
@@ -184,7 +216,10 @@ impl HttpClient {
             }
             // Only the server: the rest of the address can name people.
             let name = url.host_str().unwrap_or_default().to_owned();
-            let request = self.client.get(url.clone()).timeout(DOWNLOAD_TIMEOUT);
+            let mut request = self.client.get(url.clone()).timeout(DOWNLOAD_TIMEOUT);
+            if let Some(from) = from {
+                request = request.header(RANGE, format!("bytes={from}-"));
+            }
             let answer = timeout(STALLED.min(self.patience), request.send()).await;
             let answer = answer.map_err(|_| NetError::NoReply);
             let answer = answer.and_then(|answer| answer.map_err(cause));
@@ -199,15 +234,29 @@ impl HttpClient {
                 url = place.ok_or(NetError::BlockedHost)?;
                 continue;
             }
-            if response.status().as_u16() != 200 {
-                return Ok(response.status().as_u16());
-            }
-            let size = response.content_length();
+            let status = response.status().as_u16();
+            let part = match (status, from) {
+                (200, None | Some(0)) => Part {
+                    size: response.content_length(),
+                    can_begin_anywhere: false,
+                },
+                (206, Some(from)) => {
+                    let range = response.headers().get(CONTENT_RANGE);
+                    let range = range.and_then(|range| range.to_str().ok());
+                    // Bytes of another place would be taken for these.
+                    let size = range.and_then(|range| size_in(range, from));
+                    Part {
+                        size: Some(size.ok_or(NetError::NoReply)?),
+                        can_begin_anywhere: true,
+                    }
+                }
+                _ => return Ok(status),
+            };
             loop {
                 let piece = timeout(STALLED.min(self.patience), response.chunk()).await;
                 match piece.map_err(|_| NetError::NoReply)?.map_err(cause)? {
-                    None => return Ok(200),
-                    Some(piece) if !sink(&piece, size) => return Err(NetError::TooLarge),
+                    None => return Ok(status),
+                    Some(piece) if !sink(&piece, part) => return Err(NetError::TooLarge),
                     Some(_) => {}
                 }
             }
@@ -245,6 +294,14 @@ impl HttpClient {
             Err(NetError::BlockedHost)
         }
     }
+}
+
+/// Of the whole file, out of `bytes 100-199/8000`, if that begins at `from`.
+fn size_in(range: &str, from: u64) -> Option<u64> {
+    let (part, size) = range.strip_prefix("bytes ")?.split_once('/')?;
+    let start: u64 = part.split_once('-')?.0.trim().parse().ok()?;
+    let size: u64 = size.trim().parse().ok()?;
+    (start == from && size > from).then_some(size)
 }
 
 /// The address without its parameters, which are nobody's business.

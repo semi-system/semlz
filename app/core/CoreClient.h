@@ -236,6 +236,7 @@ struct Group
 struct FilmState
 {
     bool playing = false;
+    bool waiting = false; // for what comes next to arrive
     quint32 position = 0; // in ms, like the next
     quint32 duration = 0;
     QSize size; // after turning, or empty if there is no such film

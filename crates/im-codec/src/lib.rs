@@ -7,6 +7,7 @@ mod devices;
 mod film;
 mod player;
 mod recorder;
+mod reel;
 mod resample;
 mod sight;
 mod sound;
@@ -20,6 +21,7 @@ pub use devices::{DeviceKind, DeviceName, choose_device, chosen_device, devices,
 pub use film::{Film, FilmFacts, FilmPicture, FilmState};
 pub use player::{Output, Player, PlayerState, Unavailable};
 pub use recorder::{NotEncoded, Recorder, RecorderState, Recording, has_microphone};
+pub use reel::Reel;
 pub use sight::{Sight, Unreadable};
 pub use sound::{NotASound, Sound};
 pub use speech::{

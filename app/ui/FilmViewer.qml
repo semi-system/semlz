@@ -51,8 +51,18 @@ Popup {
         }
         Column {
             anchors.centerIn: parent
-            visible: film.loading || film.failed
+            visible: film.loading || film.failed || patience.over
             spacing: 14
+
+            // The next picture is often there a moment later.
+            Timer {
+                id: patience
+                property bool over
+                interval: 500
+                running: film.waiting
+                onRunningChanged: if (!running) over = false
+                onTriggered: over = true
+            }
 
             Text {
                 objectName: "filmStatus"

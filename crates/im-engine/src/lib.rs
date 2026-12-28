@@ -12,6 +12,7 @@ mod history;
 mod live;
 mod logbook;
 mod media;
+mod reel;
 mod registry;
 mod sight;
 mod stickers;

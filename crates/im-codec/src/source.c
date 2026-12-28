@@ -2,16 +2,16 @@
 
 #include <string.h>
 
-enum { BUFFER = 16 * 1024 };
+enum { BUFFER = 32 * 1024 };
 
 static int read_bytes(void *opaque, uint8_t *to, int wanted)
 {
     Source *source = opaque;
-    const int64_t left = source->size - source->place;
-    if (left <= 0)
+    if (source->place >= source->size || wanted <= 0)
         return AVERROR_EOF;
-    const int count = left < wanted ? (int)left : wanted;
-    memcpy(to, source->bytes + source->place, (size_t)count);
+    const int count = source->read(source->opaque, source->place, to, wanted);
+    if (count <= 0 || count > wanted)
+        return AVERROR_EOF;
     source->place += count;
     return count;
 }
@@ -47,12 +47,15 @@ static void free_reader(AVIOContext *io)
     }
 }
 
-AVFormatContext *im_source_open(Source *source, const uint8_t *bytes, size_t size)
+AVFormatContext *im_source_open(Source *source, ImRead read, void *opaque, int64_t size)
 {
-    if (!bytes || size == 0 || size > INT32_MAX)
+    if (!read || size <= 0)
         return NULL;
     av_log_set_level(AV_LOG_QUIET);
-    *source = (Source){bytes, (int64_t)size, 0};
+    source->read = read;
+    source->opaque = opaque;
+    source->size = size;
+    source->place = 0;
     AVFormatContext *file = avformat_alloc_context();
     uint8_t *buffer = av_malloc(BUFFER);
     AVIOContext *io = buffer ? avio_alloc_context(buffer, BUFFER, 0, source, read_bytes, NULL, seek_bytes) : NULL;
@@ -74,6 +77,23 @@ AVFormatContext *im_source_open(Source *source, const uint8_t *bytes, size_t siz
         return NULL;
     }
     return file;
+}
+
+static int read_memory(void *opaque, int64_t place, uint8_t *to, int wanted)
+{
+    const Source *source = opaque;
+    const int64_t left = source->size - place;
+    const int count = left < wanted ? (int)left : wanted;
+    memcpy(to, source->bytes + place, (size_t)count);
+    return count;
+}
+
+AVFormatContext *im_source_of_bytes(Source *source, const uint8_t *bytes, size_t size)
+{
+    if (!bytes || size > INT32_MAX)
+        return NULL;
+    source->bytes = bytes;
+    return im_source_open(source, read_memory, source, (int64_t)size);
 }
 
 void im_source_close(AVFormatContext *file)

@@ -1,5 +1,5 @@
 use std::collections::VecDeque;
-use std::ffi::c_int;
+use std::ffi::{c_int, c_void};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 use std::time::Instant;
@@ -7,7 +7,8 @@ use std::time::Instant;
 use cpal::Stream;
 
 use crate::player::{Gone, Mixer, default_rate, open_output};
-use crate::{NotASound, Output};
+use crate::reel::read_reel;
+use crate::{NotASound, Output, Reel};
 
 /// Larger pictures are made smaller while they are decoded.
 const MOST_SIDE: c_int = 1920;
@@ -42,8 +43,9 @@ struct RawPiece {
 
 unsafe extern "C" {
     fn im_film_open(
-        bytes: *const u8,
-        size: usize,
+        read: unsafe extern "C" fn(*mut c_void, i64, *mut u8, c_int) -> c_int,
+        opaque: *mut c_void,
+        size: i64,
         most_side: c_int,
         rate: c_int,
         info: *mut RawInfo,
@@ -73,24 +75,27 @@ enum Piece {
 struct Reader {
     film: *mut RawFilm,
     info: RawInfo,
-    /// Where `film` reads from.
-    _bytes: Arc<Vec<u8>>,
+    /// Where `film` reads from. It knows this place in memory.
+    _reel: Box<Arc<dyn Reel>>,
 }
 
 // SAFETY: nothing in it belongs to a thread, and it is only used by one at a time.
 unsafe impl Send for Reader {}
 
 impl Reader {
-    fn open(bytes: Arc<Vec<u8>>, rate: u32) -> Option<Self> {
+    fn open(reel: Arc<dyn Reel>, rate: u32) -> Option<Self> {
         let mut info = RawInfo::default();
         let rate = c_int::try_from(rate).ok()?;
-        // SAFETY: the bytes are kept for as long as the film, and `info` is a place to write to.
-        let film =
-            unsafe { im_film_open(bytes.as_ptr(), bytes.len(), MOST_SIDE, rate, &raw mut info) };
+        let size = i64::try_from(reel.size()).ok()?;
+        let reel = Box::new(reel);
+        let opaque = (&raw const *reel).cast_mut().cast();
+        // SAFETY: the reel is kept for as long as the film and is what `read_reel` expects, and `info` is a place to write
+        // to.
+        let film = unsafe { im_film_open(read_reel, opaque, size, MOST_SIDE, rate, &raw mut info) };
         (!film.is_null()).then_some(Self {
             film,
             info,
-            _bytes: bytes,
+            _reel: reel,
         })
     }
 
@@ -147,6 +152,8 @@ impl Drop for Reader {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct FilmState {
     pub playing: bool,
+    /// It would go on, but what comes next is not there yet.
+    pub waiting: bool,
     pub position_ms: u32,
     pub duration_ms: u32,
     /// As it has to be shown, after turning.
@@ -207,6 +214,7 @@ fn turned(picture: &FilmPicture) -> FilmPicture {
 /// A film that is being watched. A thread decodes a little ahead, and the sound, if there is any,
 /// tells the time.
 pub struct Film {
+    reel: Arc<dyn Reel>,
     scene: Arc<Scene>,
     output: Output,
     info: RawInfo,
@@ -301,8 +309,13 @@ impl Mixer for Scene {
 impl Film {
     /// Opens it at its first picture, halted. Fails if there is nothing to see.
     pub fn open(bytes: Vec<u8>, output: Output) -> Result<Self, NotASound> {
+        Self::watch(Arc::new(bytes), output)
+    }
+
+    /// The same for one that may still be on its way. Waits for its beginning, and closes the reel in the end.
+    pub fn watch(reel: Arc<dyn Reel>, output: Output) -> Result<Self, NotASound> {
         let rate = default_rate(output).unwrap_or(48_000);
-        let reader = Reader::open(Arc::new(bytes), rate).ok_or(NotASound)?;
+        let reader = Reader::open(reel.clone(), rate).ok_or(NotASound)?;
         let info = reader.info;
         let scene = Arc::new(Scene::default());
         {
@@ -319,6 +332,7 @@ impl Film {
                 .map_err(|_| NotASound)?
         };
         Ok(Self {
+            reel,
             scene,
             output,
             info,
@@ -368,10 +382,12 @@ impl Film {
 
     /// To be asked for while it plays: this also gives the device back at the end.
     pub fn state(&self) -> FilmState {
-        let (playing, place) = {
+        let (playing, waiting, place) = {
             let mut stage = self.stage();
             stage.follow_clock();
-            (stage.playing, stage.place)
+            let empty = stage.pictures.is_empty() && stage.sound.is_empty();
+            let waiting = (stage.playing && empty || stage.fresh) && !stage.decoded;
+            (stage.playing, waiting, stage.place)
         };
         if !playing {
             *lock(&self.device) = None;
@@ -384,6 +400,7 @@ impl Film {
         );
         FilmState {
             playing,
+            waiting,
             position_ms: (place as u32).min(duration_ms.max(1)),
             duration_ms,
             width: if sideways { height } else { width },
@@ -422,6 +439,8 @@ impl Drop for Film {
     fn drop(&mut self) {
         *lock(&self.device) = None;
         self.stage().closed = true;
+        // The decoder may be waiting for bytes.
+        self.reel.close();
         self.scene.wanted.notify_one();
         if let Some(decoder) = self.decoder.take() {
             let _ = decoder.join();

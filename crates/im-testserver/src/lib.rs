@@ -1032,9 +1032,25 @@ async fn file(
     assert!(cookie_user(&headers).is_none(), "files need no cookie");
     let mut state = shared.lock();
     *state.reads.entry(name.clone()).or_default() += 1;
-    match state.files.get(&name) {
-        Some(bytes) => bytes.clone().into_response(),
-        None => StatusCode::NOT_FOUND.into_response(),
+    let Some(bytes) = state.files.get(&name) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    // From some place on, as those who watch films want it.
+    let range = headers.get("range").and_then(|range| range.to_str().ok());
+    let from = range.and_then(|range| range.strip_prefix("bytes=")?.strip_suffix('-'));
+    let from = from.and_then(|from| from.parse::<usize>().ok());
+    match from.filter(|_| !name.starts_with("whole")) {
+        Some(from) if from < bytes.len() => {
+            let part = format!("bytes {from}-{}/{}", bytes.len() - 1, bytes.len());
+            let bytes = bytes[from..].to_vec();
+            (
+                StatusCode::PARTIAL_CONTENT,
+                [("content-range", part)],
+                bytes,
+            )
+                .into_response()
+        }
+        _ => bytes.clone().into_response(),
     }
 }
 

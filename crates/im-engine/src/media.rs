@@ -12,17 +12,26 @@ use tokio::sync::Semaphore;
 use tokio::task::spawn_blocking;
 use url::Url;
 
+use crate::reel::{FilmReel, Offer};
+
 /// How many bytes of pictures each account may keep, unless somebody chooses otherwise.
 const CACHE_LIMIT: u64 = 500 << 20;
 /// Pictures are held in memory as a whole, so there has to be an end.
 const PICTURE_LIMIT: usize = 40 << 20;
 
-/// Films are held in memory as well, but one at a time. Longer ones can be saved.
+/// Films that a server only gives as a whole are held in memory as well, but one at a time. Longer ones can be saved.
 const FILM_LIMIT: usize = 120 << 20;
 
 /// Begins the address of a recording of our own that is still being sent. It is only on this
 /// machine, encrypted among the pictures.
 pub(crate) const RECORDING: &str = "recording";
+
+/// How a film is watched.
+pub(crate) enum Show {
+    Whole(Vec<u8>),
+    /// While it is fetched.
+    InParts(Arc<FilmReel>),
+}
 
 /// Shared by all accounts, so that many pictures at once do not take the whole computer.
 pub(crate) struct Gates {
@@ -120,8 +129,34 @@ impl Media {
         self.fetch(address, PICTURE_LIMIT, |_, _| {}).await
     }
 
+    /// Begins with a film. What is not here yet is fetched while somebody watches, and kept if all of it was needed.
+    pub(crate) async fn show(
+        self: Arc<Self>,
+        address: String,
+        progress: impl FnMut(u64, u64) + Send,
+    ) -> Result<Show, ErrorCode> {
+        let url = Url::parse(&address).map_err(|_| ErrorCode::NotFound)?;
+        if matches!(url.scheme(), "http" | "https") {
+            let (media, name) = (self.clone(), address.clone());
+            let kept = spawn_blocking(move || media.cache.get(&name)).await;
+            if let Ok(Some(bytes)) = kept {
+                return Ok(Show::Whole(bytes));
+            }
+            if let Offer::InParts(reel) = FilmReel::begin(&self.http, &url).await? {
+                let fetched = reel.clone().fetch(self.http.clone(), url);
+                tokio::spawn(async move {
+                    if let Some(bytes) = fetched.await {
+                        let _ = spawn_blocking(move || self.cache.put(&address, &bytes)).await;
+                    }
+                });
+                return Ok(Show::InParts(reel));
+            }
+        }
+        self.film(address, progress).await.map(Show::Whole)
+    }
+
     /// `progress` hears how much there is so far, and how much there will be, or 0.
-    pub(crate) async fn film(
+    async fn film(
         self: Arc<Self>,
         address: String,
         progress: impl FnMut(u64, u64) + Send,
@@ -225,7 +260,7 @@ impl Media {
     }
 }
 
-fn outcome(status: Result<u16, NetError>) -> Result<(), ErrorCode> {
+pub(crate) fn outcome(status: Result<u16, NetError>) -> Result<(), ErrorCode> {
     match status {
         Ok(200) => Ok(()),
         Ok(404 | 410) => Err(ErrorCode::NotFound),

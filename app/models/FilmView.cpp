@@ -68,7 +68,7 @@ void FilmView::look()
         update();
     }
     const bool ended = m_state.playing && !state.playing;
-    const bool isOther = state.playing != m_state.playing || state.size != m_state.size
+    const bool isOther = state.playing != m_state.playing || state.waiting != m_state.waiting || state.size != m_state.size
         || state.position / 100 != m_state.position / 100;
     m_state = state;
     if (ended && m_loops) {
