@@ -32,9 +32,27 @@ Rectangle {
         else
             phone.forceActiveFocus();
     }
+    readonly property bool reading: login.state === LoginController.Letters
     function submit() {
-        if (submitButton.enabled)
+        if (!submitButton.enabled)
+            return;
+        if (reading)
+            login.answer(letters.text);
+        else
             login.startPassword(phone.text, password.text, renew);
+    }
+    onReadingChanged: if (reading) letters.forceActiveFocus()
+    Connections {
+        target: view.login
+        // Each time there is another picture.
+        function onChanged() {
+            if (view.reading)
+                letters.clear();
+        }
+        function onSecondsLeftChanged() {
+            if (view.reading && view.login.secondsLeft === 0)
+                view.login.answer("");
+        }
     }
     function clock(seconds) {
         return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
@@ -42,6 +60,8 @@ Rectangle {
     readonly property string problem: {
         if (login.state === LoginController.Limited)
             return login.secondsLeft > 0 ? Words.of("login.problem.limited", { time: clock(login.secondsLeft) }) : Words.of("login.problem.limitOver");
+        if (reading)
+            return login.codeChanged ? Words.of("login.letters.wrong") : "";
         if (login.state === LoginController.Refused && byCode)
             return Words.of("login.problem.noCode", { code: login.serverCode });
         if (login.state === LoginController.Refused) {
@@ -293,7 +313,7 @@ Rectangle {
                 id: phone
                 objectName: "phone"
                 width: parent.width
-                enabled: !view.busy
+                enabled: !view.busy && !view.reading
                 placeholderText: "0912 345 678"
                 inputMethodHints: Qt.ImhDialableCharactersOnly
                 Accessible.name: Words.of("login.phone")
@@ -305,7 +325,7 @@ Rectangle {
                 objectName: "password"
                 width: parent.width
                 rightPadding: 64
-                enabled: !view.busy
+                enabled: !view.busy && !view.reading
                 wrong: view.login.state === LoginController.Refused
                 echoMode: reveal.checked ? TextInput.Normal : TextInput.Password
                 inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
@@ -319,6 +339,51 @@ Rectangle {
                     checkable: true
                     focusPolicy: Qt.NoFocus
                     text: checked ? Words.of("app.hide") : Words.of("app.show")
+                }
+            }
+            Text {
+                visible: view.reading
+                width: parent.width
+                topPadding: 6
+                text: Words.of("login.letters")
+                wrapMode: Text.Wrap
+                color: Theme.dim
+                font.pixelSize: 13
+            }
+            Rectangle {
+                visible: view.reading
+                width: parent.width
+                height: 85
+                radius: 10
+                color: "#ffffff"
+
+                Image {
+                    objectName: "lettersPicture"
+                    anchors { fill: parent; margins: 4 }
+                    source: view.reading ? view.login.codeImage : ""
+                    fillMode: Image.PreserveAspectFit
+                    Accessible.name: Words.of("login.letters")
+                }
+            }
+            TextInputField {
+                id: letters
+                objectName: "letters"
+                visible: view.reading
+                width: parent.width
+                rightPadding: 110
+                wrong: view.login.codeChanged
+                maximumLength: 20
+                inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
+                Accessible.name: Words.of("login.letters")
+                onAccepted: view.submit()
+
+                ActionButton {
+                    objectName: "otherLetters"
+                    anchors { right: parent.right; rightMargin: 4; verticalCenter: parent.verticalCenter }
+                    kind: "link"
+                    focusPolicy: Qt.NoFocus
+                    text: Words.of("login.letters.other")
+                    onClicked: view.login.answer("")
                 }
             }
             Text {
@@ -338,7 +403,7 @@ Rectangle {
                 width: parent.width
                 implicitHeight: 46
                 kind: "main"
-                enabled: !view.busy && phone.text.replace(/\D/g, "").length >= 9 && password.text !== ""
+                enabled: view.reading ? letters.text.trim() !== "" : !view.busy && phone.text.replace(/\D/g, "").length >= 9 && password.text !== ""
                          && !(view.login.state === LoginController.Limited && view.login.secondsLeft > 0)
                 text: view.busy ? Words.of("login.signingIn") : Words.of("login.signIn")
                 onClicked: view.submit()

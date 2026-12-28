@@ -281,6 +281,13 @@ impl Engine {
         id
     }
 
+    /// The letters that a person has read in the picture of [`LoginState::Letters`], or nothing for another picture.
+    pub fn answer_login(&self, id: LoginId, letters: String) {
+        if let Some(live) = self.live() {
+            live.answer_login(id, letters);
+        }
+    }
+
     /// `None` once cancelled, and for unknown logins.
     pub fn login_state(&self, id: LoginId) -> Option<LoginState> {
         self.live()?.login_state(id)
@@ -1233,6 +1240,30 @@ impl Engine {
     /// device that can do it.
     pub fn encrypt(&self, account: &AccountId, id: &ConversationId) -> RequestId {
         self.command(|live, request| live.encrypt(request, account, id))
+    }
+
+    /// Whether the keys of the other person are not what they were. That is so when they have a new device, or when somebody
+    /// is between the two. [`Self::trust`] says that it is fine.
+    pub fn is_doubted(&self, account: &AccountId, id: &ConversationId) -> bool {
+        let account = self.live().and_then(|live| live.account(account));
+        account.is_some_and(|account| account.is_doubted(id))
+    }
+
+    pub fn trust(&self, account: &AccountId, id: &ConversationId) -> RequestId {
+        self.command(|live, request| live.trust(request, account, id))
+    }
+
+    /// Sixty digits. If the other person sees the same ones, nobody is between the two. Collect them with
+    /// [`Self::take_safety_code`].
+    pub fn load_safety_code(&self, account: &AccountId, id: &ConversationId) -> RequestId {
+        self.command(|live, request| live.load_safety_code(request, account, id))
+    }
+
+    pub fn take_safety_code(&self, request: RequestId) -> Option<String> {
+        match self.live()?.take_result(request)? {
+            Fetched::Code(code) => Some(code),
+            _ => None,
+        }
     }
 
     pub fn is_encrypted(&self, account: &AccountId, id: &ConversationId) -> bool {

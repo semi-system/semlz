@@ -167,6 +167,8 @@ LoginStatus::Step toQt(ffi::LoginStep step)
         return LoginStatus::Limited;
     case ffi::LoginStep::Refused:
         return LoginStatus::Refused;
+    case ffi::LoginStep::Letters:
+        return LoginStatus::Letters;
     case ffi::LoginStep::Failed:
         return LoginStatus::Failed;
     }
@@ -267,6 +269,11 @@ LoginStatus CoreClient::login(quint64 id) const
             .code = item.code,
             .account = toQt(item.account),
             .again = item.again};
+}
+
+void CoreClient::answerLogin(quint64 id, const QString &letters)
+{
+    (*d->core)->answer_login(id, Utf8(letters));
 }
 
 void CoreClient::cancelLogin(quint64 id)
@@ -1132,6 +1139,26 @@ void CoreClient::cancelHistory(const QString &account)
 quint64 CoreClient::encrypt(const QString &account, const QString &conversationKey)
 {
     return (*d->core)->encrypt(Utf8(account), Utf8(conversationKey));
+}
+
+bool CoreClient::isDoubted(const QString &account, const QString &conversationKey) const
+{
+    return (*d->core)->is_doubted(Utf8(account), Utf8(conversationKey));
+}
+
+quint64 CoreClient::trust(const QString &account, const QString &conversationKey)
+{
+    return (*d->core)->trust(Utf8(account), Utf8(conversationKey));
+}
+
+quint64 CoreClient::loadSafetyCode(const QString &account, const QString &conversationKey)
+{
+    return (*d->core)->load_safety_code(Utf8(account), Utf8(conversationKey));
+}
+
+QString CoreClient::takeSafetyCode(quint64 request)
+{
+    return toQt((*d->core)->take_safety_code(request));
 }
 
 bool CoreClient::isEncrypted(const QString &account, const QString &conversationKey) const

@@ -25,7 +25,7 @@ struct AccountRow
 
 struct LoginStatus
 {
-    enum Step { Gone, Requesting, WaitingScan, WaitingConfirm, Authorized, Expired, Limited, Refused, Failed };
+    enum Step { Gone, Requesting, WaitingScan, WaitingConfirm, Authorized, Expired, Limited, Refused, Failed, Letters };
 
     Step step = Gone;
     QByteArray png;
@@ -34,7 +34,7 @@ struct LoginStatus
     quint32 retryAfter = 0; // seconds
     qint64 code = 0;        // the server's when refused, the engine's when failed
     QString account;        // who signed in, once authorized
-    bool again = false;     // the code has changed and has to be scanned once more
+    bool again = false;     // the code has changed and has to be scanned once more, or the letters were wrong
 };
 
 // The same order as in the engine's MessageKind.
@@ -472,6 +472,8 @@ public:
     quint64 startLogin(const QString &renew);
     quint64 startPasswordLogin(const QString &phone, const QString &password, const QString &renew);
     LoginStatus login(quint64 id) const;
+    // What somebody has read in the picture, or nothing for another one.
+    void answerLogin(quint64 id, const QString &letters);
     void cancelLogin(quint64 id);
 
     quint64 signOut(const QString &account);
@@ -727,6 +729,12 @@ public:
     // From then on, only the devices of both people can read what is written there.
     quint64 encrypt(const QString &account, const QString &conversationKey);
     bool isEncrypted(const QString &account, const QString &conversationKey) const;
+    // Whether the keys of the other person are not what they were. `trust` says that it is fine.
+    bool isDoubted(const QString &account, const QString &conversationKey) const;
+    quint64 trust(const QString &account, const QString &conversationKey);
+    // Sixty digits that both people can compare.
+    quint64 loadSafetyCode(const QString &account, const QString &conversationKey);
+    QString takeSafetyCode(quint64 request);
     // Hands the messages that are here to the phone, where somebody has to agree in the end.
     quint64 backUpForPhone(const QString &account);
     quint64 takeIn(const QString &account, const QString &path, const QString &password);

@@ -110,6 +110,8 @@ pub(crate) struct Account {
     secrets: Mutex<Option<Secrets>>,
     /// The people whose conversations with us are encrypted.
     sealed: Mutex<HashSet<String>>,
+    /// Those of them whose keys are not what they were.
+    doubted: Mutex<HashSet<String>>,
     /// The messages whose requests are on their way, or 0: one of text and one with a file.
     in_flight: [AtomicU64; 2],
     /// Files that wait for their turn or are being uploaded, by the local id of the message.
@@ -240,6 +242,7 @@ impl Account {
             history: History::default(),
             secrets: Mutex::default(),
             sealed: Mutex::default(),
+            doubted: Mutex::default(),
             in_flight: Default::default(),
             transfers: Mutex::default(),
             ready: watch::Sender::default(),
@@ -1532,11 +1535,36 @@ impl Account {
         id.kind == ConversationKind::Direct && lock(&self.sealed).contains(&id.remote_id)
     }
 
+    /// Whether the keys of the other person are not what they were.
+    pub(crate) fn is_doubted(&self, id: &ConversationId) -> bool {
+        self.is_sealed(id) && lock(&self.doubted).contains(&id.remote_id)
+    }
+
+    /// What both people can compare. `NotFound` if nothing is encrypted there.
+    pub(crate) async fn safety_code(&self, id: &ConversationId) -> Result<String, ErrorCode> {
+        let secrets = self.secrets_with(id).ok_or(ErrorCode::NotFound)?;
+        secrets.code_with(&id.remote_id).await
+    }
+
+    pub(crate) async fn trust(&self, id: &ConversationId) -> Result<(), ErrorCode> {
+        let secrets = self.secrets_with(id).ok_or(ErrorCode::NotFound)?;
+        secrets.trust(&id.remote_id).await?;
+        let store = self.store().ok_or(ErrorCode::Internal)?;
+        self.look_who_is_sealed(&store).await;
+        Ok(())
+    }
+
     async fn look_who_is_sealed(&self, store: &Store) {
+        let secrets = lock(&self.secrets).clone();
+        let doubted = match secrets {
+            Some(secrets) => secrets.doubted().await,
+            None => HashSet::new(),
+        };
+        let others = std::mem::replace(&mut *lock(&self.doubted), doubted.clone()) != doubted;
         let people = store.secret_people().await.unwrap_or_default();
         let people = HashSet::from_iter(people);
         let before = std::mem::replace(&mut *lock(&self.sealed), people.clone());
-        if before != people {
+        if others || before != people {
             self.changes.mark(Change::Conversations(self.id));
         }
     }

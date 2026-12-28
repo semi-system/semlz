@@ -1,0 +1,24 @@
+{
+  "what": "A picture with letters that only a person can read, for signing in with a password",
+  "seen": "2026-12-28",
+  "request": {
+    "method": "GET",
+    "params": {
+      "client_time": 1700000000,
+      "computer_name": "PC",
+      "imei": "<text 69>"
+    },
+    "path": "/api/login/getCaptcha",
+    "service": "auth"
+  },
+  "response": {
+    "captcha_img": "<text 7940>",
+    "expiration_time": 300,
+    "token": "<text 76>"
+  },
+  "notes": [
+    "Sealed and signed like all requests before signing in, with the name `getcaptcha`.",
+    "`captcha_img` is a JPEG of 400 by 100 in base64, good for `expiration_time` seconds.",
+    "`token` goes back as `cptch_token` of `loginByPasswv2`, with what was read as `cptch_answer`, and from the same `imei`."
+  ]
+}

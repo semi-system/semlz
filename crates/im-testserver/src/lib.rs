@@ -56,6 +56,8 @@ struct Inner {
     declining: bool,
     /// Whether the next scan is answered with another code.
     changing: bool,
+    /// What has to be read in a picture by whoever signs in with a password.
+    letters: Option<String>,
     requests: Vec<Request>,
     devices: HashMap<String, String>,
     files: HashMap<String, Vec<u8>>,
@@ -205,6 +207,7 @@ impl TestServer {
             .route("/", get(socket))
             .route("/api/login/reqqr", get(request_code))
             .route("/api/login/loginByPasswv2", post(by_password))
+            .route("/api/login/getCaptcha", get(picture_of_letters))
             .route("/scan", get(scan))
             .route("/confirm", get(confirm))
             .route("/api/login/getLoginInfo", get(login_info))
@@ -384,6 +387,11 @@ impl TestServer {
         let user = inner.users.get_mut(uid).unwrap();
         user.own_pictures.insert(0, (id.into(), url.into()));
         user.own.3 = url.into();
+    }
+
+    /// Whoever signs in with a password has to read these in a picture.
+    pub fn ask_for_letters(&self, letters: &str) {
+        self.shared.lock().letters = Some(letters.into());
     }
 
     pub fn drop_words(&self, uid: &str) {
@@ -981,6 +989,13 @@ async fn by_password(State(shared): State<Arc<Shared>>, Form(params): Form<Param
         })
     };
     let state = shared.lock();
+    if let Some(letters) = &state.letters {
+        let answer = text("cptch_answer");
+        if answer != *letters {
+            let code = if answer.is_empty() { 18029 } else { 18023 };
+            return sealed(&cipher, &json!({"error_code": code}));
+        }
+    }
     match state.users.iter().find(|(_, user)| matches(user)) {
         Some((uid, _)) => (
             [(header::SET_COOKIE, session_cookie(uid))],
@@ -989,6 +1004,19 @@ async fn by_password(State(shared): State<Arc<Shared>>, Form(params): Form<Param
             .into_response(),
         None => sealed(&cipher, &json!({"error_code": 18017})),
     }
+}
+
+/// Any picture will do: the tests know what is to be read.
+async fn picture_of_letters(
+    State(_): State<Arc<Shared>>,
+    Query(params): Query<Params>,
+) -> Response {
+    let (cipher, _) = match open("getcaptcha", params, "") {
+        Ok(request) => request,
+        Err(refusal) => return refusal,
+    };
+    let data = json!({"captcha_img": CODE, "token": "T", "expiration_time": 300});
+    sealed(&cipher, &json!({"error_code": 0, "data": data}))
 }
 
 async fn login_info(

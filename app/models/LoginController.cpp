@@ -36,6 +36,12 @@ void LoginController::startPassword(const QString &phone, const QString &passwor
         begin(m_core->startPasswordLogin(phone, password, renew));
 }
 
+void LoginController::answer(const QString &letters)
+{
+    if (m_core && m_id && m_state == Letters)
+        m_core->answerLogin(m_id, letters);
+}
+
 void LoginController::begin(quint64 id)
 {
     m_id = id;
@@ -78,6 +84,12 @@ void LoginController::follow()
     case LoginStatus::WaitingScan:
         m_state = WaitingScan;
         m_codeImage = u"data:image/png;base64,"_s + QString::fromLatin1(status.png.toBase64());
+        m_deadline = status.expiresAt;
+        break;
+    case LoginStatus::Letters:
+        m_state = Letters;
+        // The real ones are JPEG. Whoever shows it looks at what is in it.
+        m_codeImage = u"data:image/jpeg;base64,"_s + QString::fromLatin1(status.png.toBase64());
         m_deadline = status.expiresAt;
         break;
     case LoginStatus::WaitingConfirm:

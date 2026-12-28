@@ -303,6 +303,33 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void lettersInAPictureAreAskedFor()
+    {
+        World world;
+        world.core->tellFakeServer(u"letters"_s, u"AB12"_s);
+        QVERIFY(world.click(u"mode-password"_s));
+        QTRY_VERIFY(world.find(u"phone"_s) && world.find(u"phone"_s)->hasActiveFocus());
+        world.type(u"0900000001"_s);
+        world.press(Qt::Key_Return);
+        world.insert(u"đúng rồi"_s);
+        world.press(Qt::Key_Return);
+        QTRY_VERIFY(world.find(u"letters"_s) && world.find(u"letters"_s)->hasActiveFocus());
+        QVERIFY(!world.find(u"passwordProblem"_s));
+        QVERIFY(!world.find(u"submit"_s)->isEnabled());
+        QTest::qWait(100);
+        world.picture(u"login-letters"_s);
+        world.type(u"XY"_s);
+        world.press(Qt::Key_Return);
+        QTRY_COMPARE(world.text(u"passwordProblem"_s), words(u"login.letters.wrong"_s));
+        QTRY_COMPARE(world.find(u"letters"_s)->property("text").toString(), QString());
+        QVERIFY(world.click(u"otherLetters"_s));
+        QTRY_VERIFY(!world.find(u"passwordProblem"_s));
+        world.type(u"AB12"_s);
+        world.press(Qt::Key_Return);
+        QTRY_VERIFY_WITH_TIMEOUT(world.find(u"conversations"_s), 10'000);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
     void enterSendsAndShiftEnterAddsALine()
     {
         World world;
@@ -3819,6 +3846,21 @@ private slots:
         world.press(Qt::Key_Return);
         QTRY_COMPARE(world.newestState(), int(MessageRow::Sent));
         world.picture(u"encrypted"_s);
+        // What both can compare.
+        QVERIFY(!world.find(u"doubtStrip"_s));
+        QVERIFY(world.click(u"encrypt"_s));
+        QTRY_COMPARE(world.messages.safetyCode().size(), 60);
+        QTest::qWait(250);
+        world.picture(u"safety-code"_s);
+        QVERIFY(world.click(u"closeCode"_s));
+        QTRY_VERIFY(!world.find(u"closeCode"_s));
+        // Other keys are not taken without a word.
+        world.core->tellFakeServer(u"keys"_s, world.messages.conversationKey().sliced(2));
+        world.core->encrypt(world.messages.account(), world.messages.conversationKey());
+        QTRY_VERIFY(world.find(u"doubtStrip"_s));
+        world.picture(u"keys-changed"_s);
+        QVERIFY(world.click(u"trustKeys"_s));
+        QTRY_VERIFY(!world.find(u"doubtStrip"_s));
         // It stays on, whatever is chosen later.
         Preferences::instance().setProperty("encryption", false);
         QVERIFY(world.find(u"encrypt"_s));

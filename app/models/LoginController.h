@@ -13,9 +13,9 @@ class LoginController : public QObject
     QML_ELEMENT
     QML_UNCREATABLE("Created in main.cpp")
     Q_PROPERTY(State state READ state NOTIFY changed)
-    // An address that an Image can show. Only while waiting for the scan.
+    // An address that an Image can show. Only while waiting for the scan, or for letters to be read.
     Q_PROPERTY(QString codeImage READ codeImage NOTIFY changed)
-    // Whether this is not the first code, so that it has to be scanned once more.
+    // Whether this is not the first code, so that it has to be scanned once more, or the letters were wrong.
     Q_PROPERTY(bool codeChanged READ codeChanged NOTIFY changed)
     // Who scanned the code.
     Q_PROPERTY(QString scannedName READ scannedName NOTIFY changed)
@@ -26,7 +26,7 @@ class LoginController : public QObject
     Q_PROPERTY(Error error READ error NOTIFY changed)
 
 public:
-    enum State { Idle, Requesting, WaitingScan, WaitingConfirm, CodeEnded, Limited, Refused, Failed };
+    enum State { Idle, Requesting, WaitingScan, WaitingConfirm, CodeEnded, Limited, Refused, Failed, Letters };
     Q_ENUM(State)
     // Those of the engine's error codes that need words of their own.
     enum Error { Other = 0, Network = 2, Timeout = 3, RateLimited = 5, WrongAccount = 8, Unavailable = 9 };
@@ -46,6 +46,8 @@ public:
     // `renew` is an account whose session has ended. Only its owner is accepted then.
     Q_INVOKABLE void startCode(const QString &renew = {});
     Q_INVOKABLE void startPassword(const QString &phone, const QString &password, const QString &renew = {});
+    // What somebody has read in the picture, or nothing for another one.
+    Q_INVOKABLE void answer(const QString &letters);
     Q_INVOKABLE void cancel();
 
 signals:
