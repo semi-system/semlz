@@ -92,7 +92,10 @@ Rectangle {
                     id: entry
                     required property var modelData
                     width: ListView.view.width
-                    height: strip.inGroup ? 106 : 66
+                    height: (strip.inGroup ? 106 : 66) + (who.visible ? who.height + 6 : 0)
+                    readonly property var said: strip.reminders.answers[modelData.id]
+                    // Made anew with every change of the list, and so asked for again.
+                    Component.onCompleted: if (strip.inGroup && (modelData.yes || modelData.no)) strip.reminders.askAnswers(modelData.id)
 
                     ReminderCard {
                         x: 8
@@ -128,6 +131,21 @@ Rectangle {
                             text: Words.of("reminder.no") + (entry.modelData.no ? " · " + entry.modelData.no : "")
                             onClicked: strip.reminders.answer(entry.modelData.id, false)
                         }
+                    }
+                    Text {
+                        id: who
+                        objectName: "reminderWho"
+                        anchors { left: parent.left; leftMargin: 80; right: parent.right; rightMargin: 12 }
+                        y: 104
+                        visible: strip.inGroup && text !== ""
+                        text: [entry.said?.yes ? Words.of("reminder.whoYes", { names: entry.said.yes }) : "",
+                               entry.said?.no ? Words.of("reminder.whoNo", { names: entry.said.no }) : ""].filter(line => line).join("\n")
+                        textFormat: Text.PlainText
+                        wrapMode: Text.Wrap
+                        maximumLineCount: 6
+                        elide: Text.ElideRight
+                        color: Theme.dim
+                        font.pixelSize: 12
                     }
                     IconButton {
                         objectName: "changeReminder"

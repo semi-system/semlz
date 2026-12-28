@@ -976,6 +976,7 @@ Rectangle {
                     PollCard {
                         board: panel.board
                         poll: entry.modelData.poll
+                        onBoard: true
                         room: entry.width - 56 - (pinPoll.visible ? 30 : 0)
 
                         IconButton {

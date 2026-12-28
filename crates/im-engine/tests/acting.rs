@@ -169,6 +169,38 @@ fn a_recalled_message_is_marked_after_the_server_agreed() {
 }
 
 #[test]
+fn several_messages_are_recalled_together() {
+    let world = World::new();
+    let (account, _) = written_to(&world, "của người khác");
+    for text in ["một", "hai"] {
+        let sent = world
+            .engine()
+            .send_text(&account, &with(ANH), text.into(), None, vec![]);
+        world.answer(sent).unwrap();
+    }
+    wait("the answers", || {
+        let rows = rows(&world, account);
+        rows.len() == 3 && rows[1..].iter().all(|row| row.state == MessageState::Sent)
+    });
+    // One of them is not ours. The others go all the same.
+    let ids: Vec<_> = rows(&world, account)
+        .iter()
+        .map(|row| row.local_id)
+        .collect();
+    assert_eq!(
+        world.answer(world.engine().recall(&account, ids)),
+        Err(ErrorCode::Rejected)
+    );
+    let recalled: Vec<_> = rows(&world, account)
+        .iter()
+        .map(|row| row.recalled)
+        .collect();
+    assert_eq!(recalled, [false, true, true]);
+    assert_eq!(count(&world, "/api/message/multi_undo"), 1);
+    assert_eq!(count(&world, "/api/message/undo"), 0);
+}
+
+#[test]
 fn only_our_own_messages_can_be_recalled() {
     let world = World::new();
     let (account, _) = written_to(&world, "của người khác");

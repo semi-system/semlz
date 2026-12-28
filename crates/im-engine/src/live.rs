@@ -117,6 +117,8 @@ pub(crate) enum Fetched {
     Size(u64),
     Settings(AccountSettings),
     Reminders(Vec<Reminder>),
+    /// The ids of those who come, and of those who do not.
+    Answers(Vec<String>, Vec<String>),
     Pins(Vec<Pin>),
     Later(Vec<Later>),
     Words(Vec<Word>),
@@ -179,6 +181,8 @@ pub enum BoardAct {
         chosen: Vec<i64>,
     },
     ClosePoll(i64),
+    /// Shows it at the end of the conversation again.
+    SharePoll(i64),
     /// A new one without an id.
     SaveNote {
         id: Option<String>,
@@ -467,11 +471,7 @@ impl Live {
 
     pub(crate) fn recall(&self, request: RequestId, account: &AccountId, local_ids: Vec<i64>) {
         self.with_account(request, account, async move |_, account| {
-            let mut result = Ok(());
-            for local_id in local_ids {
-                result = result.and(account.recall(local_id).await);
-            }
-            result
+            account.recall(&local_ids).await
         });
     }
 
@@ -624,6 +624,15 @@ impl Live {
             let session = account.session()?;
             let requests = im_contacts::friend_requests(&account.http, &session).await?;
             Ok(Fetched::Requests(requests))
+        });
+    }
+
+    pub(crate) fn load_reminder_answers(&self, request: RequestId, account: &AccountId, id: &str) {
+        let id = id.to_owned();
+        self.start_job(request, account, async move |_, account| {
+            let session = account.session()?;
+            let (come, stay_away) = im_chat::reminder_answers(&account.http, &session, &id).await?;
+            Ok(Fetched::Answers(come, stay_away))
         });
     }
 
@@ -1300,6 +1309,7 @@ impl Live {
                     im_chat::add_option(http, &session, poll, &text, &chosen).await?;
                 }
                 BoardAct::ClosePoll(poll) => im_chat::close_poll(http, &session, poll).await?,
+                BoardAct::SharePoll(poll) => im_chat::share_poll(http, &session, poll).await?,
                 BoardAct::SaveNote { id, text } => {
                     im_chat::save_note(http, &session, &group, id.as_deref(), &text).await?;
                 }

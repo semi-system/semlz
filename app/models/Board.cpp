@@ -195,6 +195,12 @@ void Board::closePoll(const QString &poll)
         start(core()->closePoll(m_messages->account(), group(), poll.toLongLong()));
 }
 
+void Board::sharePoll(const QString &poll)
+{
+    if (!group().isEmpty() && !busy())
+        start(core()->sharePoll(m_messages->account(), group(), poll.toLongLong()));
+}
+
 void Board::saveNote(const QString &note, const QString &text)
 {
     if (!group().isEmpty())

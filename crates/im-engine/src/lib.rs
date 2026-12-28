@@ -857,6 +857,19 @@ impl Engine {
     }
 
     /// What everyone in the conversation is reminded of. Collect them with [`Self::take_reminders`].
+    /// Who of a group comes to what it is reminded of, and who does not, by their ids. Collect it with
+    /// [`Self::take_reminder_answers`].
+    pub fn load_reminder_answers(&self, account: &AccountId, id: &str) -> RequestId {
+        self.command(|live, request| live.load_reminder_answers(request, account, id))
+    }
+
+    pub fn take_reminder_answers(&self, request: RequestId) -> Option<(Vec<String>, Vec<String>)> {
+        match self.live()?.take_result(request)? {
+            Fetched::Answers(come, stay_away) => Some((come, stay_away)),
+            _ => None,
+        }
+    }
+
     pub fn load_reminders(&self, account: &AccountId, of: &ConversationId) -> RequestId {
         self.command(|live, request| live.reminders(request, account, of, Reminding::Look))
     }

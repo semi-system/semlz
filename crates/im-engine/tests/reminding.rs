@@ -124,6 +124,13 @@ fn a_group_learns_whether_we_come() {
         world.answer(answered).unwrap();
         let known = world.engine().take_reminders(answered).unwrap();
         assert_eq!((known[0].yes, known[0].no, known[0].answer), expected);
+        let asked = world.engine().load_reminder_answers(&account, &old.id);
+        world.answer(asked).unwrap();
+        let ours = |said: bool| if said { vec![ME.to_owned()] } else { vec![] };
+        assert_eq!(
+            world.engine().take_reminder_answers(asked).unwrap(),
+            (ours(comes), ours(!comes))
+        );
     }
     // Between two people nobody asks.
     let refused = world

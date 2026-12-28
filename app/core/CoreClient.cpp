@@ -1184,6 +1184,11 @@ quint64 CoreClient::closePoll(const QString &account, const QString &group, qint
     return (*d->core)->close_poll(Utf8(account), Utf8(group), poll);
 }
 
+quint64 CoreClient::sharePoll(const QString &account, const QString &group, qint64 poll)
+{
+    return (*d->core)->share_poll(Utf8(account), Utf8(group), poll);
+}
+
 quint64 CoreClient::saveNote(const QString &account, const QString &group, const QString &note, const QString &text)
 {
     return (*d->core)->save_note(Utf8(account), Utf8(group), Utf8(note), Utf8(text));
@@ -1226,6 +1231,23 @@ QList<ReminderRow> CoreClient::takeReminders(quint64 request)
         rows.append({.id = toQt(item.id), .title = toQt(item.title), .start = item.start_ms, .repeat = item.repeat, .ours = item.ours,
                      .yes = int(item.yes), .no = int(item.no), .answer = item.answer});
     return rows;
+}
+
+quint64 CoreClient::loadReminderAnswers(const QString &account, const QString &id)
+{
+    return (*d->core)->load_reminder_answers(Utf8(account), Utf8(id));
+}
+
+QPair<QStringList, QStringList> CoreClient::takeReminderAnswers(quint64 request)
+{
+    const ffi::ReminderAnswers said = (*d->core)->take_reminder_answers(request);
+    const auto ids = [](const rust::Vec<rust::String> &from) {
+        QStringList ids;
+        for (const rust::String &id : from)
+            ids.append(toQt(id));
+        return ids;
+    };
+    return {ids(said.yes), ids(said.no)};
 }
 
 quint64 CoreClient::loadWords(const QString &account, const QString &url)

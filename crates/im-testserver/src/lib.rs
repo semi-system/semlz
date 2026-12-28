@@ -848,6 +848,17 @@ impl Inner {
                 self.deliver(uid, "0", &to, entry("chat.undo", target));
                 return Some(json!({}));
             }
+            "/api/message/multi_undo" | "/api/group/multi_undomsg" => {
+                let mut notices = serde_json::Map::new();
+                for one in body["msgs"].as_array()? {
+                    let target =
+                        json!({"globalMsgId": one["globalMsgId"], "cliMsgId": one["cliMsgIdUndo"]});
+                    let entry = json!({"cliMsgId": one["cliMsgId"], "msgType": "chat.undo", "content": target});
+                    let notice = self.deliver(uid, "0", &to, entry);
+                    notices.insert(one["cliMsgId"].to_string(), json!(notice));
+                }
+                return Some(json!({"status": 0, "data": notices}));
+            }
             "/api/message/reaction" => {
                 let content = body["react_list"][0]["message"].as_str()?.to_owned();
                 self.deliver_reaction(uid, "0", &to, &content);
@@ -1488,6 +1499,7 @@ impl Inner {
                     poll["options"].as_array_mut()?.push(option);
                 }
                 "end" => poll["closed"] = json!(true),
+                "share" => {}
                 _ => return None,
             }
             let words = format!("{name} đã thay đổi bình chọn");
@@ -1496,6 +1508,14 @@ impl Inner {
             let answer = json!({"options": poll["options"]});
             self.push_poll(uid, &group, &content);
             return sent(answer);
+        }
+        // Asked for without its group.
+        if path == "/api/board/topic/listResponseEvent" {
+            let mut items = user.groups.iter().flat_map(|group| &group.board);
+            let one = items.find(|item| item["data"]["id"] == body["eventId"])?;
+            let said = &one["data"]["responseMem"]["myResp"];
+            let us = |kind: i64| if *said == kind { vec![uid] } else { Vec::new() };
+            return sent(json!({"acceptMember": us(1), "rejectMember": us(2)}));
         }
         let asked: Value = body["objectData"]
             .as_str()

@@ -541,6 +541,7 @@ Rectangle {
             ReminderModel {
                 id: board
                 messages: view.messages
+                contacts: view.contacts
                 onFailed: view.reminderRefused()
             }
             PinModel {

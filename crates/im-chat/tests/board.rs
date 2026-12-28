@@ -1,7 +1,7 @@
 mod common;
 
 use common::{Answer, client, start};
-use im_chat::{add_option, board, close_poll, create_poll, poll, save_note, vote};
+use im_chat::{add_option, board, close_poll, create_poll, poll, save_note, share_poll, vote};
 use im_model::{BoardItem, ErrorCode, PollRules};
 use serde_json::{Value, json};
 
@@ -108,6 +108,12 @@ async fn polls_are_made_and_answered() {
     close_poll(&client(), &session, 72).await.unwrap();
     assert_eq!(
         fake.bodies("/api/poll/end"),
+        [json!({"poll_id": 72, "imei": device})]
+    );
+    fake.answer("/api/poll/share", Answer::Data(json!("")));
+    share_poll(&client(), &session, 72).await.unwrap();
+    assert_eq!(
+        fake.bodies("/api/poll/share"),
         [json!({"poll_id": 72, "imei": device})]
     );
 }

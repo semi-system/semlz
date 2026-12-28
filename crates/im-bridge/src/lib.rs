@@ -353,6 +353,13 @@ mod ffi {
         answer: u8,
     }
 
+    /// Who of a group said what about a reminder, by their ids.
+    #[derive(Default)]
+    struct ReminderAnswers {
+        yes: Vec<String>,
+        no: Vec<String>,
+    }
+
     /// Something that is written in a picture. Places are parts of its width and height.
     struct WordItem {
         text: String,
@@ -941,6 +948,7 @@ mod ffi {
             chosen: Vec<i64>,
         ) -> u64;
         fn close_poll(self: &Core, account: &str, group: &str, poll: i64) -> u64;
+        fn share_poll(self: &Core, account: &str, group: &str, poll: i64) -> u64;
         /// A new one if `note` is empty.
         fn save_note(self: &Core, account: &str, group: &str, note: &str, text: &str) -> u64;
         fn remove_note(self: &Core, account: &str, group: &str, note: &str) -> u64;
@@ -971,6 +979,8 @@ mod ffi {
         ) -> u64;
         fn remove_reminder(self: &Core, account: &str, conversation: &str, id: &str) -> u64;
         fn take_reminders(self: &Core, request: u64) -> Vec<ReminderItem>;
+        fn load_reminder_answers(self: &Core, account: &str, id: &str) -> u64;
+        fn take_reminder_answers(self: &Core, request: u64) -> ReminderAnswers;
         /// Done as soon as it has begun. `call_state` tells how it goes on.
         fn start_call(self: &Core, account: &str, person: &str, shows: bool) -> u64;
         fn call_state(self: &Core) -> CallItem;
@@ -2098,6 +2108,10 @@ impl Core {
         self.board_act(account, group, BoardAct::ClosePoll(poll))
     }
 
+    fn share_poll(&self, account: &str, group: &str, poll: i64) -> RequestId {
+        self.board_act(account, group, BoardAct::SharePoll(poll))
+    }
+
     fn save_note(&self, account: &str, group: &str, note: &str, text: &str) -> RequestId {
         let id = (!note.is_empty()).then(|| note.into());
         let text = text.into();
@@ -2237,6 +2251,18 @@ impl Core {
             text: message.text,
         });
         items.collect()
+    }
+
+    fn load_reminder_answers(&self, account: &str, id: &str) -> RequestId {
+        self.account_command(account, |engine, account| {
+            engine.load_reminder_answers(account, id)
+        })
+    }
+
+    fn take_reminder_answers(&self, request: RequestId) -> ffi::ReminderAnswers {
+        let said = guard(|| self.engine.take_reminder_answers(request)).flatten();
+        let (yes, no) = said.unwrap_or_default();
+        ffi::ReminderAnswers { yes, no }
     }
 
     fn load_reminders(&self, account: &str, conversation: &str) -> RequestId {

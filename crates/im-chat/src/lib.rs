@@ -28,7 +28,7 @@ mod voice;
 
 pub use android::{Archives, end_archive};
 pub use bank_card::{BankCard, parse_bank_card};
-pub use board::{add_option, board, close_poll, create_poll, poll, save_note, vote};
+pub use board::{add_option, board, close_poll, create_poll, poll, save_note, share_poll, vote};
 pub use calls::{
     CallNews, CallResult, Invitation, Meeting, Reach, Relay, accept_call, ask_for_call,
     confirm_call, decline_call, give_up_call, hang_up_call, invite, report_call, show_pictures,
@@ -46,9 +46,9 @@ pub use reactions::{parse_reactions, send_reaction};
 pub use realtime::parse_calls;
 pub use receipts::{parse_receipts, parse_typing, tell_seen, tell_typing};
 pub use reminders::{
-    answer_reminder, change_reminder, create_reminder, reminders, remove_reminder,
+    answer_reminder, change_reminder, create_reminder, reminder_answers, reminders, remove_reminder,
 };
-pub use remove::{hide, recall};
+pub use remove::{Recalled, hide, recall, recall_all};
 pub use secrets::Secrets;
 pub use send::{ClientIds, Outgoing, SendOutcome, send};
 pub use stickers::{search_stickers, sticker_packs, stickers_of};

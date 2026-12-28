@@ -1007,6 +1007,8 @@ private slots:
         QVERIFY(world.click(u"nextReminder"_s));
         QVERIFY(world.click(u"reminderYes"_s));
         QTRY_COMPARE(world.find(u"reminderYes"_s)->property("text").toString(), u"Tham gia · 1"_s);
+        // And who it is.
+        QTRY_VERIFY(world.find(u"reminderWho"_s) && world.text(u"reminderWho"_s).startsWith(u"Tham gia: "_s));
         world.picture(u"reminder-answers"_s);
         QCOMPARE(world.warnings, QStringList());
     }
@@ -2421,6 +2423,13 @@ private slots:
             QVERIFY(world.click(u"board "_s + part));
             QTRY_COMPARE(count(), 1);
             QTRY_VERIFY2(world.find(expected), qPrintable(expected));
+            // A poll is shown in the conversation again, and its card there does not offer that.
+            if (part == u"polls"_s) {
+                const int before = world.messages.rowCount();
+                world.picture(u"board-polls"_s);
+                QVERIFY(world.click(u"sharePoll"_s));
+                QTRY_COMPARE(world.messages.rowCount(), before + 1);
+            }
         }
         world.picture(u"board-notes"_s);
         // Notes can be pinned as well, and put before what was there.

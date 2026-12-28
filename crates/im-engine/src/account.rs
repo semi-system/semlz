@@ -7,7 +7,7 @@ use std::time::Duration;
 use im_auth::{Vault, refresh};
 use im_chat::Heard;
 use im_chat::realtime::{self, LinkState, ReadyFile, RealtimeEvent, Settings};
-use im_chat::{ClientIds, Secrets, SendOutcome, parse_stored, preload, send};
+use im_chat::{ClientIds, Recalled, Secrets, SendOutcome, parse_stored, preload, send};
 use im_contacts::{Directory, FriendAct, LabelChange, code_of, fetch_arrangement, fetch_directory};
 use im_media::LocalFile;
 use im_model::{
@@ -185,6 +185,9 @@ struct Delivery {
     client_id: u64,
     content: Content,
 }
+
+/// A message that we sent: its local id, the one at the server, and the number it was sent with.
+type Ours = (i64, String, u64);
 
 impl Account {
     pub(crate) fn new(
@@ -1592,7 +1595,6 @@ impl Account {
         Ok((store, conversation, row))
     }
 
-    /// Reacts with an icon, or takes back all reactions if it is empty.
     /// How a pin names one of the messages in this conversation.
     pub(crate) async fn quote(&self, of: &ConversationId, local_id: i64) -> Option<Quote> {
         let (store, session) = (self.store()?, self.session().ok()?);
@@ -1603,6 +1605,7 @@ impl Account {
         quote(&store, of, local_id, &me).await
     }
 
+    /// Reacts with an icon, or takes back all reactions if it is empty.
     pub(crate) async fn react(&self, local_id: i64, icon: String) -> Result<(), ErrorCode> {
         let session = self.session()?;
         let (store, conversation, row) = self.message(local_id).await?;
@@ -1634,26 +1637,78 @@ impl Account {
     }
 
     /// Takes back one of our own messages for everyone.
-    pub(crate) async fn recall(&self, local_id: i64) -> Result<(), ErrorCode> {
+    /// Those of one conversation go with one request. What cannot be taken back does not keep the others from it.
+    pub(crate) async fn recall(&self, local_ids: &[i64]) -> Result<(), ErrorCode> {
+        /// We were never told how many the service takes.
+        const TOGETHER: usize = 50;
+        self.session()?;
+        let mut result = Ok(());
+        let mut places: Vec<(ConversationId, Vec<Ours>)> = Vec::new();
+        for &local_id in local_ids {
+            let (conversation, row) = match self.message(local_id).await {
+                Ok((_, conversation, row)) => (conversation, row),
+                Err(error) => {
+                    result = result.and(Err(error));
+                    continue;
+                }
+            };
+            let (true, Some(server_id), Some(client_id)) =
+                (row.outgoing, row.id_at_server(), row.client_id)
+            else {
+                result = result.and(Err(ErrorCode::Rejected));
+                continue;
+            };
+            let message = (local_id, server_id, client_id);
+            match places.iter_mut().find(|(place, _)| *place == conversation) {
+                Some((_, messages)) => messages.push(message),
+                None => places.push((conversation, vec![message])),
+            }
+        }
+        for (conversation, messages) in places {
+            for some in messages.chunks(TOGETHER) {
+                result = result.and(self.recall_from(&conversation, some).await);
+            }
+        }
+        result
+    }
+
+    async fn recall_from(
+        &self,
+        conversation: &ConversationId,
+        messages: &[Ours],
+    ) -> Result<(), ErrorCode> {
         let session = self.session()?;
-        let (store, conversation, row) = self.message(local_id).await?;
-        let (true, Some(server_id), Some(client_id)) =
-            (row.outgoing, row.id_at_server(), row.client_id)
-        else {
-            return Err(ErrorCode::Rejected);
+        let store = self.store().ok_or(ErrorCode::Internal)?;
+        let gone = if let [(_, server_id, client_id)] = messages {
+            let number = self.client_ids.next();
+            im_chat::recall(
+                &self.http,
+                &session,
+                conversation,
+                number,
+                server_id,
+                *client_id,
+            )
+            .await?;
+            vec![true]
+        } else {
+            let list: Vec<_> = messages
+                .iter()
+                .map(|(_, server_id, client_id)| Recalled {
+                    request_id: self.client_ids.next(),
+                    server_id,
+                    client_id: *client_id,
+                })
+                .collect();
+            im_chat::recall_all(&self.http, &session, conversation, &list).await?
         };
-        let request_id = self.client_ids.next();
-        im_chat::recall(
-            &self.http,
-            &session,
-            &conversation,
-            request_id,
-            &server_id,
-            client_id,
-        )
-        .await?;
-        store.mark_recalled(local_id).await.map_err(internal)?;
-        self.refresh_views(vec![conversation]).await;
+        for ((local_id, ..), _) in messages.iter().zip(&gone).filter(|(_, gone)| **gone) {
+            store.mark_recalled(*local_id).await.map_err(internal)?;
+        }
+        self.refresh_views(vec![conversation.clone()]).await;
+        if gone.contains(&false) {
+            return Err(ErrorCode::Rejected);
+        }
         Ok(())
     }
 

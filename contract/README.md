@@ -88,7 +88,7 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 | [POST /api/message/delete](http/chat/message.delete.json) | Deletes messages on our side | 2026-12-27 | [remove.rs](../crates/im-chat/src/remove.rs) |
 | [POST /api/message/getStatusMsg](http/chat/message.getStatusMsg.json) | Up to where messages were received and seen | 2026-12-28 | not used yet |
 | [POST /api/message/link](http/chat/message.link.json) | Sends words with a link and what is behind it | 2026-12-28 | [send.rs](../crates/im-chat/src/send.rs) |
-| [POST /api/message/multi_undo](http/chat/message.multi_undo.json) | Recalls several messages at once | 2026-12-28 | not used yet |
+| [POST /api/message/multi_undo](http/chat/message.multi_undo.json) | Recalls several messages at once | 2026-12-28 | [remove.rs](../crates/im-chat/src/remove.rs) |
 | [POST /api/message/quote](http/chat/message.quote.json) | Replies to a message | 2026-12-27 | [send.rs](../crates/im-chat/src/send.rs) |
 | [POST /api/message/seenv2](http/chat/message.seenv2.json) | Tells that we have seen a message | no | [receipts.rs](../crates/im-chat/src/receipts.rs) |
 | [POST /api/message/sms](http/chat/message.sms.json) | Sends text to one person | 2026-12-27 | [send.rs](../crates/im-chat/src/send.rs) |
@@ -210,7 +210,7 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 | [GET /api/group/link/join](http/group/group.link.join.json) | Joins a group with a link | no | [groups.rs](../crates/im-contacts/src/groups.rs) |
 | [GET /api/group/link/new](http/group/group.link.new.json) | Makes a link for joining a group | no | [groups.rs](../crates/im-contacts/src/groups.rs) |
 | [POST /api/group/mention](http/group/group.mention.json) | Sends text that mentions someone to a group | no | [send.rs](../crates/im-chat/src/send.rs) |
-| [POST /api/group/multi_undomsg](http/group/group.multi_undomsg.json) | Recalls several messages of a group at once | 2026-12-28 | not used yet |
+| [POST /api/group/multi_undomsg](http/group/group.multi_undomsg.json) | Recalls several messages of a group at once | 2026-12-28 | [remove.rs](../crates/im-chat/src/remove.rs) |
 | [GET /api/group/pending-mems/list](http/group/group.pending-mems.list.json) | Those who wait to be let into a group | no | [groups.rs](../crates/im-contacts/src/groups.rs) |
 | [GET /api/group/pending-mems/review](http/group/group.pending-mems.review.json) | Lets someone into a group, or not | no | [groups.rs](../crates/im-contacts/src/groups.rs) |
 | [GET /api/group/quota/community](http/group/group.quota.community.json) | Whether a group can become a community | 2026-12-28 | not used yet |
@@ -228,7 +228,7 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 | [POST /api/poll/detail](http/group/poll.detail.json) | A poll with its answers and who chose them | 2026-12-27 | [board.rs](../crates/im-chat/src/board.rs) |
 | [POST /api/poll/end](http/group/poll.end.json) | Closes a poll for good | 2026-12-27 | [board.rs](../crates/im-chat/src/board.rs) |
 | [GET /api/poll/option/add](http/group/poll.option.add.json) | Adds answers to a poll | 2026-12-27 | [board.rs](../crates/im-chat/src/board.rs) |
-| [POST /api/poll/share](http/group/poll.share.json) | Shows a poll in its group again | 2026-12-28 | not used yet |
+| [POST /api/poll/share](http/group/poll.share.json) | Shows a poll in its group again | 2026-12-28 | [board.rs](../crates/im-chat/src/board.rs) |
 | [GET /api/poll/vote](http/group/poll.vote.json) | Chooses answers of a poll | 2026-12-27 | [board.rs](../crates/im-chat/src/board.rs) |
 
 ### HTTP, service `group_board`
@@ -247,7 +247,7 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 | [GET /api/board/pinv2](http/group_board/board.pinv2.json) | Pins a note or a poll of a group | 2026-12-28 | [pins.rs](../crates/im-chat/src/pins.rs) |
 | [POST /api/board/topic/createv2](http/group_board/board.topic.createv2.json) | Writes a note for a group, or a reminder, or pins a message | 2026-12-27 | [board.rs](../crates/im-chat/src/board.rs), [pins.rs](../crates/im-chat/src/pins.rs), [reminders.rs](../crates/im-chat/src/reminders.rs) |
 | [GET /api/board/topic/getReminder](http/group_board/board.topic.getReminder.json) | One reminder of a group | 2026-12-28 | not used yet |
-| [GET /api/board/topic/listResponseEvent](http/group_board/board.topic.listResponseEvent.json) | Who comes to what a group is reminded of, and who does not | 2026-12-28 | not used yet |
+| [GET /api/board/topic/listResponseEvent](http/group_board/board.topic.listResponseEvent.json) | Who comes to what a group is reminded of, and who does not | 2026-12-28 | [reminders.rs](../crates/im-chat/src/reminders.rs) |
 | [POST /api/board/topic/remove](http/group_board/board.topic.remove.json) | Removes a note or a reminder of a group | 2026-12-27 | [reminders.rs](../crates/im-chat/src/reminders.rs) |
 | [POST /api/board/topic/updateEventResponse](http/group_board/board.topic.updateEventResponse.json) | Says whether we come to what a group is reminded of | 2026-12-28 | [reminders.rs](../crates/im-chat/src/reminders.rs) |
 | [POST /api/board/topic/updatev2](http/group_board/board.topic.updatev2.json) | Changes a note of a group | 2026-12-27 | [board.rs](../crates/im-chat/src/board.rs), [reminders.rs](../crates/im-chat/src/reminders.rs) |

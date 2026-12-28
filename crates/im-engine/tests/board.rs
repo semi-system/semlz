@@ -83,6 +83,7 @@ fn a_poll_is_asked_answered_and_closed() {
     )
     .unwrap();
     assert_eq!(poll().options.len(), 3);
+    act(&world, account, BoardAct::SharePoll(id)).unwrap();
     act(&world, account, BoardAct::ClosePoll(id)).unwrap();
     assert!(poll().closed);
     let late = BoardAct::Vote {
@@ -92,9 +93,9 @@ fn a_poll_is_asked_answered_and_closed() {
     assert_eq!(act(&world, account, late), Err(ErrorCode::Rejected));
     // What was done to it is told in words.
     wait("the notices", || {
-        world.engine().message_window(&account, &place).len() == 4
+        world.engine().message_window(&account, &place).len() == 5
     });
-    let last = world.engine().message_window(&account, &place)[3].clone();
+    let last = world.engine().message_window(&account, &place)[4].clone();
     assert_eq!(last.kind, MessageKind::Notice);
 }
 

@@ -46,6 +46,8 @@ public:
     Q_INVOKABLE void choose(const QString &poll, const QString &option);
     Q_INVOKABLE void addOption(const QString &poll, const QString &text);
     Q_INVOKABLE void closePoll(const QString &poll);
+    // Shows it at the end of the conversation again. Everybody hears of it.
+    Q_INVOKABLE void sharePoll(const QString &poll);
     // A new one if `note` is empty.
     Q_INVOKABLE void saveNote(const QString &note, const QString &text);
     Q_INVOKABLE void removeNote(const QString &note);

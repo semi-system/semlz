@@ -731,6 +731,8 @@ public:
     quint64 vote(const QString &account, const QString &group, qint64 poll, const QList<qint64> &options);
     quint64 addPollOption(const QString &account, const QString &group, qint64 poll, const QString &text, const QList<qint64> &chosen);
     quint64 closePoll(const QString &account, const QString &group, qint64 poll);
+    // Shows it at the end of the conversation again.
+    quint64 sharePoll(const QString &account, const QString &group, qint64 poll);
     // A new one if `note` is empty.
     quint64 saveNote(const QString &account, const QString &group, const QString &note, const QString &text);
     quint64 removeNote(const QString &account, const QString &group, const QString &note);
@@ -740,6 +742,9 @@ public:
     quint64 answerReminder(const QString &account, const QString &conversationKey, const QString &id, bool comes);
     quint64 removeReminder(const QString &account, const QString &conversationKey, const QString &id);
     QList<ReminderRow> takeReminders(quint64 request);
+    // The ids of those of a group who come, and of those who do not.
+    quint64 loadReminderAnswers(const QString &account, const QString &id);
+    QPair<QStringList, QStringList> takeReminderAnswers(quint64 request);
     // Texts that wait for their time.
     quint64 loadLater(const QString &account, const QString &conversationKey);
     QList<LaterRow> takeLater(quint64 request);
