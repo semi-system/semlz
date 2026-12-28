@@ -14,14 +14,11 @@ use im_model::{Attachment, ConversationId, ConversationKind, ErrorCode, MessageK
 use im_store::IncomingMessage;
 use im_transport::{AuthorizedSession, HttpClient, Method, Service};
 use ruzstd::encoding::{CompressionLevel, compress_to_vec};
-use serde_json::{Value, json};
+use serde_json::json;
 use sha2::{Digest, Sha256};
-use tokio::sync::mpsc::UnboundedReceiver;
-use tokio::time::timeout;
 
-use crate::parse::{id, number};
+use crate::parse::id;
 use crate::realtime::Outbox;
-use crate::transfer::PhoneNews;
 
 const ANNOUNCE: u16 = 630;
 const OPEN: u16 = 631;
@@ -41,7 +38,6 @@ pub struct ForPhone<'a> {
     http: &'a HttpClient,
     session: &'a AuthorizedSession,
     outbox: &'a Outbox,
-    news: UnboundedReceiver<PhoneNews>,
     name: String,
     key: BackupKey,
     salt: String,
@@ -72,10 +68,9 @@ impl<'a> ForPhone<'a> {
         http: &'a HttpClient,
         session: &'a AuthorizedSession,
         outbox: &'a Outbox,
-        mut news: UnboundedReceiver<PhoneNews>,
         path: &Path,
     ) -> Result<Self, ErrorCode> {
-        let opened = ask(outbox, &mut news, OPEN, None).await?;
+        let opened = outbox.ask(OPEN, None, PATIENCE).await?;
         let name = id(&opened["bkid"]).ok_or(ErrorCode::Internal)?;
         let nonce = opened["server_nonce"].as_str().unwrap_or_default();
         let nonce = BASE64.decode(nonce).map_err(|_| ErrorCode::Internal)?;
@@ -87,7 +82,6 @@ impl<'a> ForPhone<'a> {
             http,
             session,
             outbox,
-            news,
             name,
             key: BackupKey::new(&nonce, &salt).map_err(|_| ErrorCode::Internal)?,
             salt: BASE64.encode(salt),
@@ -184,7 +178,7 @@ impl<'a> ForPhone<'a> {
             "msg_count": packed.messages, "thread_count": packed.conversations, "crypto_version": CRYPTO_VERSION,
             "db_format_version": FORMAT_VERSION, "checksum": sum, "bkid": self.name, "client_salt": self.salt,
         });
-        let announced = ask(self.outbox, &mut self.news, ANNOUNCE, Some(about)).await?;
+        let announced = self.outbox.ask(ANNOUNCE, Some(about), PATIENCE).await?;
         let name = id(&announced["bkid"]).unwrap_or(std::mem::take(&mut self.name));
         let mut file = File::open(&self.path).map_err(|_| ErrorCode::Internal)?;
         let count = packed.size.div_ceil(PIECE as u64);
@@ -209,7 +203,7 @@ impl<'a> ForPhone<'a> {
             done += length;
         }
         tell(done, packed.size);
-        ask(self.outbox, &mut self.news, RESTORE, None).await?;
+        self.outbox.ask(RESTORE, None, PATIENCE).await?;
         log::info!(
             "a backup for the phone: {} messages, {} left out, {} bytes",
             packed.messages,
@@ -217,40 +211,6 @@ impl<'a> ForPhone<'a> {
             packed.size
         );
         Ok(packed)
-    }
-}
-
-/// Asks over the connection, and waits for the answer.
-async fn ask(
-    outbox: &Outbox,
-    news: &mut UnboundedReceiver<PhoneNews>,
-    cmd: u16,
-    data: Option<Value>,
-) -> Result<Value, ErrorCode> {
-    let mut body = json!({"reqId": format!("req_{cmd}")});
-    if let Some(data) = data {
-        body["data"] = data;
-    }
-    outbox.send(cmd, 0, body);
-    let act = format!("backup {cmd}");
-    let answer = async {
-        while let Some(told) = news.recv().await {
-            if told.act == act {
-                return Some(told.data);
-            }
-        }
-        None
-    };
-    let answer = timeout(PATIENCE, answer).await;
-    let answer = answer
-        .map_err(|_| ErrorCode::Timeout)?
-        .ok_or(ErrorCode::Internal)?;
-    match number(&answer["code"]).unwrap_or(0) {
-        0 => Ok(answer["data"].clone()),
-        code => {
-            log::warn!("the backup was refused at {cmd} with {code}");
-            Err(ErrorCode::Rejected)
-        }
     }
 }
 

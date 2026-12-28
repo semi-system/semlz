@@ -66,13 +66,15 @@ pub enum Service {
     Numbers,
     /// What the phone is to restore.
     Backup,
+    /// Messages that only the devices of two people can read.
+    Sealed,
     /// The settings of the account, which are kept where one signs in.
     Account,
 }
 
 impl Service {
     /// Those in the service's list of addresses, which is all but `Account`.
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::Profile,
         Self::Conversation,
         Self::Chat,
@@ -90,6 +92,7 @@ impl Service {
         Self::Call,
         Self::Numbers,
         Self::Backup,
+        Self::Sealed,
     ];
 
     /// How the service calls it in its list of addresses.
@@ -112,6 +115,7 @@ impl Service {
             Self::Call => "voice_call",
             Self::Numbers => "zwid",
             Self::Backup => "backuppcmobile",
+            Self::Sealed => "chat_e2e",
             Self::Account => "auth",
         }
     }

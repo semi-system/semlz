@@ -48,6 +48,7 @@ Item {
                        : action === MessageModel.Saving ? Words.of("message.failed.save")
                        : action === MessageModel.Forwarding ? Words.of("message.failed.forward")
                        : action === MessageModel.SendingContact ? Words.of("message.failed.contact")
+                       : action === MessageModel.Encrypting ? Words.of("encryption.failed")
                        : action === MessageModel.Finding ? Words.of("message.failed.find")
                        : Words.of("message.failed.react"));
         }

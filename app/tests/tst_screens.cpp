@@ -2608,6 +2608,33 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void aConversationIsEncrypted()
+    {
+        World world;
+        QVERIFY(world.open());
+        QVERIFY2(!world.find(u"encrypt"_s), "not offered before it was tried enough");
+        Preferences::instance().setProperty("encryption", true);
+        QVERIFY(world.click(u"encrypt"_s));
+        world.picture(u"encrypt-question"_s);
+        QVERIFY(world.click(u"encryptNow"_s));
+        QTRY_COMPARE(world.text(u"toast"_s), u"Không bật được mã hóa. Người kia có thể chưa có thiết bị hỗ trợ."_s);
+        QVERIFY(!world.messages.encrypted());
+        world.core->tellFakeServer(u"keys"_s, world.messages.conversationKey().sliced(2));
+        QVERIFY(world.click(u"encrypt"_s));
+        QVERIFY(world.click(u"encryptNow"_s));
+        QTRY_VERIFY(world.messages.encrypted());
+        QVERIFY(!world.find(u"chooseFiles"_s));
+        world.find(u"input"_s)->forceActiveFocus();
+        world.insert(u"chỉ hai ta"_s);
+        world.press(Qt::Key_Return);
+        QTRY_COMPARE(world.newestState(), int(MessageRow::Sent));
+        world.picture(u"encrypted"_s);
+        // It stays on, whatever is chosen later.
+        Preferences::instance().setProperty("encryption", false);
+        QVERIFY(world.find(u"encrypt"_s));
+        QCOMPARE(world.warnings, QStringList());
+    }
+
     void aCodeKeepsOthersOut()
     {
         QTemporaryDir folder;

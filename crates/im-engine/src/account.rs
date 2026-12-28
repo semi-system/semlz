@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -7,7 +7,7 @@ use std::time::Duration;
 use im_auth::{Vault, refresh};
 use im_chat::Heard;
 use im_chat::realtime::{self, LinkState, ReadyFile, RealtimeEvent, Settings};
-use im_chat::{ClientIds, SendOutcome, parse_stored, preload, send};
+use im_chat::{ClientIds, Secrets, SendOutcome, parse_stored, preload, send};
 use im_contacts::{Directory, FriendAct, LabelChange, code_of, fetch_arrangement, fetch_directory};
 use im_media::LocalFile;
 use im_model::{
@@ -105,6 +105,9 @@ pub(crate) struct Account {
     reloading: tokio::sync::Mutex<()>,
     told: Mutex<HashMap<ConversationId, String>>,
     pub(crate) history: History,
+    secrets: Mutex<Option<Secrets>>,
+    /// The people whose conversations with us are encrypted.
+    sealed: Mutex<HashSet<String>>,
     /// The messages whose requests are on their way, or 0: one of text and one with a file.
     in_flight: [AtomicU64; 2],
     /// Files that wait for their turn or are being uploaded, by the local id of the message.
@@ -226,6 +229,8 @@ impl Account {
             reloading: tokio::sync::Mutex::default(),
             told: Mutex::default(),
             history: History::default(),
+            secrets: Mutex::default(),
+            sealed: Mutex::default(),
             in_flight: Default::default(),
             transfers: Mutex::default(),
             ready: watch::Sender::default(),
@@ -774,6 +779,10 @@ impl Account {
         let session = Arc::new(session);
         self.lock().session = Some(session.clone());
         let (events, news) = mpsc::channel(64);
+        let outbox = self.history.outbox.clone();
+        let secrets = Secrets::new(store.clone(), outbox, &session.remote_uid);
+        *lock(&self.secrets) = Some(secrets.clone());
+        self.look_who_is_sealed(store).await;
         let link = realtime::run(
             self.http.clone(),
             session.clone(),
@@ -782,6 +791,7 @@ impl Account {
             running.cancel.child_token(),
             Settings {
                 outbox: self.history.outbox.clone(),
+                secrets: Some(secrets),
                 ..Settings::default()
             },
         );
@@ -867,6 +877,11 @@ impl Account {
                         heard.push(words);
                     }),
                     RealtimeEvent::Phone(news) => self.history.hear(news),
+                    RealtimeEvent::Sealed => {
+                        if let Some(store) = self.store() {
+                            self.look_who_is_sealed(&store).await;
+                        }
+                    }
                     RealtimeEvent::Call(news) => self.calls.hear(self, news),
                     RealtimeEvent::Acquainted => self.acquainted.notify_one(),
                     RealtimeEvent::Rearranged => self.rearranged.notify_one(),
@@ -1300,7 +1315,13 @@ impl Account {
             upload,
             lifetime_ms: self.lifetime_in(to),
         };
-        let outcome = send(&self.http, session, &message).await;
+        let outcome = match self.secrets_with(to) {
+            Some(secrets) => {
+                self.send_sealed(&secrets, session, to, *client_id, content)
+                    .await
+            }
+            None => send(&self.http, session, &message).await,
+        };
         let (state, server_id) = match &outcome {
             SendOutcome::Accepted { server_id } => (MessageState::Sent, server_id.as_deref()),
             SendOutcome::Rejected(_) => (MessageState::Failed, None),
@@ -1331,6 +1352,71 @@ impl Account {
         if outcome == SendOutcome::Rejected(ErrorCode::SessionExpired) {
             self.expire();
         }
+    }
+
+    /// Whatever cannot be sealed is not sent at all, because nobody expects it to go in the open.
+    async fn send_sealed(
+        &self,
+        secrets: &Secrets,
+        session: &AuthorizedSession,
+        to: &ConversationId,
+        client_id: u64,
+        content: &Content,
+    ) -> SendOutcome {
+        let is_text = content.kind == MessageKind::Text
+            && content.quote.is_none()
+            && content.attachment.is_none();
+        if !is_text {
+            return SendOutcome::Rejected(ErrorCode::Unavailable);
+        }
+        let texts = match secrets.seal(&to.remote_id, &content.body).await {
+            Ok(texts) => texts,
+            Err(error) => return SendOutcome::Rejected(error),
+        };
+        let registration = secrets.registration().await;
+        let person = &to.remote_id;
+        im_chat::encrypted::send_sealed(
+            &self.http,
+            session,
+            person,
+            client_id,
+            registration,
+            &texts,
+        )
+        .await
+    }
+
+    fn secrets_with(&self, to: &ConversationId) -> Option<Secrets> {
+        self.is_sealed(to)
+            .then(|| lock(&self.secrets).clone())
+            .flatten()
+    }
+
+    /// Whether only the devices of both people can read what is written there.
+    pub(crate) fn is_sealed(&self, id: &ConversationId) -> bool {
+        id.kind == ConversationKind::Direct && lock(&self.sealed).contains(&id.remote_id)
+    }
+
+    async fn look_who_is_sealed(&self, store: &Store) {
+        let people = store.secret_people().await.unwrap_or_default();
+        let people = HashSet::from_iter(people);
+        let before = std::mem::replace(&mut *lock(&self.sealed), people.clone());
+        if before != people {
+            self.changes.mark(Change::Conversations(self.id));
+        }
+    }
+
+    /// From now on, what is written there is encrypted. Tells the service our keys, if it has none.
+    pub(crate) async fn seal(&self, id: &ConversationId) -> Result<(), ErrorCode> {
+        if id.kind != ConversationKind::Direct {
+            return Err(ErrorCode::Unavailable);
+        }
+        let secrets = lock(&self.secrets).clone();
+        let secrets = secrets.ok_or(ErrorCode::Unavailable)?;
+        secrets.begin_with(&id.remote_id).await?;
+        let store = self.store().ok_or(ErrorCode::Internal)?;
+        self.look_who_is_sealed(&store).await;
+        Ok(())
     }
 
     fn lifetime_in(&self, id: &ConversationId) -> i64 {
@@ -1693,4 +1779,8 @@ fn unread(conversations: &[ConversationSummary]) -> u32 {
 fn now_ms() -> i64 {
     let now = std::time::UNIX_EPOCH.elapsed().unwrap_or_default();
     i64::try_from(now.as_millis()).unwrap_or(i64::MAX)
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }

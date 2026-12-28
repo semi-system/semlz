@@ -1,0 +1,23 @@
+{
+  "what": "Sends a text of an encrypted conversation, sealed once for each device",
+  "seen": null,
+  "request": {
+    "service": "chat_e2e",
+    "method": "POST",
+    "path": "/api/e2ee/pc/message/sms",
+    "params": {
+      "clientId": 1700000000000,
+      "destType": 3,
+      "listParams": "[{\"toId\":\"1000000000000000001\",\"platform\":0,\"message\":\"<sealed>\",\"clientId\":1700000000000,\"imei\":\"<text 69>\",\"e2eeExt\":\"{\\\"version\\\":1,\\\"sender_iid\\\":1,\\\"iid\\\":1}\"}]",
+      "threadId": "1000000000000000001"
+    }
+  },
+  "response": {
+    "msgId": "1000000000001"
+  },
+  "notes": [
+    "The names are those of the official client for computers. Not tried by us yet.",
+    "`platform` is 0 for a phone, 1 for a browser and 2 for a computer. Our own other devices are in the list as well.",
+    "`iid` is the registration of that device and `sender_iid` ours."
+  ]
+}

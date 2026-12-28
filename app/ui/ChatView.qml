@@ -432,6 +432,16 @@ Rectangle {
                     onClicked: view.call.call(view.accounts.current, view.messages.conversationKey, true)
                 }
                 IconButton {
+                    objectName: "encrypt"
+                    // One that is encrypted always says so.
+                    visible: view.messages.encrypted || Preferences.encryption && ring.visible
+                    anchors { right: ring.visible ? ringWithPicture.left : details.left; rightMargin: 4; verticalCenter: parent.verticalCenter }
+                    drawing: "lock"
+                    ink: view.messages.encrypted ? Theme.accent : Theme.dim
+                    text: Words.of(view.messages.encrypted ? "encryption.on" : "encryption.start")
+                    onClicked: if (!view.messages.encrypted) encryptQuestion.active = true
+                }
+                IconButton {
                     id: details
                     objectName: "showDetails"
                     anchors { right: seek.left; rightMargin: 4; verticalCenter: parent.verticalCenter }
@@ -616,6 +626,7 @@ Rectangle {
                 drafts: view.messages
                 conversation: view.messages.draftName
                 ready: !view.ended
+                sealed: view.messages.encrypted
                 placeholder: ready ? Words.of("composer.hint", { name: view.title }) : Words.of("composer.signedOut")
                 onPicturesWanted: view.chooseFiles(true)
                 onScreenTroubled: view.screenTroubled()
@@ -939,6 +950,32 @@ Rectangle {
             conversations: view.conversations
             visible: true
             onClosed: labelsDialog.active = false
+        }
+    }
+    Loader {
+        id: encryptQuestion
+        active: false
+        sourceComponent: Question {
+            id: encrypting
+            title: Words.of("encryption.title", { name: view.title })
+            message: Words.of("encryption.message")
+            visible: true
+            onClosed: encryptQuestion.active = false
+            buttons: [
+                ActionButton {
+                    text: Words.of("app.cancel")
+                    onClicked: encrypting.close()
+                },
+                ActionButton {
+                    objectName: "encryptNow"
+                    kind: "main"
+                    text: Words.of("encryption.start")
+                    onClicked: {
+                        view.messages.encrypt();
+                        encrypting.close();
+                    }
+                }
+            ]
         }
     }
     Loader {

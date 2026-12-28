@@ -23,6 +23,8 @@ class MessageModel : public RowModel
     Q_PROPERTY(bool reading READ reading WRITE setReading NOTIFY readingChanged)
     // Whether the other side is writing right now.
     Q_PROPERTY(bool typing READ typing NOTIFY typingChanged)
+    // Whether only the devices of both people can read what is written here.
+    Q_PROPERTY(bool encrypted READ encrypted NOTIFY encryptedChanged)
     // Whether others learn what we have seen, and when we are writing. What we learn of them does not
     // depend on it.
     Q_PROPERTY(bool tellSeen MEMBER m_tellSeen NOTIFY sharingChanged)
@@ -45,7 +47,7 @@ public:
     // The same order as MessageKind.
     enum Kind { Text, Unsupported, Photo, Sticker, File, Voice, Video, Gif, Link, Notice, Contact, Location, Reminder, BankCard, Drawn, Poll };
     Q_ENUM(Kind)
-    enum Action { Reacting, Recalling, Hiding, Saving, SendingFiles, Forwarding, SendingContact, Finding };
+    enum Action { Reacting, Recalling, Hiding, Saving, SendingFiles, Forwarding, SendingContact, Finding, Encrypting };
     Q_ENUM(Action)
 
     explicit MessageModel(CoreClient *core = nullptr, QObject *parent = nullptr);
@@ -55,6 +57,9 @@ public:
     void setAccount(const QString &account);
     QString conversationKey() const { return m_conversationKey; }
     void setConversationKey(const QString &key);
+
+    bool encrypted() const { return m_encrypted; }
+    Q_INVOKABLE void encrypt();
 
     bool reading() const { return m_reading; }
     void setReading(bool reading);
@@ -148,6 +153,7 @@ signals:
     void readingChanged();
     void loadingChanged();
     void typingChanged();
+    void encryptedChanged();
     void sharingChanged();
     void membersChanged();
     void recalledStyleChanged();
@@ -209,6 +215,8 @@ private:
     QHash<quint64, QString> m_bankCardRequests;
     QHash<QString, QString> m_drafts;
     QSet<qint64> m_revealed;
+    void lookWhetherEncrypted();
+    bool m_encrypted = false;
     bool m_reading = false;
     bool m_tellSeen = true;
     QString m_recalledStyle = QStringLiteral("ask");

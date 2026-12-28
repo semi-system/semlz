@@ -1100,6 +1100,13 @@ impl Live {
         });
     }
 
+    pub(crate) fn encrypt(&self, request: RequestId, account: &AccountId, id: &ConversationId) {
+        let id = id.clone();
+        self.with_account(request, account, async move |_, account| {
+            account.seal(&id).await
+        });
+    }
+
     pub(crate) fn back_up_for_phone(&self, request: RequestId, account: &AccountId) {
         self.start_job(request, account, async move |shared, account| {
             let progressed = move |done, all| shared.progressed(request, done, all);

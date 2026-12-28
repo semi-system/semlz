@@ -70,7 +70,7 @@ impl Account {
         const PACKED: u64 = 700;
         let session = self.session()?;
         let store = self.store().ok_or(ErrorCode::Internal)?;
-        let (_listening, news) = self.history.listen()?;
+        let _occupied = self.history.occupy()?;
         // It is only packed after that, because what is packed has to arrive within half an hour.
         let files = Leftovers(["", "-copy", "-packed"].map(|end| {
             let name = format!("for-the-phone{end}");
@@ -93,7 +93,7 @@ impl Account {
             return Err(ErrorCode::NotFound);
         }
         let outbox = &self.history.outbox;
-        let mut made = ForPhone::begin(&self.http, &session, outbox, news, packed).await?;
+        let mut made = ForPhone::begin(&self.http, &session, outbox, packed).await?;
         let all = backup.len().max(1) as u64;
         let mut done = 0;
         while done < backup.len() as u64 {

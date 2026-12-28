@@ -25,6 +25,7 @@ mod calls;
 mod phone;
 mod releases;
 mod restore;
+mod sealed;
 pub use calls::FakeRelay;
 pub use phone::PhoneSays;
 pub use restore::Restored;
@@ -48,6 +49,7 @@ struct Shared {
 
 #[derive(Default)]
 struct Inner {
+    keys: sealed::KeysThere,
     users: HashMap<String, User>,
     /// Who will scan the next code; codes wait until someone does.
     scanning: Option<String>,
@@ -1727,7 +1729,11 @@ async fn service(
             .or_else(|| calls::answer(user, &path, &body))
             .or_else(|| acquaint(user, &path, &body))
             .or_else(|| gather(user, &uid, &path, &body))
-            .or_else(|| state.put_up(&uid, &path, &body));
+            .or_else(|| state.put_up(&uid, &path, &body))
+            .or_else(|| {
+                (path == "/api/e2ee/pc/message/sms")
+                    .then(|| json!({"error_code": 0, "data": state.pass_on(&uid, &body)}))
+            });
         state.files.extend(packed);
         let user = &state.users[&uid];
         let (delay, mut lose) = (user.delay, false);
@@ -1911,6 +1917,10 @@ async fn talk(shared: Arc<Shared>, uid: String, mut socket: WebSocket) {
                     let user = state.users.get_mut(&uid).unwrap();
                     let answer = user.restore.hear(cmd, &request);
                     user.tell(cmd, &answer);
+                }
+                if (540..=545).contains(&cmd) {
+                    let request: Value = serde_json::from_slice(&bytes[4..]).unwrap();
+                    shared.lock().hear_of_secrets(&uid, cmd, &request);
                 }
                 if cmd == 510 {
                     let request: Value = serde_json::from_slice(&bytes[4..]).unwrap();

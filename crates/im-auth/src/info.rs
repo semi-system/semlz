@@ -41,7 +41,8 @@ pub(crate) fn fallback(service: Service) -> Url {
         | Service::Alias
         | Service::Quick
         | Service::Numbers
-        | Service::Backup => "wpa",
+        | Service::Backup
+        | Service::Sealed => "wpa",
     };
     Url::parse(&format!("https://{host}.chat.zalo.me")).expect("a constant address")
 }
