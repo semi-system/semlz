@@ -2272,17 +2272,35 @@ private slots:
             QCoreApplication::sendEvent(&world.view, &wheel);
         };
         const auto away = [&] { return list->property("toNewest").toReal(); };
-        qreal before = 0;
+        // How far what is seen has moved. The height of everything is no measure, for it is guessed again and again.
+        QQuickItem *seen = nullptr;
+        qreal place = 0;
+        const auto look = [&] {
+            QMetaObject::invokeMethod(list, "itemAt", Q_RETURN_ARG(QQuickItem *, seen), Q_ARG(qreal, 1), Q_ARG(qreal, list->property("contentY").toReal() + 150));
+            place = seen ? seen->mapToItem(list, QPointF(0, seen->height())).y() : -1;
+        };
+        const auto moved = [&] {
+            const qreal way = seen ? seen->mapToItem(list, QPointF(0, seen->height())).y() - place : -1;
+            look();
+            return way;
+        };
+        qreal whole = 0;
+        look();
         for (int n = 0; n < 6; ++n) {
             turn(120);
             for (int wait = 0; wait < 3; ++wait) {
                 QTest::qWait(25);
-                QVERIFY2(away() > before + 1, "it never stands still between two notches");
-                before = away();
+                const qreal way = moved();
+                QVERIFY2(way > 1 && way < 150, qPrintable(u"%1 after notch %2"_s.arg(way).arg(n)));
+                whole += way;
             }
         }
-        const qreal whole = 6 * 36 * QGuiApplication::styleHints()->wheelScrollLines();
-        QTRY_VERIFY2(qAbs(away() - whole) < 3, qPrintable(u"%1 instead of %2"_s.arg(away()).arg(whole)));
+        for (int wait = 0; wait < 60; ++wait) {
+            QTest::qWait(16);
+            whole += moved();
+        }
+        const qreal expected = 6 * 36 * QGuiApplication::styleHints()->wheelScrollLines();
+        QVERIFY2(qAbs(whole - expected) < 4, qPrintable(u"%1 instead of %2"_s.arg(whole).arg(expected)));
         // Back to the end, and not beyond it.
         for (int n = 0; n < 9; ++n)
             turn(-120);

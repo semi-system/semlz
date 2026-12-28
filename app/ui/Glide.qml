@@ -12,6 +12,7 @@ Item {
 
     function stop() {
         remaining = 0;
+        frames.stop();
     }
     function room(down) {
         const top = view.originY - view.topMargin;
@@ -30,18 +31,23 @@ Item {
             }
             // Turning back counts at once.
             glide.remaining = (glide.remaining * way > 0 ? glide.remaining : 0) + way;
+            frames.start();
         }
     }
     FrameAnimation {
         id: frames
-        running: Math.abs(glide.remaining) >= 0.5 && !glide.view.dragging
         onTriggered: {
+            if (glide.view.dragging) {
+                glide.stop();
+                return;
+            }
             const step = glide.remaining * (1 - Math.exp(-Math.min(frameTime, 0.05) / 0.07));
             const room = glide.room(step > 0);
             const going = Math.abs(step) < Math.abs(room) ? step : room;
             glide.view.contentY += going;
-            glide.remaining = going === step ? glide.remaining - step : 0;
+            glide.remaining -= step;
+            if (going !== step || Math.abs(glide.remaining) < 0.5)
+                glide.stop();
         }
-        onRunningChanged: if (!running) glide.remaining = 0
     }
 }
