@@ -54,6 +54,10 @@ struct Inner {
     /// Who will scan the next code; codes wait until someone does.
     scanning: Option<String>,
     declining: bool,
+    /// Whoever has scanned a code does not confirm it.
+    hesitating: bool,
+    /// Nobody can be reached.
+    is_away: bool,
     /// Whether the next scan is answered with another code.
     changing: bool,
     /// What has to be read in a picture by whoever signs in with a password.
@@ -130,6 +134,8 @@ struct User {
     /// Requests by others and by us: id and words.
     received: Vec<(String, String)>,
     asked_friends: Vec<(String, String)>,
+    /// Ids of strangers whom the service thinks the user may know.
+    suggested: Vec<String>,
     blocked: Vec<String>,
     aliases: Vec<(String, String)>,
     /// By the list they are in, with the time.
@@ -262,6 +268,11 @@ impl TestServer {
         self.shared.lock().declining = decline;
     }
 
+    /// Whoever scans a code from now on does not confirm it.
+    pub fn hesitate(&self, hesitate: bool) {
+        self.shared.lock().hesitating = hesitate;
+    }
+
     /// The next scan is answered with another code, without a picture, that has to be scanned too.
     pub fn change_code(&self) {
         self.shared.lock().changing = true;
@@ -354,6 +365,12 @@ impl TestServer {
         let user = state.users.get_mut(uid).unwrap();
         user.strangers.push((id.into(), name.into(), phone.into()));
     }
+    /// From the next question on, the service thinks that they know each other.
+    pub fn suggest(&self, uid: &str, stranger: &str) {
+        let mut state = self.shared.lock();
+        let user = state.users.get_mut(uid).unwrap();
+        user.suggested.push(stranger.into());
+    }
 
     /// One of the strangers wants to become a friend.
     pub fn ask_friend(&self, uid: &str, id: &str, words: &str) {
@@ -427,6 +444,12 @@ impl TestServer {
     pub fn push_other(&self, uid: &str, from: &str, kind: &str, content: Value) -> String {
         let entry = json!({"msgType": kind, "content": content});
         self.shared.lock().deliver(uid, from, uid, entry)
+    }
+
+    /// Someone sends anything at all to a group of the user.
+    pub fn push_to_group(&self, uid: &str, group: &str, from: &str, kind: &str, content: Value) {
+        let entry = json!({"msgType": kind, "content": content});
+        self.shared.lock().deliver(uid, from, group, entry);
     }
 
     /// Someone sends a text that goes away after so many ms from now.
@@ -605,6 +628,11 @@ impl TestServer {
     /// Whether the newest message is also offered before the queue is read.
     pub fn preload(&self, uid: &str, on: bool) {
         self.shared.lock().users.get_mut(uid).unwrap().preload = on;
+    }
+
+    /// As without a network.
+    pub fn go_away(&self, away: bool) {
+        self.shared.lock().is_away = away;
     }
 
     pub fn refuse_sockets(&self, uid: &str, on: bool) {
@@ -960,7 +988,7 @@ async fn scan(State(shared): State<Arc<Shared>>) -> Response {
     }
     match &state.scanning {
         Some(uid) => {
-            Json(json!({"error_code": 0, "data": {"display_name": state.users[uid].name}}))
+            Json(json!({"error_code": 0, "data": {"display_name": state.users[uid].name, "avatar": state.users[uid].avatar}}))
                 .into_response()
         }
         None => StatusCode::REQUEST_TIMEOUT.into_response(),
@@ -968,7 +996,14 @@ async fn scan(State(shared): State<Arc<Shared>>) -> Response {
 }
 
 async fn confirm(State(shared): State<Arc<Shared>>) -> Response {
-    let Some(uid) = shared.lock().scanning.take() else {
+    let mut state = shared.lock();
+    let scanned = if state.hesitating {
+        None
+    } else {
+        state.scanning.take()
+    };
+    drop(state);
+    let Some(uid) = scanned else {
         return StatusCode::REQUEST_TIMEOUT.into_response();
     };
     (
@@ -1091,6 +1126,9 @@ async fn login_info(
     headers: HeaderMap,
     Query(params): Query<Params>,
 ) -> Response {
+    if shared.lock().is_away {
+        return StatusCode::BAD_GATEWAY.into_response();
+    }
     let (cipher, body) = match open("getlogininfo", params, "") {
         Ok(request) => request,
         Err(refusal) => return refusal,
@@ -1955,7 +1993,13 @@ fn acquaint(user: &mut User, path: &str, body: &Value) -> Option<Value> {
                 person["recommInfo"] = json!({"message": words});
                 json!({"recommItemType": 1, "dataInfo": person})
             });
-            json!({"error_code": 0, "data": {"recommItems": Value::from_iter(items)}})
+            let suggested = user.suggested.iter().map(|id| {
+                let mut person = about(user, id);
+                person["recommType"] = json!(1);
+                person["recommSrc"] = json!(5);
+                json!({"recommItemType": 1, "dataInfo": person})
+            });
+            json!({"error_code": 0, "data": {"recommItems": Value::from_iter(items.chain(suggested))}})
         }
         "/api/friend/requested/list" => {
             let entries = user.asked_friends.iter().map(|(id, words)| {
@@ -1994,6 +2038,11 @@ fn acquaint(user: &mut User, path: &str, body: &Value) -> Option<Value> {
         }
         "/api/friend/undo" => {
             user.asked_friends.retain(|(asked, _)| *asked != id);
+            done
+        }
+        "/api/friend/recommendsv2/remove" => {
+            assert_eq!((&body["src"], &body["type"]), (&json!(5), &json!(1)));
+            user.suggested.retain(|id| body["uid"] != **id);
             done
         }
         "/api/friend/accept" | "/api/friend/reject" => {
@@ -2041,6 +2090,9 @@ async fn service(
     Query(query): Query<Params>,
     raw: Bytes,
 ) -> Response {
+    if shared.lock().is_away {
+        return StatusCode::BAD_GATEWAY.into_response();
+    }
     let Some(uid) = cookie_user(&headers) else {
         return Json(json!({"error_code": 600})).into_response();
     };
@@ -2235,6 +2287,9 @@ async fn socket(
     headers: HeaderMap,
     upgrade: WebSocketUpgrade,
 ) -> Response {
+    if shared.lock().is_away {
+        return StatusCode::BAD_GATEWAY.into_response();
+    }
     let uid = cookie_user(&headers).unwrap();
     if shared.lock().users[&uid].refuse_sockets {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();

@@ -8,7 +8,7 @@ use im_transport::{
 };
 use serde_json::{Value, json};
 use tokio::sync::watch;
-use tokio::time::{Instant, sleep, timeout_at};
+use tokio::time::{Instant, sleep, timeout, timeout_at};
 use tokio_util::sync::CancellationToken;
 use url::Url;
 
@@ -39,8 +39,10 @@ pub enum LoginState {
         /// The code has changed, perhaps after a scan, so this one has to be scanned as well.
         again: bool,
     },
+    /// Who has scanned the code. `picture` is empty until it is there, which may be never.
     WaitingConfirm {
         name: String,
+        picture: Vec<u8>,
     },
     /// Before it goes on, the server wants a person to read the letters in this picture.
     Letters {
@@ -70,6 +72,9 @@ pub enum LoginState {
     },
     Failed(ErrorCode),
 }
+
+const LARGEST_PICTURE: usize = 2 << 20;
+const PICTURE_PATIENCE: Duration = Duration::from_secs(4);
 
 /// One attempt, from requesting a code to a usable session. `states` always ends with one of
 /// the states from `Authorized` on, unless the attempt was cancelled.
@@ -165,7 +170,8 @@ struct Code {
 
 enum Poll {
     Pending,
-    Scanned(String),
+    /// The name, and the address of a picture or nothing.
+    Scanned(String, String),
     Confirmed,
     Replaced(Code),
     /// The code no longer works, and what replaces it is not known.
@@ -200,10 +206,17 @@ impl Attempt<'_> {
             };
             match answer {
                 Poll::Pending => sleep(POLL_PAUSE).await,
-                Poll::Scanned(name) => {
+                Poll::Scanned(name, avatar) => {
                     scanned = true;
-                    self.states
-                        .send_replace(LoginState::WaitingConfirm { name });
+                    self.states.send_replace(LoginState::WaitingConfirm {
+                        name: name.clone(),
+                        picture: Vec::new(),
+                    });
+                    // The answer of the phone is not lost meanwhile: the server keeps it.
+                    if let Some(picture) = self.picture(&avatar).await {
+                        self.states
+                            .send_replace(LoginState::WaitingConfirm { name, picture });
+                    }
                 }
                 Poll::Confirmed => break,
                 Poll::Replaced(new) => {
@@ -285,6 +298,19 @@ impl Attempt<'_> {
         })
     }
 
+    /// Of whoever has scanned the code. It is extra, so it may take only a moment.
+    async fn picture(&self, address: &str) -> Option<Vec<u8>> {
+        let url = Url::parse(address).ok()?;
+        let mut picture = Vec::new();
+        let sink = |piece: &[u8], _| {
+            picture.extend_from_slice(piece);
+            picture.len() <= LARGEST_PICTURE
+        };
+        let status = timeout(PICTURE_PATIENCE, self.http.download(url, sink)).await;
+        let is_whole = matches!(status, Ok(Ok(200))) && picture.len() <= LARGEST_PICTURE;
+        (is_whole && !picture.is_empty()).then_some(picture)
+    }
+
     /// Returns the moment at which the code stops working.
     fn show(&self, code: &Code, again: bool) -> Instant {
         let lifetime_ms = i64::try_from(code.lifetime.as_millis()).unwrap_or(i64::MAX);
@@ -337,7 +363,8 @@ impl Attempt<'_> {
         match code {
             _ if signed_in && (code == Some(0) || !data["uid"].is_null()) => Poll::Confirmed,
             Some(0) if !scanned && data.is_object() => {
-                Poll::Scanned(data["display_name"].as_str().unwrap_or_default().to_owned())
+                let text = |name: &str| data[name].as_str().unwrap_or_default().to_owned();
+                Poll::Scanned(text("display_name"), text("avatar"))
             }
             Some(18010) if !scanned => Poll::Outdated,
             Some(18012) if !scanned => Poll::NotWaiting,

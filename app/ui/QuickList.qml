@@ -8,10 +8,7 @@ Rectangle {
     required property QuickMessages quick
     // What stands after the stroke.
     property string wanted
-    readonly property var found: {
-        quick.all;
-        return quick.matching(wanted);
-    }
+    readonly property var found: quick.all.length > 0 ? quick.matching(wanted) : []
     property alias current: view.currentIndex
     signal chosen(var message)
     signal editChosen()

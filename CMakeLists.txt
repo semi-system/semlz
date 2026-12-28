@@ -1,8 +1,9 @@
 cmake_minimum_required(VERSION 3.28)
 include(branding.cmake)
-project(${APP_ID} VERSION 26.12.30 LANGUAGES C CXX)
+project(${APP_ID} VERSION 26.12.31 LANGUAGES C CXX)
 
 option(TEST_HOOKS "Let tests trigger failures inside the engine" OFF)
+option(SYMBOLS "Keep what tells the function and the line of an address, see tools/read_crash.py" OFF)
 option(SANITIZE "Build the C++ side with AddressSanitizer and UBSan" OFF)
 
 set(CMAKE_CXX_STANDARD 20)
@@ -11,6 +12,13 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
+if(SYMBOLS AND MSVC)
+  add_compile_options(/Z7)
+  # The rest is what a release does without symbols as well.
+  add_link_options(/DEBUG /OPT:REF /OPT:ICF /INCREMENTAL:NO)
+elseif(SYMBOLS)
+  add_compile_options(-g1)
+endif()
 if(UNIX AND NOT APPLE)
   # Only what is really used. CMake would add a library for OpenGL that some systems keep in a package of its own.
   set(OpenGL_GL_PREFERENCE LEGACY)
@@ -219,6 +227,7 @@ target_link_libraries(app_models PUBLIC Qt6::Quick Qt6::QuickControls2)
 
 qt_add_executable(${APP_ID} WIN32 MACOSX_BUNDLE app/main.cpp app/Bench.cpp app/Bench.h
   app/platform/AppIcon.cpp app/platform/AppIcon.h app/platform/AutoStart.cpp app/platform/AutoStart.h
+  app/platform/CrashNotes.cpp app/platform/CrashNotes.h app/platform/Steps.cpp app/platform/Steps.h
   app/platform/FramePacing.cpp app/platform/FramePacing.h app/platform/Tray.cpp app/platform/Tray.h)
 target_include_directories(${APP_ID} PRIVATE app/platform)
 target_link_libraries(${APP_ID} PRIVATE app_models Qt6::GuiPrivate Qt6::Network)
@@ -229,6 +238,7 @@ set_target_properties(${APP_ID} PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE
   MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}" MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}")
 # Name, version and icon, as Windows shows them.
 if(WIN32)
+  target_link_libraries(${APP_ID} PRIVATE wevtapi)
   enable_language(RC)
   # Its manifest names the folders that tools/package_windows.py makes, so it only starts from a package.
   configure_file(packaging/windows.manifest.in windows.manifest @ONLY)
@@ -263,7 +273,18 @@ if(TEST_HOOKS)
   app_test(tst_bridge app_core)
   app_test(tst_live app_models)
   app_test(tst_screens app_models)
+  target_sources(tst_screens PRIVATE app/platform/Steps.cpp app/platform/Steps.h)
+  target_include_directories(tst_screens PRIVATE app/platform)
 endif()
+add_executable(crasher app/tests/crasher.cpp app/platform/CrashNotes.cpp app/platform/CrashNotes.h)
+target_include_directories(crasher PRIVATE app/platform)
+target_link_libraries(crasher PRIVATE Qt6::Core ${CMAKE_DL_LIBS} $<$<BOOL:${WIN32}>:wevtapi>)
+app_test(tst_crash app_models)
+target_sources(tst_crash PRIVATE app/platform/CrashNotes.cpp app/platform/CrashNotes.h)
+target_include_directories(tst_crash PRIVATE app/platform)
+target_compile_definitions(tst_crash PRIVATE CRASHER="$<TARGET_FILE:crasher>")
+target_link_libraries(tst_crash PRIVATE $<$<BOOL:${WIN32}>:wevtapi>)
+add_dependencies(tst_crash crasher)
 app_test(tst_pdf app_models)
 app_test(tst_models app_models)
 app_test(tst_ui app_models)

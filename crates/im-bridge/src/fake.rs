@@ -60,6 +60,7 @@ pub(crate) fn start(waker: Arc<dyn Waker>, data_dir: &Path) -> Result<Core, Erro
 pub(crate) fn tell(server: &TestServer, action: &str, argument: &str) {
     match action {
         "scan" => server.scan_as(ME),
+        "hesitate" => server.hesitate(argument == "yes"),
         "scan as other" => server.scan_as(OTHER),
         "write to other" => {
             server.push(OTHER, FRIEND, argument);
@@ -80,6 +81,8 @@ pub(crate) fn tell(server: &TestServer, action: &str, argument: &str) {
             let (id, phone, name) = (part(), part(), part());
             server.add_stranger(ME, id, name, phone);
         }
+        // `<id of a stranger>`
+        "suggest" => server.suggest(ME, argument),
         // `<id of a stranger>:<words>`
         "ask to be friends" => {
             let (id, words) = argument.split_once(':').expect("words");
@@ -187,6 +190,14 @@ pub(crate) fn tell(server: &TestServer, action: &str, argument: &str) {
                 );
             }
         }
+        // `<name>`: a friend shows a picture in the group.
+        "show group" => {
+            let place = format!("files/{argument}");
+            let url = server.url().join(&place).expect("an address");
+            let params = json!({"width": 400, "height": 300}).to_string();
+            let content = json!({"href": url.as_str(), "thumb": url.as_str(), "params": params});
+            server.push_to_group(ME, "9000001", FRIEND, "chat.photo", content);
+        }
         // `<path of a file>`: from the next sign-in on, all friends have this picture.
         // `<id>:<file>`
         "own picture" => {
@@ -243,7 +254,13 @@ pub(crate) fn tell(server: &TestServer, action: &str, argument: &str) {
             server.remind_elsewhere(ME, FRIEND, title, start.parse().expect("a number"));
         }
         // `<path of a recording>`
-        "send film" => {
+        "send film" | "send film from" => {
+            // `<id of whoever sends it>:<path>` for the second one.
+            let (from, argument) = if action == "send film" {
+                (FRIEND, argument)
+            } else {
+                argument.split_once(':').expect("an id")
+            };
             let bytes = std::fs::read(argument).expect("the film");
             // What was at an address before is kept, so every film needs its own.
             let name = argument.rsplit('/').next().unwrap_or_default();
@@ -252,7 +269,7 @@ pub(crate) fn tell(server: &TestServer, action: &str, argument: &str) {
             let content = json!({"href": url, "thumb": "", "params": params});
             let moves = argument.ends_with(".gif");
             let kind = if moves { "chat.gif" } else { "chat.video.msg" };
-            server.push_other(ME, FRIEND, kind, content);
+            server.push_other(ME, from, kind, content);
         }
         "send voice" => {
             let bytes = std::fs::read(argument).expect("a recording");

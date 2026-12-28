@@ -130,3 +130,20 @@ fn what_was_hidden_elsewhere_while_we_were_offline_is_hidden_here() {
     world.wait_status(account, AccountStatus::Online);
     wait("it to be hidden", || of_anh(&world, account).hidden);
 }
+
+#[test]
+fn a_start_without_a_network_is_made_up_for() {
+    let mut world = World::new();
+    let account = written_to(&world);
+    world.stop();
+    let threads = json!([{"thread_id": ANH, "is_group": 0}]).to_string();
+    let body = json!({"add_threads": threads, "del_threads": "[]"});
+    let path = "/api/hiddenconvers/add-remove";
+    world.server.arrange_elsewhere(ME, path, &body, "hidden");
+    world.server.go_away(true);
+    world.start();
+    world.wait_status(account, AccountStatus::Offline);
+    world.server.go_away(false);
+    world.wait_status(account, AccountStatus::Online);
+    wait("it to be hidden", || of_anh(&world, account).hidden);
+}

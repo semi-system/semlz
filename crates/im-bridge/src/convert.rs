@@ -161,6 +161,7 @@ pub(crate) fn person_item(person: &Person, words: &str, received: bool) -> ffi::
         is_official: person.is_official,
         words: words.into(),
         received,
+        suggestion: String::new(),
     }
 }
 
@@ -213,8 +214,9 @@ pub(crate) fn login_item(state: Option<LoginState>) -> ffi::LoginItem {
             item.expires_at_ms = expires_at_ms;
             ffi::LoginStep::WaitingScan
         }
-        Some(LoginState::WaitingConfirm { name }) => {
+        Some(LoginState::WaitingConfirm { name, picture }) => {
             item.name = name;
+            item.png = picture;
             ffi::LoginStep::WaitingConfirm
         }
         Some(LoginState::Letters {

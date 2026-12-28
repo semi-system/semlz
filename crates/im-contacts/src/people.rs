@@ -1,6 +1,6 @@
 //! Finding people, and becoming friends. See `contract/http/friend`.
 
-use im_model::{ErrorCode, FriendRequest, FriendRequests, Gender, Person, clean_name};
+use im_model::{ErrorCode, FriendRequest, FriendRequests, Gender, Person, Suggestion, clean_name};
 use im_transport::{AuthorizedSession, HttpClient, Method, Service, ServiceError, shape};
 use serde_json::{Value, json};
 
@@ -19,6 +19,11 @@ pub enum FriendAct {
     TakeBack,
     Accept,
     Reject,
+    /// Not to be suggested again. With what came with the [`Suggestion`].
+    Dismiss {
+        source: i64,
+        kind: i64,
+    },
     Remove,
     Block,
     Unblock,
@@ -144,18 +149,31 @@ pub async fn requests(
         ask("/api/friend/recommendsv2/list"),
         ask("/api/friend/requested/list")
     );
-    let (received, sent) = match (received, sent) {
+    let (data, sent) = match (received, sent) {
         (Err(error), Err(_)) => return Err(error.into()),
         (received, sent) => (received.unwrap_or_default(), sent.unwrap_or_default()),
     };
-    let list = received["recommItems"].as_array().into_iter().flatten();
-    let received = list.filter_map(|item| {
+    let received = received_items(&data).filter_map(|item| {
         let about = &item["dataInfo"];
         let person = (about["recommType"].as_i64()? == RECEIVED).then(|| read_person(about))??;
         let message = crate::text(&about["recommInfo"]["message"]).unwrap_or_default();
         Some(FriendRequest { person, message })
     });
     let received: Vec<_> = received.collect();
+    let list = received_items(&data).filter(|item| item["recommItemType"] == 1);
+    let suggested = list.filter_map(|item| {
+        let about = &item["dataInfo"];
+        let kind = about["recommType"]
+            .as_i64()
+            .filter(|kind| *kind != RECEIVED)?;
+        let person = read_person(about)?;
+        (!person.is_friend && !person.is_blocked).then(|| Suggestion {
+            person,
+            source: about["recommSrc"].as_i64().unwrap_or(-1),
+            kind,
+        })
+    });
+    let suggested = suggested.collect();
     let list = sent.as_object().into_iter().flatten();
     let mut sent: Vec<_> = list
         .filter_map(|(_, about)| {
@@ -168,7 +186,15 @@ pub async fn requests(
     // The latest first. Many have no time, and stay in the order of their names.
     sent.sort_by(|(a, x), (b, y)| b.cmp(a).then_with(|| x.person.name.cmp(&y.person.name)));
     let sent = sent.into_iter().map(|(_, request)| request).collect();
-    Ok(FriendRequests { received, sent })
+    Ok(FriendRequests {
+        received,
+        sent,
+        suggested,
+    })
+}
+
+fn received_items(data: &Value) -> impl Iterator<Item = &Value> {
+    data["recommItems"].as_array().into_iter().flatten()
 }
 
 pub async fn act(
@@ -194,6 +220,11 @@ pub async fn act(
         FriendAct::Reject => {
             let body = json!({"fid": id});
             (Service::Friend, Method::Post, "/api/friend/reject", body)
+        }
+        FriendAct::Dismiss { source, kind } => {
+            let body = json!({"uid": id, "src": source, "type": kind});
+            let path = "/api/friend/recommendsv2/remove";
+            (Service::Friend, Method::Post, path, body)
         }
         FriendAct::TakeBack => {
             let body = json!({"fid": id});

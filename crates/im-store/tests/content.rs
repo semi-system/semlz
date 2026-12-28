@@ -250,6 +250,29 @@ async fn old_unsupported_messages_get_their_content() {
 }
 
 #[tokio::test]
+async fn places_on_the_phone_leave_the_captions_that_are_kept() {
+    let f = fixture();
+    let a = direct("7");
+    let place = "content://media/external/images/media/1000000001";
+    let mut picture = message(&a, "1", 1, place);
+    picture.kind = MessageKind::Photo;
+    picture.attachment = Some(photo());
+    let text = message(&direct("8"), "2", 2, place);
+    f.store.apply(vec![picture, text], None).await.unwrap();
+    assert!(f.store.reparse(1, |_| None).await.unwrap());
+    let kept = rows(&f.store, &a).await;
+    assert_eq!((&*kept[0].body, &kept[0].attachment), ("", &Some(photo())));
+    // What somebody has written stays.
+    assert_eq!(rows(&f.store, &direct("8")).await[0].body, place);
+    let previews = f.store.conversations().await.unwrap();
+    let preview = |id: &str| {
+        let of = previews.iter().find(|one| one.id.remote_id == id);
+        of.unwrap().preview.clone()
+    };
+    assert_eq!((&*preview("7"), &*preview("8")), ("", place));
+}
+
+#[tokio::test]
 async fn upgrades_from_version_2() {
     let f = fixture();
     let a = direct("7");

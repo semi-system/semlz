@@ -18,6 +18,7 @@ to the other.
 - **Messages, pictures and sessions** are encrypted. The keys are in the key store of the system. Where there is none, they are in a file beside them, and the
   settings say so.
 - **The log** tells what went wrong. It holds no messages, names, phone numbers or user ids. It is never sent anywhere; you decide whether you attach it to a report.
+- **After a crash** a small file tells the kind of error, and in which part of which program file it happened. It holds nothing of what was in memory. With it go the last buttons that were pressed, by the names that they have in the source code, without whom or what they were about. On Windows, Semlz also reads what the system's own log says about its crash. The next start offers to save this together with the log. This is never sent anywhere either.
 - **Files that you save and calls that you record** are ordinary files in the folders that you have chosen, and are not encrypted. The other side is not told that a
   call is recorded. In many countries you have to ask first.
 - **The text in pictures and PDFs** is read on your computer. A PDF is read by a small program of its own, so that one made to do harm finds none of your messages. On Linux

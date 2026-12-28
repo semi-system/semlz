@@ -171,7 +171,8 @@ pub(crate) fn read_quote(row: &Row<'_>, at: usize) -> rusqlite::Result<Option<Qu
 
 const READER: &str = "reader";
 
-/// Gives messages that could not be shown another chance. Whether any of them changed.
+/// Gives messages that could not be shown another chance, and mends what earlier readers got wrong. Whether any of them
+/// changed.
 pub(crate) fn reparse(
     db: &Connection,
     reader: u32,
@@ -200,9 +201,23 @@ pub(crate) fn reparse(
         db.prepare_cached("UPDATE conversations SET preview = ?1 WHERE last_message = ?2")?
             .execute(params![content.body, row])?;
     }
+    // Earlier readers took the place of a picture on somebody's phone for its caption.
+    let mut wrong = db.prepare_cached(
+        "SELECT id FROM messages WHERE kind = ?1
+         AND (body GLOB 'content://*' OR body GLOB 'file://*' OR body GLOB '/storage/*')",
+    )?;
+    let wrong = wrong.query_map([kind_number(MessageKind::Photo)], |row| row.get(0))?;
+    let wrong: Vec<i64> = wrong.collect::<Result<_, _>>()?;
+    for row in &wrong {
+        db.prepare_cached("UPDATE messages SET body = '' WHERE id = ?1")?
+            .execute([row])?;
+        crate::messages::index_text(db, *row, "")?;
+        db.prepare_cached("UPDATE conversations SET preview = '' WHERE last_message = ?1")?
+            .execute([row])?;
+    }
     db.prepare_cached("INSERT OR REPLACE INTO facts (name, value) VALUES (?1, ?2)")?
         .execute(params![READER, reader])?;
-    Ok(!found.is_empty())
+    Ok(!found.is_empty() || !wrong.is_empty())
 }
 
 pub(crate) fn recent_stickers(db: &Connection, limit: usize) -> Result<Vec<StickerId>, StoreError> {

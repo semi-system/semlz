@@ -5,6 +5,7 @@
 #include "AutoStart.h"
 #include "Bench.h"
 #include "ContactModel.h"
+#include "CrashNotes.h"
 #include "ConversationModel.h"
 #include "FaceSheet.h"
 #include "FramePacing.h"
@@ -15,6 +16,7 @@
 #include "PictureProvider.h"
 #include "Preferences.h"
 #include "RegisterTypes.h"
+#include "Steps.h"
 #include "Support.h"
 #include "Tray.h"
 #include "Updater.h"
@@ -51,6 +53,19 @@ static int showNotice(QGuiApplication &app, const QString &message, const QStrin
 // What another start of the application says to the running one. Without a word it only wants it to be seen.
 static const QByteArray QUIT = "quit";
 
+static QtMessageHandler usual;
+
+// Trouble in the interface goes into the log as well.
+static void hearMessage(QtMsgType type, const QMessageLogContext &context, const QString &message)
+{
+    if (type == QtWarningMsg || type == QtCriticalMsg) {
+        if (const QString trouble = Support::trouble(message); !trouble.isEmpty())
+            CoreClient::noteTrouble(trouble);
+    }
+    if (usual)
+        usual(type, context, message);
+}
+
 // Accounts with their keys first, then whatever else is in the folder.
 static int eraseEverything(QGuiApplication &app, const QString &folder, std::unique_ptr<QLockFile> lock)
 {
@@ -74,6 +89,7 @@ int main(int argc, char *argv[])
     QGuiApplication app(argc, argv);
     QQuickStyle::setStyle(u"Basic"_s);
     qml_register_types_App();
+    useCompiledInterface();
     app.setApplicationName(QStringLiteral(APP_ID));
     app.setApplicationDisplayName(QStringLiteral(APP_NAME));
     app.setApplicationVersion(QStringLiteral(APP_VERSION));
@@ -99,6 +115,7 @@ int main(int argc, char *argv[])
     std::unique_ptr<CoreClient> core;
     std::unique_ptr<QLockFile> lock;
     QString settings;
+    std::unique_ptr<Steps> steps; // Not for made-up data.
     QLocalServer callers; // Whoever starts the application again finds the running one here.
     if (parser.isSet(demo) || parser.isSet(bench)) {
         const QStringList sizes = parser.value(demo).split(u',');
@@ -138,7 +155,17 @@ int main(int argc, char *argv[])
         QLocalServer::removeServer(address);
         callers.setSocketOptions(QLocalServer::UserAccessOption);
         callers.listen(address);
+        const auto inFolder = [&](const QString &name) { return QDir(folder).filePath(name); };
+        // When the run before this one began is all that is kept in this file.
+        QFile began(inFolder(u"started.txt"_s));
+        const QDateTime before = QFileInfo(began).lastModified();
+        if (began.open(QFile::WriteOnly))
+            began.write(QByteArray::number(QDateTime::currentSecsSinceEpoch()) + '\n');
+        Support::setCrash(inFolder(u"crash.txt"_s), takeCrashNotes(inFolder(u"crash.new.txt"_s), inFolder(u"crash.txt"_s), before, inFolder(u"steps.txt"_s)));
+        keepCrashNotes(inFolder(u"crash.new.txt"_s), app.applicationVersion());
+        steps = std::make_unique<Steps>(inFolder(u"steps.txt"_s));
         core = CoreClient::open(folder);
+        usual = qInstallMessageHandler(hearMessage);
     }
     if (!core)
         return showNotice(app, words(u"start.unreadable"_s), parser.value(theme));
@@ -157,6 +184,13 @@ int main(int argc, char *argv[])
     QObject::connect(&accounts, &AccountController::currentChanged, &accounts, showCurrent);
     showCurrent();
     FaceSheet::instance().follow(core.get(), &accounts);
+    if (steps) {
+        QObject::connect(&accounts, &AccountController::currentChanged, steps.get(), [&] { steps->add(accounts.current().isEmpty() ? u"no account"_s : u"another account"_s); });
+        QObject::connect(&messages, &MessageModel::conversationKeyChanged, steps.get(), [&] {
+            const QString key = messages.conversationKey();
+            steps->add(key.isEmpty() ? u"no conversation"_s : key.startsWith(u"g:") ? u"a group"_s : u"a person"_s);
+        });
+    }
     messages.setConversationKey(parser.value(open));
 
     // Measurements and pictures leave the rest of the desktop alone.
@@ -211,6 +245,8 @@ int main(int argc, char *argv[])
             shown->requestActivate();
             return true;
         }
+        if (steps)
+            steps->add(u"the window opens"_s);
         engine = std::make_unique<QQmlApplicationEngine>();
         engine->addImageProvider(u"media"_s, new PictureProvider(core.get()));
         engine->setInitialProperties({{u"appLock"_s, QVariant::fromValue(&appLock)},

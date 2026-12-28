@@ -351,3 +351,17 @@ fn a_conversation_can_be_opened_right_after_the_start() {
     let request = world.engine().open_conversation(&account, &with(ANH));
     assert_eq!(world.answer(request), Err(ErrorCode::Internal));
 }
+
+#[test]
+fn a_restart_does_not_shorten_the_wait_after_wrong_passcodes() {
+    let mut world = World::new();
+    let change = world.engine().change_passcode("", "2468");
+    world.answer(change).unwrap();
+    let knock = |world: &World, code: &str| world.answer(world.engine().check_passcode(code));
+    for _ in 0..5 {
+        assert_eq!(knock(&world, "0000"), Err(ErrorCode::Rejected));
+    }
+    world.restart();
+    assert_eq!(knock(&world, "2468"), Err(ErrorCode::RateLimited));
+    assert!(world.engine().passcode_wait() > Duration::from_secs(20));
+}

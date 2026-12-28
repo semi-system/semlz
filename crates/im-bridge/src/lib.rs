@@ -96,6 +96,8 @@ mod ffi {
         words: String,
         /// Of a request: by them, or else by us.
         received: bool,
+        /// If the service has only suggested them, what is to be the words of `FriendDeed::Dismiss`. Empty otherwise.
+        suggestion: String,
     }
 
     enum GroupRole {
@@ -157,6 +159,7 @@ mod ffi {
         Rename,
         BlockOfficial,
         UnblockOfficial,
+        Dismiss,
     }
 
     struct FilmItem {
@@ -721,6 +724,8 @@ mod ffi {
         /// A real engine that talks to a server inside this process.
         fn new_fake_core(waker: UniquePtr<UiWaker>, data_dir: &str) -> Result<Box<Core>>;
         fn tell_fake_server(self: &Core, action: &str, argument: &str);
+        /// Into the log. Only where something went wrong in the interface, never what it showed.
+        fn note_trouble(what: &str);
         fn keys_in_file(self: &Core) -> bool;
         fn accounts(self: &Core) -> Vec<AccountItem>;
         /// `renew` is an account to sign in again, or empty.
@@ -1186,6 +1191,10 @@ fn new_demo_core(
     })
 }
 
+fn note_trouble(what: &str) {
+    log::warn!(target: "im_interface", "{what}");
+}
+
 fn new_core(
     waker: UniquePtr<ffi::UiWaker>,
     data_dir: &str,
@@ -1574,9 +1583,14 @@ impl Core {
             let items = items.map(|one| person_item(&one.person, &one.message, received));
             items.collect::<Vec<_>>()
         };
+        let suggested = requests.suggested.iter().map(|one| ffi::PersonItem {
+            suggestion: format!("{} {}", one.source, one.kind),
+            ..person_item(&one.person, "", false)
+        });
         [
             items(&requests.received, true),
             items(&requests.sent, false),
+            suggested.collect(),
         ]
         .concat()
     }
@@ -1593,6 +1607,14 @@ impl Core {
             ffi::FriendDeed::Rename => FriendAct::Rename(words.into()),
             ffi::FriendDeed::BlockOfficial => FriendAct::BlockOfficial,
             ffi::FriendDeed::UnblockOfficial => FriendAct::UnblockOfficial,
+            ffi::FriendDeed::Dismiss => {
+                let mut numbers = words.split(' ').map(|number| number.parse().unwrap_or(-1));
+                let mut next = || numbers.next().unwrap_or(-1);
+                FriendAct::Dismiss {
+                    source: next(),
+                    kind: next(),
+                }
+            }
             _ => return guard(|| self.engine.reject(ErrorCode::Rejected)).unwrap_or_default(),
         };
         self.account_command(account, |engine, account| engine.befriend(account, id, act))

@@ -8,6 +8,8 @@ ListView {
 
     // The same order as in MessageRow.
     enum State { Sending, Sent, Failed, Uncertain }
+    // Tells who is a friend.
+    property ContactModel contacts: null
     // Whether trying again can work at the moment.
     // Without one, voice messages are only shown.
     property VoicePlayer voices: null
@@ -57,10 +59,8 @@ ListView {
     property var chosen: []
     // Those that can be taken back. One of them may have been recalled since it was chosen.
     property int changes: 0
-    readonly property var recallableIds: {
-        changes; // Whatever is new in the rows counts.
-        return choosing ? model.recallable(chosenIds) : [];
-    }
+    // Whatever is new in the rows counts.
+    readonly property var recallableIds: choosing && changes >= 0 ? model.recallable(chosenIds) : []
     readonly property var chosenIds: chosen.reduce((ids, entry) => ids.concat(entry.ids), [])
     function choose(entry) {
         const others = chosen.filter(known => known.row !== entry.row);
@@ -407,8 +407,9 @@ ListView {
                     pictures: row.pictures
                     room: bubble.room
                     sticker: row.kind === MessageModel.Sticker
-                    video: row.kind === MessageModel.Video
-                    moving: row.kind === MessageModel.Gif ? row.url : ""
+                    video: row.kind === MessageModel.Video || row.kind === MessageModel.Gif && !moving
+                    // What a stranger sends only plays once it is clicked: reading it is where a harmful file would do harm.
+                    moving: row.kind === MessageModel.Gif && (row.outgoing || (list.contacts?.nameOf("d:" + row.senderId) ?? "") !== "") ? row.url : ""
                     messages: list.model
                     duration: row.attachmentDetail
                     progress: row.progress

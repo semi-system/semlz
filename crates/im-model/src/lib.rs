@@ -31,7 +31,7 @@ pub use message::{
     ONLY_NUMBERED_HERE, Quote, Reached, Reaction, StickerId, StickerPack, Style, Upload,
 };
 pub use name::{OWN_NOTES, clean_name};
-pub use person::{FriendRequest, FriendRequests, Gender, Person};
+pub use person::{FriendRequest, FriendRequests, Gender, Person, Suggestion};
 pub use pin::{Pin, PinKind};
 pub use quick::QuickMessage;
 pub use reminder::{Reminder, Repeat};

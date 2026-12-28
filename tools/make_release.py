@@ -106,6 +106,12 @@ def main():
 
         shutil.copy2(one(built / "linux", "*.deb"), output)
         shutil.copy2(one(built / "linux", "*.tar.gz"), output / f"{name}-{number}-linux-x86_64.tar.gz")
+        # Whoever reads the notes about a crash needs those of the very same build.
+        symbols = folder / "symbols"
+        for part in sorted(built.glob("symbols-*")):
+            shutil.copytree(part, symbols / part.name)
+        if symbols.is_dir():
+            shutil.make_archive(str(output / f"{name}-{number}-symbols"), "zip", symbols)
         if (built / "macos").is_dir():
             shutil.copy2(one(built / "macos", "*.dmg"), output / f"{name}-{number}-macos-arm64.dmg")
 

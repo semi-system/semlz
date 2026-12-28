@@ -90,6 +90,7 @@ private slots:
     {
         Preferences::instance().setProperty("language", u"vi"_s);
         qml_register_types_App();
+        useCompiledInterface();
     }
 
     void cleanup()

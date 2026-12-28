@@ -45,4 +45,14 @@ pub struct FriendRequest {
 pub struct FriendRequests {
     pub received: Vec<FriendRequest>,
     pub sent: Vec<FriendRequest>,
+    pub suggested: Vec<Suggestion>,
+}
+
+/// Someone whom the service thinks we may know.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Suggestion {
+    pub person: Person,
+    /// The service's `recommSrc` and `recommType`. It wants them back when the suggestion is not wanted.
+    pub source: i64,
+    pub kind: i64,
 }

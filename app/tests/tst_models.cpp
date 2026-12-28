@@ -11,6 +11,7 @@
 #include "Preferences.h"
 #include "ReminderModel.h"
 #include "SearchModel.h"
+#include "Support.h"
 #include "TimeText.h"
 #include "Updater.h"
 
@@ -147,6 +148,18 @@ private slots:
 
         QCOMPARE(styledText(u"vcb 0123456789 nhé"_s, {}, {}), u"vcb <a href=\"bank:970436:0123456789\">0123456789</a> nhé"_s);
         QCOMPARE(styledText(u"www.b.vn/vcb-0123456789"_s, {}, {}).count(u"<a "_s), 1);
+    }
+
+    void theLogHearsOfTroubleButNotOfWords()
+    {
+        const auto at = [](const QString &words) { return Support::trouble(u"qrc:/qt/qml/App/GroupCard.qml:12:5: "_s + words); };
+        QCOMPARE(at(u"TypeError: Cannot read property 'id' of undefined"_s), u"GroupCard.qml:12: TypeError: Cannot read property 'id' of undefined"_s);
+        QCOMPARE(at(u"ReferenceError: row is not defined"_s), u"GroupCard.qml:12: ReferenceError: row is not defined"_s);
+        QCOMPARE(at(u"TypeError: Property 'x' of object Mai gặp nhé is not a function"_s), u"GroupCard.qml:12: TypeError"_s);
+        QCOMPARE(at(u"Unable to assign [undefined] to QString"_s), u"GroupCard.qml:12: Unable to assign"_s);
+        QCOMPARE(at(u"QML Text: Binding loop detected for property \"width\""_s), u"GroupCard.qml:12: Binding loop"_s);
+        QCOMPARE(at(u"Mai gặp nhé"_s), QString());
+        QCOMPARE(Support::trouble(u"https://example.com/?who=1: Error"_s), QString());
     }
 
     void whatIsForeignIsKnownByItsWords()

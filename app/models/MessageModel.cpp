@@ -542,12 +542,19 @@ bool MessageModel::isTranslatable(const MessageRow &row) const
 }
 
 // Newest first.
-QList<qint64> MessageModel::foreignRows() const
+QList<qint64> MessageModel::foreignRows()
 {
+    const QString language = Language::instance().code();
+    const QHash<QString, bool> before = std::exchange(m_foreign, {});
+    const bool isSame = std::exchange(m_foreignTo, language) == language;
     QList<qint64> ids;
     for (const Shown &row : m_rows) {
-        if (!row.outgoing && isTranslatable(row) && !m_translated.contains(row.localId) && !m_untranslatable.contains(row.localId)
-            && isForeign(Language::instance().code(), row.body))
+        if (row.outgoing || !isTranslatable(row))
+            continue;
+        const auto known = isSame ? before.constFind(row.body) : before.constEnd();
+        const bool foreign = known != before.constEnd() ? *known : isForeign(language, row.body);
+        m_foreign.insert(row.body, foreign);
+        if (foreign && !m_translated.contains(row.localId) && !m_untranslatable.contains(row.localId))
             ids.append(row.localId);
     }
     return ids;
@@ -877,6 +884,8 @@ QVariantMap MessageModel::picture(const MessageRow &row) const
     const bool isPicture = row.kind != MessageKind::Video;
     return {{u"localId"_s, row.localId},
             {u"source"_s, PictureProvider::source(m_account, file.thumb.isEmpty() && isPicture ? file.url : file.thumb)},
+            // The service may have only one of them any more.
+            {u"otherwise"_s, isPicture && !file.thumb.isEmpty() && file.thumb != file.url ? PictureProvider::source(m_account, file.url) : QString()},
             {u"strip"_s, row.kind == MessageKind::Sticker ? PictureProvider::strip(m_account, file.url) : QString()},
             {u"width"_s, file.width},
             {u"height"_s, file.height}};

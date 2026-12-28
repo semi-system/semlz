@@ -42,6 +42,21 @@ fn a_photo_named_like_its_file_has_no_caption() {
 }
 
 #[test]
+fn a_place_on_the_phone_is_no_caption() {
+    for place in [
+        "content://media/external/images/media/1000000001",
+        "file:///storage/emulated/0/DCIM/a.jpg",
+        "/storage/emulated/0/DCIM/a.jpg",
+    ] {
+        let content = json!({"title": place, "href": "https://p.zdn.vn/a.jpg"});
+        assert_eq!(read("chat.photo", content).body, "", "{place}");
+        let content =
+            json!({"title": place, "description": "Biển", "href": "https://p.zdn.vn/a.jpg"});
+        assert_eq!(read("chat.photo", content).body, "Biển");
+    }
+}
+
+#[test]
 fn reads_an_album_member() {
     let content = json!({"href": "https://p.zdn.vn/a.jpg",
         "params": {"group_layout_id": 1766700000000_i64, "id_in_group": 1, "total_item_in_group": 3}});
