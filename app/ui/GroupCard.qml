@@ -132,7 +132,8 @@ Popup {
                     name: card.title
                     source: card.face
                     HoverHandler { enabled: card.face !== ""; cursorShape: Qt.PointingHandCursor }
-                    TapHandler { enabled: card.face !== ""; onTapped: card.pictureChosen(card.face) }
+                    // Here and below, only for itself. Otherwise what lies under the popup is clicked as well.
+                    TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; enabled: card.face !== ""; onTapped: card.pictureChosen(card.face) }
                 }
                 Row {
                     x: 108
@@ -181,7 +182,7 @@ Popup {
                             source: member.modelData.avatar
                         }
                         HoverHandler { id: over; cursorShape: Qt.PointingHandCursor }
-                        TapHandler { onTapped: card.leaveTo(() => card.personChosen(member.modelData.id)) }
+                        TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: card.leaveTo(() => card.personChosen(member.modelData.id)) }
                         ToolTip.visible: over.hovered
                         ToolTip.delay: 400
                         ToolTip.text: member.modelData.name || Theme.unnamed
@@ -240,7 +241,7 @@ Popup {
                             color: "#ffffff"
                         }
                         HoverHandler { cursorShape: Qt.PointingHandCursor }
-                        TapHandler { onTapped: card.sharedChosen(pictures, tile.modelData) }
+                        TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: card.sharedChosen(pictures, tile.modelData) }
                     }
                 }
             }

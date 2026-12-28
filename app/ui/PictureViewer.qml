@@ -55,7 +55,8 @@ Popup {
             source: viewer.shown
         }
 
-        TapHandler { onTapped: viewer.close() }
+        // Here and below, only for itself. Otherwise what lies under the popup is clicked as well.
+        TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: viewer.close() }
         Flickable {
             id: view
             anchors { fill: parent; margins: viewer.zoom > 1 ? 0 : 56 }

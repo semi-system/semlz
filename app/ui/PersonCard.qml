@@ -150,15 +150,6 @@ Popup {
                     source: card.person.cover ? card.person.cover + "?fill&radius=" + Math.round(16 * sharp) : ""
                     sourceSize: Qt.size(Math.round(width * sharp), Math.round(height * sharp))
                     HoverHandler { enabled: !!card.person.cover; cursorShape: Qt.PointingHandCursor }
-                    TapHandler {
-                        enabled: !!card.person.cover
-                        // The picture of the person lies over it, and is meant wherever its circle is. An area above
-                        // does not keep this from hearing of it.
-                        onTapped: point => {
-                            if (Math.hypot(point.position.x - round.x - 46, point.position.y - round.y - 46) > 46)
-                                card.pictureChosen(card.person.cover, "");
-                        }
-                    }
                 }
                 Rectangle {
                     id: round
@@ -176,12 +167,20 @@ Popup {
                         name: card.person.name ?? ""
                         source: card.person.avatar ?? ""
                         HoverHandler { enabled: !!card.person.largeAvatar; cursorShape: Qt.PointingHandCursor }
-                        TapHandler {
-                            enabled: !!card.person.largeAvatar
-                            onTapped: point => {
-                                if (Math.hypot(point.position.x - 42, point.position.y - 42) <= 46)
-                                    card.pictureChosen(card.person.largeAvatar, card.person.avatar);
-                            }
+                    }
+                }
+                // For both pictures. The one of the person lies over the cover, and is meant wherever its circle is.
+                Item {
+                    anchors.fill: parent
+                    TapHandler {
+                        // Only for itself. Otherwise what lies under the card is clicked as well.
+                        gesturePolicy: TapHandler.ReleaseWithinBounds
+                        onTapped: point => {
+                            const inCircle = Math.hypot(point.position.x - round.x - 46, point.position.y - round.y - 46) <= 46;
+                            if (inCircle && card.person.largeAvatar)
+                                card.pictureChosen(card.person.largeAvatar, card.person.avatar);
+                            else if (!inCircle && point.position.y < 130 && card.person.cover)
+                                card.pictureChosen(card.person.cover, "");
                         }
                     }
                 }

@@ -73,7 +73,8 @@ Question {
                 source: profile.avatar
                 objectName: "ownFace"
                 HoverHandler { enabled: profile.largeAvatar !== ""; cursorShape: Qt.PointingHandCursor }
-                TapHandler { enabled: profile.largeAvatar !== ""; onTapped: dialog.pictureChosen(profile.largeAvatar, profile.avatar) }
+                // Here and below, only for itself. Otherwise what lies under the popup is clicked as well.
+                TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; enabled: profile.largeAvatar !== ""; onTapped: dialog.pictureChosen(profile.largeAvatar, profile.avatar) }
             }
             ActionButton {
                 objectName: "ownPicture"

@@ -2678,6 +2678,51 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void whatLiesOnTopIsTheOnlyThingClicked()
+    {
+        World world;
+        QImage face(200, 200, QImage::Format_RGB32);
+        face.fill(QColor(200, 120, 60));
+        const QString path = world.ownFolder.filePath(u"face.png"_s);
+        QVERIFY(face.save(path));
+        world.core->tellFakeServer(u"avatar"_s, path);
+        QVERIFY(world.open());
+        const QString key = world.messages.conversationKey();
+        const auto rowOf = [&](int n) {
+            const QQuickItem *list = world.find(u"conversations"_s);
+            return list->mapToScene({list->width() - 12, 35.0 + 70 * n}).toPoint();
+        };
+        QStringList through;
+        const auto tryAt = [&](QPoint place, const QString &what) {
+            QTest::mouseClick(&world.view, Qt::LeftButton, {}, place);
+            QTest::qWait(60);
+            if (world.messages.conversationKey() != key)
+                through.append(what);
+            world.messages.setConversationKey(key);
+        };
+        // The card reaches over the list.
+        QVERIFY(world.click(u"headerFace"_s));
+        QTRY_VERIFY(world.find(u"personCover"_s) && !world.find(u"personCover"_s)->property("source").toString().isEmpty());
+        QTest::qWait(250);
+        for (int n = 0; n < 2; ++n) {
+            const bool onCard = world.find(u"personCover"_s)->mapToScene({0, 0}).x() < rowOf(n).x();
+            QVERIFY(onCard);
+            tryAt(rowOf(n), u"card %1"_s.arg(n));
+            if (world.find(u"viewed"_s)) {
+                // Closed by a click beside the picture, which is over the list as well.
+                tryAt({100, rowOf(1).y()}, u"viewer %1"_s.arg(n));
+                QTRY_VERIFY(!world.find(u"viewed"_s));
+            }
+        }
+        QCOMPARE(through, QStringList());
+        QVERIFY(world.find(u"personName"_s));
+        // The button lies over the cover.
+        QVERIFY(world.click(u"closePerson"_s));
+        QTRY_VERIFY(!world.find(u"personName"_s));
+        QVERIFY(!world.find(u"viewed"_s));
+        QCOMPARE(world.warnings, QStringList());
+    }
+
     void theBarPullsMessagesEvenly()
     {
         World world;
