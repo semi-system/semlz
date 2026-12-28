@@ -255,6 +255,7 @@ pub(crate) fn read_person(value: &Value) -> Option<Person> {
     let own_name = clean_name(&text(["zaloName", "zalo_name"]).unwrap_or_default());
     let name = clean_name(&text(["displayName", "display_name"]).unwrap_or_default());
     let is = |name: &str| value[name].as_i64() == Some(1) || value[name] == true;
+    let is_official = value["type"].as_i64().is_some_and(|kind| kind >= 1);
     Some(Person {
         id,
         name: if name.is_empty() {
@@ -266,8 +267,12 @@ pub(crate) fn read_person(value: &Value) -> Option<Person> {
         avatar: crate::text(&value["avatar"]).unwrap_or_default(),
         large_avatar: String::new(),
         about: crate::text(&value["status"]).unwrap_or_default(),
-        birthday: crate::text(&value["sdob"]).unwrap_or_default(),
+        // Official accounts have these fields as well, with something in them that means nothing.
+        birthday: crate::text(&value["sdob"])
+            .filter(|_| !is_official)
+            .unwrap_or_default(),
         gender: match value["gender"].as_i64() {
+            _ if is_official => Gender::Unknown,
             Some(0) => Gender::Male,
             Some(1) => Gender::Female,
             _ => Gender::Unknown,
@@ -277,6 +282,7 @@ pub(crate) fn read_person(value: &Value) -> Option<Person> {
         groups: Vec::new(),
         is_friend: is("isFr"),
         is_blocked: is("isBlocked"),
+        is_official,
     })
 }
 

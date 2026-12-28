@@ -752,7 +752,8 @@ pub(crate) fn latest_incoming(
         return Ok(None);
     };
     let query = select("messages m")
-        + "WHERE m.conversation = ?1 AND m.outgoing = 0 AND (?2 IS NULL OR m.id <= ?2) ORDER BY m.ts_ms DESC, m.id DESC LIMIT 1";
+        // The service only knows its own numbers.
+        + "WHERE m.conversation = ?1 AND m.outgoing = 0 AND m.server_id NOT LIKE 'c%' AND (?2 IS NULL OR m.id <= ?2) ORDER BY m.ts_ms DESC, m.id DESC LIMIT 1";
     let mut query = db.prepare_cached(&query)?;
     let found = query.query_row(params![conversation, until], read_row);
     Ok(found.optional()?)

@@ -293,7 +293,7 @@ Popup {
                 }
                 Deed {
                     objectName: "personAsk"
-                    visible: card.mode === "" && !card.person.isFriend && !card.person.isBlocked && !card.person.asked && !card.person.asking
+                    visible: card.mode === "" && !card.person.isOfficial && !card.person.isFriend && !card.person.isBlocked && !card.person.asked && !card.person.asking
                     kind: "main"
                     text: Words.of("person.ask")
                     onClicked: card.begin("ask")
@@ -312,6 +312,8 @@ Popup {
                 spacing: 9
                 Text {
                     x: 20
+                    visible: facts.some(fact => fact.value !== "")
+                    readonly property var facts: parent.children.filter(child => child.value !== undefined)
                     text: Words.of("person.about")
                     color: Theme.text
                     font { pixelSize: 15; weight: Font.DemiBold }
@@ -375,6 +377,7 @@ Popup {
                 }
                 Entry {
                     objectName: "personShare"
+                    visible: !card.person.isOfficial
                     drawing: "card"
                     text: Words.of("person.share")
                     onClicked: card.shareChosen(card.person.id)

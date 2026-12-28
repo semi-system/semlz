@@ -7,6 +7,7 @@ mod calls;
 mod content;
 pub mod encrypted;
 mod gifs;
+mod group_news;
 mod history;
 mod links;
 mod parse;

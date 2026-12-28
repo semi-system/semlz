@@ -139,6 +139,7 @@ struct Person
     QStringList groups; // the ids of those that both of us are in
     bool isFriend = false;
     bool isBlocked = false;
+    bool isOfficial = false; // and not a person
     QString words; // said with a request
     bool received = false; // Of a request: by them, or else by us.
 };
@@ -344,6 +345,8 @@ struct PinRow
 {
     QString id;
     Quote message;
+    QString creator;
+    qint64 created = 0;
 
     bool operator==(const PinRow &) const = default;
 };

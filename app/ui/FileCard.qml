@@ -16,8 +16,14 @@ Item {
     // While the file is being sent, otherwise negative.
     property real progress: -1
     signal stopChosen()
+    // Whether there are buttons for having the file on this computer, and whether it is there.
+    property bool keepable
+    property bool saved
+    signal saveChosen()
+    signal folderChosen()
+    readonly property real tools: buttons.active ? 76 : 0
 
-    implicitWidth: Math.min(room, 56 + Math.max(titleText.implicitWidth, detailText.implicitWidth))
+    implicitWidth: Math.min(room, 56 + tools + Math.max(titleText.implicitWidth, detailText.implicitWidth))
     implicitHeight: 44
 
     Loader {
@@ -58,7 +64,7 @@ Item {
         }
     }
     Column {
-        anchors { left: parent.left; leftMargin: 56; right: parent.right; verticalCenter: parent.verticalCenter }
+        anchors { left: parent.left; leftMargin: 56; right: parent.right; rightMargin: card.tools; verticalCenter: parent.verticalCenter }
         spacing: 2
 
         Text {
@@ -74,11 +80,32 @@ Item {
             id: detailText
             visible: text !== ""
             width: parent.width
-            text: card.detail
+            text: card.saved ? [card.detail, Words.of("files.here")].filter(part => part).join(" · ") : card.detail
             textFormat: Text.PlainText
             elide: Text.ElideRight
             color: Theme.dim
             font.pixelSize: 13
+        }
+    }
+    Loader {
+        id: buttons
+        active: card.keepable && card.progress < 0
+        anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+        sourceComponent: Row {
+            IconButton {
+                objectName: "cardFolder"
+                drawing: "folder"
+                drawingSize: 18
+                text: Words.of("message.showInFolder")
+                onClicked: card.folderChosen()
+            }
+            IconButton {
+                objectName: "cardSave"
+                drawing: "save"
+                drawingSize: 18
+                text: Words.of("message.save")
+                onClicked: card.saveChosen()
+            }
         }
     }
 }

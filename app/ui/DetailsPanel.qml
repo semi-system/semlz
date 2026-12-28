@@ -927,11 +927,20 @@ Rectangle {
                             }
                             Text {
                                 width: parent.width
-                                text: entry.modelData.pin.name || Words.of("pin.pinned")
+                                text: {
+                                    const who = panel.groups.members.find(member => member.id === entry.modelData.pin.creator)?.name;
+                                    const by = who ? Words.of("pin.by", { name: who }) : Words.of("pin.pinned");
+                                    return [entry.modelData.pin.name, by, entry.modelData.pin.time].filter(part => part).join(" · ");
+                                }
                                 textFormat: Text.PlainText
-                                elide: Text.ElideRight
+                                wrapMode: Text.Wrap
                                 color: Theme.dim
                                 font.pixelSize: 12
+                            }
+                            Text {
+                                text: Words.of("pin.original")
+                                color: Theme.accent
+                                font { pixelSize: 13; weight: Font.DemiBold }
                             }
                         }
                         SureButton {

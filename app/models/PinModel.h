@@ -10,7 +10,7 @@ class PinModel : public QObject
     Q_OBJECT
     QML_ELEMENT
     Q_PROPERTY(MessageModel *messages READ messages WRITE setMessages NOTIFY messagesChanged REQUIRED)
-    // In the order of the server: `id`, `name` of who wrote it, and `text`.
+    // In the order of the server: `id`, `name` of who wrote it, `text`, and `creator` and `time` of the pin.
     Q_PROPERTY(QVariantList pins READ pins NOTIFY pinsChanged)
     // A change is under way.
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)

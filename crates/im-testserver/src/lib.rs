@@ -1725,7 +1725,7 @@ fn acquaint(user: &mut User, path: &str, body: &Value) -> Option<Value> {
             .map(|(_, name)| name)
             .or(stranger.map(|(_, name, _)| name));
         json!({"userId": id, "displayName": name, "zaloName": name, "avatar": user.avatar, "cover": user.avatar, "status": "Xin chào", "sdob": "01/02/1990", "gender": 1, "phoneNumber": "84900000002",
-            "isFr": i32::from(friend.is_some()), "isBlocked": i32::from(user.blocked.iter().any(|one| one == id))})
+            "type": i32::from(name.is_some_and(|name| name.ends_with(" OA"))), "isFr": i32::from(friend.is_some()), "isBlocked": i32::from(user.blocked.iter().any(|one| one == id))})
     };
     let done = json!({"error_code": 0, "data": ""});
     Some(match path {

@@ -6,6 +6,7 @@
 #include "Credits.h"
 #include "LoginController.h"
 #include "MessageModel.h"
+#include "People.h"
 #include "PictureProvider.h"
 #include "Preferences.h"
 #include "ScreenGrab.h"
@@ -550,6 +551,14 @@ private slots:
         world.picture(u"file-menu"_s);
         QVERIFY(world.click(u"menu showInFolder"_s));
         QTRY_COMPARE(shown, QStringList{u"Báo cáo.docx"_s});
+        // The card says so itself, and leads there.
+        QVERIFY(world.messages.index(0).data(MessageModel::SavedRole).toBool());
+        QTRY_VERIFY(!world.find(u"messageMenu"_s));
+        QVERIFY(world.click(u"cardFolder"_s));
+        QTRY_COMPARE(shown.size(), 2);
+        shown.removeLast();
+        QTest::qWait(150);
+        world.picture(u"file-here"_s);
 
         // What is not here yet is fetched first, and only once.
         QImage picture(600, 900, QImage::Format_RGB32);
@@ -2161,6 +2170,20 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void anOfficialAccountIsNoPerson()
+    {
+        World world;
+        world.core->tellFakeServer(u"stranger"_s, u"1000077:0900000077:Báo Mới OA"_s);
+        QVERIFY(world.open());
+        QMetaObject::invokeMethod(world.view.rootObject()->findChild<People *>(), "show", Q_ARG(QString, u"1000077"_s));
+        QTRY_COMPARE(world.text(u"personName"_s), u"Báo Mới OA"_s);
+        QTRY_VERIFY(world.find(u"personWrite"_s));
+        QTest::qWait(200);
+        world.picture(u"official"_s);
+        QVERIFY(!world.find(u"personAsk"_s) && !world.find(u"personShare"_s));
+        QCOMPARE(world.warnings, QStringList());
+    }
+
     void invitationsIntoGroupsAreAnswered()
     {
         World world;
@@ -2632,7 +2655,8 @@ private slots:
         for (const auto &[place, isFace] : {std::pair{QPointF(42, 12), true}, {QPointF(20, 25), true}, {QPointF(2, 2), false}}) {
             QTest::mouseClick(&world.view, Qt::LeftButton, {}, world.find(u"personPicture"_s)->mapToScene(place).toPoint());
             QTRY_VERIFY(world.find(u"viewed"_s));
-            QTest::qWait(100);
+            QTRY_COMPARE(world.find(u"viewed"_s)->property("status").toInt(), 1);
+            QTest::qWait(200);
             const QString source = world.find(u"viewed"_s)->property("source").toString();
             QCOMPARE(PictureProvider::parts(source).second.endsWith(u"/large.png"_s), isFace);
             world.press(Qt::Key_Escape);
@@ -3269,7 +3293,7 @@ private slots:
         const auto card = [&] {
             QQuickItem *item = nullptr;
             QMetaObject::invokeMethod(world.find(u"messageList"_s), "itemAtIndex", Q_RETURN_ARG(QQuickItem *, item), Q_ARG(int, 0));
-            return item->mapToScene({item->width() - 80, item->height() / 2 - 10}).toPoint();
+            return item->mapToScene({item->width() - 190, item->height() / 2 - 10}).toPoint();
         };
         QTest::mouseClick(&world.view, Qt::LeftButton, {}, card());
         QTRY_VERIFY(world.find(u"pdfPages"_s));

@@ -1,5 +1,7 @@
 #include "Looks.h"
 
+#include "Faces.h"
+
 #include <QHash>
 #include <QRegularExpression>
 #include <QUrl>
@@ -142,13 +144,19 @@ QString styledText(const QString &text, const QList<Mention> &mentions, const QL
     std::ranges::sort(links, {}, &WebLink::start);
     if (links.isEmpty() && marks.isEmpty() && std::ranges::all_of(looks, &Look::isPlain))
         return {};
+    const QList<Face> faces = facesIn(text);
+    auto face = faces.begin();
     QString result;
     auto link = links.begin();
     for (qsizetype start = 0, end = 0; start < text.size(); start = end) {
         const Look look = looks[start];
         const bool linked = link != links.end() && start >= link->start;
         const qsizetype limit = link == links.end() ? text.size() : linked ? link->start + link->length : link->start;
-        for (end = start + 1; end < limit && looks[end] == look && !marks.contains(end); ++end) { }
+        while (face != faces.end() && face->start < start)
+            ++face;
+        const bool isFace = face != faces.end() && face->start == start;
+        const qsizetype before = isFace ? start + face->length : face != faces.end() ? face->start : text.size();
+        for (end = start + 1; end < limit && end < before && (isFace || (looks[end] == look && !marks.contains(end))); ++end) { }
         result += marks.value(start);
         QString open, close;
         const auto tag = [&](const QString &name, const QString &more = {}) {
@@ -169,7 +177,8 @@ QString styledText(const QString &text, const QList<Mention> &mentions, const QL
             tag(u"font"_s, (look.color ? u" color=\"#"_s + Look::colors().value(look.color - 1) + u'"' : QString())
                                + (look.size ? u" size=\""_s + QString::number(look.size < 0 ? 2 : look.size + 3) + u'"' : QString()));
         }
-        result += open + text.sliced(start, end - start).toHtmlEscaped().replace(u'\n', u"<br>"_s) + close;
+        const QString words = isFace && end == before ? face->picture : text.sliced(start, end - start);
+        result += open + words.toHtmlEscaped().replace(u'\n', u"<br>"_s) + close;
         if (linked && end == limit)
             ++link;
     }

@@ -61,6 +61,7 @@ fn read(entry: &Value) -> Option<Pin> {
         id: id(&entry["id"])?,
         message,
         creator: id(&entry["creatorId"]).unwrap_or_default(),
+        created_ms: number(&entry["createTime"]).unwrap_or(0),
     })
 }
 

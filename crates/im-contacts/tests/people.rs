@@ -64,6 +64,16 @@ async fn a_profile_says_how_we_stand() {
         (person.gender, &*person.cover, &*person.phone),
         (Gender::Female, "https://a.zdn.vn/c", "84900000001")
     );
+    assert!(!person.is_official);
+    // An official account has no birthday, whatever is said.
+    let about = json!({"userId": "7", "displayName": "Báo Mới", "gender": 0, "sdob": "01/01/1970", "type": 2});
+    fake.answer(
+        path,
+        Answer::Data(json!({"changed_profiles": {"7": about}})),
+    );
+    let paper = profile(&client(), &session, "7").await.unwrap();
+    assert!(paper.is_official);
+    assert_eq!((&*paper.birthday, paper.gender), ("", Gender::Unknown));
     let nobody = profile(&client(), &session, "5").await;
     assert_eq!(nobody, Err(ErrorCode::NotFound));
 }

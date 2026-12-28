@@ -1,6 +1,7 @@
 #include "MessageModel.h"
 
 #include "ContentText.h"
+#include "Faces.h"
 #include "Language.h"
 #include "Looks.h"
 #include "PictureProvider.h"
@@ -115,7 +116,7 @@ MessageModel::MessageModel(CoreClient *core, QObject *parent) : RowModel(parent)
             else if (what == Forwarding)
                 emit forwarded();
             else if (what == Saving)
-                use(m_saved[address] = m_core->takePath(request), purpose);
+                kept(address, m_core->takePath(request), purpose);
             else if (what == Finding && m_soughtIn == m_conversationKey)
                 openAt(m_conversationKey, m_core->takePlace(request));
         }
@@ -616,7 +617,7 @@ QString MessageModel::textOf(const MessageRow &row) const
         return {};
     case MessageKind::Photo:
     case MessageKind::Video:
-        return row.body;
+        return withFaces(row.body);
     case MessageKind::Drawn:
         return row.attachment.name == u"reminder" ? row.body : row.body + u'\n' + words(u"content.onThePhone"_s);
     default:
@@ -870,6 +871,16 @@ void MessageModel::setFolderOpener(std::function<void(const QString &)> opener)
     folderOpener() = std::move(opener);
 }
 
+void MessageModel::kept(const QString &address, const QString &path, Purpose purpose)
+{
+    m_saved[address] = path;
+    for (int n = 0; n < m_rows.size(); ++n) {
+        if (m_rows[n].attachment.url == address)
+            emit dataChanged(index(n), index(n), {SavedRole});
+    }
+    use(path, purpose);
+}
+
 void MessageModel::use(const QString &path, Purpose purpose)
 {
     if (purpose == Keeping)
@@ -1061,6 +1072,8 @@ QVariant MessageModel::data(const QModelIndex &index, int role) const
         return row->seenBy;
     case ReachedRole:
         return int(row->reached);
+    case SavedRole:
+        return row->kind == MessageKind::File && !savedPath(*row).isEmpty();
     case StyledRole:
         return row->recalled || row->kind != MessageKind::Text
                    ? QString()
@@ -1087,7 +1100,7 @@ QHash<int, QByteArray> MessageModel::roleNames() const
             {KindRole, "kind"},         {NameRole, "attachmentName"}, {DetailRole, "attachmentDetail"},
             {UrlRole, "url"},           {FaceRole, "face"},           {MomentRole, "moment"},      {BankCardRole, "bankCard"}, {PollRole, "poll"}, {VoiceWordsRole, "voiceWords"},           {QuoteNameRole, "quoteName"}, {QuoteTextRole, "quoteText"},
             {PicturesRole, "pictures"},   {ReactionsRole, "reactions"}, {ProgressRole, "progress"}, {OnServerRole, "onServer"}, {AnswerableRole, "answerable"}, {ForwardableRole, "forwardable"},
-            {ReachedRole, "reached"},   {StyledRole, "styled"}, {SeenByRole, "seenBy"}, {TranslatedRole, "translated"}, {TranslatableRole, "translatable"}};
+            {ReachedRole, "reached"},   {StyledRole, "styled"}, {SavedRole, "saved"}, {SeenByRole, "seenBy"}, {TranslatedRole, "translated"}, {TranslatableRole, "translatable"}};
 }
 
 void MessageModel::copyWords(const QString &words)

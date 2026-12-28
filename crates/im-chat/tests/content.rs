@@ -106,11 +106,12 @@ fn reads_sound_video_and_moving_pictures() {
     );
     let video = read(
         "chat.video.msg",
-        json!({"href": "https://v.zdn.vn/a.mp4", "thumb": "https://v.zdn.vn/t.jpg", "params": "{\"duration\":65000}"}),
+        json!({"href": "https://v.zdn.vn/a.mp4", "thumb": "https://v.zdn.vn/t.jpg", "params": "{\"duration\":65000,\"video_width\":720,\"video_height\":1280}"}),
     );
+    let film = video.attachment.unwrap();
     assert_eq!(
-        (video.kind, video.attachment.unwrap().duration_ms),
-        (MessageKind::Video, 65_000)
+        (video.kind, film.duration_ms, film.width, film.height),
+        (MessageKind::Video, 65_000, 720, 1280)
     );
     assert_eq!(
         read("chat.gif", json!({"href": "https://g.zdn.vn/a.gif"})).kind,

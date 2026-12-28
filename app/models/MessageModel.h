@@ -47,7 +47,7 @@ public:
                 OutgoingRole, StateRole, SupportedRole, FirstInGroupRole, LastInGroupRole, DayRole,
                 RecalledRole, RemovedRole, RevealedRole, RevealableRole, KindRole, NameRole, DetailRole, UrlRole, FaceRole, MomentRole, BankCardRole, PollRole, VoiceWordsRole,
                 QuoteNameRole, QuoteTextRole, PicturesRole, ReactionsRole, ProgressRole, OnServerRole, AnswerableRole, ForwardableRole,
-                ReachedRole, StyledRole, SeenByRole, TranslatedRole, TranslatableRole };
+                ReachedRole, StyledRole, SavedRole, SeenByRole, TranslatedRole, TranslatableRole };
     // The same order as MessageKind.
     enum Kind { Text, Unsupported, Photo, Sticker, File, Voice, Video, Gif, Link, Notice, Contact, Location, Reminder, BankCard, Drawn, Poll, Call };
     Q_ENUM(Kind)
@@ -211,6 +211,7 @@ private:
     enum Purpose { Keeping, Opening, Showing };
     void fetchFor(qint64 localId, Purpose purpose);
     void save(const MessageRow &message, Purpose purpose);
+    void kept(const QString &address, const QString &path, Purpose purpose);
     void use(const QString &path, Purpose purpose);
     static QString nameFor(const MessageRow &message);
     // Where the file of the message was saved, or empty.

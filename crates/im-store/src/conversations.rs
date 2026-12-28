@@ -77,6 +77,23 @@ pub(crate) fn name_unknown(db: &Connection, people: &[Contact]) -> Result<(), St
     Ok(())
 }
 
+pub(crate) fn name_of(db: &Connection, person: &str) -> Result<Option<String>, StoreError> {
+    let mut query = db.prepare_cached(
+        "SELECT iif(title <> '', title, peer_name) name FROM conversations WHERE kind = ?1 AND remote_id = ?2 AND name <> ''",
+    )?;
+    let of_theirs = params![kind_number(ConversationKind::Direct), person];
+    let known = query.query_row(of_theirs, |row| row.get(0)).optional()?;
+    if known.is_some() {
+        return Ok(known);
+    }
+    // Among the latest messages, because all of them would take long.
+    let mut query = db.prepare_cached(
+        "SELECT sender_name FROM (SELECT sender_id, sender_name FROM messages ORDER BY id DESC LIMIT 5000)
+         WHERE sender_id = ?1 AND sender_name <> '' LIMIT 1",
+    )?;
+    Ok(query.query_row([person], |row| row.get(0)).optional()?)
+}
+
 /// Those who wrote with us but are no friends, the latest first. No list tells how they look.
 pub(crate) fn strangers(db: &Connection) -> Result<Vec<String>, StoreError> {
     let mut query = db.prepare_cached(

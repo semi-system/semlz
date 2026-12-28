@@ -91,6 +91,7 @@ mod ffi {
         groups: Vec<String>,
         is_friend: bool,
         is_blocked: bool,
+        is_official: bool,
         /// What was said with a request.
         words: String,
         /// Of a request: by them, or else by us.
@@ -376,6 +377,9 @@ mod ffi {
     struct PinItem {
         id: String,
         message: QuoteItem,
+        /// Who pinned it, and when.
+        creator: String,
+        created_ms: i64,
     }
 
     /// All empty if there is none.
@@ -2308,6 +2312,8 @@ impl Core {
         let items = items.map(|pin| ffi::PinItem {
             id: pin.id,
             message: convert::quote_item(Some(&pin.message)),
+            creator: pin.creator,
+            created_ms: pin.created_ms,
         });
         items.collect()
     }

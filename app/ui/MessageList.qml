@@ -190,6 +190,7 @@ ListView {
         required property int reached
         required property var seenBy
         required property string styled
+        required property bool saved
         required property string translated
         required property bool translatable
         readonly property bool hidden: recalled && !revealed
@@ -484,6 +485,10 @@ ListView {
 
                     progress: row.progress
                     onStopChosen: list.stopChosen(row.localId)
+                    keepable: row.kind === MessageModel.File && row.settled && !list.choosing
+                    saved: row.saved
+                    onSaveChosen: list.saveChosen(row.localId)
+                    onFolderChosen: list.folderChosen(row.localId)
 
                     TapHandler {
                         enabled: row.progress < 0

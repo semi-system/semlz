@@ -1,10 +1,13 @@
 #include "ContentText.h"
 
+#include "Faces.h"
 #include "Language.h"
 
 #include <QFileInfo>
 #include <QHash>
 #include <QLocale>
+
+#include <algorithm>
 
 using namespace Qt::StringLiterals;
 
@@ -16,6 +19,23 @@ bool isOwnNotes(const QString &name)
 QString nameText(const QString &name)
 {
     return isOwnNotes(name) ? words(u"person.ownNotes"_s) : name;
+}
+
+// What happened to a group: see crates/im-chat/src/group_news.rs.
+static QString groupNews(const QString &body)
+{
+    const QStringList parts = body.split(u'\t');
+    const QString you = u"\u0001you"_s;
+    const QString act = parts.value(1);
+    const bool begins = act == u"join_self" || act == u"update" || act == u"update_avatar"; // with who did it
+    const QString who = parts.value(2);
+    QStringList people = parts.value(3).split(u'\u0002', Qt::SkipEmptyParts);
+    people.replaceInStrings(you, words(u"groupNews.You"_s));
+    if (const int others = parts.value(4).toInt(); others > 0)
+        people.append(words(u"groupNews.others"_s, {{u"count"_s, others}}));
+    return words(u"groupNews."_s + act, {{u"who"_s, who.isEmpty() ? words(u"groupNews.somebody"_s) : who == you ? words(begins ? u"groupNews.You"_s : u"groupNews.you"_s) : who},
+                                     {u"people"_s, people.isEmpty() ? words(u"groupNews.somebody"_s) : people.join(u", "_s)},
+                                     {u"name"_s, parts.value(5)}});
 }
 
 QString contentText(MessageKind kind, const QString &body)
@@ -51,8 +71,10 @@ QString contentText(MessageKind kind, const QString &body)
     case MessageKind::Unsupported:
         return words(body == u"end-to-end" ? u"content.endToEnd"_s : u"content.unsupported"_s);
     case MessageKind::Text:
-    case MessageKind::Link:
+        return withFaces(body);
     case MessageKind::Notice:
+        return body.startsWith(u"\u0001group\t") ? groupNews(body) : body;
+    case MessageKind::Link:
     case MessageKind::Drawn:
         break;
     }
@@ -123,16 +145,8 @@ QString durationText(quint32 ms)
 
 QString reactionEmoji(const QString &icon)
 {
-    static const QHash<QString, QString> pictures{
-        {u"/-heart"_s, u"❤️"_s}, {u"/-strong"_s, u"👍"_s}, {u":>"_s, u"😆"_s},     {u":o"_s, u"😮"_s},
-        {u":-(("_s, u"😭"_s},    {u":-h"_s, u"😡"_s},      {u"/-weak"_s, u"👎"_s}, {u":')"_s, u"😂"_s},
-        {u":-*"_s, u"😘"_s},     {u";xx"_s, u"🥰"_s},      {u"/-rose"_s, u"🌹"_s}, {u"/-beer"_s, u"🍻"_s},
-        {u"/-ok"_s, u"👌"_s},    {u"/-thanks"_s, u"🙏"_s}, {u"_()_"_s, u"🙏"_s},   {u":handclap"_s, u"👏"_s},
-        {u"/-v"_s, u"✌️"_s},      {u"/-bd"_s, u"🎂"_s},     {u"/-coffee"_s, u"☕"_s}, {u"/-punch"_s, u"👊"_s},
-        {u"/-share"_s, u"🤝"_s}, {u"/-fade"_s, u"🥀"_s},   {u"/-bome"_s, u"💣"_s}, {u"/-shit"_s, u"💩"_s},
-        {u"/-break"_s, u"💔"_s}, {u"/-no"_s, u"🙅"_s},     {u"/-bad"_s, u"👎"_s},  {u"/-loveu"_s, u"🤟"_s},
-        {u";-d"_s, u"😁"_s},     {u";-)"_s, u"😉"_s},      {u";-/"_s, u"😜"_s},    {u"b-)"_s, u"😎"_s},
-        {u";-s"_s, u"😕"_s},     {u":))"_s, u"🤣"_s},      {u"$-)"_s, u"🤑"_s},
-    };
-    return pictures.value(icon, u"🙂"_s);
+    const QString face = faceOf(icon);
+    // Some come as what they are.
+    const bool isPicture = std::ranges::any_of(icon, [](QChar sign) { return sign.unicode() >= 0x2190; });
+    return !face.isEmpty() ? face : isPicture ? icon : u"🙂"_s;
 }

@@ -223,6 +223,13 @@ impl Store {
         written.await.unwrap_or(Err(StoreError::Closed))
     }
 
+    /// How somebody is called here, if they are known at all.
+    pub async fn name_of(&self, person: &str) -> Result<Option<String>, StoreError> {
+        let person = person.to_owned();
+        self.read(move |db| conversations::name_of(db, &person))
+            .await
+    }
+
     /// The ids of those who wrote with us but are no friends.
     pub async fn strangers(&self) -> Result<Vec<String>, StoreError> {
         self.read(conversations::strangers).await

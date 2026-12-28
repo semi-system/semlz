@@ -158,6 +158,7 @@ pub(crate) fn person_item(person: &Person, words: &str, received: bool) -> ffi::
         groups: person.groups.clone(),
         is_friend: person.is_friend,
         is_blocked: person.is_blocked,
+        is_official: person.is_official,
         words: words.into(),
         received,
     }
