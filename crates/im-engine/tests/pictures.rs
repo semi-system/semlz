@@ -231,7 +231,17 @@ fn pictures_are_fetched_before_anybody_looks_if_that_is_wanted() {
     std::thread::sleep(std::time::Duration::from_millis(200));
     assert_eq!(reads("one.png"), (0, 0), "nobody has asked for that");
 
-    engine.fetch_ahead(true);
+    engine.fetch_ahead(&world.sign_in("2000001"), true);
+    send("other.png");
+    wait("another", || world.info(account).unread == 2);
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    assert_eq!(
+        reads("other.png"),
+        (0, 0),
+        "only the other account wants that"
+    );
+
+    engine.fetch_ahead(&account, true);
     let large = send("two.png");
     wait("both sizes", || reads("two.png") == (1, 1));
     // It is here, whatever becomes of the message.
@@ -240,9 +250,9 @@ fn pictures_are_fetched_before_anybody_looks_if_that_is_wanted() {
     assert_eq!(load(&world, account, &large), Ok((2, 1)));
     assert_eq!(reads("two.png"), (1, 1));
 
-    engine.fetch_ahead(false);
+    engine.fetch_ahead(&account, false);
     send("three.png");
-    wait("the third", || world.info(account).unread == 3);
+    wait("the third", || world.info(account).unread == 4);
     std::thread::sleep(std::time::Duration::from_millis(200));
     assert_eq!(reads("three.png"), (0, 0));
 }

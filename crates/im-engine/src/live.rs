@@ -1723,8 +1723,8 @@ impl Live {
         });
     }
 
-    pub(crate) fn fetch_ahead(&self, ahead: bool) {
-        self.shared.gates.fetch_ahead(ahead);
+    pub(crate) fn fetch_ahead(&self, account: &AccountId, ahead: bool) {
+        self.shared.gates.fetch_ahead(account, ahead);
     }
 
     pub(crate) fn limit_pictures(&self, bytes: u64) {

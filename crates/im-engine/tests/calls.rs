@@ -264,18 +264,25 @@ fn whoever_calls_us_learns_nothing_before_we_pick_up() {
 fn only_the_phone_rings_if_nobody_wants_calls_here() {
     let world = World::new();
     let account = world.sign_in(ME);
-    world.engine().take_calls(false);
+    world.sign_in("2000001");
+    world.engine().take_calls(&account, false);
     world.server.call(ME, ANH, 8);
     std::thread::sleep(std::time::Duration::from_millis(400));
     assert_eq!(world.engine().call_state(), None);
     assert_eq!((asked(&world, "ringring"), asked(&world, "answer")), (0, 0));
+    // Another account may want them.
+    world.server.call("2000001", ANH, 7);
+    until(&world, CallStep::Ringing);
+    world.engine().hang_up_call();
+    until(&world, CallStep::Over(CallEnd::Declined));
+    world.engine().dismiss_call();
     // We can still call somebody ourselves.
     call(&world, account);
     until(&world, CallStep::Ringing);
     world.engine().hang_up_call();
     until(&world, CallStep::Over(CallEnd::GivenUp));
     world.engine().dismiss_call();
-    world.engine().take_calls(true);
+    world.engine().take_calls(&account, true);
     world.server.call(ME, ANH, 9);
     until(&world, CallStep::Ringing);
 }

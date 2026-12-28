@@ -42,7 +42,7 @@ class Preferences : public QObject
     // Whether conversations can be encrypted from here. Not in the settings yet, because it was not tried enough.
     Q_PROPERTY(bool encryption MEMBER m_encryption NOTIFY changed)
     // Whether calls to us ring here, or only on the phone.
-    Q_PROPERTY(bool takeCalls MEMBER m_takeCalls READ takeCalls NOTIFY changed)
+    Q_PROPERTY(bool takeCalls MEMBER m_takeCalls NOTIFY changed)
     // As the system knows them, or empty for those that it prefers.
     Q_PROPERTY(QString microphone MEMBER m_microphone READ microphone NOTIFY changed)
     Q_PROPERTY(QString loudspeaker MEMBER m_loudspeaker READ loudspeaker NOTIFY changed)
@@ -64,7 +64,7 @@ class Preferences : public QObject
     // How much room the pictures of each account may take, in megabytes.
     Q_PROPERTY(int pictureRoom MEMBER m_pictureRoom READ pictureRoom NOTIFY changed)
     // Whether pictures are fetched as soon as they arrive, so that they are here even if they are recalled.
-    Q_PROPERTY(bool fetchAhead MEMBER m_fetchAhead READ fetchAhead NOTIFY changed)
+    Q_PROPERTY(bool fetchAhead MEMBER m_fetchAhead NOTIFY changed)
     // How much of the log is kept: so many days, and so many megabytes.
     Q_PROPERTY(int logDays MEMBER m_logDays READ logDays NOTIFY changed)
     Q_PROPERTY(int logSize MEMBER m_logSize READ logSize NOTIFY changed)
@@ -113,7 +113,6 @@ public:
     QString language() const { return m_language; }
     QString theme() const { return m_theme; }
     int frameRate() const { return m_frameRate; }
-    bool takeCalls() const { return m_takeCalls; }
     QString microphone() const { return m_microphone; }
     QString loudspeaker() const { return m_loudspeaker; }
     QString camera() const { return m_camera; }
@@ -122,7 +121,6 @@ public:
     bool stayInTray() const { return m_stayInTray; }
     bool lookForUpdates() const { return m_lookForUpdates; }
     int pictureRoom() const { return m_pictureRoom; }
-    bool fetchAhead() const { return m_fetchAhead; }
     int textSize() const { return m_textSize; }
     int logDays() const { return m_logDays; }
     int logSize() const { return m_logSize; }

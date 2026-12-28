@@ -20,7 +20,8 @@ bool isOwn(const QString &choice)
 {
     static const QSet<QString> own{u"notify"_s,       u"notifyContent"_s,   u"tellSeen"_s,    u"tellTyping"_s, u"showPresence"_s, u"recalled"_s,
                                    u"showRemoved"_s,  u"previewLinks"_s,    u"suggestStickers"_s, u"recentFaces"_s, u"readPictures"_s,
-                                   u"encryption"_s,   u"downloads"_s,       u"recordings"_s,  u"knowsTaping"_s};
+                                   u"encryption"_s,   u"downloads"_s,       u"recordings"_s,  u"knowsTaping"_s,
+                                   u"takeCalls"_s,    u"fetchAhead"_s};
     return own.contains(choice);
 }
 

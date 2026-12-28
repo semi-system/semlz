@@ -1,6 +1,6 @@
 //! The course of a call, from the first ring to the end. There is one at a time, for all accounts together.
 
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -151,8 +151,8 @@ struct Active {
 pub(crate) struct Calls {
     changes: Arc<ChangeSet>,
     sound: Output,
-    /// Whether nobody wants to be called here.
-    is_quiet: AtomicBool,
+    /// The accounts that nobody wants to be called with here.
+    quiet: Mutex<HashSet<AccountId>>,
     /// For tests: everything for a relay goes there.
     through: Option<SocketAddr>,
     active: Mutex<Option<Active>>,
@@ -177,7 +177,7 @@ impl Calls {
         Self {
             changes,
             sound,
-            is_quiet: AtomicBool::new(false),
+            quiet: Mutex::default(),
             through,
             active: Mutex::default(),
             window: Mutex::default(),
@@ -240,8 +240,13 @@ impl Calls {
         self.order(Order::HangUp)
     }
 
-    pub(crate) fn take(&self, are_taken: bool) {
-        self.is_quiet.store(!are_taken, Ordering::Relaxed);
+    pub(crate) fn take(&self, account: &AccountId, are_taken: bool) {
+        let mut quiet = self.quiet.lock().unwrap_or_else(PoisonError::into_inner);
+        if are_taken {
+            quiet.remove(account);
+        } else {
+            quiet.insert(*account);
+        }
     }
 
     pub(crate) fn show(&self, view: Option<View>) -> Result<(), ErrorCode> {
@@ -312,7 +317,12 @@ impl Calls {
             }
             return;
         };
-        if self.is_quiet.load(Ordering::Relaxed) {
+        let quiet = self
+            .quiet
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .contains(&account.id);
+        if quiet {
             return; // Not even a no, or the phone would stop ringing.
         }
         let Ok(session) = account.session() else {

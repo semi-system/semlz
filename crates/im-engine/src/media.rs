@@ -1,12 +1,12 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 
 use im_media::{Frame, MediaCache, Picture, decode, free_path};
-use im_model::ErrorCode;
+use im_model::{AccountId, ErrorCode};
 use im_transport::{HttpClient, NetError};
 use tokio::sync::Semaphore;
 use tokio::task::spawn_blocking;
@@ -38,8 +38,8 @@ pub(crate) struct Gates {
     fetching: Semaphore,
     decoding: Semaphore,
     room: Arc<AtomicU64>,
-    /// Whether pictures are fetched as soon as they arrive.
-    ahead: AtomicBool,
+    /// The accounts whose pictures are fetched as soon as they arrive.
+    ahead: Mutex<HashSet<AccountId>>,
     /// So that those wait which nobody looks at.
     in_advance: Semaphore,
 }
@@ -50,7 +50,7 @@ impl Default for Gates {
             fetching: Semaphore::new(4),
             decoding: Semaphore::new(2),
             room: Arc::new(AtomicU64::new(CACHE_LIMIT)),
-            ahead: AtomicBool::new(false),
+            ahead: Mutex::default(),
             in_advance: Semaphore::new(2),
         }
     }
@@ -62,8 +62,18 @@ impl Gates {
         self.room.swap(bytes, Relaxed) > bytes
     }
 
-    pub(crate) fn fetch_ahead(&self, ahead: bool) {
-        self.ahead.store(ahead, Relaxed);
+    pub(crate) fn fetch_ahead(&self, account: &AccountId, ahead: bool) {
+        let mut all = self.ahead.lock().unwrap_or_else(PoisonError::into_inner);
+        if ahead {
+            all.insert(*account);
+        } else {
+            all.remove(account);
+        }
+    }
+
+    pub(crate) fn is_ahead(&self, account: &AccountId) -> bool {
+        let all = self.ahead.lock().unwrap_or_else(PoisonError::into_inner);
+        all.contains(account)
     }
 }
 
@@ -109,11 +119,8 @@ impl Media {
         kept.ok().and_then(Result::ok).ok_or(ErrorCode::Internal)
     }
 
-    /// Fetches these for later, if that is wanted. Who sent them may recall them before anybody looks.
+    /// Fetches these for later. Who sent them may recall them before anybody looks.
     pub(crate) fn fetch_ahead(self: &Arc<Self>, addresses: Vec<String>) {
-        if !self.gates.ahead.load(Relaxed) {
-            return;
-        }
         let media = self.clone();
         tokio::spawn(async move {
             for address in addresses {

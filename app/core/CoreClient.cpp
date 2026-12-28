@@ -1517,17 +1517,17 @@ void CoreClient::showScreenInCall(int index, const QRect &place)
 
 void CoreClient::limitPictures(int megabytes)
 {
-    (*d->core)->limit_pictures(quint32(qMax(1, megabytes)));
+    (*d->core)->limit_pictures(quint32(qMax(0, megabytes)));
 }
 
-void CoreClient::fetchAhead(bool ahead)
+void CoreClient::fetchAhead(const QString &account, bool ahead)
 {
-    (*d->core)->fetch_ahead(ahead);
+    (*d->core)->fetch_ahead(Utf8(account), ahead);
 }
 
-void CoreClient::takeCalls(bool taken)
+void CoreClient::takeCalls(const QString &account, bool taken)
 {
-    (*d->core)->take_calls(taken);
+    (*d->core)->take_calls(Utf8(account), taken);
 }
 
 quint64 CoreClient::findDevices()
