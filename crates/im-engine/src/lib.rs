@@ -588,6 +588,11 @@ impl Engine {
         self.command(|live, request| live.find_person(request, account, phone))
     }
 
+    /// Like [`Self::load_person`], but only what one question tells: no groups and no large picture.
+    pub fn load_profile(&self, account: &AccountId, id: &str) -> RequestId {
+        self.command(|live, request| live.load_profile(request, account, id))
+    }
+
     pub fn load_person(&self, account: &AccountId, id: &str) -> RequestId {
         self.command(|live, request| live.load_person(request, account, id))
     }

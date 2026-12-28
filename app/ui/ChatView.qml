@@ -713,14 +713,24 @@ Rectangle {
                 }
                 onActiveChanged: if (!active) composer.focusInput()
             }
+            Loader {
+                id: refused
+                active: view.finder.blockedHere
+                anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+                sourceComponent: BlockedBar {
+                    name: view.title
+                    busy: view.finder.busy
+                    onUnblockChosen: view.finder.act(view.messages.conversationKey.slice(2), People.Unblock)
+                }
+            }
             Composer {
                 id: composer
                 objectName: "composer"
-                visible: !list.choosing
+                visible: !list.choosing && !refused.active
                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
                 drafts: view.messages
                 conversation: view.messages.draftName
-                ready: !view.ended
+                ready: !view.ended && !view.finder.blockedHere
                 sealed: view.messages.encrypted
                 placeholder: ready ? Words.of("composer.hint", { name: view.title }) : Words.of("composer.signedOut")
                 onPicturesWanted: view.chooseFiles(true)

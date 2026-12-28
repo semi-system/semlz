@@ -606,6 +606,15 @@ impl Live {
         });
     }
 
+    pub(crate) fn load_profile(&self, request: RequestId, account: &AccountId, id: &str) {
+        let id = id.to_owned();
+        self.start_job(request, account, async move |_, account| {
+            let session = account.session()?;
+            let person = im_contacts::profile(&account.http, &session, &id).await?;
+            Ok(Fetched::Person(Some(person)))
+        });
+    }
+
     pub(crate) fn load_person(&self, request: RequestId, account: &AccountId, id: &str) {
         let id = id.to_owned();
         self.start_job(request, account, async move |_, account| {

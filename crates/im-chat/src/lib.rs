@@ -51,7 +51,7 @@ pub use reminders::{
 pub use remove::{Recalled, hide, recall, recall_all};
 pub use secrets::Secrets;
 pub use send::{ClientIds, Outgoing, SendOutcome, send};
-pub use stickers::{search_stickers, sticker_packs, stickers_of};
+pub use stickers::{search_stickers, sticker_packs, sticker_words, stickers_for, stickers_of};
 pub use transfer::{Patience, Phone, PhoneNews, TransferStep};
 pub use translate::translate;
 pub use voice::{Heard, ask_what_was_said};

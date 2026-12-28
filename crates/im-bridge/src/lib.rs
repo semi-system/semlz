@@ -668,6 +668,8 @@ mod ffi {
         Recent,
         Pack,
         Words,
+        /// That fit what is being written.
+        Fitting,
     }
 
     /// In pixels. 0 does not limit.
@@ -774,6 +776,8 @@ mod ffi {
         /// `phone` has to be a whole number. The answer is collected with `take_person`.
         fn find_person(self: &Core, account: &str, phone: &str) -> u64;
         fn load_person(self: &Core, account: &str, id: &str) -> u64;
+        /// Without groups and the large picture, which take more questions.
+        fn load_profile(self: &Core, account: &str, id: &str) -> u64;
         /// What others see of us. These four are collected with `take_person` too.
         fn load_me(self: &Core, account: &str) -> u64;
         /// The birthday is written like `01/02/1990`.
@@ -1442,6 +1446,10 @@ impl Core {
         self.account_command(account, |engine, account| engine.load_person(account, id))
     }
 
+    fn load_profile(&self, account: &str, id: &str) -> RequestId {
+        self.account_command(account, |engine, account| engine.load_profile(account, id))
+    }
+
     fn load_me(&self, account: &str) -> RequestId {
         self.account_command(account, Engine::load_me)
     }
@@ -1703,6 +1711,7 @@ impl Core {
         let choice = match source {
             ffi::StickerSource::Pack => StickerChoice::Pack(pack),
             ffi::StickerSource::Words => StickerChoice::Words(words.to_owned()),
+            ffi::StickerSource::Fitting => StickerChoice::Fitting(words.to_owned()),
             _ => StickerChoice::Recent,
         };
         self.account_command(account, |engine, account| {

@@ -3,7 +3,7 @@ mod common;
 use std::io::Write;
 
 use common::{Answer, client, start};
-use im_chat::{search_stickers, sticker_packs, stickers_of};
+use im_chat::{search_stickers, sticker_packs, sticker_words, stickers_for, stickers_of};
 use im_model::{ErrorCode, StickerId};
 use serde_json::{Value, json};
 
@@ -67,6 +67,23 @@ async fn stickers_of_a_pack_and_found_by_words() {
     ];
     assert_eq!(stickers_of(&client(), &session, 10).await.unwrap(), found);
     assert_eq!(fake.bodies(detail), [json!({"cid": "10"})]);
+
+    let words = "/api/message/sticker/suggest/keywords";
+    let list =
+        json!({"expired_time": 43200, "keywords": ["Xin Chào", ":v", " ", 5], "word_search": 4});
+    fake.answer(words, Answer::Data(list));
+    let known = sticker_words(&client(), &session).await.unwrap();
+    assert_eq!(known, ["xin chào", ":v"]);
+    let fitting = "/api/message/sticker/suggest/stickers";
+    let hits =
+        json!({"sugg_gif": null, "sugg_sticker": [{"sticker_id": 5, "cate_id": 10, "type": 3}]});
+    fake.answer(fitting, Answer::Data(hits));
+    let fit = stickers_for(&client(), &session, "xin chào").await;
+    assert_eq!(fit.unwrap(), found[..1]);
+    assert_eq!(
+        fake.bodies(fitting),
+        [json!({"keyword": "xin chào", "gif": 0, "guggy": 0, "imei": "device-0001"})]
+    );
 
     let search = "/api/message/sticker/search";
     let hits = json!([{"sticker_id": 5, "cate_id": 10, "type": 3}, {"sticker_id": 5, "cate_id": 10, "type": 3}]);
