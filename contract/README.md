@@ -92,6 +92,12 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 | [POST /api/message/typing](http/chat/message.typing.json) | Tells that we are typing | no | [receipts.rs](../crates/im-chat/src/receipts.rs) |
 | [POST /api/message/undo](http/chat/message.undo.json) | Recalls a message of ours for everyone | 2026-12-27 | [remove.rs](../crates/im-chat/src/remove.rs) |
 
+### HTTP, service `chat_e2e`
+
+| Sample | What for | Seen for real | Code |
+|---|---|---|---|
+| [POST /api/e2ee/pc/message/sms](http/chat_e2e/e2ee.pc.message.sms.json) | Sends a text of an encrypted conversation, sealed once for each device | no | [encrypted.rs](../crates/im-chat/src/encrypted.rs) |
+
 ### HTTP, service `conversation`
 
 | Sample | What for | Seen for real | Code |
