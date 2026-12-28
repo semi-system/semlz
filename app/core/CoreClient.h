@@ -660,7 +660,7 @@ public:
     quint64 loadFriendRequests(const QString &account);
     QList<Person> takeFriendRequests(quint64 request);
     // The same as in the engine. `words` go with Ask, and are the name for Rename, where none takes it away.
-    enum class FriendDeed { Ask, TakeBack, Accept, Reject, Remove, Block, Unblock, Rename };
+    enum class FriendDeed { Ask, TakeBack, Accept, Reject, Remove, Block, Unblock, Rename, BlockOfficial, UnblockOfficial };
     quint64 befriend(const QString &account, const QString &id, FriendDeed deed, const QString &words = {});
     // The answers of both are collected with takeGroup.
     quint64 loadGroup(const QString &account, const QString &group);

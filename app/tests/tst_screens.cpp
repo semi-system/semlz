@@ -2364,6 +2364,13 @@ private slots:
         QTest::qWait(200);
         world.picture(u"official"_s);
         QVERIFY(!world.find(u"personAsk"_s) && !world.find(u"personShare"_s));
+        // Blocked in its own way, and its conversation says so.
+        QVERIFY(world.click(u"personBlock"_s));
+        QTRY_VERIFY(world.find(u"personBlock"_s) && world.text(u"personBlock"_s) == u"Bỏ chặn"_s);
+        QVERIFY(world.click(u"personWrite"_s));
+        QTRY_VERIFY(world.find(u"blockedBar"_s));
+        QVERIFY(world.click(u"unblockHere"_s));
+        QTRY_VERIFY(!world.find(u"blockedBar"_s));
         QCOMPARE(world.warnings, QStringList());
     }
 

@@ -186,6 +186,9 @@ struct Delivery {
     content: Content,
 }
 
+/// The name under which their ids are kept.
+const REFUSED_OFFICIALS: &str = "refused officials";
+
 /// A message that we sent: its local id, the one at the server, and the number it was sent with.
 type Ours = (i64, String, u64);
 
@@ -516,6 +519,16 @@ impl Account {
     pub(crate) async fn befriend(&self, person: &str, act: FriendAct) -> Result<(), ErrorCode> {
         let session = self.session()?;
         im_contacts::befriend(&self.http, &session, person, &act).await?;
+        if let FriendAct::BlockOfficial | FriendAct::UnblockOfficial = act {
+            let refused = matches!(act, FriendAct::BlockOfficial);
+            self.refuse_officials(&[person.to_owned()], refused).await?;
+            // The service says yes to both, but nothing in its answers tells that it keeps to it. Silence it does keep.
+            let of = ConversationId {
+                kind: ConversationKind::Direct,
+                remote_id: person.to_owned(),
+            };
+            return self.mute(&of, if refused { -1 } else { 0 }).await;
+        }
         if matches!(
             act,
             FriendAct::Ask(_) | FriendAct::TakeBack | FriendAct::Reject
@@ -524,6 +537,35 @@ impl Account {
             return Ok(());
         }
         self.reload_directory(&session).await
+    }
+
+    /// Which official accounts are blocked. The service tells when that changes, but not how it is.
+    pub(crate) async fn refused_officials(&self) -> Vec<String> {
+        let Some(store) = self.store() else {
+            return Vec::new();
+        };
+        let kept = store.kept(REFUSED_OFFICIALS).await.ok().flatten();
+        let kept = kept.map(|ids| ids.split_whitespace().map(Into::into).collect());
+        kept.unwrap_or_default()
+    }
+
+    pub(crate) async fn refuse_officials(
+        &self,
+        ids: &[String],
+        refused: bool,
+    ) -> Result<(), ErrorCode> {
+        let store = self.store().ok_or(ErrorCode::Internal)?;
+        let mut all = self.refused_officials().await;
+        all.retain(|id| !ids.contains(id));
+        if refused {
+            all.extend_from_slice(ids);
+        }
+        store
+            .keep(REFUSED_OFFICIALS, &all.join(" "))
+            .await
+            .map_err(internal)?;
+        self.changes.mark(Change::Contacts(self.id));
+        Ok(())
     }
 
     /// The list has to be right the moment something is answered that changes it.
@@ -900,6 +942,11 @@ impl Account {
                     }
                     RealtimeEvent::Call(news) => self.calls.hear(self, news),
                     RealtimeEvent::Acquainted => self.acquainted.notify_one(),
+                    RealtimeEvent::Officials { ids, refused } => {
+                        let count = ids.len();
+                        log::info!("told of official accounts: {count}, blocked: {refused}");
+                        let _ = self.refuse_officials(&ids, refused).await;
+                    }
                     RealtimeEvent::Rearranged => self.rearranged.notify_one(),
                     RealtimeEvent::Typing(places) => {
                         for (place, _) in places {

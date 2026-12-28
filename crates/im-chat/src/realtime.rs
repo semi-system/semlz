@@ -76,6 +76,11 @@ pub enum RealtimeEvent {
     Rearranged,
     /// Friends, requests or groups are not what they were.
     Acquainted,
+    /// These official accounts were blocked, or let in again, here or on another device.
+    Officials {
+        ids: Vec<String>,
+        refused: bool,
+    },
     /// Somewhere a reminder, a note, a poll or a pinned message is not what it was.
     Reminders,
     /// What was said in a voice message that somebody asked about.
@@ -466,6 +471,10 @@ impl Link {
             };
             let _ = self.events.send(RealtimeEvent::Phone(news)).await;
         }
+        for (ids, refused) in officials(data) {
+            let event = RealtimeEvent::Officials { ids, refused };
+            let _ = self.events.send(event).await;
+        }
         if tells_of_people(data) {
             let _ = self.events.send(RealtimeEvent::Acquainted).await;
         }
@@ -665,6 +674,21 @@ fn tells_of_board(data: &Value) -> bool {
 /// What two people have pinned is said to be about friends, but it is not.
 const PIN: &str = "pin_";
 
+/// Which official accounts were blocked, or are not any more. The names are those of the official client.
+fn officials(data: &Value) -> Vec<(Vec<String>, bool)> {
+    let told = controls(data).filter_map(|content| {
+        let refused = match (content["act_type"].as_str()?, content["act"].as_str()?) {
+            ("oa", "block") => true,
+            ("oa", "unblock") => false,
+            _ => return None,
+        };
+        let data = unfold(&content["data"]);
+        let ids = data["uids"].as_array()?.iter().filter_map(id);
+        Some((ids.collect(), refused))
+    });
+    told.collect()
+}
+
 /// Changes of what is written on a group's board are none of these.
 fn tells_of_people(data: &Value) -> bool {
     const OF_GROUPS: [&str; 10] = [
@@ -717,5 +741,27 @@ fn is_true(value: &Value) -> bool {
         Value::Bool(value) => *value,
         Value::String(text) if text == "true" => true,
         value => number(value).is_some_and(|n| n != 0),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn blocked_official_accounts_are_named() {
+        let control = |kind: &str, act: &str, data: Value| json!({"content": {"act_type": kind, "act": act, "data": data}});
+        let data = json!({"controls": [
+            control("oa", "block", json!({"uids": ["11", 12]})),
+            control("oa", "unblock", json!("{\"uids\":[\"13\"]}")),
+            control("oa", "other", json!({"uids": ["14"]})),
+            control("fr", "block", json!({"uids": ["15"]})),
+            control("oa", "block", json!({})),
+        ]});
+        let expected = [
+            (vec!["11".to_owned(), "12".to_owned()], true),
+            (vec!["13".to_owned()], false),
+        ];
+        assert_eq!(officials(&data), expected);
     }
 }

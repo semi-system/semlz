@@ -22,6 +22,9 @@ pub enum FriendAct {
     Remove,
     Block,
     Unblock,
+    /// The same for official accounts.
+    BlockOfficial,
+    UnblockOfficial,
     /// Gives them a name that only we see, or takes it away if it is empty.
     Rename(String),
 }
@@ -199,6 +202,19 @@ pub async fn act(
         FriendAct::Remove => (Service::Friend, Method::Post, "/api/friend/remove", plain),
         FriendAct::Block => (Service::Friend, Method::Post, "/api/friend/block", plain),
         FriendAct::Unblock => (Service::Friend, Method::Post, "/api/friend/unblock", plain),
+        FriendAct::BlockOfficial => {
+            let body = json!({"oaid": id});
+            (Service::Profile, Method::Post, "/api/social/oa/block", body)
+        }
+        FriendAct::UnblockOfficial => {
+            let body = json!({"oaid": id});
+            (
+                Service::Profile,
+                Method::Post,
+                "/api/social/oa/unblock",
+                body,
+            )
+        }
         FriendAct::Rename(name) if name.trim().is_empty() => {
             let body = json!({"friendId": id});
             (Service::Alias, Method::Get, "/api/alias/remove", body)

@@ -1359,6 +1359,8 @@ fn arrange(user: &mut User, path: &str, body: &Value) -> Option<Value> {
             user.own.1 = profile["gender"].as_i64().unwrap();
             json!("")
         }
+        // As the real one, it says yes and nothing in a profile changes.
+        "/api/social/oa/block" | "/api/social/oa/unblock" => json!(""),
         "/api/social/avatar-list" => {
             let photo = |(id, url): &(String, String)| json!({"photoId": id, "bkUrl": url});
             let photos: Vec<_> = user.own_pictures.iter().map(photo).collect();

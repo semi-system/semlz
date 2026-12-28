@@ -101,6 +101,7 @@ private:
     quint64 m_answering = 0;
     quint64 m_blockedRequest = 0;
     QSet<QString> m_refused; // ids of those that are known to be blocked
+    QSet<QString> m_officials; // ids of those that are known to be no person
     QPair<quint64, QString> m_hereRequest;
     bool m_blockedKnown = false;
     bool m_known = false;

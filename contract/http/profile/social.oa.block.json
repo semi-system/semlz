@@ -11,6 +11,6 @@
   },
   "response": "",
   "notes": [
-    "The answer is a success, but `oa_status.blocked` in the profile is still 0 more than ten seconds later. What it does is not certain, so Semlz does not offer it."
+    "The answer is a success, but `oa_status.blocked` in the profile was still 0 more than a minute later, for two accounts. Semlz remembers by itself whom it has blocked, and silences the conversation as well. The official client also hears of it over the socket: `act_type` `oa`, `act` `block` or `unblock`, `data.uids`."
   ]
 }

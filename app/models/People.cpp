@@ -34,8 +34,10 @@ void People::setMessages(MessageModel *messages)
         askHere();
     });
     connect(core(), &CoreClient::contactsChanged, this, [this](const QString &account) {
-        if (m_messages && account == m_messages->account())
+        if (m_messages && account == m_messages->account()) {
             loadRequests();
+            askHere();
+        }
     });
     // Nothing can be asked while there is no connection.
     connect(core(), &CoreClient::accountsChanged, this, [this] {
@@ -47,8 +49,12 @@ void People::setMessages(MessageModel *messages)
     connect(core(), &CoreClient::commandDone, this, [this](quint64 request, int errorCode) {
         if (request == m_hereRequest.first) {
             const QString id = std::exchange(m_hereRequest, {}).second;
-            if (!errorCode)
-                refuse(id, core()->takePerson(request).isBlocked);
+            if (errorCode)
+                return;
+            const Person person = core()->takePerson(request);
+            if (person.isOfficial)
+                m_officials.insert(id);
+            refuse(id, person.isBlocked);
         } else if (request == m_requests) {
             m_requests = 0;
             if (errorCode)
@@ -218,7 +224,11 @@ void People::act(const QString &id, Deed deed, const QString &words)
 {
     if (!core() || id.isEmpty())
         return;
-    m_deeds.insert(core()->befriend(m_messages->account(), id, CoreClient::FriendDeed(deed), words), {deed, id});
+    using Asked = CoreClient::FriendDeed;
+    Asked asked = Asked(deed);
+    if (m_officials.contains(id) || (m_found.id == id && m_found.isOfficial))
+        asked = deed == Block ? Asked::BlockOfficial : deed == Unblock ? Asked::UnblockOfficial : asked;
+    m_deeds.insert(core()->befriend(m_messages->account(), id, asked, words), {deed, id});
     emit busyChanged();
 }
 

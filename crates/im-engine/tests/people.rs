@@ -3,7 +3,7 @@
 mod common;
 
 use common::{ANH, World, wait, with};
-use im_engine::{FriendAct, OwnChange};
+use im_engine::{AccountStatus, FriendAct, OwnChange};
 use im_model::{
     AccountId, ConversationId, ConversationKind, ErrorCode, FriendRequests, Gender, Person,
 };
@@ -158,6 +158,30 @@ fn a_friend_is_renamed_blocked_and_removed() {
         (with(ANH), "Đỗ Ngọc Ánh"),
         "the messages stay"
     );
+}
+
+#[test]
+fn an_official_account_is_refused_and_silent() {
+    let (mut world, account) = start();
+    world.server.push(ME, ANH, "khuyến mãi");
+    wait("the message", || world.info(account).unread == 1);
+    let act = |world: &World, act| {
+        let request = world.engine().befriend(&account, ANH, act);
+        world.answer(request).unwrap();
+    };
+    let state = |world: &World| {
+        let silent = world.engine().conversations(&account)[0].muted_until_ms > 0;
+        (person(world, account, ANH).is_blocked, silent)
+    };
+    assert_eq!(state(&world), (false, false));
+    act(&world, FriendAct::BlockOfficial);
+    assert_eq!(state(&world), (true, true));
+    // The service does not say so again.
+    world.restart();
+    world.wait_status(account, AccountStatus::Online);
+    assert_eq!(state(&world), (true, true));
+    act(&world, FriendAct::UnblockOfficial);
+    assert_eq!(state(&world), (false, false));
 }
 
 #[test]
