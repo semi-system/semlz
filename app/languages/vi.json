@@ -800,6 +800,7 @@
     "settings.encrypted.store": "Khóa nằm trong kho khóa của hệ điều hành.",
     "settings.version": "Phiên bản {version}",
     "settings.website": "Trang chủ",
+    "settings.website.open": "Mở",
     "settings.unofficial": "Không chính thức",
     "settings.about.detail": "Ứng dụng nhắn tin không chính thức cho Zalo. Không liên quan đến và không được Zalo hay VNG xác nhận.",
     "settings.credits": "Ghi công",

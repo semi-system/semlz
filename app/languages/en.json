@@ -800,6 +800,7 @@
     "settings.encrypted.store": "The key is in the key store of the operating system.",
     "settings.version": "Version {version}",
     "settings.website": "Website",
+    "settings.website.open": "Open",
     "settings.unofficial": "Unofficial",
     "settings.about.detail": "An unofficial messenger for Zalo. Neither connected with nor endorsed by Zalo or VNG.",
     "settings.credits": "Credits",

@@ -807,7 +807,7 @@ Item {
                 ActionButton {
                     objectName: "openWebsite"
                     implicitHeight: 34
-                    text: Words.of("settings.privacyPage.open")
+                    text: Words.of("settings.website.open")
                     onClicked: Support.openWebsite()
                 }
             }
