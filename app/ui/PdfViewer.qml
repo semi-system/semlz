@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 
-// A PDF over the whole window. A program of its own reads it, which can do nothing else.
+// A PDF over the whole window. A program of its own reads it, see crates/im-pdf.
 Popup {
     id: viewer
 

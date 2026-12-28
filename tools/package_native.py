@@ -25,6 +25,7 @@ def main():
     bundle = output / f"{name}.app"
     shutil.copytree(build / f"{identifier}.app", bundle, symlinks=True)
     put_credits(bundle / "Contents/Resources" / FOLDER)
+    shutil.copy2(build / f"{identifier}-pdf", bundle / "Contents/MacOS")  # The program that reads documents.
     # Those that are loaded when somebody needs them. Frameworks may only hold what can be signed.
     (bundle / "Contents/Frameworks").mkdir(exist_ok=True)
     for name_of in LOADED:

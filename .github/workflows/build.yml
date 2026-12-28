@@ -145,7 +145,9 @@ jobs:
         run: OPENH264_BASE="$PWD/openh264" python tools/fetch_openh264.py | sed 's/^export //' >> "$GITHUB_ENV"
 
       - name: Rust tests
-        run: cargo test --workspace --locked --no-fail-fast
+        run: |
+          cargo test --workspace --locked --no-fail-fast
+          cargo test -p im-pdf --all-features --locked
 
       - name: Lints and rules
         if: matrix.name == 'linux'

@@ -1,6 +1,7 @@
 #include "PdfPages.h"
 
 #include <QCoreApplication>
+#include <QFileInfo>
 #include <QProcessEnvironment>
 #include <QtEndian>
 
@@ -24,12 +25,15 @@ T numberAt(const QByteArray &bytes, qsizetype place)
 
 QString reader()
 {
-    const QString name = QCoreApplication::applicationDirPath() + u"/" APP_ID "-pdf"_s;
 #ifdef Q_OS_WIN
-    return name + u".exe"_s;
+    const QString name = u"" APP_ID "-pdf.exe"_s;
 #else
-    return name;
+    const QString name = u"" APP_ID "-pdf"_s;
 #endif
+    const QString here = QCoreApplication::applicationDirPath();
+    // In packages it has a folder of its own. Where it was built, and on macOS, it is beside the application.
+    const QString packed = here + u"/pdf/"_s + name;
+    return QFileInfo::exists(packed) ? packed : here + u'/' + name;
 }
 
 } // namespace

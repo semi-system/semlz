@@ -17,6 +17,7 @@ The project is under development, and nothing has been released yet.
 - Passing messages on; contact cards, places and bank accounts; making reminders; sending a text later
 - An interface in English or Vietnamese, or in a language of your own
 - Received, seen and typing, in groups with who has seen; what others learn can be switched off
+- Looking at PDFs, copying what is written in them or saving it as a text file; a program of its own reads them, with as few rights as the system allows
 - Marking and copying the text in pictures, which are read on this computer: by a button, or by themselves
 - Seeing what a recalled message said, if it had reached this computer
 - Friends and groups: finding, asking, approving, roles, blocking, invitations, settings and links; polls and notes

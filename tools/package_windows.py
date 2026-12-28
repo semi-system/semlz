@@ -94,6 +94,14 @@ def collect(tools, package):
     program = package / f"{branding('APP_NAME')}.exe"
     shutil.copy2(tools.build / f"{branding('APP_ID')}.exe", program)
     tools.strip(program)
+    # The program that reads documents. It finds what it needs beside it, and must not find anything else.
+    reader = package / "pdf" / f"{branding('APP_ID')}-pdf.exe"
+    reader.parent.mkdir()
+    shutil.copy2(tools.build / reader.name, reader)
+    tools.strip(reader)
+    for name in imports(reader):
+        if not OF_WINDOWS.fullmatch(name):
+            shutil.copy2(tools.runtime(name) or tools.build / name, reader.parent / name)
     for plugin in PLUGINS:
         target = package / "qt/plugins" / plugin
         target.parent.mkdir(parents=True, exist_ok=True)
