@@ -208,6 +208,47 @@ Item {
             }
         }
     }
+    component FolderSetting: SettingRow {
+        id: place
+        // As it is called in `Preferences`.
+        required property string choice
+
+        title: Words.of("settings." + choice)
+        detail: {
+            Preferences[choice]; // Whenever it changes.
+            return Preferences.place(choice);
+        }
+        Row {
+            spacing: 8
+            ActionButton {
+                objectName: "usual " + place.choice
+                visible: Preferences[place.choice] !== ""
+                implicitHeight: 34
+                text: Words.of("settings.folder.usual")
+                onClicked: Preferences[place.choice] = ""
+            }
+            ActionButton {
+                objectName: "choose " + place.choice
+                implicitHeight: 34
+                text: Words.of("settings.folder.choose")
+                onClicked: folders.active = true
+
+                Loader {
+                    id: folders
+                    active: false
+                    sourceComponent: FolderDialog {
+                        title: place.title
+                        onAccepted: {
+                            Preferences.setFolder(place.choice, selectedFolder);
+                            folders.active = false;
+                        }
+                        onRejected: folders.active = false
+                    }
+                    onLoaded: item.open()
+                }
+            }
+        }
+    }
     component Heading: Text {
         topPadding: 10
         color: Theme.dim
@@ -543,43 +584,8 @@ Item {
                 keeper: settings.historyFile
                 ready: settings.accounts.status === AccountController.Online
             }
-            SettingRow {
-                title: Words.of("settings.downloads")
-                detail: {
-                    Preferences.downloads; // Whenever it changes.
-                    return Preferences.downloadPlace();
-                }
-                Row {
-                    spacing: 8
-                    ActionButton {
-                        objectName: "usualDownloads"
-                        visible: Preferences.downloads !== ""
-                        implicitHeight: 34
-                        text: Words.of("settings.downloads.usual")
-                        onClicked: Preferences.downloads = ""
-                    }
-                    ActionButton {
-                        objectName: "chooseDownloads"
-                        implicitHeight: 34
-                        text: Words.of("settings.downloads.choose")
-                        onClicked: folders.active = true
-                    }
-                }
-            }
-            Loader {
-                id: folders
-                visible: false
-                active: false
-                sourceComponent: FolderDialog {
-                    title: Words.of("settings.downloads")
-                    onAccepted: {
-                        Preferences.setDownloadFolder(selectedFolder);
-                        folders.active = false;
-                    }
-                    onRejected: folders.active = false
-                }
-                onLoaded: item.open()
-            }
+            FolderSetting { choice: "downloads" }
+            FolderSetting { choice: "recordings" }
             SettingRow {
                 title: Words.of("settings.pictures")
                 detail: settings.messages.pictureSpace ? Words.of("settings.pictures.detail", { size: settings.messages.pictureSpace }) : Words.of("settings.pictures.measuring")

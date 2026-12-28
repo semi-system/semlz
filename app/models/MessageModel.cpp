@@ -665,7 +665,7 @@ void MessageModel::saveFileOf(const MessageRow &message)
         name = QDateTime::fromMSecsSinceEpoch(row->timestamp).toString(u"'Zalo' yyyy-MM-dd HH-mm-ss"_s) + u'.'
             + (ending.size() > 2 && ending.size() < 5 ? ending : usual);
     }
-    m_actions.insert(m_core->saveFile(m_account, row->attachment.url, Preferences::instance().downloadFolder(), name), Saving);
+    m_actions.insert(m_core->saveFile(m_account, row->attachment.url, Preferences::instance().folder("downloads"), name), Saving);
 }
 
 QHash<qint64, MessageModel::Place> MessageModel::placesIn(const QList<Shown> &newestFirst)

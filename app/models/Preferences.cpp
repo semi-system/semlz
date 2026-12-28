@@ -73,23 +73,25 @@ void Preferences::save() const
     });
 }
 
-QString Preferences::downloadFolder() const
+QString Preferences::folder(const char *choice) const
 {
+    const QString chosen = property(choice).toString();
     // A drive may have been taken away.
-    return !m_downloads.isEmpty() && QFileInfo(m_downloads).isDir()
-        ? m_downloads
-        : QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
+    if (!chosen.isEmpty() && QFileInfo(chosen).isDir())
+        return chosen;
+    return QStandardPaths::writableLocation(choice == "recordings"_L1 ? QStandardPaths::MoviesLocation
+                                                                      : QStandardPaths::DownloadLocation);
 }
 
-QString Preferences::downloadPlace() const
+QString Preferences::place(const QString &choice) const
 {
-    return QDir::toNativeSeparators(downloadFolder());
+    return QDir::toNativeSeparators(folder(choice.toLatin1().constData()));
 }
 
-void Preferences::setDownloadFolder(const QUrl &folder)
+void Preferences::setFolder(const QString &choice, const QUrl &folder)
 {
     if (folder.isLocalFile())
-        setProperty("downloads", folder.toLocalFile());
+        setProperty(choice.toLatin1().constData(), folder.toLocalFile());
 }
 
 void Preferences::reset()

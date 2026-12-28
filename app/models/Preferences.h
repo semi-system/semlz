@@ -45,8 +45,9 @@ class Preferences : public QObject
 
     // Whether to ask once a day if there is a newer version.
     Q_PROPERTY(bool lookForUpdates MEMBER m_lookForUpdates NOTIFY changed)
-    // Where files go that are saved, and calls that are kept. Empty is where the system wants downloads.
+    // Where files go that are saved, and calls that are kept. Empty is where the system wants downloads, and films.
     Q_PROPERTY(QString downloads MEMBER m_downloads NOTIFY changed)
+    Q_PROPERTY(QString recordings MEMBER m_recordings NOTIFY changed)
     // How much of the log is kept: so many days, and so many megabytes.
     Q_PROPERTY(int logDays MEMBER m_logDays READ logDays NOTIFY changed)
     Q_PROPERTY(int logSize MEMBER m_logSize READ logSize NOTIFY changed)
@@ -78,11 +79,11 @@ public:
     void keepIn(const QString &file);
     Q_INVOKABLE void reset();
 
-    // The chosen folder for files, or the usual one while that is not there.
-    Q_INVOKABLE QString downloadFolder() const;
+    // For "downloads" or "recordings": the chosen folder, or the usual one while that is not there.
+    QString folder(const char *choice) const;
     // The same as somebody would read it.
-    Q_INVOKABLE QString downloadPlace() const;
-    Q_INVOKABLE void setDownloadFolder(const QUrl &folder);
+    Q_INVOKABLE QString place(const QString &choice) const;
+    Q_INVOKABLE void setFolder(const QString &choice, const QUrl &folder);
 
     QString language() const { return m_language; }
     QString theme() const { return m_theme; }
@@ -124,6 +125,7 @@ private:
     bool m_stayInTray = true;
     bool m_lookForUpdates = true;
     QString m_downloads;
+    QString m_recordings;
     int m_logDays = 14;
     int m_logSize = 2;
     bool m_notify = true;

@@ -89,7 +89,7 @@ public:
     // `shows` whether they are to see us.
     Q_INVOKABLE void call(const QString &account, const QString &conversationKey, bool shows = false);
     Q_INVOKABLE void show(bool shows);
-    // Keeps the call in a file among the downloads.
+    // Keeps the call in a file, in the folder that was chosen for it.
     Q_INVOKABLE void tape(bool on);
     // Opens the folder where the last file is.
     Q_INVOKABLE void openTape();
