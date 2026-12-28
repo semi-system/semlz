@@ -18,7 +18,7 @@ The project is under development, and nothing has been released yet.
 - Marking and copying the text in pictures, which are read on this computer
 - Seeing what a recalled message said, if it had reached this computer
 - Friends and groups: finding, asking, approving, roles, settings and links; polls and notes
-- Older messages from the phone, after someone agrees there; the history in one file that opens with a password
+- Older messages from the phone, after someone agrees there; the history in one file that opens with a password; messages back to the phone
 - Search that ignores accents; labels, two boxes, pinned and silenced conversations; messages pinned for everyone
 - Calls with one person, with sound and video; showing the screen in them (not on Wayland); keeping a call in a file
 - Staying in the system tray; light and dark

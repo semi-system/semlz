@@ -4,7 +4,7 @@
 
 #include <QUrl>
 
-// Keeps the history of the account in a file that opens with a password, and takes one in.
+// Keeps the history of the account in a file that opens with a password, takes one in, or hands it to the phone.
 class HistoryFile : public QObject
 {
     Q_OBJECT
@@ -18,9 +18,9 @@ class HistoryFile : public QObject
     Q_PROPERTY(int count READ count NOTIFY changed)
 
 public:
-    enum Act { Nothing, Writing, TakingIn };
+    enum Act { Nothing, Writing, TakingIn, Giving };
     Q_ENUM(Act)
-    enum Result { None, Written, TakenIn, WrongPassword, OtherAccount, Unreadable, NotWritten, NotTakenIn };
+    enum Result { None, Written, TakenIn, WrongPassword, OtherAccount, Unreadable, NotWritten, NotTakenIn, Given, NothingToGive, Refused, NotGiven };
     Q_ENUM(Result)
     static constexpr int ShortestPassword = 8;
 
@@ -38,6 +38,7 @@ public:
     Q_INVOKABLE static QUrl suggestedPlace();
     Q_INVOKABLE void write(const QUrl &to, const QString &password);
     Q_INVOKABLE void takeIn(const QUrl &from, const QString &password);
+    Q_INVOKABLE void giveToPhone();
     // What has been taken in stays.
     Q_INVOKABLE void stop();
 

@@ -2020,6 +2020,9 @@ private slots:
         const QUrl file = QUrl::fromLocalFile(folder.filePath(u"lịch sử.semlz"_s));
         QVERIFY(world.click(u"section-settings"_s));
         QVERIFY(world.click(u"page data"_s));
+        QVERIFY(world.click(u"giveToPhone"_s));
+        QTRY_VERIFY(world.text(u"phoneBackupState"_s).startsWith(u"Xong: "));
+        world.picture(u"phone-backup"_s);
         QVERIFY(world.click(u"writeHistoryFile"_s));
         QTRY_VERIFY(world.view.focusObject() == world.find(u"filePassword"_s));
         world.type(u"mot cau"_s);
@@ -2258,7 +2261,7 @@ private slots:
         world.picture(u"settings-calls"_s);
         QVERIFY(world.click(u"page data"_s));
         QCOMPARE(choice("logDays").toInt(), 14);
-        world.find(u"settingsScroll"_s)->setProperty("contentY", 280);
+        world.find(u"settingsScroll"_s)->setProperty("contentY", 440);
         QVERIFY(world.click(u"option 30"_s));
         QVERIFY(world.click(u"option 50"_s));
         QCOMPARE(choice("logDays").toInt(), 30);

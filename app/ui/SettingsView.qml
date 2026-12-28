@@ -11,6 +11,7 @@ Item {
     required property MessageModel messages
     required property ConversationModel conversations
     required property HistoryFile historyFile
+    required property HistoryFile phoneBackup
     required property CallController call
     property string page: "looks"
     readonly property var pages: [
@@ -582,6 +583,10 @@ Item {
             HistoryFileCard {
                 objectName: "historyFileCard"
                 keeper: settings.historyFile
+                ready: settings.accounts.status === AccountController.Online
+            }
+            PhoneBackupCard {
+                keeper: settings.phoneBackup
                 ready: settings.accounts.status === AccountController.Online
             }
             FolderSetting { choice: "downloads" }

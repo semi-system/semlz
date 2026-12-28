@@ -114,6 +114,7 @@ Rectangle {
     }
     // Goes on while something else is looked at.
     readonly property HistoryFile historyFile: HistoryFile { messages: view.messages }
+    readonly property HistoryFile phoneBackup: HistoryFile { messages: view.messages }
     readonly property Board board: Board {
         messages: view.messages
         contacts: view.contacts
@@ -310,6 +311,7 @@ Rectangle {
             messages: view.messages
             conversations: view.conversations
             historyFile: view.historyFile
+            phoneBackup: view.phoneBackup
             call: view.call
         }
     }

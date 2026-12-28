@@ -29,7 +29,13 @@ void HistoryFile::setMessages(MessageModel *messages)
         if (request != m_request)
             return;
         const bool writing = m_act == Writing;
-        if (!errorCode)
+        if (m_act == Giving)
+            end(!errorCode                                   ? Given
+                    : errorCode == CoreClient::NotFoundError ? NothingToGive
+                    : errorCode == CoreClient::RejectedError ? Refused
+                                                             : NotGiven,
+                errorCode ? 0 : int(core()->takeSize(request)));
+        else if (!errorCode)
             end(writing ? Written : TakenIn, int(core()->takeSize(request)));
         else
             end(writing                                          ? NotWritten
@@ -56,6 +62,12 @@ void HistoryFile::takeIn(const QUrl &from, const QString &password)
 {
     if (core() && m_act == Nothing)
         begin(TakingIn, core()->takeIn(m_messages->account(), from.toLocalFile(), password));
+}
+
+void HistoryFile::giveToPhone()
+{
+    if (core() && m_act == Nothing)
+        begin(Giving, core()->backUpForPhone(m_messages->account()));
 }
 
 void HistoryFile::stop()
