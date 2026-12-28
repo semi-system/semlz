@@ -1,0 +1,21 @@
+{
+  "what": "Turns the usual ids into those that the phone uses",
+  "seen": "2026-12-28",
+  "request": {
+    "service": "profile",
+    "method": "GET",
+    "path": "/api/gid/encrypt",
+    "params": {
+      "noiseUids": "[\"1000000000000000012\",\"g1000000000000000009\"]"
+    }
+  },
+  "response": {
+    "data": {
+      "1000000000000000012": "<text 32>"
+    }
+  },
+  "notes": [
+    "Groups have a `g` before their id, as in the official client.",
+    "The list has to be a text, or the answer is code 114. Only people were tried."
+  ]
+}

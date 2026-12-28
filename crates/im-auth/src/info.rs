@@ -13,8 +13,14 @@ use crate::identity::now_ms;
 
 /// The address to use when the server's list has none we trust.
 pub(crate) fn fallback(service: Service) -> Url {
-    if service == Service::Numbers {
-        return Url::parse("https://zwid.api.zalo.me").expect("a constant address");
+    match service {
+        Service::Numbers => {
+            return Url::parse("https://zwid.api.zalo.me").expect("a constant address");
+        }
+        Service::Backup => {
+            return Url::parse("https://bkpc2mb.zaloapp.com").expect("a constant address");
+        }
+        _ => {}
     }
     let host = match service {
         Service::Profile => "tt-profile-wpa",
@@ -30,9 +36,12 @@ pub(crate) fn fallback(service: Service) -> Url {
         Service::Friend => "tt-friend-wpa",
         Service::Call => "voicecall-wpa",
         // There is no usual address of the others. This one says that it does not know them.
-        Service::Account | Service::Ai | Service::Alias | Service::Quick | Service::Numbers => {
-            "wpa"
-        }
+        Service::Account
+        | Service::Ai
+        | Service::Alias
+        | Service::Quick
+        | Service::Numbers
+        | Service::Backup => "wpa",
     };
     Url::parse(&format!("https://{host}.chat.zalo.me")).expect("a constant address")
 }

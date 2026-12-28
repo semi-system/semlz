@@ -1100,6 +1100,14 @@ impl Live {
         });
     }
 
+    pub(crate) fn back_up_for_phone(&self, request: RequestId, account: &AccountId) {
+        self.start_job(request, account, async move |shared, account| {
+            let progressed = move |done, all| shared.progressed(request, done, all);
+            let count = account.back_up_for_phone(progressed).await?;
+            Ok(Fetched::Size(count))
+        });
+    }
+
     pub(crate) fn take_in(
         &self,
         request: RequestId,

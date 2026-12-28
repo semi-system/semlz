@@ -1,0 +1,18 @@
+{
+  "what": "Takes a piece of a backup that the phone is to restore",
+  "seen": "2026-12-28",
+  "request": {
+    "service": "backuppcmobile",
+    "method": "POST",
+    "path": "/api/backuppc2mb/upload",
+    "params": {
+      "bkid": "<text 32>",
+      "batch_data": "{\"last\":1,\"chunk_id\":1,\"total_chunk\":1,\"size\":1024}"
+    }
+  },
+  "response": {},
+  "notes": [
+    "A form of two parts: `param` has the sealed parameters, and `file_data` the piece, of 3 MiB at most.",
+    "What the file looks like is in docs/plans/2026-12-28-m8-the-last-four.md."
+  ]
+}

@@ -821,6 +821,8 @@ mod ffi {
         /// The history in one file that opens with the password. `progress` and `cancel` work for both, and
         /// `take_size` tells how many messages the file has.
         fn back_up(self: &Core, account: &str, to: &str, password: &str) -> u64;
+        /// Hands the messages that are here to the phone, where somebody has to agree in the end.
+        fn back_up_for_phone(self: &Core, account: &str) -> u64;
         fn take_in(self: &Core, account: &str, from: &str, password: &str) -> u64;
         fn load_board(self: &Core, account: &str, group: &str) -> u64;
         fn take_board(self: &Core, request: u64) -> Vec<BoardEntry>;
@@ -1755,6 +1757,10 @@ impl Core {
                 self.engine.cancel_history(&account);
             }
         });
+    }
+
+    fn back_up_for_phone(&self, account: &str) -> RequestId {
+        self.account_command(account, Engine::back_up_for_phone)
     }
 
     fn back_up(&self, account: &str, to: &str, password: &str) -> RequestId {

@@ -15,18 +15,23 @@ Each part is a branch and a pull request of its own, in this order: from what is
 
 ## 2. A backup that the phone restores
 
-Over the socket, then over HTTP, as the official client does it:
+Commands of the socket, all with `reqId`: 631 opens a session, 630 announces the file, 632 asks what is there, 633 tells the phone to restore, 634 asks for limits.
 
-1. Command 631 opens a session: `bkid` and `server_nonce`. It is good for about half an hour.
-2. The messages are written in blocks: protobuf (`SyncChunk` with conversations, or with partitions of messages), then zstd, then encrypted. The key comes from
-   `server_nonce`, a salt that we choose, and a constant that is part of the program.
-3. Command 630 announces the file: `pc_device_name`, `min_msg_ts`, `size`, `original_size`, `msg_count`, `thread_count`, `crypto_version`, `db_format_version` and
-   `checksum` (SHA-256), with the salt.
-4. `POST /api/backuppc2mb/upload` takes it in pieces: `param` is the usual sealed JSON with `bkid` and `batch_data` (`last`, `chunk_id` from 1, `total_chunk`,
-   `size`), and `file_data` the piece.
-5. The phone is told to restore it, and asks the person.
+1. 631 answers with `bkid` and `server_nonce` (base64). Both are good for about half an hour.
+2. The file is a row of blocks: four bytes with the length, the lowest first, then the block. A block is a `SyncChunk` in protobuf, packed with zstd and then sealed
+   with ChaCha20-Poly1305: 12 bytes chosen at random, what is sealed, 16 bytes that prove it. `zproto_backup_encryption_v1` goes along as associated data.
+3. The key is HKDF with SHA-256, where the two secrets are constants of the official client:
+   `HMAC(HMAC(HMAC(internal secret, client salt), server nonce ‖ client secret), "zproto_backup_key_server_base_v1" ‖ 01)`. The salt is 32 bytes that we choose.
+   **Checked** against the module of the official client in both directions, with made-up data.
+4. 630 takes `pc_device_name`, `min_msg_ts` (0), `size`, `original_size` (before packing), `msg_count`, `thread_count`, `crypto_version` (1), `db_format_version` (1),
+   `checksum` (SHA-256 of the file in hexadecimal), `bkid` and `client_salt` (base64).
+5. `POST /api/backuppc2mb/upload` takes pieces of 3 MiB as a form: `param` is the usual sealed JSON with `bkid` and `batch_data`, itself a JSON text with `last`,
+   `chunk_id` from 1, `total_chunk` and `size` of the whole file; `file_data` is the piece.
+6. 633 tells the phone, where the person agrees.
 
-The module that encrypts is WebAssembly. It can be run beside ours, with made-up data, to see that both make the same.
+People and groups are named by their global ids, not by those that belong to a computer. Conversations without one are left out.
+
+Done in Semlz. On 2026-12-28 the service took all of it, 78 messages of the test account, without an error. Still open: what the phone makes of it.
 
 ## 3. End-to-end encrypted conversations
 

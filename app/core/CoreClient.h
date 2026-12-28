@@ -643,6 +643,8 @@ public:
     // The history in one file that opens with the password. `progress` and `cancel` work for both, and
     // `takeSize` tells how many messages the file has.
     quint64 backUp(const QString &account, const QString &path, const QString &password);
+    // Hands the messages that are here to the phone, where somebody has to agree in the end.
+    quint64 backUpForPhone(const QString &account);
     quint64 takeIn(const QString &account, const QString &path, const QString &password);
     // Polls and notes of a group.
     quint64 loadBoard(const QString &account, const QString &group);

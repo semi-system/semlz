@@ -27,6 +27,8 @@ const OPENED_ELSEWHERE: u16 = 3000;
 const PUSHED_ASIDE: Duration = Duration::from_secs(60);
 const OLD_REACTIONS: [u16; 2] = [610, 611];
 const TRANSFER: [u16; 3] = [590, 591, 592];
+/// See `phone_backup`.
+const BACKUP: std::ops::RangeInclusive<u16> = 630..=634;
 const HEARTBEAT: (u16, u8) = (2, 1);
 const HEARTBEAT_S: i64 = 90;
 const CHECK_EVERY: Duration = Duration::from_secs(5);
@@ -341,6 +343,18 @@ impl Link {
             if frame.cmd == TRANSFER[0] {
                 let _ = self.events.send(RealtimeEvent::Phone(news)).await;
             }
+            return Ok(());
+        }
+        if BACKUP.contains(&frame.cmd) {
+            let data = unfold(&frame.body["data"]);
+            let code = [&frame.body["error_code"], &data["err"]];
+            let code = code.into_iter().filter_map(number).find(|code| *code != 0);
+            let news = PhoneNews {
+                act: format!("backup {}", frame.cmd),
+                old: false,
+                data: json!({"code": code.unwrap_or(0), "data": data}),
+            };
+            let _ = self.events.send(RealtimeEvent::Phone(news)).await;
             return Ok(());
         }
         match frame.body.get("error_code").and_then(number).unwrap_or(0) {

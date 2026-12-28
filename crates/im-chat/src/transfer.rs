@@ -791,6 +791,18 @@ pub(crate) fn understand(
     parse_messages(&data, self_uid, false)
 }
 
+/// For tests of the way back.
+#[cfg(test)]
+pub(crate) fn read_backup(
+    chunk: &[u8],
+    ids: &HashMap<String, String>,
+    self_uid: &str,
+) -> Vec<IncomingMessage> {
+    let mut told = Vec::new();
+    read_messages(chunk, &mut told).expect("whole records");
+    understand(&told, ids, self_uid)
+}
+
 #[cfg(test)]
 mod tests {
     use im_crypto::transfer::phone::{bytes, number};

@@ -24,6 +24,9 @@ to the other.
 
 ## What others learn
 
+Handing your messages to the phone puts them on the servers of Zalo for some days, sealed with a key that Zalo could make itself. It only happens when you ask for
+it.
+
 Under Privacy you can choose whether others are told that you have read or are writing something. What you see of them does not depend on it.
 
 Semlz can show what a message said that has been recalled, if it had reached this computer before. Others can do the same with yours.

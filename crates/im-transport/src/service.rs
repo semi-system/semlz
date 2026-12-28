@@ -122,10 +122,40 @@ impl HttpClient {
             "fileContent"
         };
         let reply = self
-            .post_piece(url, field, file_name, piece, &session.credentials)
+            .post_piece(url, None, field, file_name, piece, &session.credentials)
             .await?;
         let result = open_reply(&reply, |data| session.key.open(data));
         let request = || json!({"service": "file", "method": "POST", "path": path, "query": {"type": kind}, "params": params});
+        note(path, request, &result);
+        result
+    }
+}
+
+impl HttpClient {
+    /// Sends a piece of a backup for the phone. Unlike with other files, the parameters are in the form as well.
+    pub async fn upload_backup(
+        &self,
+        session: &AuthorizedSession,
+        path: &str,
+        params: &Value,
+        piece: Bytes,
+    ) -> Result<Value, ServiceError> {
+        let hosts = session.endpoints.services.get(&Service::Backup);
+        let host = hosts.and_then(|hosts| hosts.first());
+        let mut url = host
+            .and_then(|host| host.join(path).ok())
+            .ok_or(ServiceError::Protocol)?;
+        url.query_pairs_mut()
+            .append_pair("zpw_ver", &session.profile.api_version.to_string())
+            .append_pair("zpw_type", &session.profile.api_type.to_string());
+        let sealed = session.key.seal(params.to_string().as_bytes());
+        let words = Some(("param", &*sealed));
+        let credentials = &session.credentials;
+        let reply = self
+            .post_piece(url, words, "file_data", "backup_chunk", piece, credentials)
+            .await?;
+        let result = open_reply(&reply, |data| session.key.open(data));
+        let request = || json!({"service": Service::Backup.name(), "method": "POST", "path": path, "params": params});
         note(path, request, &result);
         result
     }

@@ -1015,6 +1015,14 @@ impl Engine {
         self.command(|live, request| live.back_up(request, account, to, password))
     }
 
+    /// Hands the messages that are here to the phone. Once this is done, somebody has to agree there. The service
+    /// keeps the backup for some days, sealed with a key that it could make itself. [`Self::progress`] tells how
+    /// far it is, [`Self::cancel`] ends it, and [`Self::take_size`] tells how many messages it has. `NotFound`
+    /// means that there is nothing, and `Rejected` that the service does not want it now.
+    pub fn back_up_for_phone(&self, account: &AccountId) -> RequestId {
+        self.command(|live, request| live.back_up_for_phone(request, account))
+    }
+
     /// Adds what is in such a file and not here. `Rejected` is a wrong password or no such file at all,
     /// `WrongAccount` the history of someone else, and `Unavailable` a file of a newer version or a
     /// damaged one. After [`Self::cancel`], what has been added stays.
