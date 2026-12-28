@@ -236,6 +236,19 @@ Rectangle {
                         view.contacts.filter = text;
                 }
                 Keys.onEscapePressed: view.endSearch()
+                rightPadding: view.finding ? 38 : 14
+
+                IconButton {
+                    objectName: "endSearch"
+                    visible: view.finding
+                    anchors { right: parent.right; rightMargin: 4; verticalCenter: parent.verticalCenter }
+                    width: 30
+                    height: 30
+                    drawing: "close"
+                    drawingSize: 16
+                    text: Words.of("app.close")
+                    onClicked: view.endSearch()
+                }
             }
             Text {
                 visible: view.atPeople

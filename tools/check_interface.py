@@ -7,7 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 # Such as `contacts.revision;` alone on a line, to be told when it changes. The compiler leaves out what has no effect, and
 # with it the reason to look again. It has to be part of an expression, such as `contacts.revision >= 0 && …`.
-ONLY_NAMED = re.compile(r"^\s*(?!return\b|break\b|continue\b|debugger\b)[A-Za-z_][\w.?]*;\s*(//.*)?$")
+ONLY_NAMED = re.compile(r"^\s*(?!return\b|break\b|continue\b|debugger\b)[A-Za-z_][\w.?\[\]]*;\s*(//.*)?$")
 
 
 def problems_in(name, source):

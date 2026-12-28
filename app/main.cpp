@@ -121,7 +121,10 @@ int main(int argc, char *argv[])
         const QStringList sizes = parser.value(demo).split(u',');
         core = CoreClient::demo(sizes.value(0).toInt(), sizes.value(1).toInt());
     } else {
+        // Whoever makes a folder `data` beside the program keeps everything there, such as on another drive.
+        const QDir beside(QDir(app.applicationDirPath()).filePath(u"data"_s));
         const QString folder = parser.isSet(data) ? parser.value(data)
+            : beside.exists()                     ? beside.path()
                                                   : QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
         if (!QDir().mkpath(folder))
             return showNotice(app, words(u"start.noFolder"_s, {{u"folder"_s, QDir::toNativeSeparators(folder)}}), parser.value(theme));

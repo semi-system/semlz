@@ -372,6 +372,44 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void aSearchIsEndedWithAButton()
+    {
+        World world;
+        QVERIFY(world.open());
+        QVERIFY(!world.find(u"endSearch"_s));
+        QVERIFY(world.click(u"search"_s));
+        world.type(u"abc"_s);
+        QTRY_VERIFY(world.find(u"endSearch"_s) && !world.find(u"conversations"_s));
+        world.picture(u"search-end"_s);
+        QVERIFY(world.click(u"endSearch"_s));
+        QTRY_VERIFY(world.find(u"conversations"_s) && !world.find(u"endSearch"_s));
+        QCOMPARE(world.find(u"search"_s)->property("text").toString(), QString());
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void theChosenFolderIsShownAtOnce()
+    {
+        World world;
+        QVERIFY(world.open());
+        QVERIFY(world.click(u"section-settings"_s));
+        QVERIFY(world.click(u"page data"_s));
+        const auto shows = [&](const QString &words) {
+            QList<QQuickItem *> items{world.view.contentItem()};
+            while (!items.isEmpty()) {
+                const QQuickItem *item = items.takeLast();
+                if (item->isVisible() && item->property("text").toString() == words)
+                    return true;
+                items.append(item->childItems());
+            }
+            return false;
+        };
+        const auto away = qScopeGuard([] { Preferences::instance().setProperty("downloads", QString()); });
+        const QTemporaryDir folder;
+        QTRY_VERIFY(shows(Preferences::instance().place(u"downloads"_s)));
+        Preferences::instance().setFolder(u"downloads"_s, QUrl::fromLocalFile(folder.path()));
+        QTRY_VERIFY(shows(QDir::toNativeSeparators(folder.path())));
+    }
+
     void aForgottenPasswordIsReplaced()
     {
         World world;

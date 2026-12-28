@@ -234,10 +234,8 @@ Item {
         required property string choice
 
         title: Words.of("settings." + choice)
-        detail: {
-            Preferences[choice]; // Whenever it changes.
-            return Preferences.place(choice);
-        }
+        // Again whenever it changes.
+        detail: Preferences[choice] !== undefined ? Preferences.place(choice) : ""
         Row {
             spacing: 8
             ActionButton {
