@@ -36,6 +36,9 @@ class Preferences : public QObject
     // Whether stickers are offered that fit what is being written.
     Q_PROPERTY(bool suggestStickers MEMBER m_suggestStickers NOTIFY changed)
 
+    // Faces that were chosen from the panel, the latest first, some of them by the signs of the service.
+    Q_PROPERTY(QStringList recentFaces MEMBER m_recentFaces NOTIFY changed)
+
     // Whether conversations can be encrypted from here. Not in the settings yet, because it was not tried enough.
     Q_PROPERTY(bool encryption MEMBER m_encryption NOTIFY changed)
     // Whether calls to us ring here, or only on the phone.
@@ -140,6 +143,7 @@ private:
     bool m_readPictures = false;
     bool m_previewLinks = true;
     bool m_suggestStickers = true;
+    QStringList m_recentFaces;
     bool m_encryption = false;
     bool m_takeCalls = true;
     QString m_microphone;

@@ -21,12 +21,12 @@ class LoginController : public QObject
     Q_PROPERTY(QString scannedName READ scannedName NOTIFY changed)
     // Until the code ends, or until another attempt is allowed.
     Q_PROPERTY(int secondsLeft READ secondsLeft NOTIFY secondsLeftChanged)
-    // The server's reason when refused. 0 if it gave none.
+    // The server's reason when refused, also when it has refused the last code or new password. 0 if it gave none.
     Q_PROPERTY(qint64 serverCode READ serverCode NOTIFY changed)
     Q_PROPERTY(Error error READ error NOTIFY changed)
 
 public:
-    enum State { Idle, Requesting, WaitingScan, WaitingConfirm, CodeEnded, Limited, Refused, Failed, Letters };
+    enum State { Idle, Requesting, WaitingScan, WaitingConfirm, CodeEnded, Limited, Refused, Failed, Letters, Code, NewPassword };
     Q_ENUM(State)
     // Those of the engine's error codes that need words of their own.
     enum Error { Other = 0, Network = 2, Timeout = 3, RateLimited = 5, WrongAccount = 8, Unavailable = 9 };
@@ -46,7 +46,9 @@ public:
     // `renew` is an account whose session has ended. Only its owner is accepted then.
     Q_INVOKABLE void startCode(const QString &renew = {});
     Q_INVOKABLE void startPassword(const QString &phone, const QString &password, const QString &renew = {});
-    // What somebody has read in the picture, or nothing for another one.
+    // For whoever has forgotten the password. Asks for a code, and then for the new one.
+    Q_INVOKABLE void startReset(const QString &phone, const QString &renew = {});
+    // What somebody has read in the picture, or nothing for another one. Also a code or a new password.
     Q_INVOKABLE void answer(const QString &letters);
     Q_INVOKABLE void cancel();
 

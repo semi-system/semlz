@@ -87,6 +87,16 @@ It worked if `error_code` is 0 and there is a cookie `zpw_sek`, or `data.zpw_sek
 | 18077 | Only a QR code will do |
 | 18025, 18072 | Wrong parameters, too old a client |
 
+## A forgotten password
+
+Taken from the official client, and not tried with a real number yet **[one source]**. Three requests, sealed and signed like the others:
+
+1. `register/verifyPhone` with the number. 18073 does not stop the official client either.
+2. The owner sends the word ZALOPC to 6020 from that number, which costs about 1000đ, and gets a code back. `register/validateActiveCode` takes it, and gives `token` and the key `enk`. With `requireSEQ` 1, a question is to be answered as well, which the application does not support.
+3. `login/loginByResetPwd` takes the new password, sealed with `enk` like parameters with the key of a session, together with `token`. It signs in at once: from then on it goes on like with a password.
+
+## What is asked in between
+
 The application shows captchas, but cannot ask for confirmations yet, so it offers the QR code then. Any other number is shown as it is.
 
 The phone number is sent in its national form, starting with 0. **[unclear]** Only Vietnamese numbers are supported.

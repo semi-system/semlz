@@ -273,6 +273,13 @@ impl Engine {
         self.log_in(Method::Password(who), renew)
     }
 
+    /// Sets a new password for whoever has this number, and signs in with it. What is typed after [`LoginState::Code`] and
+    /// [`LoginState::NewPassword`] goes to [`Self::answer_login`].
+    pub fn start_password_reset(&self, phone: &str, renew: Option<&AccountId>) -> LoginId {
+        let who = PhoneLogin::new(phone, String::new());
+        self.log_in(Method::Forgotten(who), renew)
+    }
+
     fn log_in(&self, method: Method, renew: Option<&AccountId>) -> LoginId {
         let id = self.next_request();
         if let Some(live) = self.live() {
@@ -282,6 +289,7 @@ impl Engine {
     }
 
     /// The letters that a person has read in the picture of [`LoginState::Letters`], or nothing for another picture.
+    /// Also what else the state of a login asks for.
     pub fn answer_login(&self, id: LoginId, letters: String) {
         if let Some(live) = self.live() {
             live.answer_login(id, letters);

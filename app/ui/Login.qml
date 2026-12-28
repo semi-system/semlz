@@ -25,6 +25,7 @@ Rectangle {
         if (newMode === mode)
             return;
         mode = newMode;
+        forgotten = false;
         login.cancel();
         password.clear();
         if (byCode)
@@ -33,13 +34,35 @@ Rectangle {
             phone.forceActiveFocus();
     }
     readonly property bool reading: login.state === LoginController.Letters
+    // Whether a new password is to be set instead, and what is asked for then: "phone", "code" or "password".
+    property bool forgotten: false
+    property string step: "phone"
+    readonly property bool choosing: forgotten && step === "password"
+    function forget(so) {
+        login.cancel();
+        forgotten = so;
+        step = "phone";
+        password.clear();
+        code.clear();
+        (phone.text ? (so ? submitButton : password) : phone).forceActiveFocus();
+    }
+    // What the service wants of a new password.
+    function isGood(text) {
+        const isLetter = sign => sign.toLowerCase() !== sign.toUpperCase();
+        const signs = [...text.trim()];
+        return signs.length >= 6 && signs.length <= 32 && signs.some(isLetter) && signs.some(sign => sign !== " " && !isLetter(sign));
+    }
     function submit() {
         if (!submitButton.enabled)
             return;
         if (reading)
             login.answer(letters.text);
-        else
+        else if (!forgotten)
             login.startPassword(phone.text, password.text, renew);
+        else if (step === "phone")
+            login.startReset(phone.text, renew);
+        else
+            login.answer(step === "code" ? code.text : password.text);
     }
     onReadingChanged: if (reading) letters.forceActiveFocus()
     Connections {
@@ -48,6 +71,18 @@ Rectangle {
         function onChanged() {
             if (view.reading)
                 letters.clear();
+            if (!view.forgotten)
+                return;
+            if (view.login.state === LoginController.Code) {
+                view.step = "code";
+                code.forceActiveFocus();
+            } else if (view.login.state === LoginController.NewPassword) {
+                view.step = "password";
+                password.forceActiveFocus();
+            } else if (view.login.state === LoginController.Refused || view.login.state === LoginController.Failed) {
+                view.step = "phone";
+                code.clear();
+            }
         }
         function onSecondsLeftChanged() {
             if (view.reading && view.login.secondsLeft === 0)
@@ -62,6 +97,22 @@ Rectangle {
             return login.secondsLeft > 0 ? Words.of("login.problem.limited", { time: clock(login.secondsLeft) }) : Words.of("login.problem.limitOver");
         if (reading)
             return login.codeChanged ? Words.of("login.letters.wrong") : "";
+        if (login.state === LoginController.Code)
+            return login.serverCode ? Words.of("login.problem.code", { code: login.serverCode }) : "";
+        if (login.state === LoginController.NewPassword)
+            return login.serverCode ? Words.of("login.problem.newPassword", { code: login.serverCode }) : "";
+        if (login.state === LoginController.Refused && forgotten) {
+            switch (login.serverCode) {
+            case 18013:
+                return Words.of("login.problem.noNumber");
+            case 18036:
+                return Words.of("login.problem.question");
+            case 18052:
+            case 18053:
+            case 18055:
+                return Words.of("login.problem.resetOver");
+            }
+        }
         if (login.state === LoginController.Refused && byCode)
             return Words.of("login.problem.noCode", { code: login.serverCode });
         if (login.state === LoginController.Refused) {
@@ -240,11 +291,11 @@ Rectangle {
                 height: 238
                 radius: 16
                 // Codes are dark on light. Phones have trouble with the reverse.
-                color: code.visible ? "#ffffff" : Theme.field
-                border { width: code.visible && !Theme.dark ? 1 : 0; color: Theme.line }
+                color: codeToScan.visible ? "#ffffff" : Theme.field
+                border { width: codeToScan.visible && !Theme.dark ? 1 : 0; color: Theme.line }
 
                 Image {
-                    id: code
+                    id: codeToScan
                     objectName: "code"
                     anchors { fill: parent; margins: 14 }
                     visible: view.login.state === LoginController.WaitingScan
@@ -283,8 +334,8 @@ Rectangle {
                 text: view.problem || (view.login.state === LoginController.WaitingConfirm ? Words.of("login.confirmOnPhone")
                       : view.login.state === LoginController.CodeEnded ? Words.of("login.codeIsShort") : view.login.codeChanged ? Words.of("login.codeChanged") : Words.of("login.howToScan"))
                 textFormat: Text.PlainText
-                color: view.problem ? Theme.error : view.login.codeChanged && code.visible ? Theme.warning : Theme.text
-                font { pixelSize: 15; weight: view.login.codeChanged && code.visible ? Font.DemiBold : Font.Normal }
+                color: view.problem ? Theme.error : view.login.codeChanged && codeToScan.visible ? Theme.warning : Theme.text
+                font { pixelSize: 15; weight: view.login.codeChanged && codeToScan.visible ? Font.DemiBold : Font.Normal }
             }
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
@@ -303,7 +354,7 @@ Rectangle {
             spacing: 8
 
             Text {
-                text: Words.of("login.withPhone")
+                text: Words.of(view.forgotten ? "login.reset" : "login.withPhone")
                 color: Theme.text
                 bottomPadding: 12
                 font { pixelSize: 22; weight: Font.DemiBold }
@@ -313,20 +364,54 @@ Rectangle {
                 id: phone
                 objectName: "phone"
                 width: parent.width
-                enabled: !view.busy && !view.reading
+                enabled: !view.busy && !view.reading && (!view.forgotten || view.step === "phone")
                 placeholderText: "0912 345 678"
                 inputMethodHints: Qt.ImhDialableCharactersOnly
                 Accessible.name: Words.of("login.phone")
-                onAccepted: password.forceActiveFocus()
+                onAccepted: view.forgotten ? view.submit() : password.forceActiveFocus()
             }
-            Text { text: Words.of("login.password"); color: Theme.dim; topPadding: 6; font.pixelSize: 13 }
+            Text {
+                objectName: "howToGetCode"
+                visible: view.forgotten && view.step === "code"
+                width: parent.width
+                topPadding: 6
+                text: Words.of("login.reset.howTo")
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+                lineHeight: 1.2
+                color: Theme.text
+                font.pixelSize: 14
+            }
+            TextInputField {
+                id: code
+                objectName: "resetCode"
+                visible: view.forgotten && view.step === "code"
+                width: parent.width
+                enabled: !view.busy
+                wrong: view.login.state === LoginController.Code && view.login.serverCode !== 0
+                maximumLength: 12
+                placeholderText: Words.of("login.reset.code")
+                inputMethodHints: Qt.ImhDigitsOnly
+                Accessible.name: placeholderText
+                onAccepted: view.submit()
+            }
+            Text {
+                visible: password.visible
+                width: parent.width
+                text: Words.of(view.choosing ? "login.reset.new" : "login.password")
+                wrapMode: Text.Wrap
+                color: Theme.dim
+                topPadding: 6
+                font.pixelSize: 13
+            }
             TextInputField {
                 id: password
                 objectName: "password"
+                visible: !view.forgotten || view.choosing
                 width: parent.width
                 rightPadding: 64
                 enabled: !view.busy && !view.reading
-                wrong: view.login.state === LoginController.Refused
+                wrong: view.login.state === LoginController.Refused || view.choosing && view.login.serverCode !== 0
                 echoMode: reveal.checked ? TextInput.Normal : TextInput.Password
                 inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
                 Accessible.name: Words.of("login.password")
@@ -340,6 +425,14 @@ Rectangle {
                     focusPolicy: Qt.NoFocus
                     text: checked ? Words.of("app.hide") : Words.of("app.show")
                 }
+            }
+            ActionButton {
+                objectName: "forgot"
+                visible: !view.forgotten && !view.reading
+                enabled: !view.busy
+                kind: "link"
+                text: Words.of("login.forgot")
+                onClicked: view.forget(true)
             }
             Text {
                 visible: view.reading
@@ -403,13 +496,23 @@ Rectangle {
                 width: parent.width
                 implicitHeight: 46
                 kind: "main"
-                enabled: view.reading ? letters.text.trim() !== "" : !view.busy && phone.text.replace(/\D/g, "").length >= 9 && password.text !== ""
+                enabled: view.reading ? letters.text.trim() !== "" : !view.busy && phone.text.replace(/\D/g, "").length >= 9
                          && !(view.login.state === LoginController.Limited && view.login.secondsLeft > 0)
-                text: view.busy ? Words.of("login.signingIn") : Words.of("login.signIn")
+                         && (!view.forgotten ? password.text !== "" : view.step === "phone" || (view.step === "code" ? code.text.trim() !== "" : view.isGood(password.text)))
+                text: view.busy ? Words.of(view.forgotten ? "login.reset.busy" : "login.signingIn")
+                                : Words.of(!view.forgotten ? "login.signIn" : view.choosing ? "login.reset.save" : "login.reset.next")
                 onClicked: view.submit()
+            }
+            ActionButton {
+                objectName: "remembered"
+                visible: view.forgotten
+                kind: "link"
+                text: Words.of("login.reset.back")
+                onClicked: view.forget(false)
             }
             Text {
                 width: parent.width
+                visible: !view.forgotten || view.choosing
                 topPadding: 8
                 text: Words.of("login.passwordNote")
                 wrapMode: Text.Wrap

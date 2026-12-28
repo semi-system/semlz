@@ -1,5 +1,6 @@
 #pragma once
 
+#include "AccountController.h"
 #include "CoreClient.h"
 
 #include <QImage>
@@ -22,12 +23,14 @@ class FaceSheet : public QObject
     Q_PROPERTY(QStringList signs READ signs CONSTANT)
 
 public:
-    // There is one, and it exists before QML asks for it.
+    // `sum` is the SHA-256 of what is at the address, as hexadecimal digits.
+    FaceSheet(const QString &address, const QString &sum);
+    // The one that is shown. It exists before QML asks for it.
     static FaceSheet &instance();
     static FaceSheet *create(QQmlEngine *, QJSEngine *);
 
-    // Has it fetched for this account, unless it is there.
-    void fetch(CoreClient *core, const QString &account);
+    // Has it fetched each time the account that is shown is connected, until it is there.
+    void follow(CoreClient *core, const AccountController *accounts);
     // Whether the bytes were such a sheet.
     bool take(const QByteArray &png);
     void forget();
@@ -47,9 +50,11 @@ signals:
     void changed();
 
 private:
-    FaceSheet() = default;
-
+    const QString m_address;
+    const QString m_sum;
     QPointer<CoreClient> m_core;
+    // The account that was connected when it was last looked, or empty.
+    QString m_connected;
     quint64 m_request = 0;
     bool m_ready = false;
     mutable QMutex m_lock;

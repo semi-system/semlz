@@ -71,6 +71,18 @@ ListView {
         chosen = [];
     }
 
+    // The messages that can be seen, the newest first.
+    function onScreen() {
+        const ids = [];
+        for (let y = contentY + height - 1; y >= contentY;) {
+            const item = itemAt(1, y);
+            if (item)
+                ids.push(item.localId);
+            y = item ? item.y - 1 : y - 10;
+        }
+        return ids;
+    }
+
     readonly property real toOldest: contentY - originY
     readonly property real toNewest: originY + contentHeight - contentY - height
     property bool stay: true // at the newest message, during an update

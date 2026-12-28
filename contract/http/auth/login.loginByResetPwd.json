@@ -1,0 +1,37 @@
+{
+  "what": "The last step for a forgotten password: sets a new one and signs in",
+  "seen": null,
+  "code": [
+    "crates/im-auth/src/forgotten.rs"
+  ],
+  "request": {
+    "service": "auth",
+    "method": "GET",
+    "path": "/api/login/loginByResetPwd",
+    "params": {
+      "computer_name": "PC",
+      "imei": "<text 69>",
+      "language": "vi",
+      "phone_num": "1000000001",
+      "iso_code": "VN",
+      "passwd": "<text 24>",
+      "re_passwd": "<text 24>",
+      "time_zone": "+07:00",
+      "resetpwd_token": "<text 40>"
+    }
+  },
+  "response": {
+    "zpw_sek": "<text 200>"
+  },
+  "errors": {
+    "18052": "the token is wrong",
+    "18053": "the token is not known",
+    "18055": "the token is too old"
+  },
+  "notes": [
+    "Sealed and signed like all requests before signing in, with the name `loginbyresetpwd`.",
+    "`passwd` is sealed with `enk` of `register.validateActiveCode`, in the way in which parameters are sealed with the key of a session. `re_passwd` is the same.",
+    "The official client wants 6 to 32 characters, letters together with digits or other signs.",
+    "Not tried with a real number yet. Without parameters it answers 18025, so it exists."
+  ]
+}

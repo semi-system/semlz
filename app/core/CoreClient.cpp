@@ -169,6 +169,10 @@ LoginStatus::Step toQt(ffi::LoginStep step)
         return LoginStatus::Refused;
     case ffi::LoginStep::Letters:
         return LoginStatus::Letters;
+    case ffi::LoginStep::Code:
+        return LoginStatus::Code;
+    case ffi::LoginStep::NewPassword:
+        return LoginStatus::NewPassword;
     case ffi::LoginStep::Failed:
         return LoginStatus::Failed;
     }
@@ -256,6 +260,11 @@ quint64 CoreClient::startPasswordLogin(const QString &phone, const QString &pass
                                        const QString &renew)
 {
     return (*d->core)->start_password_login(Utf8(phone), Utf8(password), Utf8(renew));
+}
+
+quint64 CoreClient::startPasswordReset(const QString &phone, const QString &renew)
+{
+    return (*d->core)->start_password_reset(Utf8(phone), Utf8(renew));
 }
 
 LoginStatus CoreClient::login(quint64 id) const

@@ -49,6 +49,15 @@ pub enum LoginState {
         /// Those of the last picture were not right.
         again: bool,
     },
+    /// For a new password, the owner of the number has to send a message to the service and to type the code that comes
+    /// back. `refused` is why the service did not take the last one, or 0.
+    Code {
+        refused: i64,
+    },
+    /// The new password is to be chosen. `refused` as in `Code`.
+    NewPassword {
+        refused: i64,
+    },
     Authorized,
     /// The code ran out or was declined on the phone. A new one can be requested.
     Expired,

@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 FILES = "app/languages"
-SOURCES = ("app/ui/*.qml", "app/models/*.cpp", "app/models/*.h", "app/platform/*.cpp", "app/main.cpp")
+SOURCES = ("app/ui/*.qml", "app/ui/*.js", "app/models/*.cpp", "app/models/*.h", "app/platform/*.cpp", "app/main.cpp")
 KEY = re.compile(r"[a-z][A-Za-z]*(\.[A-Za-z]+)+")
 LITERAL = re.compile(r'"((?:[^"\\\n]|\\.)*)"')
 VIETNAMESE = re.compile("[À-ỹĐđ]")

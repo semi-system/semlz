@@ -36,9 +36,16 @@ void LoginController::startPassword(const QString &phone, const QString &passwor
         begin(m_core->startPasswordLogin(phone, password, renew));
 }
 
+void LoginController::startReset(const QString &phone, const QString &renew)
+{
+    cancel();
+    if (m_core)
+        begin(m_core->startPasswordReset(phone, renew));
+}
+
 void LoginController::answer(const QString &letters)
 {
-    if (m_core && m_id && m_state == Letters)
+    if (m_core && m_id && (m_state == Letters || m_state == Code || m_state == NewPassword))
         m_core->answerLogin(m_id, letters);
 }
 
@@ -101,6 +108,14 @@ void LoginController::follow()
     case LoginStatus::Limited:
         m_state = Limited;
         m_deadline = QDateTime::currentMSecsSinceEpoch() + status.retryAfter * qint64(1000);
+        break;
+    case LoginStatus::Code:
+        m_state = Code;
+        m_serverCode = status.code;
+        break;
+    case LoginStatus::NewPassword:
+        m_state = NewPassword;
+        m_serverCode = status.code;
         break;
     case LoginStatus::Refused:
         m_state = Refused;

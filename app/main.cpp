@@ -153,10 +153,10 @@ int main(int argc, char *argv[])
         contacts.setAccount(accounts.current());
         conversations.setAccount(accounts.current());
         messages.setAccount(accounts.current());
-        FaceSheet::instance().fetch(core.get(), accounts.current());
     };
     QObject::connect(&accounts, &AccountController::currentChanged, &accounts, showCurrent);
     showCurrent();
+    FaceSheet::instance().follow(core.get(), &accounts);
     messages.setConversationKey(parser.value(open));
 
     // Measurements and pictures leave the rest of the desktop alone.

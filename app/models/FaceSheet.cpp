@@ -56,9 +56,11 @@ const Table &table()
 
 } // namespace
 
+FaceSheet::FaceSheet(const QString &address, const QString &sum) : m_address(address), m_sum(sum) {}
+
 FaceSheet &FaceSheet::instance()
 {
-    static FaceSheet sheet;
+    static FaceSheet sheet(SHEET, SUM);
     return sheet;
 }
 
@@ -68,23 +70,28 @@ FaceSheet *FaceSheet::create(QQmlEngine *, QJSEngine *)
     return &instance();
 }
 
-void FaceSheet::fetch(CoreClient *core, const QString &account)
+void FaceSheet::follow(CoreClient *core, const AccountController *accounts)
 {
-    if (m_ready || account.isEmpty() || (m_request && m_core == core))
-        return;
-    if (m_core != core) {
-        if (m_core)
-            disconnect(m_core, nullptr, this, nullptr);
-        m_core = core;
-        connect(core, &CoreClient::commandDone, this, [this](quint64 request, int errorCode) {
-            if (!m_request || request != m_request)
-                return;
-            m_request = 0;
-            if (!errorCode)
-                take(m_core->takeBytes(request));
-        });
-    }
-    m_request = core->loadExactly(account, SHEET, SUM);
+    m_core = core;
+    connect(core, &CoreClient::commandDone, this, [this](quint64 request, int errorCode) {
+        if (!m_request || request != m_request)
+            return;
+        m_request = 0;
+        if (!errorCode)
+            take(m_core->takeBytes(request));
+    });
+    // At a start, accounts are known long before anything can be fetched with them.
+    const auto look = [this, accounts] {
+        const QString connected = accounts->status() == AccountController::Online ? accounts->current() : QString();
+        if (connected == m_connected)
+            return;
+        m_connected = connected;
+        if (!m_ready && !m_request && !connected.isEmpty())
+            m_request = m_core->loadExactly(connected, m_address, m_sum);
+    };
+    connect(accounts, &AccountController::currentChanged, this, look);
+    connect(accounts, &AccountController::changed, this, look);
+    look();
 }
 
 bool FaceSheet::take(const QByteArray &png)

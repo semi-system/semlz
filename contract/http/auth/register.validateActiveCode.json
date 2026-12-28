@@ -1,0 +1,35 @@
+{
+  "what": "The second step for a forgotten password: the code from the message",
+  "seen": null,
+  "code": [
+    "crates/im-auth/src/forgotten.rs"
+  ],
+  "request": {
+    "service": "auth",
+    "method": "GET",
+    "path": "/api/register/validateActiveCode",
+    "params": {
+      "computer_name": "PC",
+      "imei": "<text 69>",
+      "language": "vi",
+      "phone_num": "1000000001",
+      "iso_code": "VN",
+      "otp_code": "<text 6>",
+      "time_zone": "+07:00",
+      "reset_passw": 1,
+      "active_type": 3
+    }
+  },
+  "response": {
+    "token": "<text 40>",
+    "enk": "<text 24>",
+    "requireSEQ": 0,
+    "question": null
+  },
+  "errors": {},
+  "notes": [
+    "Sealed and signed like all requests before signing in, with the name `validateactivecode`.",
+    "With `requireSEQ` 1, `question` is to be answered as well, which is not supported.",
+    "Not tried with a real number yet."
+  ]
+}

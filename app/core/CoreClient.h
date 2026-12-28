@@ -25,14 +25,14 @@ struct AccountRow
 
 struct LoginStatus
 {
-    enum Step { Gone, Requesting, WaitingScan, WaitingConfirm, Authorized, Expired, Limited, Refused, Failed, Letters };
+    enum Step { Gone, Requesting, WaitingScan, WaitingConfirm, Authorized, Expired, Limited, Refused, Failed, Letters, Code, NewPassword };
 
     Step step = Gone;
     QByteArray png;
     qint64 expiresAt = 0;
     QString name;
     quint32 retryAfter = 0; // seconds
-    qint64 code = 0;        // the server's when refused, the engine's when failed
+    qint64 code = 0;        // the server's when refused, also a code or a new password; the engine's when failed
     QString account;        // who signed in, once authorized
     bool again = false;     // the code has changed and has to be scanned once more, or the letters were wrong
 };
@@ -471,8 +471,10 @@ public:
     // Both return a number for the login. `renew` is an account to sign in again, or empty.
     quint64 startLogin(const QString &renew);
     quint64 startPasswordLogin(const QString &phone, const QString &password, const QString &renew);
+    // Sets a new password for whoever has this number, and signs in with it.
+    quint64 startPasswordReset(const QString &phone, const QString &renew);
     LoginStatus login(quint64 id) const;
-    // What somebody has read in the picture, or nothing for another one.
+    // What somebody has read in the picture, or nothing for another one. Also a code or a new password, if that is asked for.
     void answerLogin(quint64 id, const QString &letters);
     void cancelLogin(quint64 id);
 

@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use im_auth::{
     AccountSettings, LoginState, Passcode, PhoneLogin, Vault, login_with_password, login_with_qr,
-    new_identity,
+    new_identity, reset_password,
 };
 use im_chat::BankCard;
 use im_codec::{DeviceKind, DeviceName, Film, FilmFacts, Output, Player, Recorder, Reel, Sound};
@@ -90,6 +90,8 @@ struct Wanted {
 pub(crate) enum Method {
     Code,
     Password(PhoneLogin),
+    /// Only the number counts.
+    Forgotten(PhoneLogin),
 }
 
 struct Login {
@@ -2034,6 +2036,10 @@ impl Shared {
                     let auth = config.auth_url.clone();
                     login_with_password(http, auth, profile, identity, who, sender, answers, stop)
                         .await
+                }
+                Method::Forgotten(who) => {
+                    let auth = config.auth_url.clone();
+                    reset_password(http, auth, profile, identity, who, sender, answers, stop).await
                 }
             }
         };

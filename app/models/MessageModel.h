@@ -45,6 +45,8 @@ class MessageModel : public RowModel
     Q_PROPERTY(QVariantList members READ members NOTIFY membersChanged)
     // Whether an answer is still on its way. When it turns false, the view may need more rows.
     Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
+    // Whether there is something here that could be translated at once, or that has been.
+    Q_PROPERTY(Batch batch READ batch NOTIFY batchChanged)
 
 public:
     enum Role { LocalIdRole = Qt::UserRole, BodyRole, SenderNameRole, SenderIdRole, SenderAvatarRole, TimestampRole, TimeRole,
@@ -55,7 +57,7 @@ public:
     // The same order as MessageKind.
     enum Kind { Text, Unsupported, Photo, Sticker, File, Voice, Video, Gif, Link, Notice, Contact, Location, Reminder, BankCard, Drawn, Poll, Call };
     Q_ENUM(Kind)
-    enum Action { Reacting, Recalling, Hiding, Saving, SendingFiles, Forwarding, SendingContact, Finding, Encrypting, Translating };
+    enum Action { Reacting, Recalling, Hiding, Saving, SendingFiles, Forwarding, SendingContact, Finding, Encrypting, Translating, TranslatingAll };
     Q_ENUM(Action)
 
     explicit MessageModel(CoreClient *core = nullptr, QObject *parent = nullptr);
@@ -109,6 +111,14 @@ public:
     Q_INVOKABLE void sendContacts(const QStringList &personKeys);
     // Fills `TranslatedRole` with the text in the language of the interface, or empties it again. Nothing is kept.
     Q_INVOKABLE void translate(qint64 localId);
+    enum Batch { NothingForeign, Offered, Running, Translated };
+    Q_ENUM(Batch)
+    Batch batch() const { return m_batch; }
+    // What others wrote in another language: first what is on the screen, then the rest of what is loaded, each from the newest
+    // on. While it goes on, this only puts what is on the screen now before the rest.
+    Q_INVOKABLE void translateAll(const QVariantList &onScreen);
+    Q_INVOKABLE void stopTranslating();
+    Q_INVOKABLE void hideTranslations();
     // With the names, if they are from several people.
     Q_INVOKABLE void copy(const QVariantList &localIds) const;
     // All pictures that are loaded, oldest first: `localId` and `source`.
@@ -201,6 +211,7 @@ signals:
     void membersChanged();
     void recalledStyleChanged();
     void pictureSpaceChanged();
+    void batchChanged();
     // The message that openAt was asked for is here.
     void arrived(qint64 localId);
     // The text did not even get into the conversation. It has been put before the draft of the
@@ -269,10 +280,23 @@ private:
     QHash<quint64, QString> m_bankCardRequests;
     QHash<qint64, QString> m_translated;
     QHash<quint64, qint64> m_translations;
+    // Of one time that many are translated. Each is a question to the service, which allows only so many.
+    static constexpr int MostAtOnce = 50;
+    static constexpr int TogetherAtMost = 3;
+    Batch m_batch = NothingForeign;
+    int m_batchLeft = 0;
+    bool m_batchFailed = false;
+    QList<qint64> m_batchQueue;
+    QSet<quint64> m_batchRequests; // of those in m_translations
+    QSet<qint64> m_untranslatable;
     QHash<QString, QString> m_drafts;
     QSet<qint64> m_revealed;
     void lookWhetherEncrypted();
     void showTranslation(qint64 localId, const QString &text);
+    bool isTranslatable(const MessageRow &row) const;
+    QList<qint64> foreignRows() const;
+    void goOnTranslating();
+    void lookForForeign();
     QList<qint64> oldestFirst(const QVariantList &localIds) const;
     bool m_encrypted = false;
     bool m_doubted = false;
