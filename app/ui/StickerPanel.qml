@@ -221,53 +221,127 @@ Popup {
     Component {
         id: emoji
 
-        ListView {
-            objectName: "emoji"
-            clip: true
-            boundsBehavior: Flickable.StopAtBounds
-            // The service's own come first, as soon as there are pictures of them.
-            model: [...(FaceSheet.ready ? [{ name: "Zalo", all: FaceSheet.signs, signs: true }] : []), ...Emoji.groups]
-            leftMargin: 12
-            ScrollBar.vertical: SmoothBar {}
+        Item {
+            id: page
+            // What was used lately stays as it is while the panel is open, or it would move under the pointer.
+            readonly property var groups: [
+                { name: "emoji.recent", all: lately },
+                // The service's own come before the others, as soon as there are pictures of them.
+                { name: "emoji.own", all: FaceSheet.ready ? FaceSheet.signs : [] },
+                ...Emoji.groups
+            ].map(group => ({ name: group.name, all: group.all.filter(face => FaceSheet.sourceOf(face) || !page.isSigns(face) && FaceSheet.canDraw(face)) }))
+             .filter(group => group.all.length > 0)
+            property var lately: []
+            Component.onCompleted: lately = Preferences.recentFaces
 
-            delegate: Column {
-                id: group
-                required property var modelData
-                width: ListView.view.width - 24
+            function isSigns(face) {
+                return FaceSheet.signs.includes(face);
+            }
+            function choose(face) {
+                Preferences.recentFaces = [face, ...Preferences.recentFaces.filter(other => other !== face)].slice(0, 18);
+                if (isSigns(face))
+                    panel.signsChosen(face);
+                else
+                    panel.emojiChosen(face);
+            }
 
-                Text {
-                    height: 30
-                    verticalAlignment: Text.AlignVCenter
-                    text: group.modelData.name
-                    color: Theme.dim
-                    font.pixelSize: 13
-                }
-                Flow {
-                    width: parent.width
+            ListView {
+                id: faces
+                objectName: "emoji"
+                anchors { left: parent.left; right: parent.right; top: parent.top; bottom: jumps.top }
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                model: page.groups
+                leftMargin: 12
+                ScrollBar.vertical: SmoothBar {}
 
-                    Repeater {
-                        model: group.modelData.signs ? group.modelData.all : group.modelData.all.filter(face => FaceSheet.ready && FaceSheet.sourceOf(face) || FaceSheet.canDraw(face))
+                delegate: Column {
+                    id: group
+                    required property var modelData
+                    width: ListView.view.width - 24
 
-                        AbstractButton {
-                            id: face
-                            required property string modelData
-                            objectName: "emoji " + modelData
-                            width: 39
-                            height: 39
-                            text: modelData
-                            onClicked: group.modelData.signs ? panel.signsChosen(modelData) : panel.emojiChosen(modelData)
-                            background: Rectangle {
-                                radius: 9
-                                color: face.hovered || face.visualFocus ? Theme.hover : "transparent"
-                            }
-                            contentItem: Item {
-                                FaceMark {
-                                    anchors.centerIn: parent
-                                    face: face.text
-                                    size: source ? 26 : 22
+                    Text {
+                        height: 30
+                        verticalAlignment: Text.AlignVCenter
+                        text: Words.of(group.modelData.name)
+                        color: Theme.dim
+                        font.pixelSize: 13
+                    }
+                    Flow {
+                        width: parent.width
+
+                        Repeater {
+                            model: group.modelData.all
+
+                            AbstractButton {
+                                id: face
+                                required property string modelData
+                                objectName: (group.modelData.name === "emoji.recent" ? "recent " : "emoji ") + modelData
+                                width: 39
+                                height: 39
+                                text: modelData
+                                onClicked: page.choose(modelData)
+                                background: Rectangle {
+                                    radius: 9
+                                    color: face.hovered || face.visualFocus ? Theme.hover : "transparent"
+                                }
+                                contentItem: Item {
+                                    FaceMark {
+                                        anchors.centerIn: parent
+                                        face: face.text
+                                        size: source ? 26 : 22
+                                    }
                                 }
                             }
                         }
+                    }
+                }
+            }
+            Rectangle {
+                anchors { left: parent.left; right: parent.right; bottom: jumps.top }
+                height: 1
+                color: Theme.line
+            }
+            Row {
+                id: jumps
+                anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 8; rightMargin: 8 }
+                height: 46
+
+                Repeater {
+                    model: page.groups
+
+                    AbstractButton {
+                        id: jump
+                        required property var modelData
+                        required property int index
+                        objectName: "jump " + modelData.name
+                        y: 5
+                        width: jumps.width / page.groups.length
+                        height: 36
+                        text: Words.of(modelData.name)
+                        onClicked: faces.positionViewAtIndex(index, ListView.Beginning)
+                        background: Rectangle {
+                            radius: 9
+                            color: jump.hovered || jump.visualFocus ? Theme.hover : "transparent"
+                        }
+                        contentItem: Item {
+                            Icon {
+                                anchors.centerIn: parent
+                                visible: jump.modelData.name === "emoji.recent"
+                                name: "clock"
+                                size: 20
+                                color: Theme.dim
+                            }
+                            FaceMark {
+                                anchors.centerIn: parent
+                                visible: jump.modelData.name !== "emoji.recent"
+                                face: jump.modelData.all[0]
+                                size: 20
+                            }
+                        }
+                        ToolTip.visible: hovered
+                        ToolTip.delay: 600
+                        ToolTip.text: text
                     }
                 }
             }

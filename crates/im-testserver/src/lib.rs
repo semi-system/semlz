@@ -208,6 +208,12 @@ impl TestServer {
             .route("/api/login/reqqr", get(request_code))
             .route("/api/login/loginByPasswv2", post(by_password))
             .route("/api/login/getCaptcha", get(picture_of_letters))
+            .route("/api/register/verifyPhone", get(number_of_whoever_forgot))
+            .route(
+                "/api/register/validateActiveCode",
+                get(code_of_whoever_forgot),
+            )
+            .route("/api/login/loginByResetPwd", get(new_password))
             .route("/scan", get(scan))
             .route("/confirm", get(confirm))
             .route("/api/login/getLoginInfo", get(login_info))
@@ -1006,6 +1012,67 @@ async fn by_password(State(shared): State<Arc<Shared>>, Form(params): Form<Param
     }
 }
 
+/// The code that whoever has forgotten the password gets in a message.
+pub const RESET_CODE: &str = "246810";
+
+async fn number_of_whoever_forgot(
+    State(shared): State<Arc<Shared>>,
+    Query(params): Query<Params>,
+) -> Response {
+    let (cipher, body) = match open("verifyphone", params, "") {
+        Ok(request) => request,
+        Err(refusal) => return refusal,
+    };
+    let state = shared.lock();
+    let is_known = |user: &User| {
+        let known = user.password.as_ref();
+        known.is_some_and(|(phone, _)| body["phone_num"] == *phone)
+    };
+    let code = if state.users.values().any(is_known) {
+        0
+    } else {
+        18013
+    };
+    sealed(&cipher, &json!({"error_code": code, "data": {}}))
+}
+
+async fn code_of_whoever_forgot(Query(params): Query<Params>) -> Response {
+    let (cipher, body) = match open("validateactivecode", params, "") {
+        Ok(request) => request,
+        Err(refusal) => return refusal,
+    };
+    if body["otp_code"] != RESET_CODE {
+        return sealed(&cipher, &json!({"error_code": 18019}));
+    }
+    let data = json!({"token": "may-reset", "enk": key_of("reset"), "requireSEQ": 0});
+    sealed(&cipher, &json!({"error_code": 0, "data": data}))
+}
+
+async fn new_password(State(shared): State<Arc<Shared>>, Query(params): Query<Params>) -> Response {
+    let (cipher, body) = match open("loginbyresetpwd", params, "") {
+        Ok(request) => request,
+        Err(refusal) => return refusal,
+    };
+    if body["resetpwd_token"] != "may-reset" || body["passwd"] != body["re_passwd"] {
+        return sealed(&cipher, &json!({"error_code": 18052}));
+    }
+    let key = SessionKey::from_base64(&key_of("reset")).unwrap();
+    let password = key.open(body["passwd"].as_str().unwrap()).unwrap();
+    let password = String::from_utf8(password).unwrap();
+    let mut state = shared.lock();
+    let user = state.users.iter_mut().find_map(|(uid, user)| {
+        let (phone, old) = user.password.as_mut()?;
+        (body["phone_num"] == *phone).then_some((uid, old))
+    });
+    let (uid, old) = user.unwrap();
+    *old = password;
+    (
+        [(header::SET_COOKIE, session_cookie(uid))],
+        sealed(&cipher, &json!({"error_code": 0, "data": {}})),
+    )
+        .into_response()
+}
+
 /// Any picture will do: the tests know what is to be read.
 async fn picture_of_letters(
     State(_): State<Arc<Shared>>,
@@ -1237,6 +1304,9 @@ fn keep_in_sight(user: &mut User, uid: &str, path: &str, body: &Value) -> Option
 fn look_behind(path: &str, body: &Value, files: &str) -> Option<Value> {
     if path == "/api/aifeatures/translate/v1/manual" {
         assert_ne!(body["srcLang"], body["desLang"]);
+        if body["msg"]["text"].as_str()?.starts_with("Overload") {
+            return Some(json!({"error_code": -69}));
+        }
         let text = format!(
             "{}: {}",
             body["desLang"].as_str()?,

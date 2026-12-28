@@ -1,6 +1,7 @@
 //! Signing in with a QR code or a password, and keeping the resulting session safe on this machine.
 //! Nothing here is global: every login and every account has its own values.
 
+mod forgotten;
 mod identity;
 mod info;
 mod passcode;
@@ -11,6 +12,7 @@ mod secrets;
 mod settings;
 mod vault;
 
+pub use forgotten::reset_password;
 pub use identity::new_identity;
 pub use info::refresh;
 pub use passcode::Passcode;

@@ -4,6 +4,7 @@
 #include "ContentText.h"
 #include "FaceSheet.h"
 #include "Faces.h"
+#include "ForeignText.h"
 #include "Language.h"
 #include "LinkDoubt.h"
 #include "Looks.h"
@@ -112,10 +113,20 @@ MessageModel::MessageModel(CoreClient *core, QObject *parent) : RowModel(parent)
         if (const auto wanted = m_translations.constFind(request); wanted != m_translations.constEnd()) {
             const qint64 localId = *wanted;
             m_translations.erase(wanted);
-            if (errorCode)
-                emit actionFailed(Translating);
-            else
+            const bool amongMany = m_batchRequests.remove(request);
+            if (!errorCode)
                 showTranslation(localId, m_core->takeTranslation(request));
+            else if (!amongMany)
+                emit actionFailed(Translating);
+            else if (errorCode == CoreClient::RejectedError)
+                m_untranslatable.insert(localId); // Too long, for example. The others may still work.
+            else {
+                // Asking on would only make it worse. Told once, although more are on their way.
+                m_batchQueue.clear();
+                if (!std::exchange(m_batchFailed, true))
+                    emit actionFailed(TranslatingAll);
+            }
+            goOnTranslating();
         }
         if (request == m_codeRequest) {
             m_codeRequest = 0;
@@ -173,6 +184,11 @@ void MessageModel::setAccount(const QString &account)
     if (account == m_account)
         return;
     m_account = account;
+    // Another account counts its messages from 1 as well.
+    m_translated.clear();
+    m_untranslatable.clear();
+    m_translations.clear();
+    m_batchRequests.clear();
     m_conversationKey.clear();
     emit accountChanged();
     emit conversationKeyChanged();
@@ -191,6 +207,7 @@ void MessageModel::setConversationKey(const QString &key)
 void MessageModel::open()
 {
     m_sought = 0;
+    m_batchQueue.clear();
     m_typing.stop();
     emit typingChanged();
     m_toldTyping.invalidate();
@@ -518,18 +535,79 @@ void MessageModel::showTranslation(qint64 localId, const QString &text)
     }
 }
 
-// Whether the letters are those of the interface's language, so that nobody needs a translation.
-static bool readsLikeOurs(const QString &text)
+// Whether a translation may be asked for at all. What only two people can read is not shown to the service.
+bool MessageModel::isTranslatable(const MessageRow &row) const
 {
-    // The letters with two marks, and the four with a breve, a bar or a horn.
-    const bool vietnamese = std::ranges::any_of(text, [](QChar c) {
-        const char16_t letter = c.unicode();
-        return (letter >= 0x1EA0 && letter <= 0x1EF9) || letter == 0x0102 || letter == 0x0103 || letter == 0x0110 || letter == 0x0111
-            || letter == 0x01A0 || letter == 0x01A1 || letter == 0x01AF || letter == 0x01B0;
-    });
-    if (Language::instance().code().startsWith(u"vi"))
-        return vietnamese;
-    return !vietnamese && std::ranges::none_of(text, [](QChar c) { return c.unicode() >= 0x1100 && c.isLetter(); });
+    return (row.kind == MessageKind::Text || row.kind == MessageKind::Link) && !row.recalled && !m_encrypted;
+}
+
+// Newest first.
+QList<qint64> MessageModel::foreignRows() const
+{
+    QList<qint64> ids;
+    for (const Shown &row : m_rows) {
+        if (!row.outgoing && isTranslatable(row) && !m_translated.contains(row.localId) && !m_untranslatable.contains(row.localId)
+            && isForeign(Language::instance().code(), row.body))
+            ids.append(row.localId);
+    }
+    return ids;
+}
+
+void MessageModel::translateAll(const QVariantList &onScreen)
+{
+    if (!m_core)
+        return;
+    if (m_batch != Running) {
+        m_batchLeft = MostAtOnce;
+        m_batchFailed = false;
+    }
+    m_batchQueue = foreignRows();
+    m_batchQueue.removeIf([this](qint64 id) { return m_translations.values().contains(id); });
+    std::ranges::stable_partition(m_batchQueue, [&](qint64 id) { return onScreen.contains(QVariant(id)); });
+    goOnTranslating();
+}
+
+void MessageModel::stopTranslating()
+{
+    m_batchQueue.clear();
+    lookForForeign();
+}
+
+void MessageModel::hideTranslations()
+{
+    m_batchQueue.clear();
+    emit aboutToUpdate();
+    for (int row = 0; row < m_rows.size(); ++row) {
+        if (m_translated.remove(m_rows[row].localId))
+            emit dataChanged(index(row), index(row), {TranslatedRole});
+    }
+    emit updated();
+    lookForForeign();
+}
+
+void MessageModel::goOnTranslating()
+{
+    while (m_batchLeft > 0 && !m_batchQueue.isEmpty() && m_batchRequests.size() < TogetherAtMost) {
+        const qint64 localId = m_batchQueue.takeFirst();
+        const quint64 request = m_core->translate(m_account, localId, Language::instance().code());
+        m_translations.insert(request, localId);
+        m_batchRequests.insert(request);
+        --m_batchLeft;
+    }
+    if (!m_batchLeft)
+        m_batchQueue.clear();
+    lookForForeign();
+}
+
+void MessageModel::lookForForeign()
+{
+    const auto isShown = [this](const Shown &row) { return m_translated.contains(row.localId); };
+    const Batch now = !m_batchQueue.isEmpty() || !m_batchRequests.isEmpty() ? Running
+        : !foreignRows().isEmpty()                                          ? Offered
+        : std::ranges::any_of(m_rows, isShown)                              ? Translated
+                                                                            : NothingForeign;
+    if (std::exchange(m_batch, now) != now)
+        emit batchChanged();
 }
 
 QList<qint64> MessageModel::oldestFirst(const QVariantList &localIds) const
@@ -746,6 +824,7 @@ void MessageModel::setRows(const QList<MessageRow> &oldestFirst)
             emit dataChanged(index(int(row)), index(int(row)), {FirstInGroupRole, LastInGroupRole, DayRole});
     }
     emit updated();
+    lookForForeign();
 }
 
 // Pictures of one album that follow each other. One in trouble stays alone, so that it can be repaired.
@@ -1104,9 +1183,10 @@ QVariant MessageModel::data(const QModelIndex &index, int role) const
     case TranslatedRole:
         return row->recalled ? QString() : m_translated.value(row->localId);
     case TranslatableRole:
-        return (row->kind == MessageKind::Text || row->kind == MessageKind::Link) && !row->recalled && !m_encrypted
+        return isTranslatable(*row)
             && (m_translated.contains(row->localId)
-                || (std::ranges::any_of(row->body, [](QChar c) { return c.isLetter(); }) && !readsLikeOurs(row->body)));
+                || (std::ranges::any_of(row->body, [](QChar c) { return c.isLetter(); })
+                    && !readsLike(Language::instance().code(), row->body)));
     case SeenByRole:
         return row->seenBy;
     case ReachedRole:

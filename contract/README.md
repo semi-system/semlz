@@ -72,7 +72,10 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 | [GET /api/login/getCaptcha](http/auth/login.getCaptcha.json) | A picture with letters that only a person can read, for signing in with a password | 2026-12-28 | [password.rs](../crates/im-auth/src/password.rs) |
 | [GET /api/login/getLoginInfo](http/auth/login.getLoginInfo.json) | Session key, list of servers, configuration | 2026-12-27 | [info.rs](../crates/im-auth/src/info.rs) |
 | [POST /api/login/loginByPasswv2](http/auth/login.loginByPasswv2.json) | Signs in with phone number and password | 2026-12-28 | [password.rs](../crates/im-auth/src/password.rs) |
+| [GET /api/login/loginByResetPwd](http/auth/login.loginByResetPwd.json) | The last step for a forgotten password: sets a new one and signs in | no | [forgotten.rs](../crates/im-auth/src/forgotten.rs) |
 | [GET /api/login/reqqr](http/auth/login.reqqr.json) | Asks for a QR code to sign in | no | [qr.rs](../crates/im-auth/src/qr.rs) |
+| [GET /api/register/validateActiveCode](http/auth/register.validateActiveCode.json) | The second step for a forgotten password: the code from the message | no | [forgotten.rs](../crates/im-auth/src/forgotten.rs) |
+| [GET /api/register/verifyPhone](http/auth/register.verifyPhone.json) | The first step for a forgotten password: whether there is an account with this number | no | [forgotten.rs](../crates/im-auth/src/forgotten.rs) |
 | [GET /api/setting/me](http/auth/setting.me.json) | Settings of the account, for all of its devices | 2026-12-27 | [settings.rs](../crates/im-auth/src/settings.rs), [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
 | [GET /api/setting/update](http/auth/setting.update.json) | Changes settings of the account | 2026-12-27 | [settings.rs](../crates/im-auth/src/settings.rs), [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
 

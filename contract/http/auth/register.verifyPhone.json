@@ -1,0 +1,33 @@
+{
+  "what": "The first step for a forgotten password: whether there is an account with this number",
+  "seen": null,
+  "code": [
+    "crates/im-auth/src/forgotten.rs"
+  ],
+  "request": {
+    "service": "auth",
+    "method": "GET",
+    "path": "/api/register/verifyPhone",
+    "params": {
+      "computer_name": "PC",
+      "imei": "<text 69>",
+      "language": "vi",
+      "phone_num": "1000000001",
+      "iso_code": "VN",
+      "active_type": 1,
+      "context": 2,
+      "cptch_token": null,
+      "cptch_answer": null
+    }
+  },
+  "response": {},
+  "errors": {
+    "18029": "a captcha is wanted: see `login.getCaptcha`",
+    "18073": "the official client goes on to the code after this one as well"
+  },
+  "notes": [
+    "Sealed and signed like all requests before signing in, with the name `verifyphone`.",
+    "Taken from the official client. No code is sent after it: the owner of the number sends the word ZALOPC to 6020 and gets one back.",
+    "Not tried with a real number yet. Without parameters it answers 112, so it exists."
+  ]
+}

@@ -19,7 +19,7 @@ use crate::qr::SESSION_COOKIE;
 
 /// Who signs in with a password. Wiped from memory when dropped, hidden from debug output.
 pub struct PhoneLogin {
-    phone: Zeroizing<String>,
+    pub(crate) phone: Zeroizing<String>,
     password: Zeroizing<String>,
 }
 
@@ -49,11 +49,13 @@ const LETTERS_WANTED: i64 = 18029;
 const LETTERS_WRONG: i64 = 18023;
 const LETTERS_OLD: i64 = 18027;
 
+pub(crate) const LETTERS: [i64; 3] = [LETTERS_WANTED, LETTERS_WRONG, LETTERS_OLD];
+
 /// The letters in a picture, and which picture that was.
 #[derive(Default)]
-struct Letters {
-    token: String,
-    answer: String,
+pub(crate) struct Letters {
+    pub(crate) token: String,
+    pub(crate) answer: String,
 }
 
 /// One attempt. What a person has read in a picture comes through `answers`, and nothing if they want another picture.
@@ -82,33 +84,21 @@ pub async fn login_with_password(
                 &letters,
                 &mut credentials,
             );
-            let mut again = match asked.await {
-                Err(ServiceError::Refused { code, .. })
-                    if [LETTERS_WANTED, LETTERS_WRONG, LETTERS_OLD].contains(&code) =>
-                {
-                    code == LETTERS_WRONG
-                }
+            let code = match asked.await {
+                Err(ServiceError::Refused { code, .. }) if LETTERS.contains(&code) => code,
                 asked => break asked?,
             };
-            letters = loop {
-                let (picture, token, seconds) =
-                    picture(http, &auth, &profile, &identity, &mut credentials).await?;
-                states.send_replace(LoginState::Letters {
-                    picture,
-                    expires_at_ms: now_ms() + seconds * 1000,
-                    again,
-                });
-                let answer = answers.recv().await.unwrap_or_default();
-                let answer = answer.trim().to_owned();
-                if !answer.is_empty() {
-                    states.send_replace(LoginState::Requesting);
-                    break Letters { token, answer };
-                }
-                if answers.is_closed() {
-                    return Err(ServiceError::Protocol);
-                }
-                again = false;
-            };
+            letters = read_letters(
+                http,
+                &auth,
+                &profile,
+                &identity,
+                &mut credentials,
+                &states,
+                &mut answers,
+                code,
+            )
+            .await?;
         }
         if !credentials.has(SESSION_COOKIE) {
             // Accepted, but without a session: something more is wanted that we do not know.
@@ -124,6 +114,19 @@ pub async fn login_with_password(
         info = attempt => info,
         () = cancel.cancelled() => return Err(ErrorCode::Rejected),
     };
+    finish(http, info, auth, credentials, identity, profile, &states)
+}
+
+/// Tells how an attempt has ended. `info` are the details of the session.
+pub(crate) fn finish(
+    http: &HttpClient,
+    info: Result<Value, ServiceError>,
+    auth: Url,
+    credentials: Credentials,
+    identity: DeviceIdentity,
+    profile: SessionProfile,
+    states: &watch::Sender<LoginState>,
+) -> Result<AuthorizedSession, ErrorCode> {
     let (state, result) = match info {
         Ok(info) => match authorize(http, info, auth, credentials, identity, profile) {
             Ok(session) => (LoginState::Authorized, Ok(session)),
@@ -139,6 +142,36 @@ pub async fn login_with_password(
     };
     states.send_replace(state);
     result
+}
+
+/// Shows pictures until somebody has read one. `code` is why the service wants that.
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn read_letters(
+    http: &HttpClient,
+    auth: &Url,
+    profile: &SessionProfile,
+    identity: &DeviceIdentity,
+    credentials: &mut Credentials,
+    states: &watch::Sender<LoginState>,
+    answers: &mut mpsc::UnboundedReceiver<String>,
+    code: i64,
+) -> Result<Letters, ServiceError> {
+    let mut again = code == LETTERS_WRONG;
+    loop {
+        let (picture, token, seconds) = picture(http, auth, profile, identity, credentials).await?;
+        states.send_replace(LoginState::Letters {
+            picture,
+            expires_at_ms: now_ms() + seconds * 1000,
+            again,
+        });
+        let answer = answers.recv().await.ok_or(ServiceError::Protocol)?;
+        let answer = answer.trim().to_owned();
+        if !answer.is_empty() {
+            states.send_replace(LoginState::Requesting);
+            return Ok(Letters { token, answer });
+        }
+        again = false;
+    }
 }
 
 fn now_ms() -> i64 {

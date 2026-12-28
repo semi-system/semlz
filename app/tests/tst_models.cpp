@@ -3,6 +3,7 @@
 #include "ContentText.h"
 #include "ConversationModel.h"
 #include "FaceSheet.h"
+#include "ForeignText.h"
 #include "Language.h"
 #include "Looks.h"
 #include "MessageModel.h"
@@ -146,6 +147,18 @@ private slots:
 
         QCOMPARE(styledText(u"vcb 0123456789 nhé"_s, {}, {}), u"vcb <a href=\"bank:970436:0123456789\">0123456789</a> nhé"_s);
         QCOMPARE(styledText(u"www.b.vn/vcb-0123456789"_s, {}, {}).count(u"<a "_s), 1);
+    }
+
+    void whatIsForeignIsKnownByItsWords()
+    {
+        for (const QString &text : {u"See you at nine?"_s, u"Hello"_s, u"明天见"_s, u"내일 봐요"_s, u"Thanks for your help, talk later"_s})
+            QVERIFY2(isForeign(u"vi"_s, text), qPrintable(text));
+        // Also what is written without marks, or hardly is a text.
+        for (const QString &text : {u"Mai gặp nhé"_s, u"mai gap nhe"_s, u"ok ban"_s, u"toi dang o nha, chieu nay di choi khong"_s, u"dc r"_s, u"👍 123"_s,
+                                    u"https://example.com/some/english/words"_s, u"nghieng thuyen khuya"_s, QString()})
+            QVERIFY2(!isForeign(u"vi"_s, text), qPrintable(text));
+        QVERIFY(isForeign(u"en"_s, u"Mai gặp nhé"_s));
+        QVERIFY(!isForeign(u"en"_s, u"See you at nine?"_s));
     }
 
     void facesAreCutFromTheSheet()

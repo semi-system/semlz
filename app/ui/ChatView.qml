@@ -439,7 +439,7 @@ Rectangle {
                 Text {
                     id: name
                     objectName: "title"
-                    anchors { left: parent.left; leftMargin: 72; right: sealing.visible ? sealing.left : ringWithPicture.visible ? ringWithPicture.left : details.left; rightMargin: 12; verticalCenter: parent.verticalCenter; verticalCenterOffset: view.messages.typing || lifetime.visible || here.visible ? -9 : 0 }
+                    anchors { left: parent.left; leftMargin: 72; right: translateAll.visible ? translateAll.left : sealing.visible ? sealing.left : ringWithPicture.visible ? ringWithPicture.left : details.left; rightMargin: 12; verticalCenter: parent.verticalCenter; verticalCenterOffset: view.messages.typing || lifetime.visible || here.visible ? -9 : 0 }
                     text: view.title
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
@@ -509,6 +509,45 @@ Rectangle {
                     ink: view.messages.encrypted ? Theme.accent : Theme.dim
                     text: Words.of(view.messages.encrypted ? "encryption.on" : "encryption.start")
                     onClicked: view.messages.encrypted ? safetyDialog.active = true : encryptQuestion.active = true
+                }
+                IconButton {
+                    id: translateAll
+                    objectName: "translateAll"
+                    readonly property int batch: view.messages.batch
+                    visible: batch !== MessageModel.NothingForeign
+                    anchors { right: sealing.visible ? sealing.left : ringWithPicture.visible ? ringWithPicture.left : details.left; rightMargin: 4; verticalCenter: parent.verticalCenter }
+                    drawing: "globe"
+                    ink: batch === MessageModel.Offered ? Theme.dim : Theme.accent
+                    text: Words.of(batch === MessageModel.Running ? "chat.translateAll.stop" : batch === MessageModel.Translated ? "chat.translateAll.hide" : "chat.translateAll")
+                    onClicked: {
+                        if (batch === MessageModel.Running)
+                            view.messages.stopTranslating();
+                        else if (batch === MessageModel.Translated)
+                            view.messages.hideTranslations();
+                        else
+                            view.messages.translateAll(list.onScreen());
+                    }
+
+                    SequentialAnimation on opacity {
+                        running: translateAll.batch === MessageModel.Running
+                        loops: Animation.Infinite
+                        onStopped: translateAll.opacity = 1
+                        NumberAnimation { to: 0.4; duration: 600 }
+                        NumberAnimation { to: 1; duration: 600 }
+                    }
+                    // Whoever reads on wants what is there now before what was there.
+                    Timer {
+                        id: movedOn
+                        interval: 200
+                        onTriggered: if (translateAll.batch === MessageModel.Running) view.messages.translateAll(list.onScreen())
+                    }
+                    Connections {
+                        target: list
+                        enabled: translateAll.batch === MessageModel.Running
+                        function onContentYChanged() {
+                            movedOn.restart();
+                        }
+                    }
                 }
                 IconButton {
                     id: details

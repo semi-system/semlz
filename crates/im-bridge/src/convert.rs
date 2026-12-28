@@ -227,6 +227,14 @@ pub(crate) fn login_item(state: Option<LoginState>) -> ffi::LoginItem {
             item.expires_at_ms = expires_at_ms;
             ffi::LoginStep::Letters
         }
+        Some(LoginState::Code { refused }) => {
+            item.code = refused;
+            ffi::LoginStep::Code
+        }
+        Some(LoginState::NewPassword { refused }) => {
+            item.code = refused;
+            ffi::LoginStep::NewPassword
+        }
         Some(LoginState::Authorized) => ffi::LoginStep::Authorized,
         Some(LoginState::Expired) => ffi::LoginStep::Expired,
         Some(LoginState::Limited { retry_after_s }) => {

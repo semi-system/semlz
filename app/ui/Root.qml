@@ -55,6 +55,7 @@ Item {
                        : action === MessageModel.Forwarding ? Words.of("message.failed.forward")
                        : action === MessageModel.SendingContact ? Words.of("message.failed.contact")
                        : action === MessageModel.Translating ? Words.of("message.failed.translate")
+                       : action === MessageModel.TranslatingAll ? Words.of("message.failed.translateAll")
                        : action === MessageModel.Encrypting ? Words.of("encryption.failed")
                        : action === MessageModel.Finding ? Words.of("message.failed.find")
                        : Words.of("message.failed.react"));

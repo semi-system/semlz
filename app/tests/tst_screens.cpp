@@ -17,6 +17,7 @@
 
 #include <QBuffer>
 #include <QClipboard>
+#include <QCryptographicHash>
 #include <QPainter>
 #include <QPdfWriter>
 #include <QDir>
@@ -325,6 +326,46 @@ private slots:
         QVERIFY(world.click(u"otherLetters"_s));
         QTRY_VERIFY(!world.find(u"passwordProblem"_s));
         world.type(u"AB12"_s);
+        world.press(Qt::Key_Return);
+        QTRY_VERIFY_WITH_TIMEOUT(world.find(u"conversations"_s), 10'000);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void aForgottenPasswordIsReplaced()
+    {
+        World world;
+        QVERIFY(world.click(u"mode-password"_s));
+        QTRY_VERIFY(world.find(u"phone"_s) && world.find(u"phone"_s)->hasActiveFocus());
+        QVERIFY(world.click(u"forgot"_s));
+        QVERIFY(!world.find(u"password"_s));
+        QVERIFY(!world.find(u"submit"_s)->isEnabled());
+        world.type(u"0900000009"_s);
+        world.press(Qt::Key_Return);
+        QTRY_COMPARE(world.text(u"passwordProblem"_s), words(u"login.problem.noNumber"_s));
+
+        QVERIFY(world.click(u"phone"_s));
+        world.press(Qt::Key_A, Qt::ControlModifier);
+        world.type(u"0900000001"_s);
+        world.press(Qt::Key_Return);
+        QTRY_VERIFY(world.find(u"resetCode"_s) && world.find(u"resetCode"_s)->hasActiveFocus());
+        QVERIFY(world.text(u"howToGetCode"_s).contains(u"ZALOPC"_s));
+        QTest::qWait(100);
+        world.picture(u"login-reset-code"_s);
+        world.type(u"111111"_s);
+        world.press(Qt::Key_Return);
+        QTRY_VERIFY(world.find(u"passwordProblem"_s));
+        QVERIFY(world.text(u"passwordProblem"_s).contains(u"18019"_s));
+        world.press(Qt::Key_A, Qt::ControlModifier);
+        world.type(u"246810"_s);
+        world.press(Qt::Key_Return);
+
+        QTRY_VERIFY(world.find(u"password"_s) && world.find(u"password"_s)->hasActiveFocus());
+        world.insert(u"chỉ có chữ"_s);
+        QVERIFY(!world.find(u"submit"_s)->isEnabled());
+        world.insert(u" 9!"_s);
+        QVERIFY(world.find(u"submit"_s)->isEnabled());
+        QTest::qWait(100);
+        world.picture(u"login-reset-new"_s);
         world.press(Qt::Key_Return);
         QTRY_VERIFY_WITH_TIMEOUT(world.find(u"conversations"_s), 10'000);
         QCOMPARE(world.warnings, QStringList());
@@ -1502,6 +1543,38 @@ private slots:
         QTRY_VERIFY(!world.find(u"hint 0"_s));
     }
 
+    void theFacesAreFetchedAgainWhenTheFirstTimeFailed()
+    {
+        World world;
+        QVERIFY(world.open());
+        QImage image(51 * 64, 41 * 64, QImage::Format_RGB32);
+        image.fill(Qt::yellow);
+        const QString file = world.ownFolder.filePath(u"sheet.png"_s);
+        QVERIFY(image.save(file));
+        QFile saved(file);
+        QVERIFY(saved.open(QFile::ReadOnly));
+        const QString sum = QString::fromLatin1(QCryptographicHash::hash(saved.readAll(), QCryptographicHash::Sha256).toHex());
+        // Only to learn where the server is.
+        world.core->tellFakeServer(u"send film"_s, QStringLiteral(TEST_DATA "/moving.gif"));
+        QTRY_COMPARE(world.messages.rowCount(), 2);
+        const QUrl address = QUrl(world.messages.index(0).data(MessageModel::UrlRole).toString()).resolved(QUrl(u"later.png"_s));
+
+        QSignalSpy answers(world.core.get(), &CoreClient::commandDone);
+        FaceSheet sheet(address.toString(), sum);
+        sheet.follow(world.core.get(), &world.accounts);
+        const auto hasFailed = [](const QList<QVariant> &answer) { return answer[1].toInt() != 0; };
+        QTRY_VERIFY(std::ranges::any_of(answers, hasFailed));
+        QVERIFY(!sheet.ready());
+        world.core->tellFakeServer(u"offer file"_s, u"later.png:"_s + file);
+        world.core->tellFakeServer(u"expire"_s);
+        QVERIFY(world.click(u"loginAgain"_s));
+        QTRY_VERIFY(world.find(u"code"_s));
+        world.core->tellFakeServer(u"renew"_s);
+        world.core->tellFakeServer(u"scan"_s);
+        QTRY_COMPARE_WITH_TIMEOUT(world.accounts.status(), AccountController::Online, 10'000);
+        QTRY_VERIFY(sheet.ready());
+    }
+
     void theFacesOfTheServiceAreOffered()
     {
         World world;
@@ -1515,7 +1588,10 @@ private slots:
         QBuffer buffer(&png);
         QVERIFY(buffer.open(QBuffer::WriteOnly) && image.save(&buffer, "PNG"));
         QVERIFY(FaceSheet::instance().take(png));
-        const auto away = qScopeGuard([] { FaceSheet::instance().forget(); });
+        const auto away = qScopeGuard([] {
+            FaceSheet::instance().forget();
+            Preferences::instance().setProperty("recentFaces", QStringList());
+        });
         QTRY_VERIFY(world.find(u"emoji :d"_s));
         QTest::qWait(300);
         world.picture(u"faces"_s);
@@ -1527,6 +1603,16 @@ private slots:
         QTRY_COMPARE(world.find(u"input"_s)->property("text").toString(), u"vui :d :b "_s);
         world.press(Qt::Key_Escape);
         QTRY_VERIFY(!world.find(u"emoji :d"_s));
+        // The latest comes first, and the panel can go straight to a group.
+        QCOMPARE(Preferences::instance().property("recentFaces").toStringList(), QStringList({u":b"_s, u":d"_s}));
+        QVERIFY(world.click(u"chooseEmoji"_s));
+        QTRY_VERIFY(world.find(u"recent :b"_s));
+        QTest::qWait(300);
+        world.picture(u"faces-lately"_s);
+        QVERIFY(world.click(u"jump emoji.food"_s));
+        QTRY_VERIFY(world.find(u"emoji 🍎"_s));
+        world.press(Qt::Key_Escape);
+        QTRY_VERIFY(!world.find(u"emoji 🍎"_s));
         world.press(Qt::Key_Return);
         QTRY_COMPARE(world.newestState(), int(MessageRow::Sent));
         QTRY_COMPARE(world.messages.index(0).data(MessageModel::StyledRole).toString().count(u"<img"_s), 2);
@@ -3652,6 +3738,60 @@ private slots:
         QTRY_COMPARE(world.find(u"pdfPages"_s)->property("count").toInt(), 3);
         world.press(Qt::Key_Escape);
         QTRY_VERIFY(!world.find(u"pdfPages"_s));
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void manyMessagesAreTranslatedAtOnce()
+    {
+        World world;
+        QVERIFY(world.open());
+        QVERIFY2(!world.find(u"translateAll"_s), "there is nothing foreign yet");
+        constexpr int Count = 40;
+        for (int n = 1; n <= Count; ++n)
+            world.core->tellFakeServer(u"write"_s, u"Where should everybody meet, number %1?"_s.arg(n));
+        QTRY_COMPARE(world.messages.rowCount(), Count + 1);
+        world.messages.send(u"Nobody translates what we write"_s);
+        QTRY_COMPARE(world.newestState(), int(MessageRow::Sent));
+        QTRY_VERIFY(world.find(u"translateAll"_s));
+        QTest::qWait(300);
+
+        // In the middle, so that there is something newer than what can be seen.
+        QMetaObject::invokeMethod(world.find(u"messageList"_s), "positionViewAtIndex", Q_ARG(int, 20), Q_ARG(int, 1));
+        QTest::qWait(300);
+        QVariant seen;
+        QMetaObject::invokeMethod(world.find(u"messageList"_s), "onScreen", Q_RETURN_ARG(QVariant, seen));
+        const QVariantList visible = seen.toList();
+        QVERIFY(visible.size() > 3 && visible.size() < 30);
+        QVariantList order;
+        connect(&world.messages, &QAbstractItemModel::dataChanged, this, [&](const QModelIndex &row, const QModelIndex &, const QList<int> &roles) {
+            if (roles == QList<int>{MessageModel::TranslatedRole})
+                order.append(row.data(MessageModel::LocalIdRole));
+        });
+        QVERIFY(world.click(u"translateAll"_s));
+        QTRY_COMPARE(world.messages.batch(), MessageModel::Translated);
+        QCOMPARE(order.size(), Count);
+        // Three are asked for together, so their answers may change places.
+        for (qsizetype n = 0; n < visible.size(); ++n)
+            QVERIFY(std::abs(order.indexOf(visible[n]) - n) < 3);
+        QCOMPARE(world.messages.index(0).data(MessageModel::TranslatedRole).toString(), QString());
+        QVERIFY(!world.messages.index(1).data(MessageModel::TranslatedRole).toString().isEmpty());
+        world.picture(u"translated-all"_s);
+
+        QVERIFY(world.click(u"translateAll"_s));
+        QTRY_COMPARE(world.messages.batch(), MessageModel::Offered);
+        QCOMPARE(world.messages.index(1).data(MessageModel::TranslatedRole).toString(), QString());
+
+        // When the service has had enough, nothing more is asked for, and that is said once.
+        for (int n = 1; n <= 5; ++n)
+            world.core->tellFakeServer(u"write"_s, u"Overload everything, number %1"_s.arg(n));
+        QTRY_COMPARE(world.messages.rowCount(), Count + 7);
+        QSignalSpy failures(&world.messages, &MessageModel::actionFailed);
+        order.clear();
+        world.messages.translateAll({});
+        QTRY_COMPARE(world.messages.batch(), MessageModel::Offered);
+        QCOMPARE(failures.count(), 1);
+        QCOMPARE(failures[0][0].toInt(), int(MessageModel::TranslatingAll));
+        QVERIFY(order.isEmpty());
         QCOMPARE(world.warnings, QStringList());
     }
 

@@ -50,9 +50,10 @@ impl From<ServiceError> for ErrorCode {
             ServiceError::Refused {
                 code: 600 | -102, ..
             } => Self::SessionExpired,
-            ServiceError::Refused { code: 18012, .. } | ServiceError::Http(429) => {
-                Self::RateLimited
+            ServiceError::Refused {
+                code: 18012 | -69, ..
             }
+            | ServiceError::Http(429) => Self::RateLimited,
             ServiceError::Http(404) => Self::NotFound,
             _ => Self::Rejected,
         }

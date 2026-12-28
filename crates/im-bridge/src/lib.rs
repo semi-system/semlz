@@ -575,6 +575,10 @@ mod ffi {
         Failed,
         /// The letters in the picture are to be read, and given to `answer_login`.
         Letters,
+        /// A code that the service has sent in a message is to be given to `answer_login`, or a new password. `code` is why
+        /// the last one was refused, or 0.
+        Code,
+        NewPassword,
     }
 
     /// Fields that do not apply to `step` are empty. `code` is the server's reason for
@@ -722,6 +726,8 @@ mod ffi {
         /// `renew` is an account to sign in again, or empty.
         fn start_login(self: &Core, renew: &str) -> u64;
         fn start_password_login(self: &Core, phone: &str, password: &str, renew: &str) -> u64;
+        /// For a forgotten password. See `LoginStep::Code`.
+        fn start_password_reset(self: &Core, phone: &str, renew: &str) -> u64;
         fn login(self: &Core, id: u64) -> LoginItem;
         /// Without letters, there is another picture.
         fn answer_login(self: &Core, id: u64, letters: &str);
@@ -1251,6 +1257,14 @@ impl Core {
             let who = PhoneLogin::new(phone, password.to_owned());
             let renew = renew.parse().ok();
             self.engine.start_password_login(who, renew.as_ref())
+        })
+        .unwrap_or_default()
+    }
+
+    fn start_password_reset(&self, phone: &str, renew: &str) -> LoginId {
+        guard(|| {
+            let renew = renew.parse().ok();
+            self.engine.start_password_reset(phone, renew.as_ref())
         })
         .unwrap_or_default()
     }
