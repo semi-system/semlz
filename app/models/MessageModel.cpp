@@ -465,8 +465,11 @@ void MessageModel::showTranslation(qint64 localId, const QString &text)
 // Whether the letters are those of the interface's language, so that nobody needs a translation.
 static bool readsLikeOurs(const QString &text)
 {
+    // The letters with two marks, and the four with a breve, a bar or a horn.
     const bool vietnamese = std::ranges::any_of(text, [](QChar c) {
-        return (c.unicode() >= 0x1EA0 && c.unicode() <= 0x1EF9) || u"ăĂđĐơƠưƯ"_s.contains(c);
+        const char16_t letter = c.unicode();
+        return (letter >= 0x1EA0 && letter <= 0x1EF9) || letter == 0x0102 || letter == 0x0103 || letter == 0x0110 || letter == 0x0111
+            || letter == 0x01A0 || letter == 0x01A1 || letter == 0x01AF || letter == 0x01B0;
     });
     if (Language::instance().code().startsWith(u"vi"))
         return vietnamese;
