@@ -1844,8 +1844,11 @@ async fn service(
             .or_else(|| gather(user, &uid, &path, &body))
             .or_else(|| state.put_up(&uid, &path, &body))
             .or_else(|| {
-                (path == "/api/e2ee/pc/message/sms")
-                    .then(|| json!({"error_code": 0, "data": state.pass_on(&uid, &body)}))
+                matches!(
+                    &*path,
+                    "/api/e2ee/pc/message/sms" | "/api/e2ee/pc/message/quote"
+                )
+                .then(|| json!({"error_code": 0, "data": state.pass_on(&uid, &body)}))
             });
         state.files.extend(packed);
         let user = &state.users[&uid];

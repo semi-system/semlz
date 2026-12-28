@@ -33,6 +33,24 @@ const COMPUTER: u64 = 3;
 const CRYPTO_VERSION: u32 = 1;
 const FORMAT_VERSION: u32 = 1;
 
+/// The names that mean the same people for everyone, in the order of `ids`. Empty for those without one.
+pub(crate) async fn global_ids(
+    http: &HttpClient,
+    session: &AuthorizedSession,
+    ids: &[String],
+) -> Result<Vec<String>, ErrorCode> {
+    let asked = json!({"noiseUids": json!(ids).to_string()});
+    let path = "/api/gid/encrypt";
+    let answer = http
+        .call(session, Service::Profile, Method::Get, path, Some(&asked))
+        .await?;
+    let found = |one: &String| id(&answer["data"][one]).or_else(|| id(&answer[one]));
+    Ok(ids
+        .iter()
+        .map(|one| found(one).unwrap_or_default())
+        .collect())
+}
+
 /// A backup that is being made.
 pub struct ForPhone<'a> {
     http: &'a HttpClient,
@@ -143,19 +161,8 @@ impl<'a> ForPhone<'a> {
         unknown.sort_unstable();
         unknown.dedup();
         for some in unknown.chunks(IDS) {
-            let asked = json!({"noiseUids": json!(some).to_string()});
-            let answer = self.http.call(
-                self.session,
-                Service::Profile,
-                Method::Get,
-                "/api/gid/encrypt",
-                Some(&asked),
-            );
-            let answer = answer.await?;
-            let found = |one: &String| id(&answer["data"][one]).or_else(|| id(&answer[one]));
-            for one in some {
-                self.ids.insert(one.clone(), found(one).unwrap_or_default());
-            }
+            let found = global_ids(self.http, self.session, some).await?;
+            self.ids.extend(some.iter().cloned().zip(found));
         }
         Ok(())
     }

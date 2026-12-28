@@ -5,13 +5,15 @@
 
 use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
 use im_crypto::signal::{Bundle, Identity, Kind, PreKey, Sealed};
-use im_model::{Content, ErrorCode};
+use im_model::{Content, ErrorCode, MessageKind, MessageRow, Quote};
 use im_transport::{AuthorizedSession, HttpClient, Method, Service};
 use serde_json::{Value, json};
 
 use crate::SendOutcome;
-use crate::content::parse_stored;
+use crate::content::{kind_number, parse_stored, unfold};
 use crate::parse::{id, number};
+use crate::phone_backup::global_ids;
+use crate::send::{looks, small_picture};
 
 /// How the service numbers the devices of a person.
 pub const PHONE: u32 = 0;
@@ -34,7 +36,8 @@ pub struct ForDevice {
     pub device: u32,
     /// Of that device, when the session began.
     pub registration: u32,
-    pub text: String,
+    /// Each sealed by itself, in the order of the [`words`]. An empty one stays empty.
+    pub texts: Vec<String>,
 }
 
 /// A session that somebody else has begun, or the answer to ours.
@@ -54,7 +57,10 @@ pub struct SealedEntry {
     /// `None` for ourselves.
     pub from: Option<String>,
     pub device: u32,
-    pub text: String,
+    /// Each of them sealed by itself.
+    pub texts: Vec<String>,
+    /// Where in the entry they stand.
+    places: Vec<&'static str>,
     entry: Value,
 }
 
@@ -181,33 +187,84 @@ pub fn unwrap(text: &str) -> Option<Sealed> {
 
 /// Reads the original of a message that is sealed. `None` if it is of a kind that we cannot open.
 pub fn read_sealed(raw: &str) -> Option<SealedEntry> {
-    let entry: Value = serde_json::from_str(raw).ok()?;
-    let is_text = entry["msgType"] == "webchat";
-    let text = entry["content"].as_str().filter(|_| is_text)?.to_owned();
+    let mut entry: Value = serde_json::from_str(raw).ok()?;
+    if entry["msgType"] != "webchat" {
+        return None;
+    }
+    entry["quote"] = unfold(&entry["quote"]);
+    // The text comes first. It is inside if parts of it look different.
+    let places = [
+        "/content",
+        "/content/title",
+        "/content/params",
+        "/quote/msg",
+        "/quote/fromD",
+        "/quote/attach",
+    ];
+    let sealed = |place: &&'static str| {
+        let text = entry.pointer(place)?.as_str()?;
+        (!text.is_empty()).then(|| (*place, text.to_owned()))
+    };
+    let (places, texts): (Vec<_>, Vec<_>) = places.iter().filter_map(sealed).unzip();
+    if !places.first()?.starts_with("/content") {
+        return None;
+    }
     let from = id(&entry["uidFrom"]);
     let device = number(&entry["paramsExt"]["platformType"]);
     Some(SealedEntry {
         from,
         device: device.map_or(Some(PHONE), |device| u32::try_from(device).ok())?,
-        text,
+        texts,
+        places,
         entry,
     })
 }
 
 impl SealedEntry {
-    /// The message as if it had come in the open.
-    pub fn with(mut self, plain: &str) -> Option<Content> {
-        self.entry["content"] = json!(plain);
+    /// The message as if it had come in the open. What could not be opened is `None` in `plain`; only the text is
+    /// needed.
+    pub fn with(mut self, plain: &[Option<String>]) -> Option<Content> {
+        plain.first()?.as_ref()?;
+        for (place, plain) in self.places.iter().zip(plain) {
+            *self.entry.pointer_mut(place)? = json!(plain);
+        }
+        if self.entry["quote"]["msg"].is_null() {
+            self.entry["quote"] = Value::Null;
+        }
         self.entry["isE2EE"] = json!(0);
         // What else was sealed is not opened yet.
-        for beside in ["quote", "mentions", "reference"] {
+        for beside in ["mentions", "reference"] {
             self.entry[beside] = Value::Null;
         }
         parse_stored(&self.entry.to_string())
     }
 }
 
-/// Sends a text that was sealed for each device.
+/// What has to be sealed of a text: its letters, how they look, and of the message it answers the letters, the
+/// name and the global id of who wrote it, and its small picture. Nothing is left out, so that each has its place.
+pub async fn words(
+    http: &HttpClient,
+    session: &AuthorizedSession,
+    content: &Content,
+    quoted: Option<&MessageRow>,
+) -> Result<Vec<String>, ErrorCode> {
+    let mut words = vec![content.body.clone(), looks(content).unwrap_or_default()];
+    if let Some(quote) = &content.quote {
+        let who = std::slice::from_ref(&quote.sender_id);
+        let who = global_ids(http, session, who).await?.remove(0);
+        let picture = small_picture(quote, quoted).filter(|_| quote.kind != MessageKind::Text);
+        words.extend([
+            quote.text.clone(),
+            quote.sender_name.clone(),
+            who,
+            picture.unwrap_or_default(),
+        ]);
+    }
+    Ok(words)
+}
+
+/// Sends a text whose [`words`] were sealed for each device.
+#[allow(clippy::too_many_arguments)] // Bundling them would only move the list elsewhere.
 pub async fn send_sealed(
     http: &HttpClient,
     session: &AuthorizedSession,
@@ -215,6 +272,8 @@ pub async fn send_sealed(
     client_id: u64,
     registration: u32,
     texts: &[ForDevice],
+    quote: Option<&Quote>,
+    quoted: Option<&MessageRow>,
 ) -> SendOutcome {
     if texts.is_empty() {
         return SendOutcome::Rejected(ErrorCode::Rejected);
@@ -223,26 +282,46 @@ pub async fn send_sealed(
         let about = json!({
             "version": TEXT_VERSION, "sender_iid": registration, "iid": one.registration,
         });
-        json!({
-            "toId": one.person, "platform": one.device, "message": one.text, "clientId": client_id,
+        let word = |place: usize| one.texts.get(place).filter(|word| !word.is_empty());
+        let mut item = json!({
+            "toId": one.person, "platform": one.device, "message": word(0), "clientId": client_id,
             "imei": session.identity.device_id, "e2eeExt": about.to_string(),
-        })
+        });
+        let mut put = |name: &str, place| {
+            if let Some(word) = word(place) {
+                item[name] = json!(word);
+            }
+        };
+        put("textProperties", 1);
+        put("qmsg", 2);
+        put("qmsgOwnerDName", 3);
+        put("qmsgOwner", 4);
+        put("qmsgAttach", 5);
+        if let Some(quote) = quote {
+            let known = Some(quote.server_id.as_str()).filter(|id| !id.is_empty());
+            item["qmsgId"] = json!(known.unwrap_or("1"));
+            item["qmsgCliId"] = json!(quote.client_id);
+            item["qmsgType"] = json!(kind_number(quote.kind));
+            item["qmsgTs"] = json!(quoted.map_or(0, |row| row.ts_ms));
+        }
+        item
     });
     let body = json!({
         "listParams": Value::from_iter(list).to_string(), "destType": 3, "threadId": person, "clientId": client_id,
     });
-    let path = "/api/e2ee/pc/message/sms";
+    let path = match quote {
+        None => "/api/e2ee/pc/message/sms",
+        Some(_) => "/api/e2ee/pc/message/quote",
+    };
     let sent = http.call(session, Service::Sealed, Method::Post, path, Some(&body));
     SendOutcome::of(sent.await)
 }
 
 #[cfg(test)]
 mod tests {
+    use super::*;
     use im_crypto::KeyPair;
     use im_crypto::signal::{PreKeys, Session, sign_pre_key};
-    use im_model::MessageKind;
-
-    use super::*;
 
     struct Ours(PreKey, PreKey);
 
@@ -320,10 +399,29 @@ mod tests {
         });
         let sealed = read_sealed(&raw.to_string()).unwrap();
         assert_eq!((sealed.from.as_deref(), sealed.device), (Some("2"), PHONE));
-        assert_eq!(sealed.text, "AzM=");
-        let content = sealed.with("chào").unwrap();
+        assert_eq!(sealed.texts, ["AzM=", "sealed"]);
+        let words = |words: &[&str]| {
+            words
+                .iter()
+                .map(|word| Some((*word).to_owned()))
+                .collect::<Vec<_>>()
+        };
+        let content = sealed.clone().with(&words(&["chào", "hỏi"])).unwrap();
         assert_eq!((content.kind, &*content.body), (MessageKind::Text, "chào"));
-        assert!(content.quote.is_none());
+        assert_eq!(content.quote.unwrap().text, "hỏi");
+        // The text counts, whatever becomes of the rest.
+        let content = sealed.clone().with(&[Some("chào".into()), None]).unwrap();
+        assert!(content.quote.is_none() && content.body == "chào");
+        assert!(sealed.with(&[None, Some("hỏi".into())]).is_none());
+
+        let looks = json!({"styles": [{"start": 0, "len": 4, "st": "b"}], "ver": 0}).to_string();
+        let raw = json!({
+            "msgType": "webchat", "uidFrom": "2", "idTo": "1", "isE2EE": 1, "paramsExt": {"platformType": 2},
+            "content": {"action": "rtf", "title": "AzM=", "params": "sealed"},
+        });
+        let sealed = read_sealed(&raw.to_string()).unwrap();
+        let content = sealed.with(&words(&["chào", &looks])).unwrap();
+        assert_eq!((&*content.body, content.styles.len()), ("chào", 1));
         let photo = json!({"msgType": "chat.photo", "content": {"href": "x"}});
         assert_eq!(read_sealed(&photo.to_string()), None);
     }

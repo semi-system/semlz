@@ -98,6 +98,7 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 
 | Sample | What for | Seen for real | Code |
 |---|---|---|---|
+| [POST /api/e2ee/pc/message/quote](http/chat_e2e/e2ee.pc.message.quote.json) | Sends an answer in an encrypted conversation, sealed once for each device | no | [encrypted.rs](../crates/im-chat/src/encrypted.rs) |
 | [POST /api/e2ee/pc/message/sms](http/chat_e2e/e2ee.pc.message.sms.json) | Sends a text of an encrypted conversation, sealed once for each device | no | [encrypted.rs](../crates/im-chat/src/encrypted.rs) |
 
 ### HTTP, service `conversation`

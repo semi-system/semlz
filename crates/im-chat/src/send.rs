@@ -109,12 +109,8 @@ fn request(
             if !direct && !content.mentions.is_empty() {
                 body["mentionInfo"] = json!(mentions(content));
             }
-            if !content.styles.is_empty() {
-                let list = content.styles.iter().map(
-                    |style| json!({"start": style.start, "len": style.length, "st": style.look}),
-                );
-                let properties = json!({"styles": Value::from_iter(list), "ver": 0});
-                body["textProperties"] = json!(properties.to_string());
+            if let Some(looks) = looks(content) {
+                body["textProperties"] = json!(looks);
             }
             match quote {
                 None if content.mentions.is_empty() || direct => {
@@ -221,6 +217,16 @@ fn request(
         (None, false) => Service::Group,
     };
     Some((service, paths[usize::from(!direct)], body))
+}
+
+/// How parts of the text look, as text.
+pub(crate) fn looks(content: &Content) -> Option<String> {
+    let list = content
+        .styles
+        .iter()
+        .map(|style| json!({"start": style.start, "len": style.length, "st": style.look}));
+    let properties = json!({"styles": Value::from_iter(list), "ver": 0});
+    (!content.styles.is_empty()).then(|| properties.to_string())
 }
 
 fn mentions(content: &Content) -> String {
@@ -339,10 +345,14 @@ fn name_original(body: &mut Value, quote: &Quote, original: Option<&MessageRow>)
     body["qmsgType"] = json!(kind_number(quote.kind));
     body["qmsgTs"] = json!(original.map_or(0, |row| row.ts_ms));
     body["qmsg"] = json!(quote.text);
-    // Lets the others show a small picture of what is answered.
-    let Some(attachment) = original.and_then(|row| row.attachment.as_ref()) else {
-        return;
-    };
+    if let Some(attach) = small_picture(quote, original) {
+        body["qmsgAttach"] = json!(attach);
+    }
+}
+
+/// Lets the others show a small picture of what is answered.
+pub(crate) fn small_picture(quote: &Quote, original: Option<&MessageRow>) -> Option<String> {
+    let attachment = original?.attachment.as_ref()?;
     let attach = match attachment.sticker {
         Some(sticker) => {
             json!({"id": sticker.id, "catId": sticker.category, "type": sticker.style})
@@ -355,7 +365,7 @@ fn name_original(body: &mut Value, quote: &Quote, original: Option<&MessageRow>)
             })
         }
     };
-    body["qmsgAttach"] = json!(attach.to_string());
+    Some(attach.to_string())
 }
 
 /// Ids are sent as numbers where the server compares them as such.

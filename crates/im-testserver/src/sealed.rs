@@ -82,17 +82,26 @@ impl Inner {
         user.tell(cmd, &json!({"reqId": request["reqId"], "data": answer}));
     }
 
-    /// `/api/e2ee/pc/message/sms`: a text for each device.
+    /// `/api/e2ee/pc/message/sms` and `quote`: a text for each device.
     pub(crate) fn pass_on(&mut self, uid: &str, body: &Value) -> Value {
         let list: Value = serde_json::from_str(body["listParams"].as_str().unwrap()).unwrap();
         let mut last = String::new();
         for one in list.as_array().unwrap() {
             let whom = one["toId"].as_str().unwrap();
             if one["platform"] == 2 && self.users.contains_key(whom) {
-                let entry = json!({
+                let mut entry = json!({
                     "msgType": "webchat", "content": one["message"], "isE2EE": 1,
                     "paramsExt": {"platformType": 2}, "e2eeExt": one["e2eeExt"],
                 });
+                if !one["textProperties"].is_null() {
+                    entry["content"] = json!({"action": "rtf", "title": one["message"], "params": one["textProperties"]});
+                }
+                if !one["qmsgId"].is_null() {
+                    entry["quote"] = json!({
+                        "globalMsgId": one["qmsgId"], "cliMsgId": one["qmsgCliId"], "cliMsgType": one["qmsgType"], "ts": one["qmsgTs"],
+                        "msg": one["qmsg"], "fromD": one["qmsgOwnerDName"], "gOwnerId": one["qmsgOwner"], "attach": one["qmsgAttach"],
+                    });
+                }
                 last = self.deliver(whom, uid, whom, entry);
             }
         }

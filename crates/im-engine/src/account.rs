@@ -1338,7 +1338,7 @@ impl Account {
         };
         let outcome = match self.secrets_with(to) {
             Some(secrets) => {
-                self.send_sealed(&secrets, session, to, *client_id, content)
+                self.send_sealed(&secrets, session, to, *client_id, content, quoted.as_ref())
                     .await
             }
             None => send(&self.http, session, &message).await,
@@ -1383,14 +1383,18 @@ impl Account {
         to: &ConversationId,
         client_id: u64,
         content: &Content,
+        quoted: Option<&MessageRow>,
     ) -> SendOutcome {
-        let is_text = content.kind == MessageKind::Text
-            && content.quote.is_none()
-            && content.attachment.is_none();
+        let is_text = content.kind == MessageKind::Text && content.attachment.is_none();
         if !is_text {
             return SendOutcome::Rejected(ErrorCode::Unavailable);
         }
-        let texts = match secrets.seal(&to.remote_id, &content.body).await {
+        let words = im_chat::encrypted::words(&self.http, session, content, quoted).await;
+        let words = match words {
+            Ok(words) => words,
+            Err(error) => return SendOutcome::Rejected(error),
+        };
+        let texts = match secrets.seal(&to.remote_id, &words).await {
             Ok(texts) => texts,
             Err(error) => return SendOutcome::Rejected(error),
         };
@@ -1403,6 +1407,8 @@ impl Account {
             client_id,
             registration,
             &texts,
+            content.quote.as_ref(),
+            quoted,
         )
         .await
     }

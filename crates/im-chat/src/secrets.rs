@@ -261,7 +261,7 @@ impl Secrets {
 
     /// Seals words for every device that is to read them. They may be sent after this, and have to be sealed again for a
     /// second try.
-    pub async fn seal(&self, person: &str, text: &str) -> Result<Vec<ForDevice>, ErrorCode> {
+    pub async fn seal(&self, person: &str, words: &[String]) -> Result<Vec<ForDevice>, ErrorCode> {
         let _step = self.stepping().await;
         let ourselves = self.ourselves().await?.ok_or(ErrorCode::Unavailable)?;
         let (mut sealed, mut steps) = (Vec::new(), Vec::new());
@@ -276,12 +276,18 @@ impl Secrets {
                 let Some(mut session) = self.session(whom, device).await? else {
                     continue;
                 };
-                let one = session.seal(&ourselves.us, text.as_bytes());
+                let mut texts = Vec::new();
+                for word in words {
+                    texts.push(match word.as_bytes() {
+                        [] => String::new(),
+                        word => wrap(&session.seal(&ourselves.us, word).map_err(internal)?),
+                    });
+                }
                 sealed.push(ForDevice {
                     person: whom.to_owned(),
                     device,
                     registration: session.registration(),
-                    text: wrap(&one.map_err(internal)?),
+                    texts,
                 });
                 steps.push(SecretStep {
                     person: whom.to_owned(),
@@ -390,9 +396,10 @@ impl Secrets {
                 continue;
             };
             let from = sealed.from.clone().unwrap_or_else(|| self.0.own.clone());
-            let Ok(plain) = self.open(&from, sealed.device, &sealed.text).await else {
-                continue;
-            };
+            let mut plain = Vec::new();
+            for text in &sealed.texts {
+                plain.push(self.open(&from, sealed.device, text).await.ok());
+            }
             if let Some(content) = sealed.with(&plain) {
                 message.kind = content.kind;
                 message.body = content.body;
