@@ -70,7 +70,9 @@ keep. Recalling does not count as unread.
 
 **Recalling our own:** `POST {chat}/api/message/undo` with `toid, msgId, clientId, cliMsgIdUndo`; for groups `{group}/api/group/undomsg` with
 `grid, visibility: 0, imei` as well. `cliMsgIdUndo` is the `cliMsgId` of the original. **[live for one person, 2026-12-27]** For how long that is
-allowed: **[unclear]**; if the server refuses, we report it.
+allowed: the official client hides the action once a message is older than `settings.chat.time_undomsg` seconds (default 300, i.e. 5 minutes);
+whether the server itself refuses an older one is **[unclear]**. We offer it without a time limit and report it if the server refuses, so a longer
+window the server may allow is not lost.
 
 ## Deleting on our side
 
