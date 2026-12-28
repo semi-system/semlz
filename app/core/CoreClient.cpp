@@ -251,6 +251,11 @@ bool CoreClient::keysInFile() const
     return (*d->core)->keys_in_file();
 }
 
+void CoreClient::noteTrouble(const QString &what)
+{
+    ffi::note_trouble(Utf8(what));
+}
+
 quint64 CoreClient::startLogin(const QString &renew)
 {
     return (*d->core)->start_login(Utf8(renew));
@@ -750,7 +755,8 @@ static Person personFrom(const ffi::PersonItem &item)
     Person person{.id = toQt(item.id), .name = toQt(item.name), .ownName = toQt(item.own_name), .avatar = toQt(item.avatar),
                   .largeAvatar = toQt(item.large_avatar), .about = toQt(item.about), .birthday = toQt(item.birthday), .gender = Person::Gender(quint8(item.gender)),
                   .cover = toQt(item.cover), .phone = toQt(item.phone), .groups = {}, .isFriend = item.is_friend,
-                  .isBlocked = item.is_blocked, .isOfficial = item.is_official, .words = toQt(item.words), .received = item.received};
+                  .isBlocked = item.is_blocked, .isOfficial = item.is_official, .words = toQt(item.words), .received = item.received,
+            .suggestion = toQt(item.suggestion)};
     for (const rust::String &group : item.groups)
         person.groups.append(toQt(group));
     return person;

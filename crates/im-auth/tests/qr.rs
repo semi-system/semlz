@@ -133,7 +133,7 @@ async fn start(mut server: Server) -> (Arc<Server>, Url) {
     for (queue, done) in [
         (
             &server.scan,
-            json!({"error_code": 0, "data": {"display_name": "Thử", "avatar": ""}}),
+            json!({"error_code": 0, "data": {"display_name": "Thử", "avatar": format!("{}/avatar", server.base)}}),
         ),
         (
             &server.confirm,
@@ -151,6 +151,7 @@ async fn start(mut server: Server) -> (Arc<Server>, Url) {
         .route("/scan", get(scan))
         .route("/confirm", get(confirm))
         .route("/api/login/getLoginInfo", get(login_info))
+        .route("/avatar", get(async || "a picture"))
         .with_state(server.clone());
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     let url = Url::parse(&server.base).unwrap();
@@ -178,6 +179,18 @@ async fn login(
     let identity = new_identity(&profile.user_agent);
     let result = login_with_qr(&client(), url, profile, identity, sender, cancel).await;
     (states.await.unwrap(), result)
+}
+
+#[tokio::test]
+async fn whoever_has_scanned_the_code_is_seen() {
+    let (_, url) = start(Server::default()).await;
+    let (states, session) = login(url, CancellationToken::new()).await;
+    session.unwrap();
+    let seen = LoginState::WaitingConfirm {
+        name: "Thử".into(),
+        picture: b"a picture".to_vec(),
+    };
+    assert!(states.contains(&seen), "{states:?}");
 }
 
 #[tokio::test]
@@ -211,7 +224,8 @@ async fn happy_path_emits_states_in_order() {
     assert_eq!(
         states[2],
         LoginState::WaitingConfirm {
-            name: "Thử".into()
+            name: "Thử".into(),
+            picture: Vec::new(),
         }
     );
     assert_eq!(states.last(), Some(&LoginState::Authorized));

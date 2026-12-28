@@ -5,7 +5,7 @@ import QtQuick
 // `Words.of("chat.drop", { name: "…" })`. See Language.
 QtObject {
     function of(key: string, values): string {
-        Language.revision; // Whatever shows the text follows a change of language.
-        return Language.text(key, values ?? {});
+        // Whatever shows the text follows a change of language.
+        return Language.revision < 0 ? "" : Language.text(key, values ?? {});
     }
 }

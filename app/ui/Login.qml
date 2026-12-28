@@ -16,6 +16,9 @@ Rectangle {
     property bool begun
     signal back()
 
+    // How long the phone may take before something seems to be wrong.
+    property int patienceMs: 25000
+
     readonly property bool byCode: mode === "code"
     readonly property bool busy: login.state === LoginController.Requesting
 
@@ -309,6 +312,16 @@ Rectangle {
                     width: 96
                     height: 96
                     name: view.login.scannedName
+                    color: scannedFace.status === Image.Ready ? "transparent" : Theme.avatars[Names.tint(name, Theme.avatars.length)]
+
+                    Image {
+                        id: scannedFace
+                        objectName: "scannedFace"
+                        anchors.fill: parent
+                        visible: status === Image.Ready
+                        source: view.login.scannedFace
+                        sourceSize: Qt.size(width * Screen.devicePixelRatio, height * Screen.devicePixelRatio)
+                    }
                 }
                 BusyIndicator {
                     anchors.centerIn: parent
@@ -337,8 +350,43 @@ Rectangle {
                 color: view.problem ? Theme.error : view.login.codeChanged && codeToScan.visible ? Theme.warning : Theme.text
                 font { pixelSize: 15; weight: view.login.codeChanged && codeToScan.visible ? Font.DemiBold : Font.Normal }
             }
+            // The page on the phone may never come. Nothing tells us, so all that can be done is to say it.
+            Timer {
+                id: patience
+                interval: view.patienceMs
+                running: view.byCode && view.login.state === LoginController.WaitingConfirm
+                onRunningChanged: if (running) stuck.shown = false
+                onTriggered: stuck.shown = true
+            }
+            Column {
+                id: stuck
+                property bool shown: false
+                visible: shown && view.login.state === LoginController.WaitingConfirm
+                anchors.horizontalCenter: parent.horizontalCenter
+                spacing: 6
+
+                Text {
+                    objectName: "stuckHint"
+                    width: 380
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.Wrap
+                    text: Words.of("login.stuck")
+                    textFormat: Text.PlainText
+                    lineHeight: 1.2
+                    color: Theme.dim
+                    font.pixelSize: 13
+                }
+                ActionButton {
+                    objectName: "codeAfterAll"
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    kind: "link"
+                    text: Words.of("login.newCode")
+                    onClicked: view.login.startCode(view.renew)
+                }
+            }
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
+                visible: !stuck.visible
                 opacity: view.login.state === LoginController.WaitingScan ? 1 : 0
                 text: Words.of("login.codeEnds", { time: view.clock(view.login.secondsLeft) })
                 color: Theme.dim

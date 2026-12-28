@@ -169,6 +169,7 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 | [GET /api/friend/profile/multiget](http/friend/friend.profile.multiget.json) | Finds several people by their phone numbers at once | 2026-12-28 | not used yet |
 | [POST /api/friend/read-contact-tab](http/friend/friend.read-contact-tab.json) | Says that we have looked at them | 2026-12-28 | not used yet |
 | [GET /api/friend/recommendsv2/list](http/friend/friend.recommendsv2.list.json) | Requests by others, and suggested friends | 2026-12-27 | [people.rs](../crates/im-contacts/src/people.rs) |
+| [POST /api/friend/recommendsv2/remove](http/friend/friend.recommendsv2.remove.json) | Someone who was suggested is not to be suggested again | no | [people.rs](../crates/im-contacts/src/people.rs) |
 | [POST /api/friend/reject](http/friend/friend.reject.json) | Declines a request | no | [people.rs](../crates/im-contacts/src/people.rs) |
 | [POST /api/friend/remove](http/friend/friend.remove.json) | Ends a friendship | no | [people.rs](../crates/im-contacts/src/people.rs) |
 | [GET /api/friend/reqstatus](http/friend/friend.reqstatus.json) | How we stand with someone | 2026-12-27 | not used yet |

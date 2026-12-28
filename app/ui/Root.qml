@@ -72,6 +72,10 @@ Item {
         target: root.messages
         function onFileSaved(path) { root.tellOfFile(path); }
     }
+    Component.onCompleted: {
+        if (Support.takeCrash())
+            toast.show(Words.of("crash.before"), Words.of("crash.save"), () => Support.saveLog(Support.placeForLog()));
+    }
     Connections {
         target: Support
         function onLogSaved(path) { root.tellOfFile(path); }

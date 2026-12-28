@@ -15,3 +15,15 @@ wait "$running" || { echo "it ended with an error"; exit 1; }
 [[ -d $folder/data ]] || { echo "ending must not delete anything"; exit 1; }
 "$1" --data "$folder/data" --erase
 [[ ! -e $folder/data ]] || { echo "something is left:"; find "$folder/data"; exit 1; }
+
+# A folder `data` beside the program is used instead of the usual place.
+mkdir -p "$folder/app/data" "$folder/home"
+cp "$1" "$folder/app/program"
+export HOME="$folder/home" XDG_DATA_HOME="$folder/home"
+"$folder/app/program" & running=$!
+for _ in $(seq 100); do [[ -f $folder/app/data/running.lock ]] && break; sleep 0.1; done
+[[ -f $folder/app/data/running.lock ]] || { kill "$running"; echo "the folder beside the program was not used"; exit 1; }
+sleep 1
+"$folder/app/program" --quit
+wait "$running" || { echo "it ended with an error"; exit 1; }
+[[ -z $(find "$folder/home" -name log.txt) ]] || { echo "something was kept in the usual place"; exit 1; }

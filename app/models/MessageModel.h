@@ -289,12 +289,15 @@ private:
     QList<qint64> m_batchQueue;
     QSet<quint64> m_batchRequests; // of those in m_translations
     QSet<qint64> m_untranslatable;
+    // What is loaded, and whether it is foreign to `m_foreignTo`. Looking at every word each time would cost half a frame.
+    QHash<QString, bool> m_foreign;
+    QString m_foreignTo;
     QHash<QString, QString> m_drafts;
     QSet<qint64> m_revealed;
     void lookWhetherEncrypted();
     void showTranslation(qint64 localId, const QString &text);
     bool isTranslatable(const MessageRow &row) const;
-    QList<qint64> foreignRows() const;
+    QList<qint64> foreignRows();
     void goOnTranslating();
     void lookForForeign();
     QList<qint64> oldestFirst(const QVariantList &localIds) const;

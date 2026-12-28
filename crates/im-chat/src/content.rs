@@ -154,6 +154,13 @@ fn filled(words: &str, values: &[&str]) -> String {
     whole.trim().to_owned()
 }
 
+/// Where the picture lay for whoever sent it. The official applications send that along by mistake.
+fn is_place_on_a_phone(words: &str) -> bool {
+    ["content://", "file://", "/storage/"]
+        .iter()
+        .any(|begin| words.starts_with(begin))
+}
+
 fn rich(kind: &str, content: &Value, who: &str) -> Option<Content> {
     let params = unfold(&content["params"]);
     let text = |name: &str| content[name].as_str().unwrap_or_default().trim().to_owned();
@@ -188,10 +195,10 @@ fn rich(kind: &str, content: &Value, who: &str) -> Option<Content> {
             attachment.album_place = size("id_in_group");
             attachment.album_count = size("total_item_in_group");
             let words = [text("title"), text("description")];
-            let caption = words.into_iter().find(|words| !words.is_empty());
-            let is_file_name =
-                |words: &String| url.as_ref().is_some_and(|url| url.ends_with(&**words));
-            let caption = caption.filter(|words| !is_file_name(words));
+            let is_file_name = |words: &str| url.as_ref().is_some_and(|url| url.ends_with(words));
+            let caption = words.into_iter().find(|words| {
+                !words.is_empty() && !is_file_name(words) && !is_place_on_a_phone(words)
+            });
             (MessageKind::Photo, caption.unwrap_or_default())
         }
         "chat.sticker" => {

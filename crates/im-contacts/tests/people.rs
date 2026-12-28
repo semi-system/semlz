@@ -110,7 +110,7 @@ async fn requests_are_told_apart_from_suggestions_and_our_own() {
     let (fake, session) = start().await;
     let item = |id: &str, kind: i64| {
         json!({"recommItemType": 1, "dataInfo": {"userId": id, "displayName": "A", "zaloName": "A",
-        "recommType": kind, "recommInfo": {"message": "Chào"}}})
+        "recommType": kind, "recommSrc": 7, "recommInfo": {"message": "Chào"}}})
     };
     fake.answer(
         RECEIVED,
@@ -120,6 +120,12 @@ async fn requests_are_told_apart_from_suggestions_and_our_own() {
         "4": {"userId": "4", "displayName": "D", "fReqInfo": {"message": "Hi", "time": 5}}});
     fake.answer(SENT, Answer::Data(sent));
     let both = friend_requests(&client(), &session).await.unwrap();
+    assert_eq!(both.suggested.len(), 1);
+    let suggested = &both.suggested[0];
+    assert_eq!(
+        (&*suggested.person.id, suggested.source, suggested.kind),
+        ("1", 7, 1)
+    );
     assert_eq!(both.received.len(), 1);
     assert_eq!(
         (&*both.received[0].person.id, &*both.received[0].message),

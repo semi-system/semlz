@@ -13,24 +13,21 @@ Rectangle {
     required property CallController call
     readonly property string title: {
         // Names can change while a conversation is open.
-        conversations.revision;
-        contacts.revision;
+        if (conversations.revision < 0 || contacts.revision < 0)
+            return "";
         const key = messages.conversationKey;
         return conversations.titleOf(key) || contacts.nameOf(key) || Theme.unnamed;
     }
     readonly property string face: {
-        conversations.revision;
-        contacts.revision;
+        if (conversations.revision < 0 || contacts.revision < 0)
+            return "";
         const key = messages.conversationKey;
         return contacts.avatarOf(key) || conversations.avatarOf(key);
     }
     readonly property bool atPeople: rail.section === "people"
     readonly property bool atSettings: rail.section === "settings"
     // Hidden, and nobody has entered the digits.
-    readonly property bool covered: {
-        conversations.revision;
-        return conversations.isCovered(messages.conversationKey);
-    }
+    readonly property bool covered: conversations.revision >= 0 && conversations.isCovered(messages.conversationKey)
     readonly property bool chosen: messages.conversationKey !== "" && !covered
     readonly property bool signedOut: accounts.status === AccountController.Expired
     readonly property bool ended: signedOut || accounts.status === AccountController.Unavailable
@@ -53,7 +50,7 @@ Rectangle {
             composer.attach(files);
     }
     // The one that was open last.
-    property string settingsPage: "looks"
+    property string settingsPage: "account"
     readonly property bool finding: !atPeople && (search.text.trim() !== "" || search.within !== "")
     function endSearch() {
         search.clear();
@@ -198,11 +195,9 @@ Rectangle {
         height: parent.height
         requests: view.finder.received.length + view.finder.invitations.length
         accounts: view.accounts
-        onNewAccountChosen: view.newAccountChosen()
-        onProfileChosen: ownProfile.active = true
-        onSignOutChosen: {
-            signOutQuestion.active = true;
-            signOutQuestion.item.open();
+        onAccountChosen: {
+            view.settingsPage = "account";
+            section = "settings";
         }
     }
 
@@ -239,6 +234,19 @@ Rectangle {
                         view.contacts.filter = text;
                 }
                 Keys.onEscapePressed: view.endSearch()
+                rightPadding: view.finding ? 38 : 14
+
+                IconButton {
+                    objectName: "endSearch"
+                    visible: view.finding
+                    anchors { right: parent.right; rightMargin: 4; verticalCenter: parent.verticalCenter }
+                    width: 30
+                    height: 30
+                    drawing: "close"
+                    drawingSize: 16
+                    text: Words.of("app.close")
+                    onClicked: view.endSearch()
+                }
             }
             Text {
                 visible: view.atPeople
@@ -367,6 +375,15 @@ Rectangle {
             historyFile: view.historyFile
             phoneBackup: view.phoneBackup
             call: view.call
+            face: rail.face
+            statusText: rail.statusText
+            ended: rail.ended
+            onNewAccountChosen: view.newAccountChosen()
+            onProfileChosen: ownProfile.active = true
+            onSignOutChosen: {
+                signOutQuestion.active = true;
+                signOutQuestion.item.open();
+            }
         }
     }
     Item {
@@ -457,10 +474,7 @@ Rectangle {
                 Text {
                     id: lifetime
                     objectName: "lifetime"
-                    readonly property int days: {
-                        view.conversations.revision;
-                        return view.conversations.lifetimeOf(view.messages.conversationKey);
-                    }
+                    readonly property int days: view.conversations.revision >= 0 ? view.conversations.lifetimeOf(view.messages.conversationKey) : 0
                     visible: days > 0 && !view.messages.typing
                     anchors { left: here.visible ? here.right : name.left; leftMargin: here.visible ? 8 : 0; top: name.bottom }
                     text: Words.of("chat.lifetime", { count: days })
@@ -479,10 +493,7 @@ Rectangle {
                 IconButton {
                     id: ring
                     objectName: "startCall"
-                    visible: {
-                        view.contacts.revision;
-                        return view.call.canCall(view.messages.conversationKey, view.contacts.notesKey);
-                    }
+                    visible: view.contacts.revision >= 0 && view.call.canCall(view.messages.conversationKey, view.contacts.notesKey)
                     enabled: !view.ended && !view.call.busy
                     anchors { right: details.left; rightMargin: 4; verticalCenter: parent.verticalCenter }
                     drawing: "call"
@@ -654,6 +665,7 @@ Rectangle {
                 id: list
                 anchors { left: parent.left; right: parent.right; top: strip.bottom; bottom: laterStrip.top; bottomMargin: 8 }
                 model: view.messages
+                contacts: view.contacts
                 voices: voicePlayer
                 board: view.board
                 canSend: composer.ready

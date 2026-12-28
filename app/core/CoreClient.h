@@ -28,7 +28,7 @@ struct LoginStatus
     enum Step { Gone, Requesting, WaitingScan, WaitingConfirm, Authorized, Expired, Limited, Refused, Failed, Letters, Code, NewPassword };
 
     Step step = Gone;
-    QByteArray png;
+    QByteArray png; // the code or the letters, or whoever has scanned the code
     qint64 expiresAt = 0;
     QString name;
     quint32 retryAfter = 0; // seconds
@@ -142,6 +142,7 @@ struct Person
     bool isOfficial = false; // and not a person
     QString words; // said with a request
     bool received = false; // Of a request: by them, or else by us.
+    QString suggestion; // If the service has only suggested them: the words for Dismiss.
 };
 
 // A microphone, loudspeaker or camera that is plugged in.
@@ -467,6 +468,8 @@ public:
 
     QList<AccountRow> accounts() const;
     bool keysInFile() const;
+    // Into the log. Only where something went wrong in the interface, never what it showed.
+    static void noteTrouble(const QString &what);
 
     // Both return a number for the login. `renew` is an account to sign in again, or empty.
     quint64 startLogin(const QString &renew);
@@ -664,7 +667,7 @@ public:
     quint64 loadFriendRequests(const QString &account);
     QList<Person> takeFriendRequests(quint64 request);
     // The same as in the engine. `words` go with Ask, and are the name for Rename, where none takes it away.
-    enum class FriendDeed { Ask, TakeBack, Accept, Reject, Remove, Block, Unblock, Rename, BlockOfficial, UnblockOfficial };
+    enum class FriendDeed { Ask, TakeBack, Accept, Reject, Remove, Block, Unblock, Rename, BlockOfficial, UnblockOfficial, Dismiss };
     quint64 befriend(const QString &account, const QString &id, FriendDeed deed, const QString &words = {});
     // The answers of both are collected with takeGroup.
     quint64 loadGroup(const QString &account, const QString &group);

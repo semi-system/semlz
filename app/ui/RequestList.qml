@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 
-// Who wants us in a group, who wants to become a friend, and whom we have asked.
+// Who wants us in a group, who wants to become a friend, whom we have asked, and whom we may know.
 ListView {
     id: list
 
@@ -11,7 +11,10 @@ ListView {
     clip: true
     boundsBehavior: Flickable.StopAtBounds
     ScrollBar.vertical: SmoothBar {}
-    model: people.received.map(person => ({ person: person, received: true })).concat(people.sent.map(person => ({ person: person, received: false })))
+    function entries(part, people) {
+        return people.map(person => ({ person: person, part: part }));
+    }
+    model: entries("received", people.received).concat(entries("sent", people.sent), entries("suggested", people.suggested))
 
     // There is no news of these by itself.
     Component.onCompleted: people.loadInvitations()
@@ -95,24 +98,26 @@ ListView {
         required property var modelData
         required property int index
         readonly property var person: modelData.person
-        readonly property bool first: index === 0 || list.model[index - 1].received !== modelData.received
+        readonly property bool received: modelData.part === "received"
+        readonly property bool suggested: modelData.part === "suggested"
+        readonly property bool first: index === 0 || list.model[index - 1].part !== modelData.part
 
         width: ListView.view.width
-        height: (first ? 32 : 0) + (modelData.received ? 104 : 60)
+        height: (first ? 32 : 0) + (received ? 104 : 60)
 
         Text {
             visible: row.first
             x: 20
             height: 32
             verticalAlignment: Text.AlignVCenter
-            text: Words.of(row.modelData.received ? "requests.received" : "requests.sent")
+            text: Words.of(row.received ? "requests.received" : row.suggested ? "requests.suggested" : "requests.sent")
             color: Theme.dim
             font { pixelSize: 13; weight: Font.DemiBold }
         }
         Item {
             id: about
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-            height: row.modelData.received ? 104 : 60
+            height: row.received ? 104 : 60
 
             HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
             TapHandler { onTapped: list.personChosen(row.person.id) }
@@ -127,7 +132,7 @@ ListView {
             Text {
                 x: 70
                 y: 10
-                width: parent.width - x - (row.modelData.received ? 20 : takeBack.width + 24)
+                width: parent.width - x - (row.received ? 20 : takeBack.width + 24)
                 text: row.person.name || Theme.unnamed
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
@@ -138,7 +143,7 @@ ListView {
                 x: 70
                 y: 31
                 width: parent.width - x - 20
-                text: row.person.words || (row.modelData.received ? Words.of("requests.noWords") : Words.of("requests.waiting"))
+                text: row.person.words || Words.of(row.received ? "requests.noWords" : row.suggested ? "requests.mayKnow" : "requests.waiting")
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
                 maximumLineCount: 1
@@ -146,7 +151,7 @@ ListView {
                 font.pixelSize: 13
             }
             Row {
-                visible: row.modelData.received
+                visible: row.received
                 x: 70
                 y: 58
                 spacing: 8
@@ -168,13 +173,13 @@ ListView {
             }
             ActionButton {
                 id: takeBack
-                objectName: "takeBack " + row.person.id
-                visible: !row.modelData.received
+                objectName: (row.suggested ? "dismiss " : "takeBack ") + row.person.id
+                visible: !row.received
                 anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
                 implicitHeight: 32
                 enabled: !list.people.busy
-                text: Words.of("person.takeBack")
-                onClicked: list.people.act(row.person.id, People.TakeBack)
+                text: Words.of(row.suggested ? "person.dismiss" : "person.takeBack")
+                onClicked: row.suggested ? list.people.act(row.person.id, People.Dismiss, row.person.suggestion) : list.people.act(row.person.id, People.TakeBack)
             }
         }
     }

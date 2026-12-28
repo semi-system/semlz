@@ -5,6 +5,7 @@
 #include <QDesktopServices>
 #include <QDir>
 #include <QFileInfo>
+#include <QRegularExpression>
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QSysInfo>
@@ -16,12 +17,34 @@ namespace {
 
 const QString Page = QStringLiteral(APP_PAGE);
 QString logFile;
+QString crashFile;
+bool crashIsNew = false;
 
 } // namespace
 
 void Support::setLog(const QString &file)
 {
     logFile = file;
+}
+
+void Support::setCrash(const QString &file, bool isNew)
+{
+    crashFile = file;
+    crashIsNew = isNew;
+}
+
+bool Support::takeCrash()
+{
+    return std::exchange(crashIsNew, false);
+}
+
+QString Support::trouble(const QString &message)
+{
+    static const QRegularExpression form(
+        u"^qrc:/qt/qml/App/(\\w+\\.(?:qml|js):\\d+)(?::\\d+)?: (?:QML \\w+: )?"
+        "(\\w*Error(?:: (?:Cannot (?:read|call|set|convert)\\b[^:]*?(?: of | to )(?:undefined|null)|\\w+ is not defined))?|Unable to assign|Binding loop)"_s);
+    const QRegularExpressionMatch match = form.match(message);
+    return match.hasMatch() ? match.captured(1) + u": "_s + match.captured(2) : QString();
 }
 
 QUrl Support::reportPage(const QString &version, const QString &system)
@@ -63,13 +86,16 @@ void Support::saveLog(const QUrl &file)
     // What was written before the log became too long. As in the engine.
     QFile before(QFileInfo(logFile).dir().filePath(QFileInfo(logFile).completeBaseName() + u".old.txt"_s));
     const QString path = file.toLocalFile();
-    const auto isLog = [&](const QFile &one) { return QFileInfo(one.fileName()) == QFileInfo(path); };
+    // Two files that do not exist would be the same for Qt.
+    const auto isLog = [&](const QFile &one) { return QFileInfo::exists(path) && QFileInfo(one.fileName()) == QFileInfo(path); };
     QSaveFile copy(path);
     if (path.isEmpty() || isLog(now) || isLog(before) || !now.open(QFile::ReadOnly) || !copy.open(QFile::WriteOnly))
         return emit logNotSaved();
     if (before.open(QFile::ReadOnly))
         copy.write(before.readAll());
     copy.write(now.readAll());
+    if (QFile crash(crashFile); !crashFile.isEmpty() && crash.open(QFile::ReadOnly))
+        copy.write("\nThe last crash:\n" + crash.readAll());
     if (copy.commit())
         emit logSaved(path);
     else

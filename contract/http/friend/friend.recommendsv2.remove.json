@@ -1,0 +1,22 @@
+{
+  "what": "Someone who was suggested is not to be suggested again",
+  "seen": null,
+  "code": [
+    "crates/im-contacts/src/people.rs"
+  ],
+  "request": {
+    "service": "friend",
+    "method": "POST",
+    "path": "/api/friend/recommendsv2/remove",
+    "params": {
+      "uid": "1000000000000000001",
+      "src": 5,
+      "type": 1
+    }
+  },
+  "response": {},
+  "notes": [
+    "`src` and `type` are `recommSrc` and `recommType` of the entry in `friend.recommendsv2.list`, or -1.",
+    "Taken from the official client. The account for trials has no suggestions, so nothing could be removed yet."
+  ]
+}

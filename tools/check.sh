@@ -19,7 +19,7 @@ rust() {
     cargo test -q --workspace --locked &&
     cargo test -q -p im-pdf --all-features --locked
 }
-rules() { python3 tools/check_deps.py && python3 tools/contract.py check && python3 tools/languages.py && python3 tools/credits.py check && python3 -m unittest discover -s tools && python3 -m unittest discover -s bench; }
+rules() { python3 tools/check_deps.py && python3 tools/contract.py check && python3 tools/languages.py && python3 tools/check_interface.py && python3 tools/credits.py check && python3 -m unittest discover -s tools && python3 -m unittest discover -s bench; }
 cpp() { cmake --preset "$1" && cmake --build --preset "$1" && ctest --preset "$1"; }
 
 declare -A jobs

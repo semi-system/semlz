@@ -42,7 +42,7 @@ const LATE_MS: i64 = 5 * 60 * 1000;
 /// While something waits for its time. A computer that has slept may have missed it.
 const LOOK_AT_CLOCK: Duration = Duration::from_secs(20);
 /// To be raised whenever messages can be shown that an earlier version could not.
-const READER: u32 = 5;
+const READER: u32 = 6;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AccountStatus {
@@ -97,6 +97,8 @@ pub(crate) struct Account {
     acquainted: tokio::sync::Notify,
     /// Somebody may be shown who is no friend.
     met: tokio::sync::Notify,
+    /// There is a connection again.
+    linked: tokio::sync::Notify,
     appointments: tokio::sync::Notify,
     /// Held while the labels are read, changed and written.
     labelling: tokio::sync::Mutex<()>,
@@ -234,6 +236,7 @@ impl Account {
             ending: tokio::sync::Notify::new(),
             acquainted: tokio::sync::Notify::new(),
             met: tokio::sync::Notify::new(),
+            linked: tokio::sync::Notify::new(),
             appointments: tokio::sync::Notify::new(),
             labelling: tokio::sync::Mutex::default(),
             arranged: tokio::sync::Mutex::default(),
@@ -534,7 +537,7 @@ impl Account {
         }
         if matches!(
             act,
-            FriendAct::Ask(_) | FriendAct::TakeBack | FriendAct::Reject
+            FriendAct::Ask(_) | FriendAct::TakeBack | FriendAct::Reject | FriendAct::Dismiss { .. }
         ) {
             self.changes.mark(Change::Contacts(self.id));
             return Ok(());
@@ -912,6 +915,7 @@ impl Account {
                     }
                     RealtimeEvent::Link(LinkState::Online) => {
                         self.set_status(AccountStatus::Online);
+                        self.linked.notify_one();
                         // Nobody told us what was rearranged elsewhere while we were away. The first
                         // time everything is asked for anyway.
                         if std::mem::replace(&mut was_online, true) {
@@ -985,8 +989,16 @@ impl Account {
         }
     }
 
-    /// Names and latest messages, for an account that is new here or was away for long.
+    /// Again with each connection, until there was one that worked.
     async fn fill(&self, session: &AuthorizedSession, store: &Store) {
+        while !self.fill_once(session, store).await {
+            self.linked.notified().await;
+        }
+    }
+
+    /// Names and latest messages, for an account that is new here or was away for long. Whether there is no reason to
+    /// ask again.
+    async fn fill_once(&self, session: &AuthorizedSession, store: &Store) -> bool {
         let before = *self.arranged.lock().await;
         let (names, messages, arrangement) = tokio::join!(
             fetch_directory(&self.http, session),
@@ -996,8 +1008,10 @@ impl Account {
         if [names.as_ref().err(), messages.as_ref().err()]
             .contains(&Some(&ErrorCode::SessionExpired))
         {
-            return self.expire();
+            self.expire();
+            return true;
         }
+        let is_whole = names.is_ok() && messages.is_ok();
         // Either may be missing: the live connection brings the messages, and senders have names.
         if let Ok(names) = names {
             self.keep_directory(store, names).await;
@@ -1011,6 +1025,7 @@ impl Account {
         self.lock().filled = true;
         self.met.notify_one();
         self.changes.mark(Change::Accounts);
+        is_whole
     }
 
     /// The picture may have been changed on the phone.

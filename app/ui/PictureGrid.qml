@@ -4,7 +4,7 @@ import QtQuick
 Item {
     id: grid
 
-    // As from MessageModel: `localId`, `source`, `width` and `height`.
+    // As from MessageModel: `localId`, `source`, `otherwise` if there is another one, `width` and `height`.
     property var pictures: []
     property real room
     property bool sticker
@@ -57,13 +57,18 @@ Item {
             }
             Image {
                 id: picture
+                objectName: "picture"
 
                 readonly property real sharp: Screen.devicePixelRatio
                 property int attempt: 0
+                // The first one could not be had.
+                property bool makesDo: false
+                readonly property string from: (makesDo ? place.modelData.otherwise : place.modelData.source) ?? ""
 
                 anchors.fill: parent
-                source: place.modelData.source
-                        ? place.modelData.source + (grid.sticker ? "?" : "?fill&radius=" + Math.round(12 * sharp)) + (attempt ? "&again=" + attempt : "")
+                onStatusChanged: if (status === Image.Error && !makesDo && !grid.sticker && place.modelData.otherwise) makesDo = true
+                source: from
+                        ? from + (grid.sticker ? "?" : "?fill&radius=" + Math.round(12 * sharp)) + (attempt ? "&again=" + attempt : "")
                         : ""
                 sourceSize: Qt.size(Math.round(width * sharp), Math.round(height * sharp))
                 fillMode: grid.sticker ? Image.PreserveAspectFit : Image.Stretch

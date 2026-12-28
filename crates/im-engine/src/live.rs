@@ -1972,6 +1972,7 @@ impl Shared {
     fn knock(&self, knock: &Knock) -> Result<(), ErrorCode> {
         let passcode = Passcode::new(self.config.secrets.clone());
         let unavailable = |_| ErrorCode::Unavailable;
+        self.door.remember(|| passcode.tries().ok().flatten());
         let code = match knock {
             Knock::Look => {
                 let is_set = passcode.is_set().map_err(unavailable)?;
@@ -1983,9 +1984,11 @@ impl Shared {
             return Err(ErrorCode::RateLimited);
         }
         let right = passcode.check(code).map_err(unavailable)?;
-        self.door.tried(right);
+        let tries = self.door.tried(right);
+        let kept = passcode.keep_tries(tries.as_deref());
+        // Whoever knows the code comes in, even if that cannot be kept.
         if !right {
-            return Err(ErrorCode::Rejected);
+            return Err(kept.map_or_else(unavailable, |()| ErrorCode::Rejected));
         }
         match knock {
             Knock::Change(_, fresh) if fresh.is_empty() => passcode.remove().map_err(unavailable),

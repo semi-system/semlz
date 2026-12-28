@@ -36,6 +36,9 @@ and only connects to the servers of the service, and once a day to GitHub to loo
 OpenH264 from Cisco, which makes your picture in calls; that can be switched off as well. The log holds no messages, names or user ids,
 takes 2 MB at most and forgets everything after two weeks, unless you choose otherwise.
 
+To keep all of this on another drive, install Semlz there and make a folder `data` beside the program. What was kept before is found again once
+it is moved into it, while Semlz is not running. The keys stay in the key store of the system, so it opens on this computer alone.
+
 [PRIVACY.md](PRIVACY.md) tells it in full.
 
 ## Building

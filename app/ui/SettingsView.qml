@@ -13,17 +13,25 @@ Item {
     required property HistoryFile historyFile
     required property HistoryFile phoneBackup
     required property CallController call
-    property string page: "looks"
+    // Of the account that is shown.
+    property string face
+    property string statusText
+    property bool ended
+    signal profileChosen()
+    signal newAccountChosen()
+    signal signOutChosen()
+    property string page: "account"
     readonly property var pages: [
+        { name: "account", icon: "people", title: Words.of("settings.account"), body: account },
         { name: "looks", icon: "palette", title: Words.of("settings.looks"), body: looks },
-        { name: "news", icon: "bell", title: Words.of("settings.news"), body: news },
-        { name: "messages", icon: "chat", title: Words.of("settings.messages"), body: writing },
         { name: "calls", icon: "call", title: Words.of("settings.calls"), body: calls },
-        { name: "privacy", icon: "lock", title: Words.of("settings.privacy"), body: privacy },
+        { name: "privacy", icon: "lock", title: Words.of("lock.setting"), body: privacy },
         { name: "data", icon: "data", title: Words.of("settings.data"), body: data },
         { name: "about", icon: "info", title: Words.of("settings.about"), body: about },
         { name: "credits", icon: "note", title: Words.of("settings.credits"), body: credits }
     ]
+
+    readonly property var here: pages.find(entry => entry.name === settings.page)
 
     Rectangle {
         id: list
@@ -117,13 +125,13 @@ Item {
             Text {
                 height: 64
                 verticalAlignment: Text.AlignVCenter
-                text: settings.pages.find(entry => entry.name === settings.page).title
+                text: settings.here.title
                 color: Theme.text
                 font { pixelSize: 20; weight: Font.DemiBold }
             }
             Loader {
                 width: parent.width
-                sourceComponent: settings.pages.find(entry => entry.name === settings.page).body
+                sourceComponent: settings.here.body
             }
         }
     }
@@ -234,10 +242,8 @@ Item {
         required property string choice
 
         title: Words.of("settings." + choice)
-        detail: {
-            Preferences[choice]; // Whenever it changes.
-            return Preferences.place(choice);
-        }
+        // Again whenever it changes.
+        detail: Preferences[choice] !== undefined ? Preferences.place(choice) : ""
         Row {
             spacing: 8
             ActionButton {
@@ -276,89 +282,88 @@ Item {
     }
 
     Component {
-        id: looks
+        id: account
 
         Column {
             spacing: 10
-            // Someone may be working on a file.
-            Component.onCompleted: Language.reload()
+            readonly property bool online: settings.accounts.status === AccountController.Online
+            // The service refuses while there is no connection.
+            function ask() {
+                if (online)
+                    settings.accounts.loadSettings();
+            }
+            Component.onCompleted: ask()
+            onOnlineChanged: ask()
 
-            SettingRow {
-                title: Words.of("settings.language")
-                LanguageButton {}
-            }
-            SettingRow {
-                title: Words.of("settings.language.own")
-                detail: Language.unusable.length > 0 ? Words.of("settings.language.unreadable", { files: Language.unusable.join(", ") })
-                                                     : Words.of("settings.language.ownDetail")
-                ActionButton {
-                    objectName: "openLanguages"
-                    text: Words.of("settings.language.openFolder")
-                    onClicked: Language.openFolder()
-                }
-            }
-            SettingRow {
-                title: Words.of("settings.colors")
-                Segmented {
-                    options: [{ value: "system", text: Words.of("settings.colors.system") }, { value: "light", text: Words.of("settings.colors.light") }, { value: "dark", text: Words.of("settings.colors.dark") }]
-                    value: Preferences.theme
-                    onChosen: value => Preferences.theme = value
-                }
-            }
-            SettingRow {
-                title: Words.of("settings.textSize")
-                Segmented {
-                    options: [{ value: 13, text: Words.of("settings.textSize.small") }, { value: 15, text: Words.of("settings.textSize.medium") }, { value: 17, text: Words.of("settings.textSize.large") }, { value: 20, text: Words.of("settings.textSize.huge") }]
-                    value: Preferences.textSize
-                    onChosen: value => Preferences.textSize = value
-                }
-            }
-            SettingRow {
-                title: Words.of("settings.list")
-                Segmented {
-                    options: [{ value: false, text: Words.of("settings.list.roomy") }, { value: true, text: Words.of("settings.list.compact") }]
-                    value: Preferences.compactList
-                    onChosen: value => Preferences.compactList = value
-                }
-            }
-            Heading { text: Words.of("settings.smoothness") }
-            SettingRow {
-                title: Words.of("settings.frameRate")
-                detail: Words.of("settings.frameRate.detail", { rate: Math.round(Screen.refreshRate || 60) })
-                Segmented {
-                    options: [{ value: 0, text: Words.of("settings.frameRate.display") }, { value: 60, text: "60" }, { value: 120, text: "120" }]
-                    value: Preferences.frameRate
-                    onChosen: value => Preferences.frameRate = value
-                }
-            }
-            Heading { text: Words.of("settings.starting") }
-            SettingRow {
-                title: Words.of("settings.withSystem")
-                detail: Words.of("settings.withSystem.detail")
-                ToggleSwitch {
-                    objectName: "startWithSystem"
-                    text: Words.of("settings.withSystem")
-                    checked: Preferences.startWithSystem
-                    onToggled: Preferences.startWithSystem = checked
-                }
-            }
-            SettingRow {
-                title: Words.of("settings.closing")
-                detail: Preferences.stayInTray ? Words.of("settings.closing.staysDetail") : Words.of("settings.closing.quitsDetail")
-                Segmented {
-                    options: [{ value: true, text: Words.of("settings.closing.stays") }, { value: false, text: Words.of("settings.closing.quits") }]
-                    value: Preferences.stayInTray
-                    onChosen: value => Preferences.stayInTray = value
-                }
-            }
-        }
-    }
-    Component {
-        id: news
+            Rectangle {
+                width: parent.width
+                height: about.height + 36
+                radius: 11
+                color: Theme.sidebar
+                border { width: 1; color: Theme.line }
 
-        Column {
-            spacing: 10
+                Avatar {
+                    x: 18
+                    y: 18
+                    width: 56
+                    height: 56
+                    name: settings.accounts.name
+                    source: settings.face
+                }
+                Column {
+                    id: about
+                    anchors { left: parent.left; leftMargin: 90; right: parent.right; rightMargin: 18; top: parent.top; topMargin: 18 }
+                    spacing: 3
 
+                    Text {
+                        objectName: "accountName"
+                        width: parent.width
+                        text: settings.accounts.name || Theme.unnamed
+                        textFormat: Text.PlainText
+                        elide: Text.ElideRight
+                        color: Theme.text
+                        font { pixelSize: 17; weight: Font.DemiBold }
+                    }
+                    Text {
+                        text: settings.statusText
+                        color: Theme.dim
+                        bottomPadding: 9
+                        font.pixelSize: 13
+                    }
+                    Flow {
+                        width: parent.width
+                        spacing: 8
+
+                        ActionButton {
+                            objectName: "editOwn"
+                            visible: !settings.ended
+                            implicitHeight: 34
+                            text: Words.of("own.title")
+                            onClicked: settings.profileChosen()
+                        }
+                        ActionButton {
+                            objectName: "addAccount"
+                            implicitHeight: 34
+                            text: Words.of("account.add")
+                            onClicked: settings.newAccountChosen()
+                        }
+                        ActionButton {
+                            objectName: "signOut"
+                            implicitHeight: 34
+                            text: settings.ended ? Words.of("account.deleteData") : Words.of("account.signOut")
+                            onClicked: settings.signOutChosen()
+                        }
+                    }
+                }
+            }
+            Text {
+                width: parent.width
+                text: Words.of("settings.account.only")
+                wrapMode: Text.Wrap
+                color: Theme.dim
+                font.pixelSize: 13
+            }
+            Heading { text: Words.of("settings.news") }
             SettingRow {
                 title: Words.of("settings.notify")
                 ToggleSwitch {
@@ -380,23 +385,7 @@ Item {
                     onToggled: Preferences.notifyContent = checked
                 }
             }
-        }
-    }
-    Component {
-        id: writing
-
-        Column {
-            spacing: 10
-
-            SettingRow {
-                title: Words.of("settings.sendWith")
-                detail: Preferences.enterSends ? Words.of("settings.sendWith.shiftEnter") : Words.of("settings.sendWith.enter")
-                Segmented {
-                    options: [{ value: true, text: "Enter" }, { value: false, text: "Ctrl + Enter" }]
-                    value: Preferences.enterSends
-                    onChosen: value => Preferences.enterSends = value
-                }
-            }
+            Heading { text: Words.of("settings.messages") }
             SettingRow {
                 title: Words.of("settings.previewLinks")
                 detail: Words.of("settings.previewLinks.detail")
@@ -440,7 +429,6 @@ Item {
                     onToggled: Preferences.showRemoved = checked
                 }
             }
-            Heading { text: Words.of("settings.ofAccount") }
             SettingRow {
                 enabled: settings.accounts.status === AccountController.Online
                 opacity: enabled ? 1 : 0.5
@@ -455,6 +443,139 @@ Item {
                         // What it shows is what the service says.
                         checked = Qt.binding(() => settings.conversations.twoBoxes);
                     }
+                }
+            }
+            Heading { text: Words.of("settings.privacy") }
+            SettingRow {
+                title: Words.of("settings.tellSeen")
+                detail: Words.of("settings.tellSeen.detail")
+                ToggleSwitch {
+                    objectName: "tellSeen"
+                    text: Words.of("settings.tellSeen")
+                    checked: !Preferences.tellSeen
+                    onToggled: Preferences.tellSeen = !checked
+                }
+            }
+            SettingRow {
+                title: Words.of("settings.tellTyping")
+                detail: Words.of("settings.tellTyping.detail")
+                ToggleSwitch {
+                    objectName: "tellTyping"
+                    text: Words.of("settings.tellTyping")
+                    checked: !Preferences.tellTyping
+                    onToggled: Preferences.tellTyping = !checked
+                }
+            }
+            SettingRow {
+                title: Words.of("settings.showPresence")
+                detail: Words.of("settings.showPresence.detail")
+                ToggleSwitch {
+                    objectName: "showPresence"
+                    text: Words.of("settings.showPresence")
+                    checked: Preferences.showPresence
+                    onToggled: Preferences.showPresence = checked
+                }
+            }
+            Heading { text: Words.of("settings.data") }
+            FolderSetting { choice: "downloads" }
+            FolderSetting { choice: "recordings" }
+            Heading { text: Words.of("settings.ofAccount") }
+            AccountSetting { name: "display_seen_status"; explained: true }
+            AccountSetting { name: "show_online_status"; explained: true }
+            AccountSetting { name: "view_birthday"; explained: true; values: [0, 1, 2] }
+            AccountSetting { name: "receive_message"; values: [1, 2] }
+            AccountSetting { name: "accept_stranger_call"; values: [3, 4, 2] }
+            Heading { text: Words.of("settings.strangers") }
+            AccountSetting { name: "add_friend_via_phone" }
+            AccountSetting { name: "add_friend_via_qr" }
+            AccountSetting { name: "add_friend_via_group" }
+            AccountSetting { name: "add_friend_via_contact" }
+            AccountSetting { name: "display_on_recommend_friend" }
+        }
+    }
+    Component {
+        id: looks
+
+        Column {
+            spacing: 10
+            // Someone may be working on a file. Once this page is there, because all texts change with it.
+            Component.onCompleted: Qt.callLater(() => Language.reload())
+
+            SettingRow {
+                title: Words.of("settings.language")
+                LanguageButton {}
+            }
+            SettingRow {
+                title: Words.of("settings.language.own")
+                detail: Language.unusable.length > 0 ? Words.of("settings.language.unreadable", { files: Language.unusable.join(", ") })
+                                                     : Words.of("settings.language.ownDetail")
+                ActionButton {
+                    objectName: "openLanguages"
+                    text: Words.of("settings.language.openFolder")
+                    onClicked: Language.openFolder()
+                }
+            }
+            SettingRow {
+                title: Words.of("settings.colors")
+                Segmented {
+                    options: [{ value: "system", text: Words.of("settings.colors.system") }, { value: "light", text: Words.of("settings.colors.light") }, { value: "dark", text: Words.of("settings.colors.dark") }]
+                    value: Preferences.theme
+                    onChosen: value => Preferences.theme = value
+                }
+            }
+            SettingRow {
+                title: Words.of("settings.textSize")
+                Segmented {
+                    options: [{ value: 13, text: Words.of("settings.textSize.small") }, { value: 15, text: Words.of("settings.textSize.medium") }, { value: 17, text: Words.of("settings.textSize.large") }, { value: 20, text: Words.of("settings.textSize.huge") }]
+                    value: Preferences.textSize
+                    onChosen: value => Preferences.textSize = value
+                }
+            }
+            SettingRow {
+                title: Words.of("settings.sendWith")
+                detail: Preferences.enterSends ? Words.of("settings.sendWith.shiftEnter") : Words.of("settings.sendWith.enter")
+                Segmented {
+                    options: [{ value: true, text: "Enter" }, { value: false, text: "Ctrl + Enter" }]
+                    value: Preferences.enterSends
+                    onChosen: value => Preferences.enterSends = value
+                }
+            }
+            SettingRow {
+                title: Words.of("settings.list")
+                Segmented {
+                    options: [{ value: false, text: Words.of("settings.list.roomy") }, { value: true, text: Words.of("settings.list.compact") }]
+                    value: Preferences.compactList
+                    onChosen: value => Preferences.compactList = value
+                }
+            }
+            Heading { text: Words.of("settings.smoothness") }
+            SettingRow {
+                title: Words.of("settings.frameRate")
+                detail: Words.of("settings.frameRate.detail", { rate: Math.round(Screen.refreshRate || 60) })
+                Segmented {
+                    options: [{ value: 0, text: Words.of("settings.frameRate.display") }, { value: 60, text: "60" }, { value: 120, text: "120" }]
+                    value: Preferences.frameRate
+                    onChosen: value => Preferences.frameRate = value
+                }
+            }
+            Heading { text: Words.of("settings.starting") }
+            SettingRow {
+                title: Words.of("settings.withSystem")
+                detail: Words.of("settings.withSystem.detail")
+                ToggleSwitch {
+                    objectName: "startWithSystem"
+                    text: Words.of("settings.withSystem")
+                    checked: Preferences.startWithSystem
+                    onToggled: Preferences.startWithSystem = checked
+                }
+            }
+            SettingRow {
+                title: Words.of("settings.closing")
+                detail: Preferences.stayInTray ? Words.of("settings.closing.staysDetail") : Words.of("settings.closing.quitsDetail")
+                Segmented {
+                    options: [{ value: true, text: Words.of("settings.closing.stays") }, { value: false, text: Words.of("settings.closing.quits") }]
+                    value: Preferences.stayInTray
+                    onChosen: value => Preferences.stayInTray = value
                 }
             }
         }
@@ -518,48 +639,8 @@ Item {
         id: privacy
 
         Column {
-            id: privacyPage
             spacing: 10
-            readonly property bool online: settings.accounts.status === AccountController.Online
-            // The service refuses while there is no connection.
-            function ask() {
-                if (online)
-                    settings.accounts.loadSettings();
-            }
-            Component.onCompleted: ask()
-            onOnlineChanged: ask()
 
-            Heading { text: Words.of("settings.ofComputer") }
-            SettingRow {
-                title: Words.of("settings.tellSeen")
-                detail: Words.of("settings.tellSeen.detail")
-                ToggleSwitch {
-                    objectName: "tellSeen"
-                    text: Words.of("settings.tellSeen")
-                    checked: !Preferences.tellSeen
-                    onToggled: Preferences.tellSeen = !checked
-                }
-            }
-            SettingRow {
-                title: Words.of("settings.tellTyping")
-                detail: Words.of("settings.tellTyping.detail")
-                ToggleSwitch {
-                    objectName: "tellTyping"
-                    text: Words.of("settings.tellTyping")
-                    checked: !Preferences.tellTyping
-                    onToggled: Preferences.tellTyping = !checked
-                }
-            }
-            SettingRow {
-                title: Words.of("settings.showPresence")
-                detail: Words.of("settings.showPresence.detail")
-                ToggleSwitch {
-                    objectName: "showPresence"
-                    text: Words.of("settings.showPresence")
-                    checked: Preferences.showPresence
-                    onToggled: Preferences.showPresence = checked
-                }
-            }
             SettingRow {
                 title: Words.of("lock.setting")
                 detail: Words.of(settings.appLock.enabled ? "lock.setting.on" : "lock.setting.off")
@@ -604,18 +685,6 @@ Item {
                     onChosen: value => Preferences.lockAfter = value
                 }
             }
-            Heading { text: Words.of("settings.ofAccount") }
-            AccountSetting { name: "display_seen_status"; explained: true }
-            AccountSetting { name: "show_online_status"; explained: true }
-            AccountSetting { name: "view_birthday"; explained: true; values: [0, 1, 2] }
-            AccountSetting { name: "receive_message"; values: [1, 2] }
-            AccountSetting { name: "accept_stranger_call"; values: [3, 4, 2] }
-            Heading { text: Words.of("settings.strangers") }
-            AccountSetting { name: "add_friend_via_phone" }
-            AccountSetting { name: "add_friend_via_qr" }
-            AccountSetting { name: "add_friend_via_group" }
-            AccountSetting { name: "add_friend_via_contact" }
-            AccountSetting { name: "display_on_recommend_friend" }
         }
     }
     Component {
@@ -638,8 +707,6 @@ Item {
                 keeper: settings.phoneBackup
                 ready: settings.accounts.status === AccountController.Online
             }
-            FolderSetting { choice: "downloads" }
-            FolderSetting { choice: "recordings" }
             SettingRow {
                 title: Words.of("settings.pictures")
                 detail: settings.messages.pictureSpace ? Words.of("settings.pictures.detail", { size: settings.messages.pictureSpace }) : Words.of("settings.pictures.measuring")

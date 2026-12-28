@@ -6,6 +6,7 @@ use zeroize::Zeroizing;
 use crate::{SecretError, SecretStore};
 
 const NAME: &str = "passcode";
+const TRIES: &str = "passcode-tries";
 const SALT: usize = 16;
 const HASH: usize = 32;
 /// Comes first, so that the way of hashing can change later.
@@ -51,7 +52,20 @@ impl Passcode {
     }
 
     pub fn remove(&self) -> Result<(), SecretError> {
+        self.keep_tries(None)?;
         self.secrets.delete(NAME)
+    }
+
+    /// What was kept about wrong codes, for whoever makes guessing slow.
+    pub fn tries(&self) -> Result<Option<Vec<u8>>, SecretError> {
+        self.secrets.get(TRIES)
+    }
+
+    pub fn keep_tries(&self, tries: Option<&[u8]>) -> Result<(), SecretError> {
+        match tries {
+            Some(tries) => self.secrets.set(TRIES, tries),
+            None => self.secrets.delete(TRIES),
+        }
     }
 }
 

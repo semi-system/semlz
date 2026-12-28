@@ -11,6 +11,7 @@
 #include "Preferences.h"
 #include "ReminderModel.h"
 #include "SearchModel.h"
+#include "Support.h"
 #include "TimeText.h"
 #include "Updater.h"
 
@@ -147,6 +148,18 @@ private slots:
 
         QCOMPARE(styledText(u"vcb 0123456789 nhé"_s, {}, {}), u"vcb <a href=\"bank:970436:0123456789\">0123456789</a> nhé"_s);
         QCOMPARE(styledText(u"www.b.vn/vcb-0123456789"_s, {}, {}).count(u"<a "_s), 1);
+    }
+
+    void theLogHearsOfTroubleButNotOfWords()
+    {
+        const auto at = [](const QString &words) { return Support::trouble(u"qrc:/qt/qml/App/GroupCard.qml:12:5: "_s + words); };
+        QCOMPARE(at(u"TypeError: Cannot read property 'id' of undefined"_s), u"GroupCard.qml:12: TypeError: Cannot read property 'id' of undefined"_s);
+        QCOMPARE(at(u"ReferenceError: row is not defined"_s), u"GroupCard.qml:12: ReferenceError: row is not defined"_s);
+        QCOMPARE(at(u"TypeError: Property 'x' of object Mai gặp nhé is not a function"_s), u"GroupCard.qml:12: TypeError"_s);
+        QCOMPARE(at(u"Unable to assign [undefined] to QString"_s), u"GroupCard.qml:12: Unable to assign"_s);
+        QCOMPARE(at(u"QML Text: Binding loop detected for property \"width\""_s), u"GroupCard.qml:12: Binding loop"_s);
+        QCOMPARE(at(u"Mai gặp nhé"_s), QString());
+        QCOMPARE(Support::trouble(u"https://example.com/?who=1: Error"_s), QString());
     }
 
     void whatIsForeignIsKnownByItsWords()
@@ -358,6 +371,42 @@ private slots:
         choices.reset();
         QVERIFY(choices.property("tellSeen").toBool());
         QCOMPARE(choices.frameRate(), 0);
+    }
+
+    void accountsHaveChoicesOfTheirOwn()
+    {
+        const QTemporaryDir folder;
+        const QString file = folder.filePath(u"interface.ini"_s);
+        for (const char *account : {"one", "two"})
+            QVERIFY(QDir(folder.path()).mkpath(u"accounts/"_s + QLatin1String(account)));
+        Preferences &choices = Preferences::instance();
+        const auto away = qScopeGuard([&] {
+            choices.keepIn(QString());
+            choices.reset();
+        });
+        choices.keepIn(file);
+        // From before accounts had any of their own.
+        choices.setProperty("tellSeen", false);
+        choices.useAccount(u"one"_s);
+        QVERIFY2(!choices.property("tellSeen").toBool(), "what was chosen before holds for everyone at first");
+        choices.setProperty("tellSeen", true);
+        choices.setProperty("notify", false);
+        choices.setProperty("theme", u"dark"_s);
+
+        choices.useAccount(u"two"_s);
+        QVERIFY(!choices.property("tellSeen").toBool() && choices.property("notify").toBool());
+        QCOMPARE(choices.theme(), u"dark"_s);
+        QVERIFY(!choices.choiceOf(u"one"_s, "notify").toBool() && choices.choiceOf(u"two"_s, "notify").toBool());
+        choices.useAccount(u"one"_s);
+        QVERIFY(choices.property("tellSeen").toBool() && !choices.property("notify").toBool());
+
+        // After a new start.
+        choices.keepIn(file);
+        choices.useAccount(u"one"_s);
+        QVERIFY(choices.property("tellSeen").toBool() && !choices.property("notify").toBool());
+        // They go together with the account.
+        QVERIFY(QFile::exists(folder.filePath(u"accounts/one/interface.ini"_s)));
+        QVERIFY(!QSettings(file, QSettings::IniFormat).contains(u"choices/notify"_s));
     }
 
     void foundWordsAreMarked()

@@ -1,8 +1,36 @@
 #include "LoginController.h"
 
+#include <QBuffer>
 #include <QDateTime>
+#include <QImage>
+#include <QPainter>
+#include <QPainterPath>
 
 using namespace Qt::StringLiterals;
+
+// The middle of a picture in a circle, or nothing if it is none.
+static QString roundPicture(const QByteArray &bytes)
+{
+    constexpr int Side = 288; // Three times as large as it is shown.
+    const QImage picture = QImage::fromData(bytes);
+    if (picture.isNull())
+        return {};
+    const QImage filling = picture.scaled(Side, Side, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+    QImage round(Side, Side, QImage::Format_ARGB32_Premultiplied);
+    round.fill(Qt::transparent);
+    QPainter painter(&round);
+    painter.setRenderHint(QPainter::Antialiasing);
+    QPainterPath circle;
+    circle.addEllipse(round.rect());
+    painter.setClipPath(circle);
+    painter.drawImage((Side - filling.width()) / 2, (Side - filling.height()) / 2, filling);
+    painter.end();
+    QByteArray png;
+    QBuffer buffer(&png);
+    buffer.open(QBuffer::WriteOnly);
+    round.save(&buffer, "PNG");
+    return u"data:image/png;base64,"_s + QString::fromLatin1(png.toBase64());
+}
 
 LoginController::LoginController(CoreClient *core, QObject *parent) : QObject(parent), m_core(core)
 {
@@ -64,6 +92,7 @@ void LoginController::cancel()
     m_clock.stop();
     m_codeImage.clear();
     m_scannedName.clear();
+    m_scannedFace.clear();
     if (std::exchange(m_state, Idle) != Idle)
         emit changed();
 }
@@ -79,6 +108,7 @@ void LoginController::follow()
     m_codeImage.clear();
     m_codeChanged = status.again;
     m_scannedName = status.name;
+    m_scannedFace.clear();
     m_serverCode = 0;
     m_deadline = 0;
     switch (status.step) {
@@ -101,6 +131,7 @@ void LoginController::follow()
         break;
     case LoginStatus::WaitingConfirm:
         m_state = WaitingConfirm;
+        m_scannedFace = roundPicture(status.png);
         break;
     case LoginStatus::Expired:
         m_state = CodeEnded;

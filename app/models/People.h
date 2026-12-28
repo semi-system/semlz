@@ -18,6 +18,8 @@ class People : public QObject
     // The same for requests by others and by us.
     Q_PROPERTY(QVariantList received READ received NOTIFY requestsChanged)
     Q_PROPERTY(QVariantList sent READ sent NOTIFY requestsChanged)
+    // Those whom the service thinks we may know, with `suggestion`.
+    Q_PROPERTY(QVariantList suggested READ suggested NOTIFY requestsChanged)
     // Groups that others want us in: `id`, `name`, `avatar`, `by`, and `waits` once we have said yes and someone
     // there has to agree.
     Q_PROPERTY(QVariantList invitations READ invitations NOTIFY requestsChanged)
@@ -30,7 +32,7 @@ class People : public QObject
     Q_PROPERTY(bool blockedHere READ blockedHere NOTIFY blockedHereChanged)
 
 public:
-    enum Deed { Ask, TakeBack, Accept, Reject, Remove, Block, Unblock, Rename };
+    enum Deed { Ask, TakeBack, Accept, Reject, Remove, Block, Unblock, Rename, Dismiss };
     Q_ENUM(Deed)
 
     using QObject::QObject;
@@ -41,6 +43,7 @@ public:
     bool loading() const { return m_looking != 0; }
     QVariantList received() const { return m_received; }
     QVariantList sent() const { return m_sent; }
+    QVariantList suggested() const { return m_suggested; }
     QVariantList invitations() const { return m_invitations; }
     QVariantList blocked() const { return m_blocked; }
     bool blockedKnown() const { return m_blockedKnown; }
@@ -59,7 +62,7 @@ public:
     Q_INVOKABLE void answerInvitation(const QString &group, bool yes);
     // Sends the card of someone to these conversations.
     Q_INVOKABLE void share(const QString &id, const QStringList &conversationKeys);
-    // `words` go with Ask, and are the name for Rename.
+    // `words` go with Ask, are the name for Rename, and the `suggestion` for Dismiss.
     Q_INVOKABLE void act(const QString &id, Deed deed, const QString &words = {});
 
 signals:
@@ -93,6 +96,7 @@ private:
     QVariantMap m_person;
     QVariantList m_received;
     QVariantList m_sent;
+    QVariantList m_suggested;
     quint64 m_looking = 0;
     quint64 m_requests = 0;
     QVariantList m_blocked;

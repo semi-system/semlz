@@ -17,6 +17,7 @@ void People::setMessages(MessageModel *messages)
         close();
         m_received.clear();
         m_sent.clear();
+        m_suggested.clear();
         m_known = false;
         emit requestsChanged();
         m_invitations.clear();
@@ -62,8 +63,9 @@ void People::setMessages(MessageModel *messages)
             m_known = true;
             m_received.clear();
             m_sent.clear();
+            m_suggested.clear();
             for (const Person &person : core()->takeFriendRequests(request))
-                (person.received ? m_received : m_sent).append(toMap(person));
+                (person.received ? m_received : person.suggestion.isEmpty() ? m_sent : m_suggested).append(toMap(person));
             emit requestsChanged();
             update();
         } else if (request == m_invitationsRequest) {
@@ -225,7 +227,7 @@ void People::act(const QString &id, Deed deed, const QString &words)
     if (!core() || id.isEmpty())
         return;
     using Asked = CoreClient::FriendDeed;
-    Asked asked = Asked(deed);
+    Asked asked = deed == Dismiss ? Asked::Dismiss : Asked(deed);
     if (m_officials.contains(id) || (m_found.id == id && m_found.isOfficial))
         asked = deed == Block ? Asked::BlockOfficial : deed == Unblock ? Asked::UnblockOfficial : asked;
     m_deeds.insert(core()->befriend(m_messages->account(), id, asked, words), {deed, id});
@@ -269,7 +271,8 @@ QVariantMap People::toMap(const Person &person) const
             {u"isFriend"_s, person.isFriend},
             {u"isBlocked"_s, person.isBlocked},
             {u"isOfficial"_s, person.isOfficial},
-            {u"words"_s, person.words}};
+            {u"words"_s, person.words},
+            {u"suggestion"_s, person.suggestion}};
 }
 
 void People::update()

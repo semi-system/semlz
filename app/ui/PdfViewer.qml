@@ -59,10 +59,7 @@ Popup {
 
             readonly property real pageWidth: Math.round(Math.min(width - 80, 900) * viewer.zoom)
             readonly property var currentLetters: itemAtIndex(currentPage)?.letters ?? null
-            readonly property int currentPage: {
-                contentY; // Whenever it moves.
-                return Math.max(0, indexAt(contentWidth / 2, contentY + height / 2));
-            }
+            readonly property int currentPage: Math.max(0, indexAt(contentWidth / 2, contentY + height / 2))
             function turn(step) {
                 positionViewAtIndex(Math.max(0, Math.min(count - 1, currentPage + step)), ListView.Beginning);
             }

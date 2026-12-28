@@ -17,12 +17,14 @@ permissions:
   contents: read
 
 env:
-  QT_VERSION: 6.10.2
+  QT_VERSION: 6.10.3
   QT_QPA_PLATFORM: offscreen
   CARGO_TERM_COLOR: never
   CARGO_INCREMENTAL: 0
   # Several threads for each library, and nothing optimized across them. Only what people get takes the time for more.
   CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ github.ref_type == 'tag' && 1 || 16 }}
+  # Only which line an address belongs to, for tools/read_crash.py.
+  CARGO_PROFILE_RELEASE_DEBUG: line-tables-only
   CARGO_PROFILE_RELEASE_LTO: ${{ github.ref_type == 'tag' && 'thin' || 'off' }}
 
 defaults:
@@ -78,6 +80,7 @@ jobs:
           OPENH264_BASE="$PWD/openh264" python tools/fetch_openh264.py --all
           python tools/contract.py check
           python tools/languages.py
+          python tools/check_interface.py
           python tools/credits.py check
           python -m unittest discover -s tools
           python -m unittest discover -s bench
@@ -143,7 +146,7 @@ jobs:
           if command -v cl >/dev/null; then export PATH="$(dirname "$(command -v cl)"):$PATH"; fi
           cmake -S . -B out -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_PREFIX_PATH="$PWD/qt/$QT_VERSION/${{ matrix.folder }}" \
-            -DTEST_HOOKS=${{ matrix.name == 'linux' && 'ON' || 'OFF' }}
+            -DSYMBOLS=ON -DTEST_HOOKS=${{ matrix.name == 'linux' && 'ON' || 'OFF' }}
           cmake --build out
 
       - name: Keep Rust builds
@@ -196,6 +199,24 @@ jobs:
       - name: The package starts on other systems
         if: matrix.name == 'linux'
         run: bash tools/test_linux_package.sh package/*.tar.gz
+
+      # For tools/read_crash.py. They are never part of a package.
+      - name: Symbols
+        run: |
+          mkdir symbols
+          if [ "${{ matrix.name }}" = windows ]; then
+            cp package/Semlz.exe out/semlz.pdb symbols/
+          else
+            objcopy --only-keep-debug out/semlz symbols/semlz.debug
+          fi
+          ls -l symbols
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: symbols-${{ matrix.name }}
+          path: symbols
+          retention-days: 14
+          if-no-files-found: error
 
       - uses: actions/upload-artifact@v7
         with:

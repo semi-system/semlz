@@ -7,16 +7,16 @@ Rectangle {
     required property AccountController accounts
     // How many people want to become friends.
     property int requests
-    signal signOutChosen()
-    signal newAccountChosen()
-    signal profileChosen()
     // "chats", "people" or "settings".
     property string section: "chats"
+    signal accountChosen()
 
     implicitWidth: 64
     color: Theme.rail
 
     readonly property bool ended: accounts.status === AccountController.Expired || accounts.status === AccountController.Unavailable
+    // The picture of the account that is shown.
+    readonly property string face: accounts.all.find(entry => entry.account === accounts.current)?.avatar ?? ""
     readonly property string statusText: {
         switch (accounts.status) {
         case AccountController.Online:
@@ -84,16 +84,15 @@ Rectangle {
                         anchors { fill: parent; margins: -3 }
                         color: "transparent"
                         border {
-                            width: person.visualFocus || (person.current && (menu.active || rail.accounts.all.length > 1)) ? 2 : 0
+                            width: person.visualFocus || (person.current && rail.accounts.all.length > 1) ? 2 : 0
                             color: Theme.accent
                         }
                     }
-                    onPressed: turn.press()
                     onClicked: {
                         if (!current)
                             rail.accounts.current = modelData.account;
-                        else if (turn.opens())
-                            menu.active = true;
+                        else
+                            rail.accountChosen();
                     }
 
                     Badge {
@@ -162,71 +161,6 @@ Rectangle {
             radius: 11
             color: gear.here ? Theme.selected : gear.hovered ? Theme.hover : "transparent"
             border { width: gear.visualFocus ? 2 : 0; color: Theme.accent }
-        }
-    }
-    Turn { id: turn; open: menu.active }
-    Loader {
-        id: menu
-        active: false
-        sourceComponent: Popup {
-            id: popup
-            x: rail.width + 4
-            y: 13
-            width: 260
-            padding: 16
-            visible: true
-            onClosed: menu.active = false
-            background: Rectangle {
-                radius: 14
-                color: Theme.card
-                border { width: 1; color: Theme.line }
-            }
-            contentItem: Column {
-                spacing: 8
-
-                Text {
-                    width: parent.width
-                    text: rail.accounts.name || Theme.unnamed
-                    textFormat: Text.PlainText
-                    elide: Text.ElideRight
-                    color: Theme.text
-                    font { pixelSize: 16; weight: Font.DemiBold }
-                }
-                Text {
-                    text: rail.statusText
-                    color: Theme.dim
-                    bottomPadding: 6
-                    font.pixelSize: 13
-                }
-                ActionButton {
-                    objectName: "editOwn"
-                    visible: !rail.ended
-                    width: parent.width
-                    text: Words.of("own.title")
-                    onClicked: {
-                        popup.close();
-                        rail.profileChosen();
-                    }
-                }
-                ActionButton {
-                    objectName: "addAccount"
-                    width: parent.width
-                    text: Words.of("account.add")
-                    onClicked: {
-                        popup.close();
-                        rail.newAccountChosen();
-                    }
-                }
-                ActionButton {
-                    objectName: "signOut"
-                    width: parent.width
-                    text: rail.ended ? Words.of("account.deleteData") : Words.of("account.signOut")
-                    onClicked: {
-                        popup.close();
-                        rail.signOutChosen();
-                    }
-                }
-            }
         }
     }
 }
