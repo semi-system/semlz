@@ -7,14 +7,14 @@ use im_chat::realtime::Outbox;
 use im_chat::{Archives, Patience, Phone, PhoneNews, TransferStep, end_archive};
 use im_model::{ConversationKind, ErrorCode};
 use im_store::IncomingMessage;
-use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio_util::sync::CancellationToken;
 
 use crate::account::Account;
 use crate::{Change, RequestId};
 
 /// How others see this computer.
-const NAME: &str = "Semlz";
+pub(crate) const NAME: &str = "Semlz";
 /// The key for phones with Android, in the store.
 const ARCHIVE_KEY: &str = "archive key";
 
@@ -28,7 +28,17 @@ pub(crate) struct History {
 struct Running {
     news: UnboundedSender<PhoneNews>,
     cancel: CancellationToken,
-    step: TransferStep,
+    /// `None` for a backup, which goes the other way.
+    step: Option<TransferStep>,
+}
+
+/// Ends when it is dropped.
+pub(crate) struct Listening<'a>(&'a History);
+
+impl Drop for Listening<'_> {
+    fn drop(&mut self) {
+        *self.0.running() = None;
+    }
 }
 
 impl History {
@@ -44,7 +54,25 @@ impl History {
 
     /// `None` if nothing is being brought in.
     pub(crate) fn step(&self) -> Option<TransferStep> {
-        self.running().as_ref().map(|running| running.step)
+        self.running().as_ref()?.step
+    }
+
+    /// Hears what the service says about a backup, for as long as the first of both is held. Only one thing can go
+    /// on with the phone.
+    pub(crate) fn listen(
+        &self,
+    ) -> Result<(Listening<'_>, UnboundedReceiver<PhoneNews>), ErrorCode> {
+        let (news, heard) = unbounded_channel();
+        let mut running = self.running();
+        if running.is_some() {
+            return Err(ErrorCode::Rejected);
+        }
+        *running = Some(Running {
+            news,
+            cancel: CancellationToken::new(),
+            step: None,
+        });
+        Ok((Listening(self), heard))
     }
 
     pub(crate) fn cancel(&self) {
@@ -74,7 +102,7 @@ impl Account {
             *running = Some(Running {
                 news: sender,
                 cancel: cancel.clone(),
-                step: TransferStep::default(),
+                step: Some(TransferStep::default()),
             });
         }
         let store = self.store();
@@ -95,7 +123,7 @@ impl Account {
         };
         let tell = |step| {
             if let Some(running) = &mut *self.history.running() {
-                running.step = step;
+                running.step = Some(step);
             }
             self.changes().mark(Change::Progress(request));
         };

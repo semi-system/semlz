@@ -4,12 +4,14 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
-use im_model::ErrorCode;
+use im_chat::ForPhone;
+use im_model::{AccountId, ErrorCode};
 use im_store::{Backup, StoreError};
 use tokio::task::{block_in_place, spawn_blocking};
 use zeroize::Zeroizing;
 
 use crate::account::Account;
+use crate::history::NAME;
 
 /// So many are taken in at once. What arrives meanwhile gets its turn in between.
 const PART: usize = 500;
@@ -22,6 +24,17 @@ struct Stop(Arc<AtomicBool>);
 impl Drop for Stop {
     fn drop(&mut self) {
         self.0.store(true, Ordering::Relaxed);
+    }
+}
+
+/// Files that go away in the end, whatever happens.
+struct Leftovers([PathBuf; 3]);
+
+impl Drop for Leftovers {
+    fn drop(&mut self) {
+        for file in &self.0 {
+            let _ = std::fs::remove_file(file);
+        }
     }
 }
 
@@ -43,6 +56,56 @@ impl Account {
         };
         let written = store.back_up(to, password, &session.remote_uid, goes_on);
         written.await.map_err(problem)
+    }
+
+    /// Hands everything that is here to the phone, which restores it once somebody agrees there. Tells how many
+    /// messages it gets. Of `progressed`, the second number is always the same.
+    pub(crate) async fn back_up_for_phone(
+        &self,
+        progressed: impl Fn(u64, u64) + Clone + Send + 'static,
+    ) -> Result<u64, ErrorCode> {
+        const WHOLE: u64 = 1000;
+        /// Until the copy is made, and until everything is packed.
+        const COPIED: u64 = 200;
+        const PACKED: u64 = 700;
+        let session = self.session()?;
+        let store = self.store().ok_or(ErrorCode::Internal)?;
+        let (_listening, news) = self.history.listen()?;
+        // It is only packed after that, because what is packed has to arrive within half an hour.
+        let files = Leftovers(["", "-copy", "-packed"].map(|end| {
+            let name = format!("for-the-phone{end}");
+            self.folder.join(name)
+        }));
+        let [whole, copy, packed] = &files.0;
+        let password = Zeroizing::new(AccountId::random().to_string());
+        let stop = Stop(Arc::default());
+        let stopped = stop.0.clone();
+        let tell = progressed.clone();
+        let goes_on = move |done: u64, all: u64| {
+            tell(done * COPIED / all.max(1), WHOLE);
+            !stopped.load(Ordering::Relaxed)
+        };
+        let written = store.back_up(whole, &password, &session.remote_uid, goes_on);
+        written.await.map_err(problem)?;
+        let opened = block_in_place(|| Backup::open(whole, copy, &password, &session.remote_uid));
+        let mut backup = opened.map_err(problem)?;
+        if backup.is_empty() {
+            return Err(ErrorCode::NotFound);
+        }
+        let outbox = &self.history.outbox;
+        let mut made = ForPhone::begin(&self.http, &session, outbox, news, packed).await?;
+        let all = backup.len().max(1) as u64;
+        let mut done = 0;
+        while done < backup.len() as u64 {
+            progressed(COPIED + done * (PACKED - COPIED) / all, WHOLE);
+            let messages = block_in_place(|| backup.next(PART)).map_err(problem)?;
+            made.add(&messages).await?;
+            done += PART as u64;
+        }
+        let handed = made.hand_over(NAME, |done, all| {
+            progressed(PACKED + done * (WHOLE - PACKED) / all.max(1), WHOLE);
+        });
+        Ok(handed.await?.messages)
     }
 
     /// Adds what is in the file and not here. Tells how many messages the file has.

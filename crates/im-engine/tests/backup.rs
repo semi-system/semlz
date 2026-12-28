@@ -56,3 +56,34 @@ fn the_history_moves_to_another_computer_in_a_file() {
     let written = new.engine().back_up(&account, &nowhere, PASSWORD);
     assert_eq!(new.answer(written), Err(ErrorCode::Internal));
 }
+
+#[test]
+fn the_phone_gets_what_is_here() {
+    let world = World::new();
+    let account = world.sign_in(ME);
+    let nothing = world.engine().back_up_for_phone(&account);
+    assert_eq!(world.answer(nothing), Err(ErrorCode::NotFound));
+    world.server.push(ME, ANH, "một");
+    world.server.push(ME, ANH, "hai");
+    wait("both", || world.info(account).unread == 2);
+    let given = world.engine().back_up_for_phone(&account);
+    world.answer(given).unwrap();
+    assert_eq!(world.engine().take_size(given), Some(2));
+    let restored = world.server.restored(ME).unwrap();
+    let (place, sender) = (format!("oneone/noise-{ANH}"), format!("noise-{ANH}"));
+    let short: Vec<_> = restored
+        .iter()
+        .map(|(place, sender, _, text)| (&**place, &**sender, &**text))
+        .collect();
+    assert_eq!(
+        short,
+        [(&*place, &*sender, "một"), (&*place, &*sender, "hai")]
+    );
+    let here = std::fs::read_dir(world.folder_of(account)).unwrap();
+    let mut names = here.map(|file| file.unwrap().file_name());
+    assert!(!names.any(|name| name.to_string_lossy().contains("for-the-phone")));
+
+    world.server.refuse_backups(ME);
+    let refused = world.engine().back_up_for_phone(&account);
+    assert_eq!(world.answer(refused), Err(ErrorCode::Rejected));
+}

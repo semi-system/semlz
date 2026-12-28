@@ -24,8 +24,10 @@ use url::Url;
 mod calls;
 mod phone;
 mod releases;
+mod restore;
 pub use calls::FakeRelay;
 pub use phone::PhoneSays;
+pub use restore::Restored;
 
 /// Looks like a code but cannot be read.
 const CODE: &str = "iVBORw0KGgoAAAANSUhEUgAAAB0AAAAdAQAAAAB+6FqiAAAAnElEQVR42gGRAG7/AAH7FAACfN758ABFKG0QAgCnUAAEADDmAAQ4KU3gAAGR9AAA/85H+AMfNg7hAxb6MF4CGYLf0AI9+Rl4AIrN/fgEEAwiUQSl8eD5AkIZFQgB+Dor2wAOuPpgAOpS/6ADGQ2+cgLF/OLIAP83s+AAAYcCoAN97AFsAEU1rzgEAP1PAQIANU4IAjgTwiAAAdwVeNwMM97JIE09AAAAAElFTkSuQmCC";
@@ -86,6 +88,7 @@ struct User {
     /// Groups that someone else has a link to, and whether joining needs a yes.
     offered: Vec<(Group, bool)>,
     phone: Option<phone::Phone>,
+    restore: restore::Restore,
     /// Phone number and password.
     password: Option<(String, String)>,
     sockets: Vec<mpsc::UnboundedSender<Message>>,
@@ -274,6 +277,17 @@ impl TestServer {
         let mut state = self.shared.lock();
         let user = state.users.get_mut(uid).unwrap();
         user.phone = Some(phone::Phone::new(says, written));
+    }
+
+    /// What the phone of the user has restored from a backup, if there was one.
+    pub fn restored(&self, uid: &str) -> Option<Restored> {
+        self.shared.lock().users[uid].restore.restored.clone()
+    }
+
+    /// The service takes no backup of this user.
+    pub fn refuse_backups(&self, uid: &str) {
+        let mut state = self.shared.lock();
+        state.users.get_mut(uid).unwrap().restore.refuses = true;
     }
 
     /// Someone wants to join a group.
@@ -1598,6 +1612,17 @@ fn acquaint(user: &mut User, path: &str, body: &Value) -> Option<Value> {
             let real = |id: &String| (id.clone(), json!(id.strip_prefix("noise-")));
             json!({"error_code": 0, "data": {"data": Value::Object(ids.iter().map(real).collect())}})
         }
+        "/api/gid/encrypt" => {
+            let ids = body["noiseUids"].as_array().unwrap().iter();
+            let noise = |id: &Value| {
+                let id = id.as_str().unwrap();
+                (
+                    id.to_owned(),
+                    json!(format!("noise-{}", id.trim_start_matches('g'))),
+                )
+            };
+            json!({"error_code": 0, "data": {"data": Value::Object(ids.map(noise).collect())}})
+        }
         "/api/friend/group/related" => {
             let ids: Vec<String> =
                 serde_json::from_str(body["friend_ids"].as_str().unwrap()).unwrap();
@@ -1663,6 +1688,14 @@ async fn service(
         return Json(json!({"error_code": 600})).into_response();
     };
     let key = SessionKey::from_base64(&key_of(&uid)).unwrap();
+    if uri.path() == "/api/backuppc2mb/upload" {
+        let (params, piece) = restore::parts(&raw);
+        let params = serde_json::from_slice(&key.open(&params).unwrap()).unwrap();
+        let mut state = shared.lock();
+        let user = state.users.get_mut(&uid).unwrap();
+        user.restore.take(&params, &piece);
+        return Json(json!({"error_code": 0})).into_response();
+    }
     let form: Params = url::form_urlencoded::parse(&raw).into_owned().collect();
     let body = query
         .get("params")
@@ -1873,6 +1906,13 @@ async fn talk(shared: Arc<Shared>, uid: String, mut socket: WebSocket) {
                             "data": control.1.to_string().replace("$files", shared.at("files").as_str())}}]}));
                     }
                     state.files.extend(answer.files);
+                }
+                if (630..=633).contains(&cmd) {
+                    let request: Value = serde_json::from_slice(&bytes[4..]).unwrap();
+                    let mut state = shared.lock();
+                    let user = state.users.get_mut(&uid).unwrap();
+                    let answer = user.restore.hear(cmd, &request);
+                    user.tell(cmd, &answer);
                 }
                 if cmd == 510 {
                     let request: Value = serde_json::from_slice(&bytes[4..]).unwrap();
