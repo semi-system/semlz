@@ -94,6 +94,7 @@ pub(crate) fn group_item(group: &GroupInfo) -> ffi::GroupItem {
             .collect(),
         link: group.link.clone(),
         waiting: member_items(&group.waiting),
+        blocked: member_items(&group.blocked),
     }
 }
 

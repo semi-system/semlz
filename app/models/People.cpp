@@ -19,6 +19,7 @@ void People::setMessages(MessageModel *messages)
         m_sent.clear();
         m_known = false;
         emit requestsChanged();
+        m_invitations.clear();
         m_blocked.clear();
         m_blockedRequest = 0;
         m_blockedKnown = false;
@@ -46,6 +47,26 @@ void People::setMessages(MessageModel *messages)
                 (person.received ? m_received : m_sent).append(toMap(person));
             emit requestsChanged();
             update();
+        } else if (request == m_invitationsRequest) {
+            m_invitationsRequest = 0;
+            if (errorCode)
+                return;
+            m_invitations.clear();
+            for (const Invitation &one : core()->takeInvitations(request))
+                m_invitations.append(QVariantMap{{u"id"_s, one.group},
+                                                 {u"name"_s, one.name},
+                                                 {u"avatar"_s, PictureProvider::source(m_messages->account(), one.avatar)},
+                                                 {u"by"_s, one.by},
+                                                 {u"waits"_s, one.waits}});
+            emit requestsChanged();
+        } else if (request == m_answering) {
+            m_answering = 0;
+            emit busyChanged();
+            // Having to wait is told by the list itself.
+            constexpr int Waiting = 11; // As in ErrorCode of the engine.
+            if (errorCode && errorCode != Waiting)
+                emit invitationFailed();
+            loadInvitations();
         } else if (request == m_blockedRequest) {
             m_blockedRequest = 0;
             if (errorCode)
@@ -90,6 +111,21 @@ void People::loadRequests()
 {
     if (core() && !m_messages->account().isEmpty())
         m_requests = core()->loadFriendRequests(m_messages->account());
+    loadInvitations();
+}
+
+void People::loadInvitations()
+{
+    if (core() && !m_messages->account().isEmpty())
+        m_invitationsRequest = core()->loadInvitations(m_messages->account());
+}
+
+void People::answerInvitation(const QString &group, bool yes)
+{
+    if (!core() || m_answering)
+        return;
+    m_answering = core()->answerInvitation(m_messages->account(), group, yes);
+    emit busyChanged();
 }
 
 void People::loadBlocked()

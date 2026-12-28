@@ -1,0 +1,19 @@
+{
+  "what": "Lets people join a group again",
+  "seen": null,
+  "request": {
+    "service": "group",
+    "method": "GET",
+    "path": "/api/group/blockedmems/remove",
+    "params": {
+      "grid": "1000000000000000002",
+      "members": [
+        "1000000000000000012"
+      ]
+    }
+  },
+  "response": "",
+  "notes": [
+    "The names are those of the official client for computers. Not tried by us yet, for want of a group that we manage."
+  ]
+}

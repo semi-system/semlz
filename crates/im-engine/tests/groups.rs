@@ -117,6 +117,56 @@ fn whoever_waits_is_let_in() {
 }
 
 #[test]
+fn whoever_is_blocked_leaves_and_can_be_unblocked() {
+    let (world, account) = start();
+    let before = group(&world, account, GROUP).unwrap();
+    assert!(before.blocked.is_empty());
+    let last = before.members.last().unwrap().clone();
+    act(&world, account, GroupAct::Block(last.id.clone())).unwrap();
+    let info = group(&world, account, GROUP).unwrap();
+    assert_eq!(info.members.len(), before.members.len() - 1);
+    assert_eq!(
+        (&info.blocked[0].id, &info.blocked[0].name),
+        (&last.id, &last.name)
+    );
+    act(&world, account, GroupAct::Unblock(last.id)).unwrap();
+    assert!(group(&world, account, GROUP).unwrap().blocked.is_empty());
+}
+
+#[test]
+fn an_invitation_is_taken_or_declined() {
+    let (world, account) = start();
+    for (id, name, approval) in [
+        ("901", "Bơi", false),
+        ("902", "Chạy", false),
+        ("903", "Đọc", true),
+    ] {
+        world.server.invite(ME, id, name, "Ánh", approval);
+    }
+    let engine = world.engine();
+    let list = || {
+        let request = engine.load_invitations(&account);
+        world.answer(request).unwrap();
+        let list = engine.take_invitations(request).unwrap();
+        list.into_iter()
+            .map(|one| (one.name, one.by, one.waits))
+            .collect::<Vec<_>>()
+    };
+    let one = |name: &str, waits| (name.to_owned(), "Ánh".to_owned(), waits);
+    assert_eq!(
+        list(),
+        [one("Bơi", false), one("Chạy", false), one("Đọc", false)]
+    );
+    let answer = |id, yes| world.answer(engine.answer_invitation(&account, id, yes));
+    assert_eq!(answer("901", true), Ok(()));
+    assert_eq!(answer("902", false), Ok(()));
+    assert_eq!(answer("903", true), Err(ErrorCode::Waiting));
+    assert_eq!(list(), [one("Đọc", true)]);
+    assert_eq!(group(&world, account, "901").unwrap().name, "Bơi");
+    assert_eq!(group(&world, account, "902"), Err(ErrorCode::NotFound));
+}
+
+#[test]
 fn a_group_is_made_and_left() {
     let (world, account) = start();
     let people = [ANH.to_owned(), BINH.to_owned()];

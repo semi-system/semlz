@@ -13,9 +13,9 @@ use im_contacts::{FriendAct, GroupAct, LabelChange, OwnChange};
 use im_media::{Frame, LocalFile, Picture};
 use im_model::{
     AccountId, Attachment, BoardItem, Contact, Content, ConversationId, ConversationKind,
-    ConversationSummary, ErrorCode, FriendRequests, GroupInfo, Label, Later, MessageKind,
-    MessageRow, Person, Pin, Poll, PollRules, QuickMessage, Reminder, Repeat, StickerId,
-    StickerPack,
+    ConversationSummary, ErrorCode, FriendRequests, Gif, GroupInfo, Invitation, Label, Later,
+    LinkPreview, MessageKind, MessageRow, Person, Pin, Poll, PollRules, QuickMessage, Reminder,
+    Repeat, StickerId, StickerPack,
 };
 use im_ocr::Word;
 use im_transport::AuthorizedSession;
@@ -122,6 +122,11 @@ pub(crate) enum Fetched {
     /// Where a message is that something points to.
     Place(i64),
     Quick(Vec<QuickMessage>),
+    Translation(String),
+    /// Nothing, if the page says nothing about itself.
+    Page(Option<LinkPreview>),
+    /// And whether there are more.
+    Gifs(Vec<Gif>, bool),
     Board(Vec<BoardItem>),
     Poll(Box<Poll>),
     /// How loud a recording is from beginning to end.
@@ -132,6 +137,7 @@ pub(crate) enum Fetched {
     /// Nobody, if they cannot be found.
     Person(Option<Person>),
     Requests(FriendRequests),
+    Invitations(Vec<Invitation>),
     Group(Box<GroupInfo>),
     Release(Option<Box<Release>>),
     Devices(Vec<(DeviceKind, DeviceName)>),
@@ -450,15 +456,23 @@ impl Live {
         });
     }
 
-    pub(crate) fn recall(&self, request: RequestId, account: &AccountId, local_id: i64) {
+    pub(crate) fn recall(&self, request: RequestId, account: &AccountId, local_ids: Vec<i64>) {
         self.with_account(request, account, async move |_, account| {
-            account.recall(local_id).await
+            let mut result = Ok(());
+            for local_id in local_ids {
+                result = result.and(account.recall(local_id).await);
+            }
+            result
         });
     }
 
-    pub(crate) fn hide(&self, request: RequestId, account: &AccountId, local_id: i64) {
+    pub(crate) fn hide(&self, request: RequestId, account: &AccountId, local_ids: Vec<i64>) {
         self.with_account(request, account, async move |_, account| {
-            account.hide(local_id).await
+            let mut result = Ok(());
+            for local_id in local_ids {
+                result = result.and(account.hide(local_id).await);
+            }
+            result
         });
     }
 
@@ -668,6 +682,32 @@ impl Live {
             };
             account.reload_directory(&session).await?;
             Ok(Fetched::Created(id))
+        });
+    }
+
+    pub(crate) fn load_invitations(&self, request: RequestId, account: &AccountId) {
+        self.start_job(request, account, async |_, account| {
+            let session = account.session()?;
+            let list = im_contacts::invitations(&account.http, &session).await?;
+            Ok(Fetched::Invitations(list))
+        });
+    }
+
+    pub(crate) fn answer_invitation(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        group: &str,
+        yes: bool,
+    ) {
+        let group = group.to_owned();
+        self.with_account(request, account, async move |_, account| {
+            let session = account.session()?;
+            if !yes {
+                return im_contacts::decline_invitation(&account.http, &session, &group).await;
+            }
+            im_contacts::accept_invitation(&account.http, &session, &group).await?;
+            account.reload_directory(&session).await
         });
     }
 
@@ -1020,6 +1060,42 @@ impl Live {
         });
     }
 
+    pub(crate) fn translate(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        local_id: i64,
+        into: String,
+    ) {
+        self.start_job(request, account, async move |_, account| {
+            Ok(Fetched::Translation(
+                account.translate(local_id, &into).await?,
+            ))
+        });
+    }
+
+    pub(crate) fn load_gifs(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        words: String,
+        from: usize,
+    ) {
+        self.start_job(request, account, async move |_, account| {
+            let session = account.session()?;
+            let (gifs, more) = im_chat::find_gifs(&account.http, &session, &words, from).await?;
+            Ok(Fetched::Gifs(gifs, more))
+        });
+    }
+
+    pub(crate) fn preview_link(&self, request: RequestId, account: &AccountId, link: String) {
+        self.start_job(request, account, async move |_, account| {
+            let session = account.session()?;
+            let page = im_chat::look_at_link(&account.http, &session, &link).await?;
+            Ok(Fetched::Page(page))
+        });
+    }
+
     pub(crate) fn calls(&self) -> &Arc<Calls> {
         &self.shared.calls
     }
@@ -1218,7 +1294,7 @@ impl Live {
         &self,
         request: RequestId,
         account: &AccountId,
-        local_id: i64,
+        local_ids: Vec<i64>,
         to: Vec<ConversationId>,
     ) {
         let Some(account) = self.shared.find(account) else {
@@ -1226,20 +1302,26 @@ impl Live {
         };
         let shared = self.shared.clone();
         let send = async move || {
-            let content = account.to_pass_on(local_id).await?;
-            if to.is_empty() {
+            let mut contents = Vec::new();
+            for local_id in local_ids {
+                contents.push(account.to_pass_on(local_id).await?);
+            }
+            let mut left = contents.len() * to.len();
+            if left == 0 {
                 return Err(ErrorCode::Rejected);
             }
-            let mut left = to.into_iter();
-            while let Some(to) = left.next() {
-                account.send(Outgoing::New {
-                    // The last one answers for all.
-                    request: (left.len() == 0).then_some(request),
-                    to,
-                    content: Box::new(content.clone()),
-                    reply_to: None,
-                    with_files: content.kind != MessageKind::Text,
-                })?;
+            for to in to {
+                for content in &contents {
+                    left -= 1;
+                    account.send(Outgoing::New {
+                        // The last one answers for all.
+                        request: (left == 0).then_some(request),
+                        to: to.clone(),
+                        content: Box::new(content.clone()),
+                        reply_to: None,
+                        with_files: content.kind != MessageKind::Text,
+                    })?;
+                }
             }
             Ok(())
         };

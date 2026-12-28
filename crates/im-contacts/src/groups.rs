@@ -1,6 +1,6 @@
 //! What a group is like, and what can be done in it. See `contract/http/group`.
 
-use im_model::{ErrorCode, GroupInfo, GroupSetting, Member, Role, clean_name};
+use im_model::{ErrorCode, GroupInfo, GroupSetting, Invitation, Member, Role, clean_name};
 use im_transport::{AuthorizedSession, HttpClient, Method, Service, ServiceError};
 use serde_json::{Value, json};
 
@@ -17,6 +17,9 @@ const HAS_TO_WAIT: i64 = 240;
 pub enum GroupAct {
     Add(Vec<String>),
     Remove(String),
+    /// Removes them, and nobody can let them in again before `Unblock`.
+    Block(String),
+    Unblock(String),
     Rename(String),
     /// A JPEG.
     SetPicture(Vec<u8>),
@@ -86,7 +89,28 @@ pub async fn load_group(
         let users = users.filter_map(|user| read_member(user, ["uid", "dpn"]));
         info.waiting = users.collect();
     }
+    if info.is_managed_by_us() {
+        info.blocked = blocked(http, session, group).await;
+    }
     Ok(info)
+}
+
+/// As many as the service tells before something goes wrong.
+async fn blocked(http: &HttpClient, session: &AuthorizedSession, group: &str) -> Vec<Member> {
+    let mut found = Vec::new();
+    for page in 1..=20 {
+        let body =
+            json!({"grid": group, "page": page, "count": 50, "imei": session.identity.device_id});
+        let path = "/api/group/blockedmems/list";
+        let answer = http.call(session, Service::Group, Method::Get, path, Some(&body));
+        let Ok(answer) = answer.await else { break };
+        let people = answer["blocked_members"].as_array().into_iter().flatten();
+        found.extend(people.filter_map(|one| read_member(one, ["id", "dName"])));
+        if answer["has_more"] != 1 {
+            break;
+        }
+    }
+    found
 }
 
 pub(crate) async fn fetch(
@@ -166,6 +190,14 @@ pub async fn act(
             (Method::Post, "/api/group/invite/v2", body)
         }
         GroupAct::Remove(person) => (Method::Post, "/api/group/kickout", with(&[person])),
+        GroupAct::Block(person) => {
+            let body = json!({"grid": group, "members": [person]});
+            (Method::Get, "/api/group/blockedmems/add", body)
+        }
+        GroupAct::Unblock(person) => {
+            let body = json!({"grid": group, "members": [person]});
+            (Method::Get, "/api/group/blockedmems/remove", body)
+        }
         GroupAct::Rename(name) if name.trim().is_empty() => return Err(ErrorCode::Rejected),
         GroupAct::Rename(name) => {
             let body = json!({"grid": group, "gname": name.trim(), "imei": device});
@@ -210,6 +242,19 @@ pub async fn act(
     match act {
         GroupAct::Add(people) => all_went_well(&answer, people.len()),
         GroupAct::Remove(_) => all_went_well(&answer, 1),
+        GroupAct::Block(person) => {
+            // Blocking may have removed them already, which is no failure.
+            let body = with(&[person]);
+            let path = "/api/group/kickout";
+            let gone = http.call(session, Service::Group, Method::Post, path, Some(&body));
+            gone.await.map_or_else(
+                |error| match error {
+                    ServiceError::Refused { .. } => Ok(()),
+                    error => Err(error.into()),
+                },
+                |_| Ok(()),
+            )
+        }
         GroupAct::Answer { person, .. } => match answer[person].as_i64() {
             // Someone else was faster.
             None | Some(0 | NOT_WAITING | ALREADY_THERE) => Ok(()),
@@ -314,6 +359,58 @@ pub async fn look_at_link(
     Ok(info)
 }
 
+/// Into which groups others have invited us.
+pub async fn invitations(
+    http: &HttpClient,
+    session: &AuthorizedSession,
+) -> Result<Vec<Invitation>, ErrorCode> {
+    let body = json!({
+        "mpage": 1, "page": 0, "invPerPage": 50, "mcount": 10, "lastGroupId": null, "avatar_size": 120, "member_avatar_size": 120,
+    });
+    let path = "/api/group/inv-box/list";
+    let answer = http
+        .call(session, Service::Group, Method::Get, path, Some(&body))
+        .await?;
+    let list = answer["invitations"].as_array().into_iter().flatten();
+    let list = list.filter_map(|one| {
+        let (group, by) = (&one["groupInfo"], &one["inviterInfo"]);
+        let text = |value: &Value| crate::text(value).unwrap_or_default();
+        let name = Some(text(&by["dName"])).filter(|name| !name.is_empty());
+        Some(Invitation {
+            group: crate::text(&group["groupId"])?,
+            name: clean_name(&text(&group["name"])),
+            avatar: text(&group["avt"]),
+            by: clean_name(&name.unwrap_or_else(|| text(&by["zaloName"]))),
+            waits: one["type"] == 1,
+        })
+    });
+    Ok(list.collect())
+}
+
+/// `Waiting` means that someone there has to agree first.
+pub async fn accept(
+    http: &HttpClient,
+    session: &AuthorizedSession,
+    group: &str,
+) -> Result<(), ErrorCode> {
+    let body = json!({"grid": group, "lang": "vi"});
+    let path = "/api/group/inv-box/join";
+    let answer = http.call(session, Service::Group, Method::Get, path, Some(&body));
+    joined(answer.await)
+}
+
+pub async fn decline(
+    http: &HttpClient,
+    session: &AuthorizedSession,
+    group: &str,
+) -> Result<(), ErrorCode> {
+    let body = json!({"invitations": json!([{"grid": group}]).to_string(), "block": 0});
+    let path = "/api/group/inv-box/mdel-inv";
+    http.call(session, Service::Group, Method::Get, path, Some(&body))
+        .await?;
+    Ok(())
+}
+
 /// `Waiting` means that someone there has to agree first.
 pub async fn join(
     http: &HttpClient,
@@ -323,7 +420,11 @@ pub async fn join(
     let body = json!({"link": checked(link)?, "clientLang": "vi"});
     let path = "/api/group/link/join";
     let answer = http.call(session, Service::Group, Method::Get, path, Some(&body));
-    match answer.await {
+    joined(answer.await)
+}
+
+fn joined(answer: Result<Value, ServiceError>) -> Result<(), ErrorCode> {
+    match answer {
         Ok(_)
         | Err(ServiceError::Refused {
             code: ALREADY_THERE,

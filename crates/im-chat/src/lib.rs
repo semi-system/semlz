@@ -6,7 +6,9 @@ mod board;
 mod calls;
 mod content;
 pub mod encrypted;
+mod gifs;
 mod history;
+mod links;
 mod parse;
 mod phone_backup;
 mod pins;
@@ -20,6 +22,7 @@ mod secrets;
 mod send;
 mod stickers;
 mod transfer;
+mod translate;
 mod voice;
 
 pub use android::{Archives, end_archive};
@@ -31,7 +34,9 @@ pub use calls::{
     tell_ringing,
 };
 pub use content::{parse_stored, sticker_url};
+pub use gifs::find_gifs;
 pub use history::preload;
+pub use links::look_at_link;
 pub use parse::parse_messages;
 pub use phone_backup::{ForPhone, Packed};
 pub use pins::{pin, pins, unpin};
@@ -45,4 +50,5 @@ pub use secrets::Secrets;
 pub use send::{ClientIds, Outgoing, SendOutcome, send};
 pub use stickers::{search_stickers, sticker_packs, stickers_of};
 pub use transfer::{Patience, Phone, PhoneNews, TransferStep};
+pub use translate::translate;
 pub use voice::{Heard, ask_what_was_said};

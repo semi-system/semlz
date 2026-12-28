@@ -9,6 +9,7 @@ use im_transport::{AuthorizedSession, HttpClient, Method, NetError, Service, Ser
 use serde_json::{Value, json};
 
 use crate::content::{EVERYONE, kind_number};
+use crate::links::site;
 use crate::parse::id;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -106,19 +107,10 @@ fn request(
                 body["visibility"] = json!(0);
             }
             if !direct && !content.mentions.is_empty() {
-                let list = content.mentions.iter().map(|mention| {
-                    let everyone = mention.user_id.is_empty();
-                    let user = if everyone { EVERYONE } else { &mention.user_id };
-                    json!({"pos": mention.start, "uid": user, "len": mention.length, "type": u8::from(everyone)})
-                });
-                body["mentionInfo"] = json!(Value::from_iter(list).to_string());
+                body["mentionInfo"] = json!(mentions(content));
             }
-            if !content.styles.is_empty() {
-                let list = content.styles.iter().map(
-                    |style| json!({"start": style.start, "len": style.length, "st": style.look}),
-                );
-                let properties = json!({"styles": Value::from_iter(list), "ver": 0});
-                body["textProperties"] = json!(properties.to_string());
+            if let Some(looks) = looks(content) {
+                body["textProperties"] = json!(looks);
             }
             match quote {
                 None if content.mentions.is_empty() || direct => {
@@ -137,6 +129,33 @@ fn request(
                     ["/api/message/quote", "/api/group/quote"]
                 }
             }
+        }
+        (MessageKind::Link, _) => {
+            let page = content.attachment.as_ref()?;
+            let fields = json!({
+                "msg": content.body, "href": page.url, "src": site(&page.url), "title": page.name, "desc": "",
+                "thumb": page.thumb, "type": 0, "media": "{}", "language": "vi", "ttl": 0,
+            });
+            add(&mut body, fields);
+            if direct {
+                body["toId"] = json!(to.remote_id);
+                body["mentionInfo"] = json!("");
+            } else {
+                body["mentionInfo"] = json!(mentions(content));
+            }
+            ["/api/message/link", "/api/group/sendlink"]
+        }
+        (MessageKind::Gif, _) => {
+            let gif = content.attachment.as_ref()?;
+            let fields = json!({
+                "clientId": message.client_id.to_string(), "href": gif.url, "thumb": gif.thumb, "width": gif.width,
+                "height": gif.height, "msg": "", "type": 0, "ttl": 0,
+            });
+            add(&mut body, fields);
+            if !direct {
+                body["visibility"] = json!(0);
+            }
+            ["/api/message/gif", "/api/group/gif"]
         }
         (MessageKind::Sticker, _) => {
             let sticker = content.attachment.as_ref()?.sticker?;
@@ -193,10 +212,30 @@ fn request(
     }
     let service = match (upload, direct) {
         (Some(_), _) => Service::File,
+        _ if content.kind == MessageKind::Gif => Service::File,
         (None, true) => Service::Chat,
         (None, false) => Service::Group,
     };
     Some((service, paths[usize::from(!direct)], body))
+}
+
+/// How parts of the text look, as text.
+pub(crate) fn looks(content: &Content) -> Option<String> {
+    let list = content
+        .styles
+        .iter()
+        .map(|style| json!({"start": style.start, "len": style.length, "st": style.look}));
+    let properties = json!({"styles": Value::from_iter(list), "ver": 0});
+    (!content.styles.is_empty()).then(|| properties.to_string())
+}
+
+fn mentions(content: &Content) -> String {
+    let list = content.mentions.iter().map(|mention| {
+        let everyone = mention.user_id.is_empty();
+        let user = if everyone { EVERYONE } else { &mention.user_id };
+        json!({"pos": mention.start, "uid": user, "len": mention.length, "type": u8::from(everyone)})
+    });
+    Value::from_iter(list).to_string()
 }
 
 /// See "Uploading" in docs/protocol/media.md.
@@ -306,10 +345,14 @@ fn name_original(body: &mut Value, quote: &Quote, original: Option<&MessageRow>)
     body["qmsgType"] = json!(kind_number(quote.kind));
     body["qmsgTs"] = json!(original.map_or(0, |row| row.ts_ms));
     body["qmsg"] = json!(quote.text);
-    // Lets the others show a small picture of what is answered.
-    let Some(attachment) = original.and_then(|row| row.attachment.as_ref()) else {
-        return;
-    };
+    if let Some(attach) = small_picture(quote, original) {
+        body["qmsgAttach"] = json!(attach);
+    }
+}
+
+/// Lets the others show a small picture of what is answered.
+pub(crate) fn small_picture(quote: &Quote, original: Option<&MessageRow>) -> Option<String> {
+    let attachment = original?.attachment.as_ref()?;
     let attach = match attachment.sticker {
         Some(sticker) => {
             json!({"id": sticker.id, "catId": sticker.category, "type": sticker.style})
@@ -322,7 +365,7 @@ fn name_original(body: &mut Value, quote: &Quote, original: Option<&MessageRow>)
             })
         }
     };
-    body["qmsgAttach"] = json!(attach.to_string());
+    Some(attach.to_string())
 }
 
 /// Ids are sent as numbers where the server compares them as such.

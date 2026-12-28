@@ -11,19 +11,22 @@ The project is under development, and nothing has been released yet.
 
 - Signing in with a QR code or a phone number, with several accounts at once
 - Conversations and groups: text, pictures, files, parts of the screen with drawings on them, stickers, replies, mentions, reactions, recalling
-- Voice messages: recording, listening, and turning them into text; videos and GIFs inside the application
+- Voice messages: recording, listening, and turning them into text; videos and GIFs inside the application; finding GIFs
+- What is behind a link, before it is sent: Zalo visits the page, not your computer
+- Translating messages; choosing several of them to copy, pass on, recall or delete
 - Passing messages on; contact cards, places and bank accounts; making reminders; sending a text later
 - An interface in English or Vietnamese, or in a language of your own
 - Received, seen and typing, in groups with who has seen; what others learn can be switched off
 - Marking and copying the text in pictures, which are read on this computer
 - Seeing what a recalled message said, if it had reached this computer
-- Friends and groups: finding, asking, approving, roles, settings and links; polls and notes
+- Friends and groups: finding, asking, approving, roles, blocking, invitations, settings and links; polls and notes
 - Older messages from the phone, after someone agrees there; the history in one file that opens with a password; messages back to the phone
 - Search that ignores accents; labels, two boxes, pinned and silenced conversations; messages pinned for everyone
 - Calls with one person, with sound and video; showing the screen in them (not on Wayland); keeping a call in a file
 - Staying in the system tray; light and dark
 
-Not yet: calls in groups, end-to-end encrypted conversations.
+Not yet: calls in groups. End-to-end encrypted conversations are there for texts and answers between two people, but switched off, because they have not been tried
+on the real service.
 
 ## Privacy
 

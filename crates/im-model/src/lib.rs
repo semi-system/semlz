@@ -4,8 +4,10 @@ mod account;
 mod board;
 mod conversation;
 mod error;
+mod gif;
 mod group;
 mod later;
+mod link;
 mod message;
 mod name;
 mod person;
@@ -20,8 +22,10 @@ pub use conversation::{
     Label,
 };
 pub use error::ErrorCode;
-pub use group::{GroupInfo, GroupSetting, Member, Role};
+pub use gif::Gif;
+pub use group::{GroupInfo, GroupSetting, Invitation, Member, Role};
 pub use later::Later;
+pub use link::LinkPreview;
 pub use message::{
     Attachment, Content, END_TO_END, Mention, MessageKind, MessageRow, MessageState,
     ONLY_NUMBERED_HERE, Quote, Reached, Reaction, StickerId, StickerPack, Style, Upload,

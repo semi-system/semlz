@@ -68,6 +68,8 @@ pub struct GroupInfo {
     pub link: String,
     /// Those who wait for a yes, if we may give it.
     pub waiting: Vec<Member>,
+    /// Those who may not come back, if we manage the group.
+    pub blocked: Vec<Member>,
 }
 
 impl GroupInfo {
@@ -122,4 +124,16 @@ mod tests {
         group.role = Role::Owner;
         assert_eq!(removes(&group), [false, true, true]);
     }
+}
+
+/// Somebody wants us to be in a group.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Invitation {
+    pub group: String,
+    pub name: String,
+    pub avatar: String,
+    /// The name of whoever invites us.
+    pub by: String,
+    /// We have said yes, and someone there has to agree.
+    pub waits: bool,
 }

@@ -213,6 +213,11 @@ impl HttpClient {
         is_trusted(url) || (self.allow_loopback && url.host_str() == Some("127.0.0.1"))
     }
 
+    /// Whether this client would fetch a file from the address.
+    pub fn fetches_from(&self, url: &Url) -> bool {
+        serves_files(url) || self.trusts(url)
+    }
+
     pub async fn open_socket(
         &self,
         url: Url,

@@ -112,7 +112,7 @@ impl Trial {
                 self.answer("remove from the board", remove);
             }
         }
-        self.answer("recall", engine.recall(account, ours.local_id));
+        self.answer("recall", engine.recall(account, vec![ours.local_id]));
     }
 }
 

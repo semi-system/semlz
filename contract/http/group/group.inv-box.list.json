@@ -1,0 +1,54 @@
+{
+  "what": "Groups that others want us in",
+  "seen": "2026-12-28",
+  "request": {
+    "service": "group",
+    "method": "GET",
+    "path": "/api/group/inv-box/list",
+    "params": {
+      "mpage": 1,
+      "page": 0,
+      "invPerPage": 10,
+      "mcount": 10,
+      "lastGroupId": null,
+      "avatar_size": 120,
+      "member_avatar_size": 120
+    }
+  },
+  "response": {
+    "hasMore": false,
+    "total": 1,
+    "invitations": [
+      {
+        "type": 0,
+        "expiredTs": 1700000000000,
+        "groupInfo": {
+          "groupId": "1000000000000000002",
+          "name": "<text 5>",
+          "avt": "https://x.zadn.vn/x.jpg",
+          "creatorId": "1000000000000000012",
+          "totalMember": 3,
+          "currentMems": [
+            {
+              "id": "1000000000000000012",
+              "dName": "<text 5>",
+              "zaloName": "<text 5>",
+              "avatar": "https://x.zadn.vn/x.jpg"
+            }
+          ]
+        },
+        "inviterInfo": {
+          "id": "1000000000000000012",
+          "dName": "<text 5>",
+          "zaloName": "<text 5>",
+          "avatar": "https://x.zadn.vn/x.jpg"
+        }
+      }
+    ]
+  },
+  "notes": [
+    "Only an empty list has been seen. What an invitation looks like is from the official client for computers.",
+    "`type` 1 waits for somebody there to agree.",
+    "`lastGroupId` is that of the last one on the page before."
+  ]
+}

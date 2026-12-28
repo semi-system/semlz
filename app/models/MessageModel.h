@@ -43,11 +43,11 @@ public:
                 OutgoingRole, StateRole, SupportedRole, FirstInGroupRole, LastInGroupRole, DayRole,
                 RecalledRole, RevealedRole, RevealableRole, KindRole, NameRole, DetailRole, UrlRole, FaceRole, MomentRole, BankCardRole, PollRole, VoiceWordsRole,
                 QuoteNameRole, QuoteTextRole, PicturesRole, ReactionsRole, ProgressRole, OnServerRole, AnswerableRole, ForwardableRole,
-                ReachedRole, StyledRole, SeenByRole };
+                ReachedRole, StyledRole, SeenByRole, TranslatedRole, TranslatableRole };
     // The same order as MessageKind.
     enum Kind { Text, Unsupported, Photo, Sticker, File, Voice, Video, Gif, Link, Notice, Contact, Location, Reminder, BankCard, Drawn, Poll };
     Q_ENUM(Kind)
-    enum Action { Reacting, Recalling, Hiding, Saving, SendingFiles, Forwarding, SendingContact, Finding, Encrypting };
+    enum Action { Reacting, Recalling, Hiding, Saving, SendingFiles, Forwarding, SendingContact, Finding, Encrypting, Translating };
     Q_ENUM(Action)
 
     explicit MessageModel(CoreClient *core = nullptr, QObject *parent = nullptr);
@@ -68,8 +68,10 @@ public:
     // `replyTo` is the message that is answered, or 0. `people` are entries of `members` whose names stand in
     // the text after an @. `styles` are from Formatter.
     // At `due` in ms, or at once if that is 0.
-    Q_INVOKABLE void send(const QString &text, qint64 replyTo = 0, const QVariantList &people = {}, const QVariantList &styles = {}, qint64 due = 0);
+    Q_INVOKABLE void send(const QString &text, qint64 replyTo = 0, const QVariantList &people = {}, const QVariantList &styles = {}, qint64 due = 0,
+                          const QVariantMap &page = {});
     void sendSticker(const StickerRef &sticker);
+    void sendGif(const GifRef &gif);
     Q_INVOKABLE void sendFiles(const QStringList &paths, const QString &words);
     // Files to choose from, by address: `path`, `name`, `detail`, `picture` and `source`. What is not a file
     // on this machine is left out.
@@ -82,13 +84,17 @@ public:
     Q_INVOKABLE void retry(qint64 localId);
     // Adds our reaction with this icon, or takes back all of ours if it is one of them.
     Q_INVOKABLE void react(qint64 localId, const QString &icon);
-    Q_INVOKABLE void recall(qint64 localId);
-    Q_INVOKABLE void hide(qint64 localId);
-    // Sends what it says to all of these conversations.
-    Q_INVOKABLE void forward(qint64 localId, const QStringList &conversationKeys);
+    // These four take one or several messages, whatever their order.
+    Q_INVOKABLE void recall(const QVariantList &localIds);
+    Q_INVOKABLE void hide(const QVariantList &localIds);
+    // Sends what they say to all of these conversations.
+    Q_INVOKABLE void forward(const QVariantList &localIds, const QStringList &conversationKeys);
     // Sends the contact cards of these people into the open conversation.
     Q_INVOKABLE void sendContacts(const QStringList &personKeys);
-    Q_INVOKABLE void copy(qint64 localId) const;
+    // Fills `TranslatedRole` with the text in the language of the interface, or empties it again. Nothing is kept.
+    Q_INVOKABLE void translate(qint64 localId);
+    // With the names, if they are from several people.
+    Q_INVOKABLE void copy(const QVariantList &localIds) const;
     // All pictures that are loaded, oldest first: `localId` and `source`.
     Q_INVOKABLE QVariantList allPictures() const;
     // Saves the picture or file of a message where downloads go.
@@ -213,9 +219,13 @@ private:
     // Those that were asked for, by address. Empty ones could not be read.
     QHash<QString, QVariantMap> m_bankCards;
     QHash<quint64, QString> m_bankCardRequests;
+    QHash<qint64, QString> m_translated;
+    QHash<quint64, qint64> m_translations;
     QHash<QString, QString> m_drafts;
     QSet<qint64> m_revealed;
     void lookWhetherEncrypted();
+    void showTranslation(qint64 localId, const QString &text);
+    QList<qint64> oldestFirst(const QVariantList &localIds) const;
     bool m_encrypted = false;
     bool m_reading = false;
     bool m_tellSeen = true;

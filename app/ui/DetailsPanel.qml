@@ -699,6 +699,27 @@ Rectangle {
                     onClicked: panel.addChosen()
                 }
             }
+            footer: Column {
+                width: ListView.view.width
+
+                Heading {
+                    visible: panel.groups.blocked.length > 0
+                    text: Words.of("group.blocked", { count: panel.groups.blocked.length })
+                }
+                Repeater {
+                    model: panel.groups.blocked
+                    Someone {
+                        id: outsider
+                        IconButton {
+                            objectName: "unblock " + outsider.modelData.id
+                            enabled: !panel.groups.busy
+                            drawing: "undo"
+                            text: Words.of("group.unblock")
+                            onClicked: panel.groups.act(Groups.Unblock, [outsider.modelData.id])
+                        }
+                    }
+                }
+            }
             delegate: Someone {
                 id: member
                 width: ListView.view.width
@@ -968,6 +989,12 @@ Rectangle {
                 const id = member.id;
                 sure.about = { title: Words.of("group.remove.title", { name: member.name }), message: "", confirm: Words.of("group.remove"),
                                run: () => panel.groups.act(Groups.Remove, [id]) };
+                sure.active = true;
+            } },
+            { name: "block", icon: "lock", danger: true, text: Words.of("group.block"), run: () => {
+                const id = member.id;
+                sure.about = { title: Words.of("group.block.title", { name: member.name }), message: Words.of("group.block.message"), confirm: Words.of("group.block"),
+                               run: () => panel.groups.act(Groups.Block, [id]) };
                 sure.active = true;
             } }
         ].filter(action => action)

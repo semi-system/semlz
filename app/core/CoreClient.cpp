@@ -438,17 +438,41 @@ quint64 CoreClient::loadNewer(const QString &account, const QString &conversatio
     return (*d->core)->load_newer(Utf8(account), Utf8(conversationKey));
 }
 
-quint64 CoreClient::sendText(const QString &account, const QString &conversationKey,
-                             const QString &text, qint64 replyTo, const QList<Mention> &mentions,
-                             const QList<Style> &styles, qint64 due)
+static rust::Vec<ffi::MentionItem> listOf(const QList<Mention> &mentions)
 {
     rust::Vec<ffi::MentionItem> list;
     for (const Mention &mention : mentions)
         list.push_back({.user_id = mention.userId.toStdString(), .start = mention.start, .length = mention.length});
+    return list;
+}
+
+quint64 CoreClient::sendText(const QString &account, const QString &conversationKey,
+                             const QString &text, qint64 replyTo, const QList<Mention> &mentions,
+                             const QList<Style> &styles, qint64 due)
+{
     rust::Vec<ffi::StyleItem> looks;
     for (const Style &style : styles)
         looks.push_back({.start = style.start, .length = style.length, .look = style.look.toStdString()});
-    return (*d->core)->send_text(Utf8(account), Utf8(conversationKey), Utf8(text), replyTo, std::move(list), std::move(looks), due);
+    return (*d->core)->send_text(Utf8(account), Utf8(conversationKey), Utf8(text), replyTo, listOf(mentions), std::move(looks), due);
+}
+
+quint64 CoreClient::previewLink(const QString &account, const QString &link)
+{
+    return (*d->core)->preview_link(Utf8(account), Utf8(link));
+}
+
+LinkPage CoreClient::takeLink(quint64 request)
+{
+    const ffi::LinkItem page = (*d->core)->take_link(request);
+    return {.url = toQt(page.url), .title = toQt(page.title), .description = toQt(page.description), .site = toQt(page.site), .picture = toQt(page.picture)};
+}
+
+quint64 CoreClient::sendLink(const QString &account, const QString &conversationKey, const QString &text,
+                             const QList<Mention> &mentions, const LinkPage &page)
+{
+    return (*d->core)->send_link(Utf8(account), Utf8(conversationKey), Utf8(text), listOf(mentions),
+                                 {.url = page.url.toStdString(), .title = page.title.toStdString(), .description = page.description.toStdString(),
+                                  .site = page.site.toStdString(), .picture = page.picture.toStdString()});
 }
 
 quint64 CoreClient::sendFiles(const QString &account, const QString &conversationKey,
@@ -512,19 +536,57 @@ QList<StickerRef> CoreClient::takeStickers(quint64 request)
     return stickers;
 }
 
+quint64 CoreClient::translate(const QString &account, qint64 localId, const QString &into)
+{
+    return (*d->core)->translate(Utf8(account), localId, Utf8(into));
+}
+
+QString CoreClient::takeTranslation(quint64 request)
+{
+    return toQt((*d->core)->take_translation(request));
+}
+
+quint64 CoreClient::loadGifs(const QString &account, const QString &words, quint32 from)
+{
+    return (*d->core)->load_gifs(Utf8(account), Utf8(words), from);
+}
+
+GifPage CoreClient::takeGifs(quint64 request)
+{
+    const ffi::GifPage found = (*d->core)->take_gifs(request);
+    GifPage page{.more = found.more};
+    for (const ffi::GifItem &gif : found.gifs)
+        page.gifs.append({.url = toQt(gif.url), .preview = toQt(gif.preview), .width = gif.width, .height = gif.height});
+    return page;
+}
+
+quint64 CoreClient::sendGif(const QString &account, const QString &conversationKey, const GifRef &gif)
+{
+    return (*d->core)->send_gif(Utf8(account), Utf8(conversationKey),
+                                {.url = gif.url.toStdString(), .preview = gif.preview.toStdString(), .width = gif.width, .height = gif.height});
+}
+
 quint64 CoreClient::react(const QString &account, qint64 localId, const QString &icon)
 {
     return (*d->core)->react(Utf8(account), localId, Utf8(icon));
 }
 
-quint64 CoreClient::recall(const QString &account, qint64 localId)
+static rust::Vec<int64_t> toRust(const QList<qint64> &ids)
 {
-    return (*d->core)->recall(Utf8(account), localId);
+    rust::Vec<int64_t> list;
+    for (const qint64 id : ids)
+        list.push_back(id);
+    return list;
 }
 
-quint64 CoreClient::hide(const QString &account, qint64 localId)
+quint64 CoreClient::recall(const QString &account, const QList<qint64> &localIds)
 {
-    return (*d->core)->hide(Utf8(account), localId);
+    return (*d->core)->recall(Utf8(account), toRust(localIds));
+}
+
+quint64 CoreClient::hide(const QString &account, const QList<qint64> &localIds)
+{
+    return (*d->core)->hide(Utf8(account), toRust(localIds));
 }
 
 quint64 CoreClient::retrySend(const QString &account, qint64 localId)
@@ -779,6 +841,24 @@ quint64 CoreClient::loadBlocked(const QString &account)
     return (*d->core)->load_blocked(Utf8(account));
 }
 
+quint64 CoreClient::loadInvitations(const QString &account)
+{
+    return (*d->core)->load_invitations(Utf8(account));
+}
+
+QList<Invitation> CoreClient::takeInvitations(quint64 request)
+{
+    QList<Invitation> list;
+    for (const ffi::InvitationItem &one : (*d->core)->take_invitations(request))
+        list.append({.group = toQt(one.group), .name = toQt(one.name), .avatar = toQt(one.avatar), .by = toQt(one.by), .waits = one.waits});
+    return list;
+}
+
+quint64 CoreClient::answerInvitation(const QString &account, const QString &group, bool yes)
+{
+    return (*d->core)->answer_invitation(Utf8(account), Utf8(group), yes);
+}
+
 quint64 CoreClient::loadFriendRequests(const QString &account)
 {
     return (*d->core)->load_friend_requests(Utf8(account));
@@ -826,7 +906,7 @@ Group CoreClient::takeGroup(quint64 request)
     };
     Group group{.id = toQt(item.id), .name = toQt(item.name), .avatar = toQt(item.avatar), .about = toQt(item.about),
                 .members = members(item.members), .total = int(item.total), .role = int(item.role), .settings = {},
-                .link = toQt(item.link), .waiting = members(item.waiting)};
+                .link = toQt(item.link), .waiting = members(item.waiting), .blocked = members(item.blocked)};
     for (const bool on : item.settings)
         group.settings.append(on);
     return group;
@@ -864,9 +944,9 @@ quint64 CoreClient::joinGroup(const QString &account, const QString &link)
     return (*d->core)->join_group(Utf8(account), Utf8(link));
 }
 
-quint64 CoreClient::forward(const QString &account, qint64 localId, const QStringList &conversationKeys)
+quint64 CoreClient::forward(const QString &account, const QList<qint64> &localIds, const QStringList &conversationKeys)
 {
-    return (*d->core)->forward(Utf8(account), localId, toRust(conversationKeys));
+    return (*d->core)->forward(Utf8(account), toRust(localIds), toRust(conversationKeys));
 }
 
 quint64 CoreClient::sendContact(const QString &account, const QString &conversationKey, const QString &person)
@@ -1032,14 +1112,6 @@ static PollState pollFrom(const ffi::PollItem &item)
         poll.options.append(option);
     }
     return poll;
-}
-
-static rust::Vec<std::int64_t> toRust(const QList<qint64> &list)
-{
-    rust::Vec<std::int64_t> items;
-    for (const qint64 item : list)
-        items.push_back(item);
-    return items;
 }
 
 quint64 CoreClient::loadBoard(const QString &account, const QString &group)

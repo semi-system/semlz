@@ -38,7 +38,7 @@ Item {
 
         Repeater {
             model: [{ part: "friends", text: Words.of("people.title") }, { part: "groups", text: Words.of("people.groups") },
-                    { part: "requests", text: Words.of("people.requests"), count: page.finder.received.length },
+                    { part: "requests", text: Words.of("people.requests"), count: page.finder.received.length + page.finder.invitations.length },
                     { part: "blocked", text: Words.of("people.blocked") }]
 
             TabButton {

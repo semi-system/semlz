@@ -1231,6 +1231,7 @@ impl Account {
             | MessageKind::File
             | MessageKind::Voice
             | MessageKind::Sticker
+            | MessageKind::Gif
             | MessageKind::Contact
                 if is_served =>
             {
@@ -1245,6 +1246,26 @@ impl Account {
             }
             _ => Err(ErrorCode::Rejected),
         }
+    }
+
+    /// The text of a message in another language. What only two people can read is not shown to the service.
+    pub(crate) async fn translate(&self, local_id: i64, into: &str) -> Result<String, ErrorCode> {
+        let session = self.session()?;
+        let (_, conversation, row) = self.message(local_id).await?;
+        let is_text = matches!(row.kind, MessageKind::Text | MessageKind::Link);
+        if !is_text || row.recalled || self.secrets_with(&conversation).is_some() {
+            return Err(ErrorCode::Rejected);
+        }
+        let request = self.client_ids.next();
+        im_chat::translate(
+            &self.http,
+            &session,
+            &conversation,
+            request,
+            &row.body,
+            into,
+        )
+        .await
     }
 
     /// Asks what was said in a voice message and keeps it with the message.
@@ -1317,7 +1338,7 @@ impl Account {
         };
         let outcome = match self.secrets_with(to) {
             Some(secrets) => {
-                self.send_sealed(&secrets, session, to, *client_id, content)
+                self.send_sealed(&secrets, session, to, *client_id, content, quoted.as_ref())
                     .await
             }
             None => send(&self.http, session, &message).await,
@@ -1362,14 +1383,18 @@ impl Account {
         to: &ConversationId,
         client_id: u64,
         content: &Content,
+        quoted: Option<&MessageRow>,
     ) -> SendOutcome {
-        let is_text = content.kind == MessageKind::Text
-            && content.quote.is_none()
-            && content.attachment.is_none();
+        let is_text = content.kind == MessageKind::Text && content.attachment.is_none();
         if !is_text {
             return SendOutcome::Rejected(ErrorCode::Unavailable);
         }
-        let texts = match secrets.seal(&to.remote_id, &content.body).await {
+        let words = im_chat::encrypted::words(&self.http, session, content, quoted).await;
+        let words = match words {
+            Ok(words) => words,
+            Err(error) => return SendOutcome::Rejected(error),
+        };
+        let texts = match secrets.seal(&to.remote_id, &words).await {
             Ok(texts) => texts,
             Err(error) => return SendOutcome::Rejected(error),
         };
@@ -1382,6 +1407,8 @@ impl Account {
             client_id,
             registration,
             &texts,
+            content.quote.as_ref(),
+            quoted,
         )
         .await
     }

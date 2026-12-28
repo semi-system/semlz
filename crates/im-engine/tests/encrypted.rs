@@ -4,7 +4,7 @@ mod common;
 
 use common::{ANH, World, bodies, wait, with};
 use im_engine::AccountStatus;
-use im_model::{AccountId, ErrorCode, MessageState};
+use im_model::{AccountId, ErrorCode, MessageKind, MessageState, Style};
 
 const ME: &str = "1000001";
 const OTHER: &str = "2000001";
@@ -75,6 +75,45 @@ fn two_people_write_and_the_service_cannot_read_it() {
     wait("the fourth", || {
         texts(&world, other, ME).contains(&"bí mật bốn".to_owned())
     });
+}
+
+#[test]
+fn an_answer_and_how_it_looks_are_sealed_as_well() {
+    let (world, me, other) = two();
+    say(&world, me, OTHER, "mấy giờ");
+    world.open(other, &with(ME));
+    wait("the question", || texts(&world, other, ME) == ["mấy giờ"]);
+    let question = world.engine().message_window(&other, &with(ME))[0].local_id;
+    let bold = Style {
+        start: 0,
+        length: 4,
+        look: "b".into(),
+    };
+    let sent = world.engine().send_styled(
+        &other,
+        &with(ME),
+        "chín giờ".into(),
+        Some(question),
+        vec![],
+        vec![bold.clone()],
+    );
+    world.answer(sent).unwrap();
+    world.open(me, &with(OTHER));
+    let answer = || {
+        let rows = world.engine().message_window(&me, &with(OTHER));
+        rows.iter().find(|row| row.body == "chín giờ").cloned()
+    };
+    wait("the answer", || answer().is_some());
+    let answer = answer().unwrap();
+    assert_eq!(answer.styles, [bold]);
+    let quote = answer.quote.unwrap();
+    assert_eq!((&*quote.text, quote.kind), ("mấy giờ", MessageKind::Text));
+    for request in world.server.requests() {
+        let whole = request.body.to_string();
+        let shown = ["mấy giờ", "chín giờ", "\"st\""];
+        let shown = shown.iter().any(|word| whole.contains(word));
+        assert!(!shown, "{}: {whole}", request.path);
+    }
 }
 
 #[test]

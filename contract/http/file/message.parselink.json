@@ -1,0 +1,37 @@
+{
+  "what": "Tells what is behind a link",
+  "seen": "2026-12-28",
+  "request": {
+    "service": "file",
+    "method": "GET",
+    "path": "/api/message/parselink",
+    "params": {
+      "link": "https://example.com/news",
+      "version": 1,
+      "imei": "<text 69>"
+    }
+  },
+  "response": {
+    "data": {
+      "title": "<text 12>",
+      "desc": "<text 40>",
+      "src": "example.com",
+      "href": "https://example.com/news",
+      "thumb": "https://x.zadn.vn/x",
+      "media": {
+        "type": 0,
+        "count": 0,
+        "artist": "",
+        "mediaTitle": "",
+        "streamUrl": "",
+        "stream_icon": ""
+      },
+      "stream_icon": ""
+    },
+    "error_maps": {}
+  },
+  "notes": [
+    "The service visits the page itself, so the computer that asks never connects to it.",
+    "`thumb` is only used if it is on a host of the service."
+  ]
+}

@@ -156,7 +156,7 @@ impl Tour {
         self.settle(known);
         self.answer("no reaction", engine.react(account, first, ""));
         self.settle(known);
-        self.answer("recall", engine.recall(account, first));
+        self.answer("recall", engine.recall(account, vec![first]));
         let recalled = self
             .rows()
             .iter()
@@ -184,7 +184,7 @@ impl Tour {
         self.stickers();
         if let Some(last) = self.rows().last() {
             let gone = last.local_id;
-            self.answer("hide", engine.hide(account, gone));
+            self.answer("hide", engine.hide(account, vec![gone]));
             println!(
                 "    gone: {}",
                 !self.rows().iter().any(|row| row.local_id == gone)

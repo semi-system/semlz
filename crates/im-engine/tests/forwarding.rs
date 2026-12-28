@@ -33,7 +33,7 @@ fn passed_on(kind: &str, content: Value) -> Result<MessageRow, ErrorCode> {
     world.answer(
         world
             .engine()
-            .forward(&account, local_id, vec![with(PHUONG)]),
+            .forward(&account, vec![local_id], vec![with(PHUONG)]),
     )?;
     world.open(account, &with(PHUONG));
     wait("the result", || {
@@ -46,6 +46,55 @@ fn passed_on(kind: &str, content: Value) -> Result<MessageRow, ErrorCode> {
     let row = rows(&world, account, PHUONG)[0].clone();
     assert_eq!(row.state, MessageState::Sent);
     Ok(row)
+}
+
+#[test]
+fn several_are_passed_on_in_their_order_or_not_at_all() {
+    let world = world();
+    let account = world.sign_in(ME);
+    let engine = world.engine();
+    world.open(account, &with(ANH));
+    for text in ["một", "hai", "ba"] {
+        let sent = engine.send_text(&account, &with(ANH), text.into(), None, vec![]);
+        world.answer(sent).unwrap();
+    }
+    wait("the messages", || {
+        let rows = rows(&world, account, ANH);
+        rows.len() == 3 && rows.iter().all(|row| row.state == MessageState::Sent)
+    });
+    let ids: Vec<_> = rows(&world, account, ANH)
+        .iter()
+        .map(|row| row.local_id)
+        .collect();
+    let mut wrong = ids.clone();
+    wrong.push(9999);
+    let refused = world.answer(engine.forward(&account, wrong, vec![with(PHUONG)]));
+    assert_eq!(refused, Err(ErrorCode::NotFound));
+    world
+        .answer(engine.forward(&account, ids.clone(), vec![with(PHUONG)]))
+        .unwrap();
+    world.open(account, &with(PHUONG));
+    wait("all of them", || rows(&world, account, PHUONG).len() == 3);
+    let bodies: Vec<_> = rows(&world, account, PHUONG)
+        .iter()
+        .map(|row| row.body.clone())
+        .collect();
+    assert_eq!(bodies, ["một", "hai", "ba"]);
+
+    world.open(account, &with(ANH));
+    // One that is not there does not keep the others.
+    let mut some = vec![9999];
+    some.extend(&ids[..2]);
+    assert_eq!(
+        world.answer(engine.recall(&account, some)),
+        Err(ErrorCode::NotFound)
+    );
+    let recalled = |n: usize| rows(&world, account, ANH)[n].recalled;
+    wait("both", || {
+        (recalled(0), recalled(1), recalled(2)) == (true, true, false)
+    });
+    world.answer(engine.hide(&account, ids)).unwrap();
+    assert!(rows(&world, account, ANH).is_empty());
 }
 
 #[test]
@@ -92,7 +141,7 @@ fn words_reach_everyone_who_was_chosen() {
     world.server.push(ME, ANH, "Mai nghỉ nhé");
     wait("the message", || rows(&world, account, ANH).len() == 1);
     let local_id = rows(&world, account, ANH)[0].local_id;
-    let forward = |to| world.answer(world.engine().forward(&account, local_id, to));
+    let forward = |to| world.answer(world.engine().forward(&account, vec![local_id], to));
     forward(vec![with(PHUONG), with(ANH)]).unwrap();
     for whom in [ANH, PHUONG] {
         world.open(account, &with(whom));

@@ -20,6 +20,7 @@ ListView {
     signal replyChosen(var localId)
     signal reactionChosen(var localId, string icon)
     signal copyChosen(var localId)
+    signal translateChosen(var localId)
     signal pinChosen(var localId)
     signal quoteChosen(var localId)
     signal forwardChosen(var localId)
@@ -35,6 +36,20 @@ ListView {
     signal fileChosen(var localId)
     signal filmChosen(var localId, string url)
     signal stopChosen(var localId)
+
+    // Several messages are being chosen, instead of using them one by one.
+    property bool choosing: false
+    // Each with `row`, the `ids` in it, and what can be done: `words`, `forwardable`, `recallable`, `hideable`.
+    property var chosen: []
+    readonly property var chosenIds: chosen.reduce((ids, entry) => ids.concat(entry.ids), [])
+    function choose(entry) {
+        const others = chosen.filter(known => known.row !== entry.row);
+        chosen = others.length < chosen.length ? others : chosen.concat([entry]);
+    }
+    function stopChoosing() {
+        choosing = false;
+        chosen = [];
+    }
 
     readonly property real toOldest: contentY - originY
     readonly property real toNewest: originY + contentHeight - contentY - height
@@ -153,6 +168,8 @@ ListView {
         required property int reached
         required property var seenBy
         required property string styled
+        required property string translated
+        required property bool translatable
         readonly property bool hidden: recalled && !revealed
         readonly property bool settled: messageState === MessageList.Sent
         readonly property bool troubled: messageState === MessageList.Failed || messageState === MessageList.Uncertain
@@ -169,11 +186,23 @@ ListView {
         readonly property real edge: bare ? 0 : 9
         readonly property real below: reactions.length > 0 ? 14 : 0
 
+        readonly property bool chosen: list.choosing && list.chosen.some(entry => entry.row === localId)
+        // Makes room for the mark beside what others wrote.
+        readonly property real inset: list.choosing ? 36 : 0
+
+        function choose() {
+            const parts = pictures.map(picture => picture.localId).filter(id => id !== undefined);
+            list.choose({
+                row: localId, ids: parts.length > 0 ? parts : [localId], words: body !== "" && !hidden && supported, forwardable: forwardable,
+                recallable: outgoing && onServer && answerable && !recalled, hideable: messageState !== MessageList.Sending
+            });
+        }
         function openMenu(x, y, part) {
             // Of an album, only the picture that was pointed at.
             const target = part ?? localId;
             menu.message = {
                 localId: target, row: localId, outgoing: outgoing, onServer: onServer, answerable: answerable, forwardable: forwardable, recalled: recalled,
+                translatable: translatable, translated: translated !== "",
                 sending: messageState === MessageList.Sending, words: body !== "" && !hidden && supported,
                 mine: reactions.filter(reaction => reaction.mine).map(reaction => reaction.icon)
             };
@@ -184,6 +213,43 @@ ListView {
 
         width: ListView.view.width
         height: foot.visible ? foot.y + foot.height : bubble.y + bubble.height + below
+
+        // Lies over everything else in the row, so that nothing is opened by accident.
+        Loader {
+            active: list.choosing
+            anchors.fill: parent
+            z: 3
+            sourceComponent: MouseArea {
+                objectName: "choose"
+                enabled: row.messageState !== MessageList.Sending
+                cursorShape: Qt.PointingHandCursor
+                onClicked: row.choose()
+
+                Rectangle {
+                    anchors { fill: parent; leftMargin: 6; rightMargin: 6; topMargin: row.start }
+                    radius: 10
+                    color: Theme.accent
+                    opacity: row.chosen ? 0.14 : 0
+                }
+                Rectangle {
+                    x: 16
+                    y: bubble.y + (bubble.height - height) / 2
+                    width: 22
+                    height: 22
+                    radius: 11
+                    color: row.chosen ? Theme.accent : "transparent"
+                    border { width: row.chosen ? 0 : 1.5; color: Theme.dim }
+
+                    Icon {
+                        anchors.centerIn: parent
+                        visible: row.chosen
+                        name: "tick"
+                        size: 16
+                        color: Theme.accentText
+                    }
+                }
+            }
+        }
 
         Rectangle {
             visible: row.day !== ""
@@ -206,7 +272,7 @@ ListView {
         Text {
             id: sender
             visible: !row.outgoing && row.firstInGroup && row.senderName !== ""
-            x: 66
+            x: 66 + row.inset
             y: row.start + 10
             width: Math.min(implicitWidth, bubble.room)
             text: row.senderName
@@ -217,7 +283,7 @@ ListView {
         }
         Avatar {
             visible: !row.outgoing && row.lastInGroup
-            x: 20
+            x: 20 + row.inset
             y: bubble.y + bubble.height - height
             width: 32
             height: 32
@@ -232,10 +298,10 @@ ListView {
             readonly property real room: Math.min(row.width * 0.72, 560) - 28
             readonly property bool menuFor: (menu.active && menu.message.row === row.localId) || list.sought === row.localId
 
-            x: row.outgoing ? row.width - width - 20 : 62
+            x: row.outgoing ? row.width - width - 20 : 62 + row.inset
             y: sender.visible ? sender.y + sender.height + 4 : row.start + (row.firstInGroup ? 10 : 3)
-            width: Math.min(Math.max(bodyText.visible ? bodyText.implicitWidth : 0, quote.item?.implicitWidth ?? 0, card.item?.implicitWidth ?? 0, picture.item?.implicitWidth ?? 0), room) + row.side * 2
-            height: (card.active ? card.y + card.height : bodyText.visible ? bodyText.y + bodyText.height : picture.y + picture.height) + row.edge
+            width: Math.min(Math.max(bodyText.visible ? bodyText.implicitWidth : 0, translation.item?.implicitWidth ?? 0, quote.item?.implicitWidth ?? 0, card.item?.implicitWidth ?? 0, picture.item?.implicitWidth ?? 0), room) + row.side * 2
+            height: (card.active ? card.y + card.height : bodyText.visible ? bodyText.y + bodyText.height : picture.y + picture.height) + (translation.active ? translation.height + 10 : 0) + row.edge
             radius: 16
             color: row.hidden || row.bare ? "transparent" : row.outgoing ? Theme.outgoing : Theme.incoming
             border { width: (row.recalled && !row.bare) || menuFor ? 1 : 0; color: menuFor ? Theme.accent : Theme.line }
@@ -382,6 +448,29 @@ ListView {
                     HoverHandler { cursorShape: Qt.PointingHandCursor }
                 }
             }
+            Loader {
+                id: translation
+                active: row.translated !== "" && !row.hidden
+                x: 14
+                y: bubble.height - row.edge - height
+                width: bubble.room // As with the words above it, the bubble follows from it.
+                height: item?.implicitHeight ?? 0
+                sourceComponent: Text {
+                    objectName: "translated"
+                    text: row.translated
+                    textFormat: Text.PlainText
+                    wrapMode: Text.Wrap
+                    color: Theme.text
+                    font { pixelSize: Preferences.textSize; italic: true }
+
+                    Rectangle {
+                        y: -6
+                        width: bubble.width - 28
+                        height: 1
+                        color: Theme.line
+                    }
+                }
+            }
             Text {
                 id: bodyText
                 objectName: "words"
@@ -417,7 +506,7 @@ ListView {
             onTapped: point => row.openMenu(point.position.x, point.position.y)
         }
         Loader {
-            active: over.hovered || bubble.menuFor
+            active: !list.choosing && (over.hovered || bubble.menuFor)
             x: row.outgoing ? bubble.x - 38 : bubble.x + bubble.width + 8
             y: bubble.y + (bubble.height - 30) / 2
             sourceComponent: AbstractButton {
@@ -449,7 +538,7 @@ ListView {
                 id: footText
                 objectName: "foot"
                 visible: !row.troubled
-                x: row.outgoing ? foot.width - width - 24 : 66
+                x: row.outgoing ? foot.width - width - 24 : 66 + row.inset
                 text: row.revealed ? row.time + "  " + Words.of("message.recalled") : row.recalled ? row.time
                       : row.messageState === MessageList.Sending ? row.progress >= 0 ? Words.of("message.sendingPart", { percent: Math.round(row.progress * 100) }) : Words.of("message.sending") : row.outgoing ? row.time + ["  ✓ ", "  ✓✓ ", "  ✓✓ "][row.reached] + (row.seenBy.length > 0 ? Words.of("message.seenBy", { count: row.seenBy.length }) : Words.of(["message.sent", "message.received", "message.seen"][row.reached])) : row.time
                 textFormat: Text.PlainText
@@ -547,10 +636,16 @@ ListView {
             onReplyChosen: list.replyChosen(menu.message.localId)
             onReactionChosen: icon => list.reactionChosen(menu.message.localId, icon)
             onCopyChosen: list.copyChosen(menu.message.localId)
+            onTranslateChosen: list.translateChosen(menu.message.row)
             onPinChosen: list.pinChosen(menu.message.localId)
             onForwardChosen: list.forwardChosen(menu.message.localId)
             onRecallChosen: list.recallChosen(menu.message.localId)
             onHideChosen: list.hideChosen(menu.message.localId)
+            onSeveralChosen: {
+                list.chosen = [];
+                list.choosing = true;
+                list.itemAtIndex(list.model.rowOf(menu.message.row))?.choose();
+            }
         }
     }
     Loader {

@@ -27,8 +27,9 @@ use std::time::Duration;
 use im_auth::{SecretStore, best_secret_store};
 pub use im_chat::sticker_url;
 use im_model::{
-    AccountId, Attachment, Contact, Content, ConversationId, ConversationSummary, ErrorCode, Label,
-    Mention, MessageKind, MessageRow, QuickMessage, StickerId, StickerPack, Style,
+    AccountId, Attachment, Contact, Content, ConversationId, ConversationSummary, ErrorCode, Gif,
+    Label, LinkPreview, Mention, MessageKind, MessageRow, QuickMessage, StickerId, StickerPack,
+    Style,
 };
 use im_transport::{HttpClient, SessionProfile};
 use url::Url;
@@ -47,8 +48,8 @@ pub use im_codec::{
 pub use im_contacts::{FriendAct, GroupAct, LabelChange, OwnChange};
 pub use im_media::{Frame, Picture};
 pub use im_model::{
-    BoardItem, FriendRequest, FriendRequests, GroupInfo, GroupSetting, Later, Member, Note, Person,
-    Pin, Poll, PollOption, PollRules, Reminder, Repeat, Role,
+    BoardItem, FriendRequest, FriendRequests, GroupInfo, GroupSetting, Invitation, Later, Member,
+    Note, Person, Pin, Poll, PollOption, PollRules, Reminder, Repeat, Role,
 };
 pub use im_ocr::Word;
 pub use im_store::Shared;
@@ -328,6 +329,33 @@ impl Engine {
         self.command(|live, request| live.send(request, account, to, content, reply_to))
     }
 
+    /// Like [`Self::send_text`], with what is behind a link in it.
+    pub fn send_link(
+        &self,
+        account: &AccountId,
+        to: &ConversationId,
+        text: String,
+        mentions: Vec<Mention>,
+        page: LinkPreview,
+    ) -> RequestId {
+        if text.trim().is_empty() || page.url.is_empty() {
+            return self.reject(ErrorCode::Rejected);
+        }
+        let content = Content {
+            kind: MessageKind::Link,
+            body: text,
+            mentions,
+            attachment: Some(Attachment {
+                url: page.url,
+                name: page.title,
+                thumb: page.picture,
+                ..Attachment::default()
+            }),
+            ..Content::default()
+        };
+        self.command(|live, request| live.send(request, account, to, content, None))
+    }
+
     /// Like [`Self::send_styled`], but at that time. It is only sent while the application runs and is connected. If
     /// that is not so within some minutes, it waits for a decision.
     pub fn send_later(
@@ -440,15 +468,58 @@ impl Engine {
         self.command(|live, request| live.send(request, account, to, content, None))
     }
 
-    /// Sends what a message says to others as well. Success means that it is in all of their
-    /// conversations. Fails with `Rejected` if this kind cannot be passed on.
+    /// Has the service translate a message into the language with this code. Nothing of it is kept. Collect it
+    /// with [`Self::take_translation`]. Fails with `Rejected` in encrypted conversations.
+    pub fn translate(&self, account: &AccountId, local_id: i64, into: &str) -> RequestId {
+        self.command(|live, request| live.translate(request, account, local_id, into.to_owned()))
+    }
+
+    pub fn take_translation(&self, request: RequestId) -> Option<String> {
+        match self.live()?.take_result(request)? {
+            Fetched::Translation(text) => Some(text),
+            _ => None,
+        }
+    }
+
+    /// Moving pictures for these words, or the popular ones if there are none, after the first `from`.
+    /// Collect them with [`Self::take_gifs`].
+    pub fn load_gifs(&self, account: &AccountId, words: &str, from: usize) -> RequestId {
+        self.command(|live, request| live.load_gifs(request, account, words.to_owned(), from))
+    }
+
+    /// And whether there are more.
+    pub fn take_gifs(&self, request: RequestId) -> Option<(Vec<Gif>, bool)> {
+        match self.live()?.take_result(request)? {
+            Fetched::Gifs(gifs, more) => Some((gifs, more)),
+            _ => None,
+        }
+    }
+
+    /// Answers like [`Self::send_text`].
+    pub fn send_gif(&self, account: &AccountId, to: &ConversationId, gif: Gif) -> RequestId {
+        let content = Content {
+            kind: MessageKind::Gif,
+            attachment: Some(Attachment {
+                url: gif.url,
+                thumb: gif.preview,
+                width: gif.width,
+                height: gif.height,
+                ..Attachment::default()
+            }),
+            ..Content::default()
+        };
+        self.command(|live, request| live.send(request, account, to, content, None))
+    }
+
+    /// Sends what messages say to others as well, in this order. Success means that it is in all of their
+    /// conversations. Fails with `Rejected` if one of them cannot be passed on, and then none is.
     pub fn forward(
         &self,
         account: &AccountId,
-        local_id: i64,
+        local_ids: Vec<i64>,
         to: Vec<ConversationId>,
     ) -> RequestId {
-        self.command(|live, request| live.forward(request, account, local_id, to))
+        self.command(|live, request| live.forward(request, account, local_ids, to))
     }
 
     /// Sends the contact card of a person that the account knows.
@@ -467,14 +538,16 @@ impl Engine {
         self.command(|live, request| live.react(request, account, local_id, icon.into()))
     }
 
-    /// Takes back one of our own messages for everyone. What it said stays here.
-    pub fn recall(&self, account: &AccountId, local_id: i64) -> RequestId {
-        self.command(|live, request| live.recall(request, account, local_id))
+    /// Takes back our own messages for everyone. What they said stays here. Tries all of them, and fails
+    /// if one could not be taken back.
+    pub fn recall(&self, account: &AccountId, local_ids: Vec<i64>) -> RequestId {
+        self.command(|live, request| live.recall(request, account, local_ids))
     }
 
-    /// Removes a message from this account's devices. Others keep it.
-    pub fn hide(&self, account: &AccountId, local_id: i64) -> RequestId {
-        self.command(|live, request| live.hide(request, account, local_id))
+    /// Removes messages from this account's devices. Others keep them. Tries all of them, as
+    /// [`Self::recall`] does.
+    pub fn hide(&self, account: &AccountId, local_ids: Vec<i64>) -> RequestId {
+        self.command(|live, request| live.hide(request, account, local_ids))
     }
 
     /// Sends a message again that failed or whose result is unclear.
@@ -594,6 +667,23 @@ impl Engine {
     }
 
     /// `Waiting` tells that someone in the group has to agree first.
+    pub fn answer_invitation(&self, account: &AccountId, group: &str, yes: bool) -> RequestId {
+        self.command(|live, request| live.answer_invitation(request, account, group, yes))
+    }
+
+    /// Into which groups others have invited us. Collect them with [`Self::take_invitations`].
+    pub fn load_invitations(&self, account: &AccountId) -> RequestId {
+        self.command(|live, request| live.load_invitations(request, account))
+    }
+
+    pub fn take_invitations(&self, request: RequestId) -> Option<Vec<Invitation>> {
+        match self.live()?.take_result(request)? {
+            Fetched::Invitations(list) => Some(list),
+            _ => None,
+        }
+    }
+
+    /// Fails with `Waiting` if someone there has to agree first.
     pub fn join_group(&self, account: &AccountId, link: &str) -> RequestId {
         self.command(|live, request| live.join_group(request, account, link))
     }
@@ -854,6 +944,20 @@ impl Engine {
     pub fn close_eyes(&self) {
         if let Some(live) = self.live() {
             live.close_eyes();
+        }
+    }
+
+    /// Asks the service what is behind a link. This computer does not connect to the page. Collect it with
+    /// [`Self::take_link`].
+    pub fn preview_link(&self, account: &AccountId, link: &str) -> RequestId {
+        self.command(|live, request| live.preview_link(request, account, link.to_owned()))
+    }
+
+    /// `None` as well if the page says nothing about itself.
+    pub fn take_link(&self, request: RequestId) -> Option<LinkPreview> {
+        match self.live()?.take_result(request)? {
+            Fetched::Page(page) => page,
+            _ => None,
         }
     }
 

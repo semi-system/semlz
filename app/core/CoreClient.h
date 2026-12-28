@@ -95,6 +95,26 @@ struct CallRow
     bool operator==(const CallRow &) const = default;
 };
 
+// What is behind a link. Without a title if there is nothing.
+struct LinkPage
+{
+    QString url;
+    QString title;
+    QString description;
+    QString site;
+    QString picture;
+};
+
+// Somebody wants us to be in a group. Whether we have said yes and wait for someone there to agree.
+struct Invitation
+{
+    QString group;
+    QString name;
+    QString avatar;
+    QString by;
+    bool waits = false;
+};
+
 // A prepared text, and the word that finds it.
 struct QuickMessage
 {
@@ -208,6 +228,7 @@ struct Group
     QList<bool> settings; // in the order of GroupSetting in the engine
     QString link;
     QList<GroupMember> waiting;
+    QList<GroupMember> blocked;
 };
 
 struct FilmState
@@ -397,6 +418,21 @@ struct StickerPack
     QString icon; // the address of a picture, or empty
 };
 
+// A moving picture that the service offers. `preview` stands still.
+struct GifRef
+{
+    QString url;
+    QString preview;
+    quint32 width = 0;
+    quint32 height = 0;
+};
+
+struct GifPage
+{
+    QList<GifRef> gifs;
+    bool more = false;
+};
+
 struct StickerRef
 {
     quint32 id = 0;
@@ -462,6 +498,11 @@ public:
     // At `due` in ms, or at once if that is 0.
     quint64 sendText(const QString &account, const QString &conversationKey, const QString &text,
                      qint64 replyTo = 0, const QList<Mention> &mentions = {}, const QList<Style> &styles = {}, qint64 due = 0);
+    // Asks the service, so that this computer does not connect to the page. Collected with takeLink.
+    quint64 previewLink(const QString &account, const QString &link);
+    LinkPage takeLink(quint64 request);
+    quint64 sendLink(const QString &account, const QString &conversationKey, const QString &text,
+                     const QList<Mention> &mentions, const LinkPage &page);
     // Files on this machine, all of them or none. Pictures among them are sent as pictures.
     quint64 sendFiles(const QString &account, const QString &conversationKey, const QStringList &paths,
                       const QString &words);
@@ -476,10 +517,17 @@ public:
     quint64 loadStickers(const QString &account, quint32 pack);
     quint64 searchStickers(const QString &account, const QString &words);
     QList<StickerRef> takeStickers(quint64 request);
+    // Into the language with this code.
+    quint64 translate(const QString &account, qint64 localId, const QString &into);
+    QString takeTranslation(quint64 request);
+    // The popular ones without words. After the first `from`.
+    quint64 loadGifs(const QString &account, const QString &words, quint32 from);
+    GifPage takeGifs(quint64 request);
+    quint64 sendGif(const QString &account, const QString &conversationKey, const GifRef &gif);
     // An empty icon takes back all of our reactions to the message.
     quint64 react(const QString &account, qint64 localId, const QString &icon);
-    quint64 recall(const QString &account, qint64 localId);
-    quint64 hide(const QString &account, qint64 localId);
+    quint64 recall(const QString &account, const QList<qint64> &localIds);
+    quint64 hide(const QString &account, const QList<qint64> &localIds);
     quint64 retrySend(const QString &account, qint64 localId);
     // `tell` lets the others know that we have seen their messages.
     quint64 markRead(const QString &account, const QString &conversationKey, bool tell = true);
@@ -578,6 +626,9 @@ public:
     // Those that we got, then those that we sent.
     // Friends whose messages we have refused. Collected with `takeMembers`.
     quint64 loadBlocked(const QString &account);
+    quint64 loadInvitations(const QString &account);
+    QList<Invitation> takeInvitations(quint64 request);
+    quint64 answerInvitation(const QString &account, const QString &group, bool yes);
     quint64 loadFriendRequests(const QString &account);
     QList<Person> takeFriendRequests(quint64 request);
     // The same as in the engine. `words` go with Ask, and are the name for Rename, where none takes it away.
@@ -599,8 +650,8 @@ public:
     quint64 joinGroup(const QString &account, const QString &link);
     static constexpr int PartlyError = 10;
     static constexpr int WaitingError = 11;
-    // Sends what a message says to all of these conversations.
-    quint64 forward(const QString &account, qint64 localId, const QStringList &conversationKeys);
+    // Sends what messages say to all of these conversations, in this order.
+    quint64 forward(const QString &account, const QList<qint64> &localIds, const QStringList &conversationKeys);
     // The contact card of someone from the list of contacts.
     quint64 sendContact(const QString &account, const QString &conversationKey, const QString &person);
     // Fetches a film or a moving picture. The request names it afterwards, and `progress` tells how much of

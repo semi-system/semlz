@@ -89,6 +89,14 @@ MessageModel::MessageModel(CoreClient *core, QObject *parent) : RowModel(parent)
                     emit dataChanged(index(int(row)), index(int(row)), {BankCardRole});
             }
         }
+        if (const auto wanted = m_translations.constFind(request); wanted != m_translations.constEnd()) {
+            const qint64 localId = *wanted;
+            m_translations.erase(wanted);
+            if (errorCode)
+                emit actionFailed(Translating);
+            else
+                showTranslation(localId, m_core->takeTranslation(request));
+        }
         if (request == m_membersRequest) {
             m_membersRequest = 0;
             for (const ContactRow &member : m_core->takeMembers(request))
@@ -264,7 +272,8 @@ void MessageModel::markRead()
         m_core->markRead(m_account, m_conversationKey, m_tellSeen);
 }
 
-void MessageModel::send(const QString &text, qint64 replyTo, const QVariantList &people, const QVariantList &styles, qint64 due)
+void MessageModel::send(const QString &text, qint64 replyTo, const QVariantList &people, const QVariantList &styles, qint64 due,
+                        const QVariantMap &page)
 {
     const QString trimmed = text.trimmed();
     if (!m_core || trimmed.isEmpty() || m_conversationKey.isEmpty())
@@ -297,7 +306,16 @@ void MessageModel::send(const QString &text, qint64 replyTo, const QVariantList 
         if (from < to)
             looks.append({.start = quint32(from), .length = quint32(to - from), .look = style[u"look"_s].toString()});
     }
-    m_sending.insert(m_core->sendText(m_account, m_conversationKey, trimmed, replyTo, mentions, looks, due), {draftName(), trimmed});
+    // The service has no room for the rest in a message with a link. The text may also have changed since.
+    const bool plain = !replyTo && !due && looks.isEmpty() && !m_encrypted;
+    const QList<WebLink> links = plain && !page.isEmpty() ? linksIn(trimmed) : QList<WebLink>();
+    const bool linked = !links.isEmpty() && links.first().url == page[u"url"_s].toString();
+    const quint64 request = linked
+        ? m_core->sendLink(m_account, m_conversationKey, trimmed, mentions,
+                           {.url = page[u"url"_s].toString(), .title = page[u"title"_s].toString(), .description = page[u"description"_s].toString(),
+                            .site = page[u"site"_s].toString(), .picture = page[u"thumb"_s].toString()})
+        : m_core->sendText(m_account, m_conversationKey, trimmed, replyTo, mentions, looks, due);
+    m_sending.insert(request, {draftName(), trimmed});
     m_toldTyping.invalidate();
 }
 
@@ -345,6 +363,12 @@ void MessageModel::sendSticker(const StickerRef &sticker)
 {
     if (m_core && !m_conversationKey.isEmpty())
         m_core->sendSticker(m_account, m_conversationKey, sticker);
+}
+
+void MessageModel::sendGif(const GifRef &gif)
+{
+    if (m_core && !m_conversationKey.isEmpty())
+        m_core->sendGif(m_account, m_conversationKey, gif);
 }
 
 void MessageModel::sendFiles(const QStringList &paths, const QString &words)
@@ -417,22 +441,66 @@ void MessageModel::react(qint64 localId, const QString &icon)
     m_actions.insert(m_core->react(m_account, localId, again ? QString() : icon), Reacting);
 }
 
-void MessageModel::recall(qint64 localId)
+void MessageModel::translate(qint64 localId)
 {
-    if (m_core)
-        m_actions.insert(m_core->recall(m_account, localId), Recalling);
+    if (m_translated.contains(localId))
+        showTranslation(localId, {});
+    else if (m_core && !m_translations.values().contains(localId))
+        m_translations.insert(m_core->translate(m_account, localId, Language::instance().code()), localId);
 }
 
-void MessageModel::hide(qint64 localId)
+void MessageModel::showTranslation(qint64 localId, const QString &text)
 {
-    if (m_core)
-        m_actions.insert(m_core->hide(m_account, localId), Hiding);
+    if (text.isEmpty())
+        m_translated.remove(localId);
+    else
+        m_translated.insert(localId, text);
+    if (const int row = rowOf(localId); row >= 0) {
+        emit aboutToUpdate();
+        emit dataChanged(index(row), index(row), {TranslatedRole});
+        emit updated();
+    }
 }
 
-void MessageModel::forward(qint64 localId, const QStringList &conversationKeys)
+// Whether the letters are those of the interface's language, so that nobody needs a translation.
+static bool readsLikeOurs(const QString &text)
 {
-    if (m_core && !conversationKeys.isEmpty())
-        m_actions.insert(m_core->forward(m_account, localId, conversationKeys), Forwarding);
+    // The letters with two marks, and the four with a breve, a bar or a horn.
+    const bool vietnamese = std::ranges::any_of(text, [](QChar c) {
+        const char16_t letter = c.unicode();
+        return (letter >= 0x1EA0 && letter <= 0x1EF9) || letter == 0x0102 || letter == 0x0103 || letter == 0x0110 || letter == 0x0111
+            || letter == 0x01A0 || letter == 0x01A1 || letter == 0x01AF || letter == 0x01B0;
+    });
+    if (Language::instance().code().startsWith(u"vi"))
+        return vietnamese;
+    return !vietnamese && std::ranges::none_of(text, [](QChar c) { return c.unicode() >= 0x1100 && c.isLetter(); });
+}
+
+QList<qint64> MessageModel::oldestFirst(const QVariantList &localIds) const
+{
+    QList<qint64> ids;
+    for (const QVariant &id : localIds)
+        ids.append(id.toLongLong());
+    std::ranges::stable_sort(ids, std::ranges::greater(), [this](qint64 id) { return rowOf(id); });
+    return ids;
+}
+
+void MessageModel::recall(const QVariantList &localIds)
+{
+    if (m_core && !localIds.isEmpty())
+        m_actions.insert(m_core->recall(m_account, oldestFirst(localIds)), Recalling);
+}
+
+void MessageModel::hide(const QVariantList &localIds)
+{
+    if (m_core && !localIds.isEmpty())
+        m_actions.insert(m_core->hide(m_account, oldestFirst(localIds)), Hiding);
+}
+
+void MessageModel::forward(const QVariantList &localIds, const QStringList &conversationKeys)
+{
+    if (m_core && !localIds.isEmpty() && !conversationKeys.isEmpty())
+        m_actions.insert(m_core->forward(m_account, oldestFirst(localIds), conversationKeys), Forwarding);
 }
 
 void MessageModel::sendContacts(const QStringList &personKeys)
@@ -443,11 +511,24 @@ void MessageModel::sendContacts(const QStringList &personKeys)
         m_actions.insert(m_core->sendContact(m_account, m_conversationKey, key.sliced(2)), SendingContact);
 }
 
-void MessageModel::copy(qint64 localId) const
+void MessageModel::copy(const QVariantList &localIds) const
 {
-    const MessageRow *row = find(localId);
-    if (row && !row->body.isEmpty() && (!row->recalled || isRevealed(*row)))
-        QGuiApplication::clipboard()->setText(row->body);
+    QList<const MessageRow *> rows;
+    for (const qint64 id : oldestFirst(localIds)) {
+        const MessageRow *row = find(id);
+        if (row && !row->body.isEmpty() && (!row->recalled || isRevealed(*row)))
+            rows.append(row);
+    }
+    const bool several = std::ranges::any_of(rows, [&](const MessageRow *row) {
+        return row->outgoing != rows.first()->outgoing || row->senderId != rows.first()->senderId;
+    });
+    QStringList lines;
+    for (const MessageRow *row : rows) {
+        const QString name = row->outgoing ? words(u"person.yourself"_s) : row->senderName;
+        lines.append(several && !name.isEmpty() ? name + u": " + row->body : row->body);
+    }
+    if (!lines.isEmpty())
+        QGuiApplication::clipboard()->setText(lines.join(u'\n'));
 }
 
 QVariantMap MessageModel::quoted(qint64 localId) const
@@ -827,9 +908,15 @@ QVariant MessageModel::data(const QModelIndex &index, int role) const
         return row->answerable;
     case ForwardableRole: {
         static const QList<MessageKind> kinds{MessageKind::Text, MessageKind::Photo, MessageKind::Sticker, MessageKind::File,
-                                              MessageKind::Voice, MessageKind::Video, MessageKind::Link, MessageKind::Contact};
+                                              MessageKind::Voice, MessageKind::Video, MessageKind::Link, MessageKind::Contact, MessageKind::Gif};
         return row->onServer && !row->recalled && kinds.contains(row->kind);
     }
+    case TranslatedRole:
+        return row->recalled ? QString() : m_translated.value(row->localId);
+    case TranslatableRole:
+        return (row->kind == MessageKind::Text || row->kind == MessageKind::Link) && !row->recalled && !m_encrypted
+            && (m_translated.contains(row->localId)
+                || (std::ranges::any_of(row->body, [](QChar c) { return c.isLetter(); }) && !readsLikeOurs(row->body)));
     case SeenByRole:
         return row->seenBy;
     case ReachedRole:
@@ -860,7 +947,7 @@ QHash<int, QByteArray> MessageModel::roleNames() const
             {KindRole, "kind"},         {NameRole, "attachmentName"}, {DetailRole, "attachmentDetail"},
             {UrlRole, "url"},           {FaceRole, "face"},           {MomentRole, "moment"},      {BankCardRole, "bankCard"}, {PollRole, "poll"}, {VoiceWordsRole, "voiceWords"},           {QuoteNameRole, "quoteName"}, {QuoteTextRole, "quoteText"},
             {PicturesRole, "pictures"},   {ReactionsRole, "reactions"}, {ProgressRole, "progress"}, {OnServerRole, "onServer"}, {AnswerableRole, "answerable"}, {ForwardableRole, "forwardable"},
-            {ReachedRole, "reached"},   {StyledRole, "styled"}, {SeenByRole, "seenBy"}};
+            {ReachedRole, "reached"},   {StyledRole, "styled"}, {SeenByRole, "seenBy"}, {TranslatedRole, "translated"}, {TranslatableRole, "translatable"}};
 }
 
 void MessageModel::copyWords(const QString &words)

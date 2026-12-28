@@ -19,6 +19,8 @@ class Groups : public QObject
     Q_PROPERTY(QVariantList members READ members NOTIFY membersChanged)
     // Those who want to join.
     Q_PROPERTY(QVariantList waiting READ waiting NOTIFY membersChanged)
+    // Those who may not come back, if we manage the group.
+    Q_PROPERTY(QVariantList blocked READ blocked NOTIFY membersChanged)
     // Whether each Setting is on.
     Q_PROPERTY(QVariantList settings READ settings NOTIFY groupChanged)
     // The group that a link leads to: like `group`, and `waits` if someone there has to agree. Empty if there is none.
@@ -32,7 +34,7 @@ public:
     Q_ENUM(Role)
     enum Setting { NamesLocked, AdminsMarked, PinsLocked, HistoryShared, JoinApproval, NotesLocked, PollsLocked, WritingLocked };
     Q_ENUM(Setting)
-    enum Deed { Add, Remove, Rename, Promote, Demote, HandOver, Leave, LeaveSilently, Dissolve, OpenLink, CloseLink, LetIn, TurnAway };
+    enum Deed { Add, Remove, Rename, Promote, Demote, HandOver, Leave, LeaveSilently, Dissolve, OpenLink, CloseLink, LetIn, TurnAway, Block, Unblock };
     Q_ENUM(Deed)
     enum Trouble { Refused, Partly, HasToWait, NoSuchGroup, BadPicture, NoAnswer };
     Q_ENUM(Trouble)
@@ -46,6 +48,7 @@ public:
     QVariantMap group() const { return m_group; }
     QVariantList members() const { return m_members; }
     QVariantList waiting() const { return m_waiting; }
+    QVariantList blocked() const { return m_blocked; }
     QVariantList settings() const { return m_settings; }
     QVariantMap offered() const { return m_offered; }
     bool loading() const { return m_loading != 0; }
@@ -92,6 +95,7 @@ private:
     QVariantMap m_group;
     QVariantList m_members;
     QVariantList m_waiting;
+    QVariantList m_blocked;
     QVariantList m_settings;
     QVariantMap m_offered;
     quint64 m_loading = 0;

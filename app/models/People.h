@@ -18,6 +18,9 @@ class People : public QObject
     // The same for requests by others and by us.
     Q_PROPERTY(QVariantList received READ received NOTIFY requestsChanged)
     Q_PROPERTY(QVariantList sent READ sent NOTIFY requestsChanged)
+    // Groups that others want us in: `id`, `name`, `avatar`, `by`, and `waits` once we have said yes and someone
+    // there has to agree.
+    Q_PROPERTY(QVariantList invitations READ invitations NOTIFY requestsChanged)
     // Friends whose messages we refuse: `id`, `name` and `avatar`. Known once `loadBlocked` has brought them.
     Q_PROPERTY(QVariantList blocked READ blocked NOTIFY blockedChanged)
     Q_PROPERTY(bool blockedKnown READ blockedKnown NOTIFY blockedChanged)
@@ -36,9 +39,10 @@ public:
     bool loading() const { return m_looking != 0; }
     QVariantList received() const { return m_received; }
     QVariantList sent() const { return m_sent; }
+    QVariantList invitations() const { return m_invitations; }
     QVariantList blocked() const { return m_blocked; }
     bool blockedKnown() const { return m_blockedKnown; }
-    bool busy() const { return !m_deeds.isEmpty(); }
+    bool busy() const { return !m_deeds.isEmpty() || m_answering; }
 
     // Whether this could be a whole phone number. Only then it is worth a question.
     Q_INVOKABLE static bool isPhone(const QString &text);
@@ -48,6 +52,8 @@ public:
     Q_INVOKABLE void show(const QString &id);
     Q_INVOKABLE void close();
     Q_INVOKABLE void loadBlocked();
+    Q_INVOKABLE void loadInvitations();
+    Q_INVOKABLE void answerInvitation(const QString &group, bool yes);
     // Sends the card of someone to these conversations.
     Q_INVOKABLE void share(const QString &id, const QStringList &conversationKeys);
     // `words` go with Ask, and are the name for Rename.
@@ -62,6 +68,7 @@ signals:
     void nobodyFound();
     void lookingFailed();
     void failed(Deed deed);
+    void invitationFailed();
     void done(Deed deed);
     void shared();
     void sharingFailed();
@@ -81,6 +88,9 @@ private:
     quint64 m_looking = 0;
     quint64 m_requests = 0;
     QVariantList m_blocked;
+    QVariantList m_invitations;
+    quint64 m_invitationsRequest = 0;
+    quint64 m_answering = 0;
     quint64 m_blockedRequest = 0;
     bool m_blockedKnown = false;
     bool m_known = false;

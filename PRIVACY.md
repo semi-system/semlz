@@ -21,10 +21,15 @@ to the other.
 - **Files that you save and calls that you record** are ordinary files in the folders that you have chosen, and are not encrypted. The other side is not told that a
   call is recorded. In many countries you have to ask first.
 - **The text in pictures** is read on your computer. Turning a voice message into text is done by Zalo, and only when you ask for it.
+- **Translating a message** is done by Zalo as well, and only when you ask for it. The translation is not kept.
+- **Links that you write** are told to Zalo about half a second after you have written them, also if you do not send them, so that Zalo can visit the page and tell what
+  it is. Your computer does not connect to it. Can be switched off under Messages.
+
+Neither of these two happens in an encrypted conversation.
 
 ## What others learn
 
-Handing your messages to the phone puts them on the servers of Zalo for some days, sealed with a key that Zalo could make itself. It only happens when you ask for
+Handing your messages to the phone puts them on the servers of Zalo for three days, sealed with a key that Zalo could make itself. It only happens when you ask for
 it.
 
 Under Privacy you can choose whether others are told that you have read or are writing something. What you see of them does not depend on it.

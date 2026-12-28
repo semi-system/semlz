@@ -75,6 +75,7 @@ struct Group {
     link: String,
     /// Those who want to join: ids and names.
     waiting: Vec<(String, String)>,
+    blocked: Vec<(String, String)>,
     avatar: String,
     /// As in `contract/http/group_board/board.list.json`.
     board: Vec<Value>,
@@ -89,6 +90,8 @@ struct User {
     groups: Vec<Group>,
     /// Groups that someone else has a link to, and whether joining needs a yes.
     offered: Vec<(Group, bool)>,
+    /// The groups others want the user in, who that is, whether someone there has to agree, and whether we wait for it.
+    invited: Vec<(Group, String, bool, bool)>,
     phone: Option<phone::Phone>,
     restore: restore::Restore,
     /// Phone number and password.
@@ -315,6 +318,15 @@ impl TestServer {
         let mut state = self.shared.lock();
         let user = state.users.get_mut(uid).unwrap();
         user.offered.push((entry, approval));
+    }
+
+    /// Someone wants the user in a group.
+    pub fn invite(&self, uid: &str, group: &str, name: &str, by: &str, approval: bool) {
+        let owner = ("7".to_owned(), by.to_owned());
+        let entry = new_group(group, name, "7", owner, &[]);
+        let mut state = self.shared.lock();
+        let user = state.users.get_mut(uid).unwrap();
+        user.invited.push((entry, by.into(), approval, false));
     }
 
     /// Someone the user can find by a phone number.
@@ -743,6 +755,22 @@ impl Inner {
                     "ownerId": body["qmsgOwner"], "fromD": "", "msg": body["qmsg"], "cliMsgType": body["qmsgType"]});
                 entry
             }
+            "/api/message/link" | "/api/group/sendlink" => {
+                let params =
+                    json!({"mediaTitle": body["title"], "src": body["src"], "type": body["type"]});
+                entry(
+                    "chat.recommended",
+                    json!({"action": "recommened.link", "title": body["msg"], "description": body["desc"],
+                        "href": body["href"], "thumb": body["thumb"], "params": params.to_string()}),
+                )
+            }
+            "/api/message/gif" | "/api/group/gif" => {
+                let params = json!({"width": body["width"], "height": body["height"]});
+                entry(
+                    "chat.gif",
+                    json!({"href": body["href"], "thumb": body["thumb"], "params": params.to_string()}),
+                )
+            }
             "/api/message/sticker" => entry(
                 "chat.sticker",
                 json!({"id": body["stickerId"], "catId": body["cateId"], "type": body["type"]}),
@@ -1083,6 +1111,46 @@ fn keep_in_sight(user: &mut User, uid: &str, path: &str, body: &Value) -> Option
     Some(json!({"error_code": 0, "data": {}}))
 }
 
+/// What is behind a link, moving pictures, and texts in another language. The files are there if a test has put them.
+fn look_behind(path: &str, body: &Value, files: &str) -> Option<Value> {
+    if path == "/api/aifeatures/translate/v1/manual" {
+        assert_ne!(body["srcLang"], body["desLang"]);
+        let text = format!(
+            "{}: {}",
+            body["desLang"].as_str()?,
+            body["msg"]["text"].as_str()?
+        );
+        return Some(
+            json!({"error_code": 0, "data": {"metadata": {"immutableItems": []}, "reqId": body["reqId"], "text": text}}),
+        );
+    }
+    if path.starts_with("/api/message/giphy/") {
+        let size =
+            |name: String| json!({"url": format!("{files}{name}"), "width": 64, "height": 48});
+        let from = body["offset"].as_u64()?;
+        let any = body["keyword"] != "nothing";
+        let list = (from..from + 3).filter(|_| any).map(|n| {
+            json!({"id": n.to_string(), "normal": size(format!("gif{n}")), "preview": size(format!("still{n}"))})
+        });
+        let list: Vec<_> = list.collect();
+        return Some(
+            json!({"error_code": 0, "data": {"data_list": list, "has_more": u8::from(from == 0 && any)}}),
+        );
+    }
+    if path != "/api/message/parselink" {
+        return None;
+    }
+    let picture = format!("{files}preview");
+    let link = body["link"].as_str()?;
+    let found = if link.ends_with("nothing") {
+        json!({"href": link})
+    } else {
+        json!({"title": "A page", "desc": "What it is\nabout", "src": "example.com", "href": link, "thumb": picture,
+            "media": {"type": 0, "artist": "", "streamUrl": "", "stream_icon": ""}})
+    };
+    Some(json!({"error_code": 0, "data": {"data": found, "error_maps": {}}}))
+}
+
 /// Prepared texts. There is room for two.
 fn prepare(user: &mut User, path: &str, body: &Value) -> Option<Value> {
     let item = |id: &Value| json!({"id": id, "keyword": body["keyword"], "type": 0, "media": null, "message": body["message"]});
@@ -1284,6 +1352,7 @@ fn new_group(
         settings: json!({"signAdminMsg": 1, "enableMsgHistory": 1}),
         link: String::new(),
         waiting: vec![],
+        blocked: vec![],
         avatar: String::new(),
         board: vec![],
     }
@@ -1420,6 +1489,32 @@ fn gather(user: &mut User, uid: &str, path: &str, body: &Value) -> Option<Value>
     let sent = |data: Value| Some(json!({"error_code": 0, "data": data}));
     let link = text("link");
     match path {
+        "inv-box/list" => {
+            let list = user.invited.iter().map(|(group, by, _, waits)| {
+                json!({"groupInfo": {"groupId": group.id, "name": group.name, "avt": ""}, "type": u8::from(*waits),
+                    "inviterInfo": {"id": "7", "dName": by, "zaloName": by, "avatar": ""}, "expiredTs": 0})
+            });
+            let list: Vec<_> = list.collect();
+            return sent(json!({"hasMore": false, "total": list.len(), "invitations": list}));
+        }
+        "inv-box/join" => {
+            let id = text("grid");
+            let place = user.invited.iter().position(|(group, ..)| group.id == id)?;
+            if user.invited[place].2 {
+                user.invited[place].3 = true;
+                return Some(json!({"error_code": 240}));
+            }
+            let (mut group, ..) = user.invited.remove(place);
+            group.members.push((uid.into(), user.name.clone()));
+            user.groups.push(group);
+            return sent(json!(""));
+        }
+        "inv-box/mdel-inv" => {
+            let gone: Value = serde_json::from_str(&text("invitations")).ok()?;
+            user.invited
+                .retain(|(group, ..)| gone[0]["grid"] != *group.id);
+            return sent(json!(""));
+        }
         "create/v2" => {
             let id = format!("9{}", body["clientId"]);
             let ourselves = (uid.to_owned(), user.name.clone());
@@ -1494,6 +1589,9 @@ fn gather(user: &mut User, uid: &str, path: &str, body: &Value) -> Option<Value>
         | "updateinfo"
         | "pending-mems/list"
         | "pending-mems/review"
+        | "blockedmems/list"
+        | "blockedmems/add"
+        | "blockedmems/remove"
             if !manages =>
         {
             return refused;
@@ -1502,6 +1600,20 @@ fn gather(user: &mut User, uid: &str, path: &str, body: &Value) -> Option<Value>
             let users = group.waiting.iter();
             let users = users.map(|(id, name)| json!({"uid": id, "dpn": name, "avatar": ""}));
             return sent(json!({"time": 1, "users": Value::from_iter(users)}));
+        }
+        "blockedmems/list" => {
+            let users = group.blocked.iter();
+            let users = users.map(|(id, name)| json!({"id": id, "dName": name, "avatar": ""}));
+            return sent(json!({"blocked_members": Value::from_iter(users), "has_more": 0}));
+        }
+        "blockedmems/add" => {
+            let these = group.members.iter().filter(|(id, _)| people.contains(id));
+            group.blocked.extend(these.cloned());
+            "block_member"
+        }
+        "blockedmems/remove" => {
+            group.blocked.retain(|(id, _)| !people.contains(id));
+            "unblock_member"
         }
         "pending-mems/review" => {
             let (these, others) = std::mem::take(&mut group.waiting)
@@ -1726,13 +1838,17 @@ async fn service(
             .or_else(|| hand_over(user, &path, &body, &shared.at("files"), &mut packed))
             .or_else(|| remind(user, &path, &body))
             .or_else(|| prepare(user, &path, &body))
+            .or_else(|| look_behind(&path, &body, shared.at("files/").as_ref()))
             .or_else(|| calls::answer(user, &path, &body))
             .or_else(|| acquaint(user, &path, &body))
             .or_else(|| gather(user, &uid, &path, &body))
             .or_else(|| state.put_up(&uid, &path, &body))
             .or_else(|| {
-                (path == "/api/e2ee/pc/message/sms")
-                    .then(|| json!({"error_code": 0, "data": state.pass_on(&uid, &body)}))
+                matches!(
+                    &*path,
+                    "/api/e2ee/pc/message/sms" | "/api/e2ee/pc/message/quote"
+                )
+                .then(|| json!({"error_code": 0, "data": state.pass_on(&uid, &body)}))
             });
         state.files.extend(packed);
         let user = &state.users[&uid];

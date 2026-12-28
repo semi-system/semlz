@@ -17,7 +17,8 @@ pub use arrangement::{
 };
 
 pub use groups::{
-    GroupAct, act as group_act, create as create_group, join, load_group, look_at_link,
+    GroupAct, accept as accept_invitation, act as group_act, create as create_group,
+    decline as decline_invitation, invitations, join, load_group, look_at_link,
 };
 pub use own::{OwnChange, change_me, me};
 pub use people::{

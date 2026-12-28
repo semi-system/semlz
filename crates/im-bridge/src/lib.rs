@@ -15,7 +15,8 @@ use im_engine::{
     Shared, StickerChoice, TransferStep, Waker, keep_log, sticker_url,
 };
 use im_model::{
-    AccountId, ConversationId, ErrorCode, Gender, Label, Mention, QuickMessage, StickerId, Style,
+    AccountId, ConversationId, ErrorCode, Gender, Gif, Label, LinkPreview, Mention, QuickMessage,
+    StickerId, Style,
 };
 
 use convert::{
@@ -122,6 +123,7 @@ mod ffi {
         settings: Vec<bool>,
         link: String,
         waiting: Vec<MemberItem>,
+        blocked: Vec<MemberItem>,
     }
 
     enum GroupDeed {
@@ -138,6 +140,8 @@ mod ffi {
         CloseLink,
         LetIn,
         TurnAway,
+        Block,
+        Unblock,
     }
 
     enum FriendDeed {
@@ -303,6 +307,25 @@ mod ffi {
         deaf: bool,
         weak: bool,
         level: u8,
+    }
+
+    /// What is behind a link. Without a title if there is nothing.
+    #[derive(Default)]
+    struct LinkItem {
+        url: String,
+        title: String,
+        description: String,
+        site: String,
+        picture: String,
+    }
+
+    struct InvitationItem {
+        group: String,
+        name: String,
+        avatar: String,
+        /// Who invites us.
+        by: String,
+        waits: bool,
     }
 
     /// A prepared text.
@@ -573,6 +596,20 @@ mod ffi {
         icon: String,
     }
 
+    struct GifItem {
+        url: String,
+        /// One that stands still.
+        preview: String,
+        width: u32,
+        height: u32,
+    }
+
+    #[derive(Default)]
+    struct GifPage {
+        gifs: Vec<GifItem>,
+        more: bool,
+    }
+
     struct StickerItem {
         id: u32,
         category: u32,
@@ -656,6 +693,18 @@ mod ffi {
             styles: Vec<StyleItem>,
             due_ms: i64,
         ) -> u64;
+        /// Collected with `take_link`.
+        fn preview_link(self: &Core, account: &str, link: &str) -> u64;
+        fn take_link(self: &Core, request: u64) -> LinkItem;
+        /// Like `send_text`, with what is behind a link in it.
+        fn send_link(
+            self: &Core,
+            account: &str,
+            conversation: &str,
+            text: &str,
+            mentions: Vec<MentionItem>,
+            page: LinkItem,
+        ) -> u64;
         /// Texts that wait for their time. Collected with `take_later`.
         fn load_later(self: &Core, account: &str, conversation: &str) -> u64;
         fn take_later(self: &Core, request: u64) -> Vec<LaterItem>;
@@ -680,6 +729,13 @@ mod ffi {
             category: u32,
             style: u32,
         ) -> u64;
+        /// Into the language with this code. Collected with `take_translation`.
+        fn translate(self: &Core, account: &str, local_id: i64, into: &str) -> u64;
+        fn take_translation(self: &Core, request: u64) -> String;
+        /// The popular ones without words. Collected with `take_gifs`.
+        fn load_gifs(self: &Core, account: &str, words: &str, from: u32) -> u64;
+        fn take_gifs(self: &Core, request: u64) -> GifPage;
+        fn send_gif(self: &Core, account: &str, conversation: &str, gif: GifItem) -> u64;
         /// `phone` has to be a whole number. The answer is collected with `take_person`.
         fn find_person(self: &Core, account: &str, phone: &str) -> u64;
         fn load_person(self: &Core, account: &str, id: &str) -> u64;
@@ -728,9 +784,17 @@ mod ffi {
         fn create_group(self: &Core, account: &str, name: &str, people: Vec<String>) -> u64;
         /// The key of the new conversation, or empty.
         fn take_created(self: &Core, request: u64) -> String;
+        fn load_invitations(self: &Core, account: &str) -> u64;
+        fn take_invitations(self: &Core, request: u64) -> Vec<InvitationItem>;
+        fn answer_invitation(self: &Core, account: &str, group: &str, yes: bool) -> u64;
         fn join_group(self: &Core, account: &str, link: &str) -> u64;
         /// Sends what a message says to all of these conversations.
-        fn forward(self: &Core, account: &str, local_id: i64, conversations: Vec<String>) -> u64;
+        fn forward(
+            self: &Core,
+            account: &str,
+            local_ids: Vec<i64>,
+            conversations: Vec<String>,
+        ) -> u64;
         /// `person` is their id.
         fn send_contact(self: &Core, account: &str, conversation: &str, person: &str) -> u64;
         fn load_sticker_packs(self: &Core, account: &str) -> u64;
@@ -746,8 +810,8 @@ mod ffi {
         fn take_stickers(self: &Core, request: u64) -> Vec<StickerItem>;
         /// An empty `icon` takes back all of our reactions.
         fn react(self: &Core, account: &str, local_id: i64, icon: &str) -> u64;
-        fn recall(self: &Core, account: &str, local_id: i64) -> u64;
-        fn hide(self: &Core, account: &str, local_id: i64) -> u64;
+        fn recall(self: &Core, account: &str, local_ids: Vec<i64>) -> u64;
+        fn hide(self: &Core, account: &str, local_ids: Vec<i64>) -> u64;
         fn retry_send(self: &Core, account: &str, local_id: i64) -> u64;
         /// `tell` lets the others know that we have seen their messages.
         fn mark_read(self: &Core, account: &str, conversation: &str, tell: bool) -> u64;
@@ -1115,12 +1179,7 @@ impl Core {
         styles: Vec<ffi::StyleItem>,
         due_ms: i64,
     ) -> RequestId {
-        let mentions = mentions.into_iter().map(|mention| Mention {
-            user_id: mention.user_id,
-            start: mention.start,
-            length: mention.length,
-        });
-        let mentions = mentions.collect();
+        let mentions = named(mentions);
         let styles = styles.into_iter().map(|style| Style {
             start: style.start,
             length: style.length,
@@ -1135,6 +1194,43 @@ impl Core {
             } else {
                 engine.send_styled(account, id, text, reply_to, mentions, styles)
             }
+        })
+    }
+
+    fn preview_link(&self, account: &str, link: &str) -> RequestId {
+        self.account_command(account, |engine, account| {
+            engine.preview_link(account, link)
+        })
+    }
+
+    fn take_link(&self, request: RequestId) -> ffi::LinkItem {
+        let page = guard(|| self.engine.take_link(request)).flatten();
+        page.map_or_else(ffi::LinkItem::default, |page| ffi::LinkItem {
+            url: page.url,
+            title: page.title,
+            description: page.description,
+            site: page.site,
+            picture: page.picture,
+        })
+    }
+
+    fn send_link(
+        &self,
+        account: &str,
+        conversation: &str,
+        text: &str,
+        mentions: Vec<ffi::MentionItem>,
+        page: ffi::LinkItem,
+    ) -> RequestId {
+        let page = LinkPreview {
+            url: page.url,
+            title: page.title,
+            description: page.description,
+            site: page.site,
+            picture: page.picture,
+        };
+        self.command(account, conversation, |engine, account, id| {
+            engine.send_link(account, id, text.to_owned(), named(mentions), page)
         })
     }
 
@@ -1209,6 +1305,50 @@ impl Core {
         };
         self.command(account, conversation, |engine, account, to| {
             engine.send_sticker(account, to, sticker)
+        })
+    }
+
+    fn translate(&self, account: &str, local_id: i64, into: &str) -> RequestId {
+        self.account_command(account, |engine, account| {
+            engine.translate(account, local_id, into)
+        })
+    }
+
+    fn take_translation(&self, request: RequestId) -> String {
+        let text = guard(|| self.engine.take_translation(request)).flatten();
+        text.unwrap_or_default()
+    }
+
+    fn load_gifs(&self, account: &str, words: &str, from: u32) -> RequestId {
+        self.account_command(account, |engine, account| {
+            engine.load_gifs(account, words, from as usize)
+        })
+    }
+
+    fn take_gifs(&self, request: RequestId) -> ffi::GifPage {
+        let found = guard(|| self.engine.take_gifs(request)).flatten();
+        let (gifs, more) = found.unwrap_or_default();
+        let gifs = gifs.into_iter().map(|gif| ffi::GifItem {
+            url: gif.url,
+            preview: gif.preview,
+            width: gif.width,
+            height: gif.height,
+        });
+        ffi::GifPage {
+            gifs: gifs.collect(),
+            more,
+        }
+    }
+
+    fn send_gif(&self, account: &str, conversation: &str, gif: ffi::GifItem) -> RequestId {
+        let gif = Gif {
+            url: gif.url,
+            preview: gif.preview,
+            width: gif.width,
+            height: gif.height,
+        };
+        self.command(account, conversation, |engine, account, to| {
+            engine.send_gif(account, to, gif)
         })
     }
 
@@ -1327,6 +1467,8 @@ impl Core {
         let act = match deed {
             ffi::GroupDeed::Add => GroupAct::Add(people),
             ffi::GroupDeed::Remove => GroupAct::Remove(one),
+            ffi::GroupDeed::Block => GroupAct::Block(one),
+            ffi::GroupDeed::Unblock => GroupAct::Unblock(one),
             ffi::GroupDeed::Rename => GroupAct::Rename(words.into()),
             ffi::GroupDeed::Promote => GroupAct::Promote(one),
             ffi::GroupDeed::Demote => GroupAct::Demote(one),
@@ -1377,14 +1519,37 @@ impl Core {
         id.map(|id| key(&id)).unwrap_or_default()
     }
 
+    fn load_invitations(&self, account: &str) -> RequestId {
+        self.account_command(account, Engine::load_invitations)
+    }
+
+    fn take_invitations(&self, request: RequestId) -> Vec<ffi::InvitationItem> {
+        let list = guard(|| self.engine.take_invitations(request)).flatten();
+        let list = list.unwrap_or_default().into_iter();
+        let items = list.map(|one| ffi::InvitationItem {
+            group: one.group,
+            name: one.name,
+            avatar: one.avatar,
+            by: one.by,
+            waits: one.waits,
+        });
+        items.collect()
+    }
+
+    fn answer_invitation(&self, account: &str, group: &str, yes: bool) -> RequestId {
+        self.account_command(account, |engine, account| {
+            engine.answer_invitation(account, group, yes)
+        })
+    }
+
     fn join_group(&self, account: &str, link: &str) -> RequestId {
         self.account_command(account, |engine, account| engine.join_group(account, link))
     }
 
-    fn forward(&self, account: &str, local_id: i64, conversations: Vec<String>) -> RequestId {
+    fn forward(&self, account: &str, local_ids: Vec<i64>, conversations: Vec<String>) -> RequestId {
         self.account_command(account, |engine, account| {
             match conversations.iter().map(|key| parse_key(key)).collect() {
-                Some(to) => engine.forward(account, local_id, to),
+                Some(to) => engine.forward(account, local_ids, to),
                 None => engine.reject(ErrorCode::NotFound),
             }
         })
@@ -1448,12 +1613,12 @@ impl Core {
         })
     }
 
-    fn recall(&self, account: &str, local_id: i64) -> RequestId {
-        self.account_command(account, |engine, account| engine.recall(account, local_id))
+    fn recall(&self, account: &str, local_ids: Vec<i64>) -> RequestId {
+        self.account_command(account, |engine, account| engine.recall(account, local_ids))
     }
 
-    fn hide(&self, account: &str, local_id: i64) -> RequestId {
-        self.account_command(account, |engine, account| engine.hide(account, local_id))
+    fn hide(&self, account: &str, local_ids: Vec<i64>) -> RequestId {
+        self.account_command(account, |engine, account| engine.hide(account, local_ids))
     }
 
     fn retry_send(&self, account: &str, local_id: i64) -> RequestId {
@@ -2401,6 +2566,15 @@ impl Core {
 }
 
 /// A panic must not cross into C++, where it would end the process.
+fn named(mentions: Vec<ffi::MentionItem>) -> Vec<Mention> {
+    let mentions = mentions.into_iter().map(|mention| Mention {
+        user_id: mention.user_id,
+        start: mention.start,
+        length: mention.length,
+    });
+    mentions.collect()
+}
+
 fn guard<T>(run: impl FnOnce() -> T) -> Option<T> {
     catch_unwind(AssertUnwindSafe(run)).ok()
 }
