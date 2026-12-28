@@ -468,6 +468,19 @@ impl Engine {
         self.command(|live, request| live.send(request, account, to, content, None))
     }
 
+    /// Has the service translate a message into the language with this code. Nothing of it is kept. Collect it
+    /// with [`Self::take_translation`]. Fails with `Rejected` in encrypted conversations.
+    pub fn translate(&self, account: &AccountId, local_id: i64, into: &str) -> RequestId {
+        self.command(|live, request| live.translate(request, account, local_id, into.to_owned()))
+    }
+
+    pub fn take_translation(&self, request: RequestId) -> Option<String> {
+        match self.live()?.take_result(request)? {
+            Fetched::Translation(text) => Some(text),
+            _ => None,
+        }
+    }
+
     /// Moving pictures for these words, or the popular ones if there are none, after the first `from`.
     /// Collect them with [`Self::take_gifs`].
     pub fn load_gifs(&self, account: &AccountId, words: &str, from: usize) -> RequestId {

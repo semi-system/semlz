@@ -17,12 +17,14 @@ Popup {
     signal recallChosen()
     signal hideChosen()
     signal severalChosen()
+    signal translateChosen()
 
     readonly property bool settled: ready && message.onServer && !message.recalled
     readonly property var actions: [
         { name: "reply", icon: "reply", text: Words.of("message.answer"), shown: settled && message.answerable, run: menu.replyChosen },
         { name: "forward", icon: "forward", text: Words.of("message.forward"), shown: ready && message.forwardable, run: menu.forwardChosen },
         { name: "copy", icon: "copy", text: Words.of("message.copy"), shown: message.words, run: menu.copyChosen },
+        { name: "translate", icon: "globe", text: message.translated ? Words.of("message.untranslate") : Words.of("message.translate"), shown: message.translated || (ready && message.translatable), run: menu.translateChosen },
         { name: "pin", icon: "pin", text: Words.of("message.pin"), shown: settled && message.answerable, run: menu.pinChosen },
         { name: "recall", icon: "undo", text: Words.of("message.recall"), danger: true, shown: settled && message.outgoing && message.answerable, run: menu.recallChosen },
         { name: "hide", icon: "trash", text: Words.of("message.hide"), danger: true, shown: (ready || !message.onServer) && !message.sending, run: menu.hideChosen },

@@ -536,6 +536,16 @@ QList<StickerRef> CoreClient::takeStickers(quint64 request)
     return stickers;
 }
 
+quint64 CoreClient::translate(const QString &account, qint64 localId, const QString &into)
+{
+    return (*d->core)->translate(Utf8(account), localId, Utf8(into));
+}
+
+QString CoreClient::takeTranslation(quint64 request)
+{
+    return toQt((*d->core)->take_translation(request));
+}
+
 quint64 CoreClient::loadGifs(const QString &account, const QString &words, quint32 from)
 {
     return (*d->core)->load_gifs(Utf8(account), Utf8(words), from);

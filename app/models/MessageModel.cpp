@@ -89,6 +89,14 @@ MessageModel::MessageModel(CoreClient *core, QObject *parent) : RowModel(parent)
                     emit dataChanged(index(int(row)), index(int(row)), {BankCardRole});
             }
         }
+        if (const auto wanted = m_translations.constFind(request); wanted != m_translations.constEnd()) {
+            const qint64 localId = *wanted;
+            m_translations.erase(wanted);
+            if (errorCode)
+                emit actionFailed(Translating);
+            else
+                showTranslation(localId, m_core->takeTranslation(request));
+        }
         if (request == m_membersRequest) {
             m_membersRequest = 0;
             for (const ContactRow &member : m_core->takeMembers(request))
@@ -431,6 +439,38 @@ void MessageModel::react(qint64 localId, const QString &icon)
     const auto same = std::ranges::find(row->reactions, icon, &Reaction::icon);
     const bool again = same != row->reactions.end() && same->mine;
     m_actions.insert(m_core->react(m_account, localId, again ? QString() : icon), Reacting);
+}
+
+void MessageModel::translate(qint64 localId)
+{
+    if (m_translated.contains(localId))
+        showTranslation(localId, {});
+    else if (m_core && !m_translations.values().contains(localId))
+        m_translations.insert(m_core->translate(m_account, localId, Language::instance().code()), localId);
+}
+
+void MessageModel::showTranslation(qint64 localId, const QString &text)
+{
+    if (text.isEmpty())
+        m_translated.remove(localId);
+    else
+        m_translated.insert(localId, text);
+    if (const int row = rowOf(localId); row >= 0) {
+        emit aboutToUpdate();
+        emit dataChanged(index(row), index(row), {TranslatedRole});
+        emit updated();
+    }
+}
+
+// Whether the letters are those of the interface's language, so that nobody needs a translation.
+static bool readsLikeOurs(const QString &text)
+{
+    const bool vietnamese = std::ranges::any_of(text, [](QChar c) {
+        return (c.unicode() >= 0x1EA0 && c.unicode() <= 0x1EF9) || u"ăĂđĐơƠưƯ"_s.contains(c);
+    });
+    if (Language::instance().code().startsWith(u"vi"))
+        return vietnamese;
+    return !vietnamese && std::ranges::none_of(text, [](QChar c) { return c.unicode() >= 0x1100 && c.isLetter(); });
 }
 
 QList<qint64> MessageModel::oldestFirst(const QVariantList &localIds) const
@@ -868,6 +908,12 @@ QVariant MessageModel::data(const QModelIndex &index, int role) const
                                               MessageKind::Voice, MessageKind::Video, MessageKind::Link, MessageKind::Contact, MessageKind::Gif};
         return row->onServer && !row->recalled && kinds.contains(row->kind);
     }
+    case TranslatedRole:
+        return row->recalled ? QString() : m_translated.value(row->localId);
+    case TranslatableRole:
+        return (row->kind == MessageKind::Text || row->kind == MessageKind::Link) && !row->recalled && !m_encrypted
+            && (m_translated.contains(row->localId)
+                || (std::ranges::any_of(row->body, [](QChar c) { return c.isLetter(); }) && !readsLikeOurs(row->body)));
     case SeenByRole:
         return row->seenBy;
     case ReachedRole:
@@ -898,7 +944,7 @@ QHash<int, QByteArray> MessageModel::roleNames() const
             {KindRole, "kind"},         {NameRole, "attachmentName"}, {DetailRole, "attachmentDetail"},
             {UrlRole, "url"},           {FaceRole, "face"},           {MomentRole, "moment"},      {BankCardRole, "bankCard"}, {PollRole, "poll"}, {VoiceWordsRole, "voiceWords"},           {QuoteNameRole, "quoteName"}, {QuoteTextRole, "quoteText"},
             {PicturesRole, "pictures"},   {ReactionsRole, "reactions"}, {ProgressRole, "progress"}, {OnServerRole, "onServer"}, {AnswerableRole, "answerable"}, {ForwardableRole, "forwardable"},
-            {ReachedRole, "reached"},   {StyledRole, "styled"}, {SeenByRole, "seenBy"}};
+            {ReachedRole, "reached"},   {StyledRole, "styled"}, {SeenByRole, "seenBy"}, {TranslatedRole, "translated"}, {TranslatableRole, "translatable"}};
 }
 
 void MessageModel::copyWords(const QString &words)

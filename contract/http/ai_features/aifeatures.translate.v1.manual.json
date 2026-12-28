@@ -1,0 +1,31 @@
+{
+  "what": "Translates a text",
+  "seen": "2026-12-28",
+  "request": {
+    "service": "ai_features",
+    "method": "POST",
+    "path": "/api/aifeatures/translate/v1/manual",
+    "params": {
+      "desLang": "vi",
+      "msg": {
+        "text": "<text 12>"
+      },
+      "reqId": "pcw_1",
+      "srcLang": "en",
+      "threadId": "1000000000000000012",
+      "type": 0
+    }
+  },
+  "response": {
+    "metadata": {
+      "immutableItems": []
+    },
+    "reqId": "pcw_1",
+    "text": "<text 14>"
+  },
+  "notes": [
+    "Languages: `vi`, `en`, `zh-hans`, `zh-hant`, `ko`. Without `srcLang` it fails with 111. A wrong one is no problem, but it has to be another one than `desLang`.",
+    "`type` is 1 in a group. The own notes were used for the trial.",
+    "Codes that the official client knows: -69 too many requests, 111 something is missing, 114 invalid, 118 too long, 834 language not supported."
+  ]
+}

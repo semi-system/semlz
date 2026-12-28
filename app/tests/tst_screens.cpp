@@ -2613,6 +2613,33 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void aMessageIsTranslated()
+    {
+        World world;
+        QVERIFY(world.open());
+        const auto openMenu = [&] {
+            QQuickItem *item = nullptr;
+            QMetaObject::invokeMethod(world.find(u"messageList"_s), "itemAtIndex", Q_RETURN_ARG(QQuickItem *, item), Q_ARG(int, 0));
+            world.clickOn(item, Qt::RightButton);
+        };
+        // What is written in the language of the interface needs none.
+        openMenu();
+        QTRY_VERIFY(world.find(u"menu copy"_s));
+        QVERIFY(!world.find(u"menu translate"_s));
+        world.press(Qt::Key_Escape);
+        world.core->tellFakeServer(u"write"_s, u"See you at nine?"_s);
+        QTRY_COMPARE(world.newestBody(), u"See you at nine?"_s);
+        QTest::qWait(200);
+        openMenu();
+        QVERIFY(world.click(u"menu translate"_s));
+        QTRY_COMPARE(world.text(u"translated"_s), u"vi: See you at nine?"_s);
+        world.picture(u"translated"_s);
+        openMenu();
+        QVERIFY(world.click(u"menu translate"_s));
+        QTRY_VERIFY(!world.find(u"translated"_s));
+        QCOMPARE(world.warnings, QStringList());
+    }
+
     void movingPicturesAreFoundAndSent()
     {
         World world;

@@ -54,6 +54,7 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 
 | Sample | What for | Seen for real | Code |
 |---|---|---|---|
+| [POST /api/aifeatures/translate/v1/manual](http/ai_features/aifeatures.translate.v1.manual.json) | Translates a text | 2026-12-28 | [translate.rs](../crates/im-chat/src/translate.rs) |
 | [POST /api/aifeatures/voice2text](http/ai_features/aifeatures.voice2text.json) | Turns a voice message into text | 2026-12-27 | [voice.rs](../crates/im-chat/src/voice.rs) |
 
 ### HTTP, service `alias`
@@ -85,7 +86,7 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 | Sample | What for | Seen for real | Code |
 |---|---|---|---|
 | [POST /api/message/delete](http/chat/message.delete.json) | Deletes messages on our side | 2026-12-27 | [remove.rs](../crates/im-chat/src/remove.rs) |
-| [POST /api/message/link](http/chat/message.link.json) | Sends words with a link and what is behind it | no | [send.rs](../crates/im-chat/src/send.rs) |
+| [POST /api/message/link](http/chat/message.link.json) | Sends words with a link and what is behind it | 2026-12-28 | [send.rs](../crates/im-chat/src/send.rs) |
 | [POST /api/message/quote](http/chat/message.quote.json) | Replies to a message | 2026-12-27 | [send.rs](../crates/im-chat/src/send.rs) |
 | [POST /api/message/seenv2](http/chat/message.seenv2.json) | Tells that we have seen a message | no | [receipts.rs](../crates/im-chat/src/receipts.rs) |
 | [POST /api/message/sms](http/chat/message.sms.json) | Sends text to one person | 2026-12-27 | [send.rs](../crates/im-chat/src/send.rs) |
@@ -132,7 +133,7 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 | [GET /api/message/cancel_pull_mobile_msg](http/file/message.cancel_pull_mobile_msg.json) | Gives up asking a phone with Android | no | [android.rs](../crates/im-chat/src/android.rs) |
 | [GET /api/message/delete_snapshot_mobile_msg](http/file/message.delete_snapshot_mobile_msg.json) | Says that the archive of the phone is not needed any more | no | [android.rs](../crates/im-chat/src/android.rs) |
 | [POST /api/message/forward](http/file/message.forward.json) | Sends a recording, a video or a contact card by its address | 2026-12-27 | [send.rs](../crates/im-chat/src/send.rs) |
-| [POST /api/message/gif](http/file/message.gif.json) | Sends a moving picture by its address | no | [send.rs](../crates/im-chat/src/send.rs) |
+| [POST /api/message/gif](http/file/message.gif.json) | Sends a moving picture by its address | 2026-12-28 | [send.rs](../crates/im-chat/src/send.rs) |
 | [POST /api/message/mforward](http/file/message.mforward.json) | Sends text to several people at once | 2026-12-27 | not used yet |
 | [GET /api/message/parselink](http/file/message.parselink.json) | Tells what is behind a link | 2026-12-28 | [links.rs](../crates/im-chat/src/links.rs) |
 | [POST /api/message/photo_original/send](http/file/message.photo_original.send.json) | Sends an uploaded picture | 2026-12-27 | [send.rs](../crates/im-chat/src/send.rs) |

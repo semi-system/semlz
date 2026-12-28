@@ -537,6 +537,7 @@ Rectangle {
                 onReplyChosen: localId => composer.answering = view.messages.quoted(localId)
                 onReactionChosen: (localId, icon) => view.messages.react(localId, icon)
                 onCopyChosen: localId => view.messages.copy([localId])
+                onTranslateChosen: localId => view.messages.translate(localId)
                 onPinChosen: localId => pinned.pin(localId)
                 onQuoteChosen: localId => view.messages.openQuoted(localId)
                 onRecallChosen: localId => view.messages.recall([localId])

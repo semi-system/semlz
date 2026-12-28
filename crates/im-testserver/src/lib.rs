@@ -1099,8 +1099,19 @@ fn keep_in_sight(user: &mut User, uid: &str, path: &str, body: &Value) -> Option
     Some(json!({"error_code": 0, "data": {}}))
 }
 
-/// What is behind a link, and moving pictures. The files are there if a test has put them.
+/// What is behind a link, moving pictures, and texts in another language. The files are there if a test has put them.
 fn look_behind(path: &str, body: &Value, files: &str) -> Option<Value> {
+    if path == "/api/aifeatures/translate/v1/manual" {
+        assert_ne!(body["srcLang"], body["desLang"]);
+        let text = format!(
+            "{}: {}",
+            body["desLang"].as_str()?,
+            body["msg"]["text"].as_str()?
+        );
+        return Some(
+            json!({"error_code": 0, "data": {"metadata": {"immutableItems": []}, "reqId": body["reqId"], "text": text}}),
+        );
+    }
     if path.starts_with("/api/message/giphy/") {
         let size =
             |name: String| json!({"url": format!("{files}{name}"), "width": 64, "height": 48});

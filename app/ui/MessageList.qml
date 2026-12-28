@@ -20,6 +20,7 @@ ListView {
     signal replyChosen(var localId)
     signal reactionChosen(var localId, string icon)
     signal copyChosen(var localId)
+    signal translateChosen(var localId)
     signal pinChosen(var localId)
     signal quoteChosen(var localId)
     signal forwardChosen(var localId)
@@ -167,6 +168,8 @@ ListView {
         required property int reached
         required property var seenBy
         required property string styled
+        required property string translated
+        required property bool translatable
         readonly property bool hidden: recalled && !revealed
         readonly property bool settled: messageState === MessageList.Sent
         readonly property bool troubled: messageState === MessageList.Failed || messageState === MessageList.Uncertain
@@ -199,6 +202,7 @@ ListView {
             const target = part ?? localId;
             menu.message = {
                 localId: target, row: localId, outgoing: outgoing, onServer: onServer, answerable: answerable, forwardable: forwardable, recalled: recalled,
+                translatable: translatable, translated: translated !== "",
                 sending: messageState === MessageList.Sending, words: body !== "" && !hidden && supported,
                 mine: reactions.filter(reaction => reaction.mine).map(reaction => reaction.icon)
             };
@@ -296,8 +300,8 @@ ListView {
 
             x: row.outgoing ? row.width - width - 20 : 62 + row.inset
             y: sender.visible ? sender.y + sender.height + 4 : row.start + (row.firstInGroup ? 10 : 3)
-            width: Math.min(Math.max(bodyText.visible ? bodyText.implicitWidth : 0, quote.item?.implicitWidth ?? 0, card.item?.implicitWidth ?? 0, picture.item?.implicitWidth ?? 0), room) + row.side * 2
-            height: (card.active ? card.y + card.height : bodyText.visible ? bodyText.y + bodyText.height : picture.y + picture.height) + row.edge
+            width: Math.min(Math.max(bodyText.visible ? bodyText.implicitWidth : 0, translation.item?.implicitWidth ?? 0, quote.item?.implicitWidth ?? 0, card.item?.implicitWidth ?? 0, picture.item?.implicitWidth ?? 0), room) + row.side * 2
+            height: (card.active ? card.y + card.height : bodyText.visible ? bodyText.y + bodyText.height : picture.y + picture.height) + (translation.active ? translation.height + 10 : 0) + row.edge
             radius: 16
             color: row.hidden || row.bare ? "transparent" : row.outgoing ? Theme.outgoing : Theme.incoming
             border { width: (row.recalled && !row.bare) || menuFor ? 1 : 0; color: menuFor ? Theme.accent : Theme.line }
@@ -442,6 +446,29 @@ ListView {
                         }
                     }
                     HoverHandler { cursorShape: Qt.PointingHandCursor }
+                }
+            }
+            Loader {
+                id: translation
+                active: row.translated !== "" && !row.hidden
+                x: 14
+                y: bubble.height - row.edge - height
+                width: bubble.room // As with the words above it, the bubble follows from it.
+                height: item?.implicitHeight ?? 0
+                sourceComponent: Text {
+                    objectName: "translated"
+                    text: row.translated
+                    textFormat: Text.PlainText
+                    wrapMode: Text.Wrap
+                    color: Theme.text
+                    font { pixelSize: Preferences.textSize; italic: true }
+
+                    Rectangle {
+                        y: -6
+                        width: bubble.width - 28
+                        height: 1
+                        color: Theme.line
+                    }
                 }
             }
             Text {
@@ -609,6 +636,7 @@ ListView {
             onReplyChosen: list.replyChosen(menu.message.localId)
             onReactionChosen: icon => list.reactionChosen(menu.message.localId, icon)
             onCopyChosen: list.copyChosen(menu.message.localId)
+            onTranslateChosen: list.translateChosen(menu.message.row)
             onPinChosen: list.pinChosen(menu.message.localId)
             onForwardChosen: list.forwardChosen(menu.message.localId)
             onRecallChosen: list.recallChosen(menu.message.localId)

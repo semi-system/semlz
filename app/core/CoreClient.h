@@ -506,6 +506,9 @@ public:
     quint64 loadStickers(const QString &account, quint32 pack);
     quint64 searchStickers(const QString &account, const QString &words);
     QList<StickerRef> takeStickers(quint64 request);
+    // Into the language with this code.
+    quint64 translate(const QString &account, qint64 localId, const QString &into);
+    QString takeTranslation(quint64 request);
     // The popular ones without words. After the first `from`.
     quint64 loadGifs(const QString &account, const QString &words, quint32 from);
     GifPage takeGifs(quint64 request);

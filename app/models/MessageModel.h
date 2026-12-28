@@ -43,11 +43,11 @@ public:
                 OutgoingRole, StateRole, SupportedRole, FirstInGroupRole, LastInGroupRole, DayRole,
                 RecalledRole, RevealedRole, RevealableRole, KindRole, NameRole, DetailRole, UrlRole, FaceRole, MomentRole, BankCardRole, PollRole, VoiceWordsRole,
                 QuoteNameRole, QuoteTextRole, PicturesRole, ReactionsRole, ProgressRole, OnServerRole, AnswerableRole, ForwardableRole,
-                ReachedRole, StyledRole, SeenByRole };
+                ReachedRole, StyledRole, SeenByRole, TranslatedRole, TranslatableRole };
     // The same order as MessageKind.
     enum Kind { Text, Unsupported, Photo, Sticker, File, Voice, Video, Gif, Link, Notice, Contact, Location, Reminder, BankCard, Drawn, Poll };
     Q_ENUM(Kind)
-    enum Action { Reacting, Recalling, Hiding, Saving, SendingFiles, Forwarding, SendingContact, Finding, Encrypting };
+    enum Action { Reacting, Recalling, Hiding, Saving, SendingFiles, Forwarding, SendingContact, Finding, Encrypting, Translating };
     Q_ENUM(Action)
 
     explicit MessageModel(CoreClient *core = nullptr, QObject *parent = nullptr);
@@ -91,6 +91,8 @@ public:
     Q_INVOKABLE void forward(const QVariantList &localIds, const QStringList &conversationKeys);
     // Sends the contact cards of these people into the open conversation.
     Q_INVOKABLE void sendContacts(const QStringList &personKeys);
+    // Fills `TranslatedRole` with the text in the language of the interface, or empties it again. Nothing is kept.
+    Q_INVOKABLE void translate(qint64 localId);
     // With the names, if they are from several people.
     Q_INVOKABLE void copy(const QVariantList &localIds) const;
     // All pictures that are loaded, oldest first: `localId` and `source`.
@@ -217,9 +219,12 @@ private:
     // Those that were asked for, by address. Empty ones could not be read.
     QHash<QString, QVariantMap> m_bankCards;
     QHash<quint64, QString> m_bankCardRequests;
+    QHash<qint64, QString> m_translated;
+    QHash<quint64, qint64> m_translations;
     QHash<QString, QString> m_drafts;
     QSet<qint64> m_revealed;
     void lookWhetherEncrypted();
+    void showTranslation(qint64 localId, const QString &text);
     QList<qint64> oldestFirst(const QVariantList &localIds) const;
     bool m_encrypted = false;
     bool m_reading = false;

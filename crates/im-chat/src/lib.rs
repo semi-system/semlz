@@ -22,6 +22,7 @@ mod secrets;
 mod send;
 mod stickers;
 mod transfer;
+mod translate;
 mod voice;
 
 pub use android::{Archives, end_archive};
@@ -49,4 +50,5 @@ pub use secrets::Secrets;
 pub use send::{ClientIds, Outgoing, SendOutcome, send};
 pub use stickers::{search_stickers, sticker_packs, stickers_of};
 pub use transfer::{Patience, Phone, PhoneNews, TransferStep};
+pub use translate::translate;
 pub use voice::{Heard, ask_what_was_said};

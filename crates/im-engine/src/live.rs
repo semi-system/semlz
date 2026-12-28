@@ -122,6 +122,7 @@ pub(crate) enum Fetched {
     /// Where a message is that something points to.
     Place(i64),
     Quick(Vec<QuickMessage>),
+    Translation(String),
     /// Nothing, if the page says nothing about itself.
     Page(Option<LinkPreview>),
     /// And whether there are more.
@@ -1029,6 +1030,20 @@ impl Live {
             }
             let messages = im_chat::quick_messages(http, &session).await?;
             Ok(Fetched::Quick(messages))
+        });
+    }
+
+    pub(crate) fn translate(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        local_id: i64,
+        into: String,
+    ) {
+        self.start_job(request, account, async move |_, account| {
+            Ok(Fetched::Translation(
+                account.translate(local_id, &into).await?,
+            ))
         });
     }
 

@@ -1,6 +1,6 @@
 {
   "what": "Sends a moving picture by its address",
-  "seen": null,
+  "seen": "2026-12-28",
   "request": {
     "service": "file",
     "method": "POST",
@@ -19,10 +19,11 @@
     }
   },
   "response": {
+    "href": "https://x.zdn.vn/x.gif",
     "msgId": "1000000000001"
   },
   "notes": [
-    "The names are those of the official client for computers, which also sends `src`, where it was chosen. Not tried by us yet.",
+    "The official client also sends `src`, where it was chosen. It is accepted without.",
     "`type` 1 is one that is uploaded in the same request."
   ]
 }
