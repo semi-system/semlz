@@ -177,6 +177,7 @@ Rectangle {
         view.messages.tellSeen: Preferences.tellSeen
         view.messages.tellTyping: Preferences.tellTyping
         view.messages.recalledStyle: Preferences.recalled
+        view.messages.showRemoved: Preferences.showRemoved
     }
     Binding {
         target: view.messages
@@ -1140,8 +1141,7 @@ Rectangle {
         sourceComponent: Question {
             id: hiding
             title: hideQuestion.localIds.length > 1 ? Words.of("hide.titleSeveral", { count: hideQuestion.localIds.length }) : Words.of("hide.title")
-            message: Words.of(hideQuestion.localIds.length > 1 ? "hide.messageSeveral" : "hide.message") + kept
-            readonly property string kept: Preferences.keepRemoved ? " " + Words.of("hide.kept") : ""
+            message: Words.of(hideQuestion.localIds.length > 1 ? "hide.messageSeveral" : "hide.message")
             onClosed: hideQuestion.active = false
             buttons: [
                 ActionButton {

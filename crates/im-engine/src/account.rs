@@ -682,9 +682,6 @@ impl Account {
         self.lock().media = Some(Arc::new(media));
         let _ = store.reparse(READER, parse_stored).await;
         let _ = store.expire(now_ms()).await;
-        if self.gates.forgets_removed() {
-            let _ = store.forget_removed().await;
-        }
         let avatar = store.own_avatar().await.unwrap_or_default();
         {
             let mut state = self.lock();
@@ -1632,8 +1629,7 @@ impl Account {
             )
             .await?;
         }
-        let keep = self.gates.keeps_removed();
-        store.hide(local_id, keep).await.map_err(internal)?;
+        store.hide(local_id).await.map_err(internal)?;
         self.refresh_views(vec![conversation]).await;
         Ok(())
     }
@@ -1645,15 +1641,6 @@ impl Account {
         self.refresh_views(vec![changed.ok_or(ErrorCode::NotFound)?])
             .await;
         Ok(())
-    }
-
-    /// Nothing that was removed can be brought back any more.
-    pub(crate) async fn forget_removed(&self) {
-        let Some(store) = self.store() else { return };
-        let changed = store.forget_removed().await.unwrap_or_default();
-        if !changed.is_empty() {
-            self.refresh_views(changed).await;
-        }
     }
 
     pub(crate) async fn close_store(&self) {

@@ -238,6 +238,20 @@ void MessageModel::setRecalledStyle(const QString &style)
     if (style == m_recalledStyle)
         return;
     m_recalledStyle = style;
+    showAnew();
+}
+
+void MessageModel::setShowRemoved(bool show)
+{
+    if (show == m_showRemoved)
+        return;
+    m_showRemoved = show;
+    showAnew();
+}
+
+// Other rows than before may be left out.
+void MessageModel::showAnew()
+{
     emit recalledStyleChanged();
     if (m_core && !m_conversationKey.isEmpty())
         setRows(m_core->messageWindow(m_account, m_conversationKey));
@@ -702,7 +716,7 @@ QList<MessageModel::Shown> MessageModel::joined(const QList<MessageRow> &oldestF
     QList<Shown> rows;
     rows.reserve(oldestFirst.size());
     for (const MessageRow &row : oldestFirst) {
-        if (row.recalled && !row.removed && m_recalledStyle == u"hide")
+        if (row.removed ? !m_showRemoved : row.recalled && m_recalledStyle == u"hide")
             continue;
         const bool more = !rows.isEmpty() && fits(row) && fits(rows.last())
             && rows.last().attachment.album == row.attachment.album && rows.last().senderId == row.senderId

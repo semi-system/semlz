@@ -31,6 +31,8 @@ class MessageModel : public RowModel
     Q_PROPERTY(bool tellTyping MEMBER m_tellTyping NOTIFY sharingChanged)
     // "ask", "show" or "hide": see Preferences.
     Q_PROPERTY(QString recalledStyle READ recalledStyle WRITE setRecalledStyle NOTIFY recalledStyleChanged)
+    // Whether a line stands for what was removed here. Otherwise it is left out.
+    Q_PROPERTY(bool showRemoved READ showRemoved WRITE setShowRemoved NOTIFY recalledStyleChanged)
     // How much space pictures take on this machine, in words. Empty until measured.
     Q_PROPERTY(QString pictureSpace READ pictureSpace NOTIFY pictureSpaceChanged)
     // Everyone in the open group: `id`, `name` and `avatar`. Loaded when first asked for.
@@ -145,6 +147,8 @@ public:
     Q_INVOKABLE void openQuoted(qint64 localId);
     void openOriginal(const Quote &quote);
     QString recalledStyle() const { return m_recalledStyle; }
+    bool showRemoved() const { return m_showRemoved; }
+    void setShowRemoved(bool show);
     void setRecalledStyle(const QString &style);
     QString pictureSpace() const { return m_pictureSpace; }
     Q_INVOKABLE void measurePictures();
@@ -200,6 +204,7 @@ private:
     // Also finds a picture that is part of an album.
     const MessageRow *find(qint64 localId) const;
     bool isRevealed(const MessageRow &row) const;
+    void showAnew();
     QString textOf(const MessageRow &row) const;
     void markRead();
     // How a row looks because of its neighbours.
@@ -241,6 +246,7 @@ private:
     bool m_reading = false;
     bool m_tellSeen = true;
     QString m_recalledStyle = QStringLiteral("ask");
+    bool m_showRemoved = false;
     QString m_pictureSpace;
     quint64 m_measuring = 0;
     quint64 m_clearing = 0;

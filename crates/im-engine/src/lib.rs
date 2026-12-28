@@ -550,17 +550,9 @@ impl Engine {
         self.command(|live, request| live.hide(request, account, local_ids))
     }
 
-    /// Takes back [`Self::hide`] on this computer, for messages that were kept. Other devices do not get them back.
+    /// Takes back [`Self::hide`] on this computer. Other devices do not get them back.
     pub fn bring_back(&self, account: &AccountId, local_ids: Vec<i64>) -> RequestId {
         self.command(|live, request| live.bring_back(request, account, local_ids))
-    }
-
-    /// Whether messages stay here when they are removed, so that they can be brought back. If not, those that were kept
-    /// until now are deleted.
-    pub fn keep_removed(&self, keep: bool) {
-        if let Some(live) = self.live() {
-            live.keep_removed(keep);
-        }
     }
 
     /// Sends a message again that failed or whose result is unclear.

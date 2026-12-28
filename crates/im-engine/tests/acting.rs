@@ -4,7 +4,7 @@ mod common;
 
 use std::sync::Arc;
 
-use common::{ANH, World, bodies, wait, with};
+use common::{ANH, World, wait, with};
 use im_model::{AccountId, ErrorCode, MessageKind, MessageRow, MessageState};
 use serde_json::json;
 
@@ -199,11 +199,24 @@ fn a_hidden_message_does_not_come_back() {
     world
         .answer(world.engine().hide(&account, vec![id]))
         .unwrap();
-    assert_eq!(bodies(&rows(&world, account)), ["giữ"]);
+    let seen = |rows: &[MessageRow]| {
+        let left = rows.iter().filter(|row| !row.removed);
+        left.map(|row| row.body.clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(seen(&rows(&world, account)), ["giữ"]);
     world.server.preload(ME, true);
     world.restart();
     wait("the connection", || world.server.queue_reads(ME) > 1);
-    assert_eq!(bodies(&world.open(account, &with(ANH))), ["giữ"]);
+    assert_eq!(seen(&world.open(account, &with(ANH))), ["giữ"]);
+    // It is only marked, and can be brought back.
+    world
+        .answer(world.engine().bring_back(&account, vec![id]))
+        .unwrap();
+    assert_eq!(seen(&rows(&world, account)), ["xóa", "giữ"]);
+    assert_eq!(
+        world.answer(world.engine().bring_back(&account, vec![id])),
+        Err(ErrorCode::NotFound)
+    );
 }
 
 #[test]
@@ -226,7 +239,7 @@ fn a_message_that_was_never_sent_is_removed_without_asking() {
     world
         .answer(world.engine().hide(&account, vec![id]))
         .unwrap();
-    assert!(rows(&world, account).is_empty());
+    assert!(rows(&world, account).iter().all(|row| row.removed));
     assert_eq!(count(&world, "/api/message/delete"), 0);
 }
 

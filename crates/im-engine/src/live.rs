@@ -1610,17 +1610,6 @@ impl Live {
         self.shared.gates.fetch_ahead(ahead);
     }
 
-    pub(crate) fn keep_removed(&self, keep: bool) {
-        self.shared.gates.keep_removed(keep);
-        let Some(runtime) = self.runtime.as_ref().filter(|_| !keep) else {
-            return;
-        };
-        for account in &*lock(&self.shared.accounts) {
-            let account = account.clone();
-            runtime.spawn(async move { account.forget_removed().await });
-        }
-    }
-
     pub(crate) fn limit_pictures(&self, bytes: u64) {
         let is_less = self.shared.gates.limit(bytes);
         let Some(runtime) = self.runtime.as_ref().filter(|_| is_less) else {

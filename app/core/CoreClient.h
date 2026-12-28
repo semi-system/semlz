@@ -534,10 +534,8 @@ public:
     quint64 react(const QString &account, qint64 localId, const QString &icon);
     quint64 recall(const QString &account, const QList<qint64> &localIds);
     quint64 hide(const QString &account, const QList<qint64> &localIds);
-    // Takes that back on this computer, for messages that were kept.
+    // Takes that back on this computer.
     quint64 bringBack(const QString &account, const QList<qint64> &localIds);
-    // Whether they are kept. If not, those that were are deleted.
-    void keepRemoved(bool keep);
     quint64 retrySend(const QString &account, qint64 localId);
     // `tell` lets the others know that we have seen their messages.
     quint64 markRead(const QString &account, const QString &conversationKey, bool tell = true);

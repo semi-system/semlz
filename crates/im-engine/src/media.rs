@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::fs::File;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 
 use im_media::{Frame, MediaCache, Picture, decode, free_path};
@@ -24,9 +24,6 @@ const FILM_LIMIT: usize = 120 << 20;
 /// machine, encrypted among the pictures.
 pub(crate) const RECORDING: &str = "recording";
 
-const KEEP: u8 = 1;
-const FORGET: u8 = 2;
-
 /// Shared by all accounts, so that many pictures at once do not take the whole computer.
 pub(crate) struct Gates {
     fetching: Semaphore,
@@ -34,8 +31,6 @@ pub(crate) struct Gates {
     room: Arc<AtomicU64>,
     /// Whether pictures are fetched as soon as they arrive.
     ahead: AtomicBool,
-    /// Whether messages that are removed here can be brought back. 0 until somebody has said.
-    keeps: AtomicU8,
     /// So that those wait which nobody looks at.
     in_advance: Semaphore,
 }
@@ -47,7 +42,6 @@ impl Default for Gates {
             decoding: Semaphore::new(2),
             room: Arc::new(AtomicU64::new(CACHE_LIMIT)),
             ahead: AtomicBool::new(false),
-            keeps: AtomicU8::new(0),
             in_advance: Semaphore::new(2),
         }
     }
@@ -61,19 +55,6 @@ impl Gates {
 
     pub(crate) fn fetch_ahead(&self, ahead: bool) {
         self.ahead.store(ahead, Relaxed);
-    }
-
-    pub(crate) fn keep_removed(&self, keep: bool) {
-        self.keeps.store(if keep { KEEP } else { FORGET }, Relaxed);
-    }
-
-    pub(crate) fn keeps_removed(&self) -> bool {
-        self.keeps.load(Relaxed) == KEEP
-    }
-
-    /// Only once somebody has said so. Before that nothing may be lost.
-    pub(crate) fn forgets_removed(&self) -> bool {
-        self.keeps.load(Relaxed) == FORGET
     }
 }
 

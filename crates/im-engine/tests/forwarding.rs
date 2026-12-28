@@ -94,7 +94,7 @@ fn several_are_passed_on_in_their_order_or_not_at_all() {
         (recalled(0), recalled(1), recalled(2)) == (true, true, false)
     });
     world.answer(engine.hide(&account, ids)).unwrap();
-    assert!(rows(&world, account, ANH).is_empty());
+    assert!(rows(&world, account, ANH).iter().all(|row| row.removed));
 }
 
 #[test]

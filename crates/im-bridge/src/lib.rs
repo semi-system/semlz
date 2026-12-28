@@ -423,7 +423,7 @@ mod ffi {
         kind: MessageKind,
         state: MessageState,
         recalled: bool,
-        /// Removed here, and kept.
+        /// Removed here. It can be brought back.
         removed: bool,
         /// Whether the server knows it, so that others can find it.
         on_server: bool,
@@ -824,7 +824,6 @@ mod ffi {
         fn recall(self: &Core, account: &str, local_ids: Vec<i64>) -> u64;
         fn hide(self: &Core, account: &str, local_ids: Vec<i64>) -> u64;
         fn bring_back(self: &Core, account: &str, local_ids: Vec<i64>) -> u64;
-        fn keep_removed(self: &Core, keep: bool);
         fn retry_send(self: &Core, account: &str, local_id: i64) -> u64;
         /// `tell` lets the others know that we have seen their messages.
         fn mark_read(self: &Core, account: &str, conversation: &str, tell: bool) -> u64;
@@ -1652,10 +1651,6 @@ impl Core {
         self.account_command(account, |engine, account| {
             engine.bring_back(account, local_ids)
         })
-    }
-
-    fn keep_removed(&self, keep: bool) {
-        guard(|| self.engine.keep_removed(keep));
     }
 
     fn hide(&self, account: &str, local_ids: Vec<i64>) -> RequestId {

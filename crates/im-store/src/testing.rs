@@ -9,7 +9,7 @@ use crate::{DbKey, schema};
 pub fn back_to_version_10(path: &Path, key: &DbKey) {
     let db = Connection::open(path).unwrap();
     schema::unlock(&db, key).unwrap();
-    db.execute_batch("DROP INDEX messages_removed; ALTER TABLE messages DROP COLUMN removed; DROP TABLE secret_keys; DROP TABLE secret_sessions; DROP TABLE secret_opened; DROP TABLE kept; DROP TABLE later; ALTER TABLE conversations DROP COLUMN aside; PRAGMA user_version = 10")
+    db.execute_batch("ALTER TABLE messages DROP COLUMN removed; DROP TABLE secret_keys; DROP TABLE secret_sessions; DROP TABLE secret_opened; DROP TABLE kept; DROP TABLE later; ALTER TABLE conversations DROP COLUMN aside; PRAGMA user_version = 10")
         .unwrap();
 }
 

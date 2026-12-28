@@ -421,13 +421,13 @@ Item {
                 }
             }
             SettingRow {
-                title: Words.of("settings.keepRemoved")
-                detail: Words.of("settings.keepRemoved.detail")
+                title: Words.of("settings.showRemoved")
+                detail: Words.of("settings.showRemoved.detail")
                 ToggleSwitch {
-                    objectName: "keepRemoved"
-                    text: Words.of("settings.keepRemoved")
-                    checked: Preferences.keepRemoved
-                    onToggled: Preferences.keepRemoved = checked
+                    objectName: "showRemoved"
+                    text: Words.of("settings.showRemoved")
+                    checked: Preferences.showRemoved
+                    onToggled: Preferences.showRemoved = checked
                 }
             }
             Heading { text: Words.of("settings.ofAccount") }

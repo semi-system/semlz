@@ -191,7 +191,6 @@ int main(int argc, char *argv[])
         core->allowOpenH264(choices.openH264());
         core->limitPictures(choices.pictureRoom());
         core->fetchAhead(choices.fetchAhead());
-        core->keepRemoved(choices.keepRemoved());
         core->limitLog(choices.logDays(), choices.logSize());
     };
     QObject::connect(&choices, &Preferences::changed, &app, tellCore);

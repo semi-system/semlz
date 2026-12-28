@@ -640,8 +640,7 @@ private slots:
     {
         World world;
         QVERIFY(world.open());
-        Preferences::instance().setProperty("keepRemoved", true);
-        world.core->keepRemoved(true); // Done by the application itself otherwise.
+        Preferences::instance().setProperty("showRemoved", true);
         world.core->tellFakeServer(u"write"_s, u"để rồi xóa"_s);
         QTRY_COMPARE(world.newestBody(), u"để rồi xóa"_s);
         const int before = world.messages.rowCount();
@@ -659,11 +658,16 @@ private slots:
         world.picture(u"removed"_s);
         QVERIFY(world.click(u"bringBack"_s));
         QTRY_COMPARE(world.newestBody(), u"để rồi xóa"_s);
-        // Without the choice it is gone for good.
+        // Without the choice it is out of sight, and comes back with it. Nothing is lost.
+        Preferences::instance().setProperty("showRemoved", false);
         QVERIFY(remove());
-        QTRY_COMPARE(world.newestBody(), u"Bạn đã xóa tin này"_s);
-        world.core->keepRemoved(false);
         QTRY_COMPARE(world.messages.rowCount(), before - 1);
+        QVERIFY(!world.find(u"bringBack"_s));
+        Preferences::instance().setProperty("showRemoved", true);
+        QTRY_COMPARE(world.messages.rowCount(), before);
+        QCOMPARE(world.newestBody(), u"Bạn đã xóa tin này"_s);
+        QVERIFY(world.click(u"bringBack"_s));
+        QTRY_COMPARE(world.newestBody(), u"để rồi xóa"_s);
         Preferences::instance().reset();
         Preferences::instance().setProperty("language", u"vi"_s);
         QCOMPARE(world.warnings, QStringList());

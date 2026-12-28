@@ -39,7 +39,8 @@ Under Privacy you can choose whether others are told that you have read or are w
 Semlz can show what a message said that has been recalled, if it had reached this computer before. With a switch, which is off at first, that goes for pictures that
 nobody has looked at as well. Others can do the same with yours.
 
-A message that you remove for yourself is deleted from this computer. With a switch, which is off at first, it stays here, encrypted like the others, so that you can bring it back. Switching that off deletes what was kept.
+A message that you remove for yourself is only hidden on this computer. It stays here, encrypted like the others, so that you can bring it back. It is deleted when you delete the history of the conversation,
+or everything that is kept of the account.
 
 ## Deleting it
 

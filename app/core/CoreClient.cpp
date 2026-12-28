@@ -592,11 +592,6 @@ quint64 CoreClient::bringBack(const QString &account, const QList<qint64> &local
     return (*d->core)->bring_back(Utf8(account), toRust(localIds));
 }
 
-void CoreClient::keepRemoved(bool keep)
-{
-    (*d->core)->keep_removed(keep);
-}
-
 quint64 CoreClient::hide(const QString &account, const QList<qint64> &localIds)
 {
     return (*d->core)->hide(Utf8(account), toRust(localIds));

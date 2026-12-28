@@ -149,7 +149,7 @@ async fn what_is_here_already_stays_as_it_is() {
     write(&old).await;
     new.store.apply(both, None).await.unwrap();
     let rows = new.store.window(&anh, None, 10).await.unwrap();
-    new.store.hide(rows[0].local_id, false).await.unwrap();
+    new.store.hide(rows[0].local_id).await.unwrap();
     let named = Contact {
         id: anh.clone(),
         name: "Tên mới".into(),
@@ -159,7 +159,12 @@ async fn what_is_here_already_stays_as_it_is() {
     take_in(&old, &new).await;
     take_in(&old, &new).await;
     let rows = new.store.window(&anh, None, 10).await.unwrap();
-    assert_eq!(rows.len(), 1, "neither twice nor back after it was removed");
+    let removed: Vec<_> = rows.iter().map(|row| row.removed).collect();
+    assert_eq!(
+        removed,
+        [true, false],
+        "neither twice nor back after it was removed"
+    );
     let list = new.store.conversations().await.unwrap();
     assert_eq!((&*list[0].title, list[0].unread), ("Tên mới", 2));
 }
