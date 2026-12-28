@@ -1,5 +1,4 @@
-// Reads films that lie in memory as a whole: pictures as RGBA, sound as pairs of floats. The bytes
-// come from strangers: everything about them is checked by FFmpeg, and sizes are limited here.
+// Reads films: pictures as RGBA, sound as pairs of floats. The bytes come from strangers: everything about them is checked by FFmpeg, and sizes are limited here.
 
 #include "source.h"
 
@@ -103,15 +102,15 @@ void im_film_close(ImFilm *film)
     free(film);
 }
 
-// Pictures are made at most `most_side` wide and high; sound comes at `rate`. The bytes have to stay.
+// Pictures are made at most `most_side` wide and high; sound comes at `rate`. What is behind `opaque` has to stay.
 // Returns NULL if there is nothing to see.
-ImFilm *im_film_open(const uint8_t *bytes, size_t size, int most_side, int rate, ImFilmInfo *info)
+ImFilm *im_film_open(ImRead read, void *opaque, int64_t size, int most_side, int rate, ImFilmInfo *info)
 {
     ImFilm *film = calloc(1, sizeof *film);
     if (!film || most_side < 16 || rate < 1000 || rate > 768000)
         goto failed;
     film->rate = rate;
-    film->file = im_source_open(&film->source, bytes, size);
+    film->file = im_source_open(&film->source, read, opaque, size);
     film->packet = av_packet_alloc();
     film->frame = av_frame_alloc();
     film->painted = av_frame_alloc();

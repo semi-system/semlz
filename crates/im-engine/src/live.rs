@@ -8,7 +8,7 @@ use im_auth::{
     new_identity,
 };
 use im_chat::BankCard;
-use im_codec::{DeviceKind, DeviceName, Film, FilmFacts, Output, Player, Recorder, Sound};
+use im_codec::{DeviceKind, DeviceName, Film, FilmFacts, Output, Player, Recorder, Reel, Sound};
 use im_contacts::{FriendAct, GroupAct, LabelChange, OwnChange, OwnPicture};
 use im_media::{Frame, LocalFile, Picture};
 use im_model::{
@@ -32,7 +32,8 @@ use crate::account::{Account, AccountInfo, AccountStatus, Outgoing, Tools};
 use crate::calls::{Calls, CoderSource};
 use crate::door::Door;
 use crate::eyes::{self, Eyes};
-use crate::media::{Gates, RECORDING};
+use crate::media::{Gates, RECORDING, Show};
+use crate::reel::Unwatched;
 use crate::registry::Registry;
 use crate::stickers::StickerChoice;
 use crate::view::View;
@@ -1519,15 +1520,26 @@ impl Live {
         self.start_job(request, account, async move |shared, account| {
             let media = account.media().ok_or(ErrorCode::Unavailable)?;
             let progress = |done, all| shared.progressed(request, done, all);
-            let bytes = media.film(url, progress).await?;
+            let show = media.show(url, progress).await?;
             let sound = if silent {
                 Output::Nowhere
             } else {
                 shared.config.sound
             };
-            let opened = spawn_blocking(move || Film::open(bytes, sound)).await;
+            let mut unwatched = Unwatched(None);
+            let reel: Arc<dyn Reel> = match show {
+                Show::Whole(bytes) => Arc::new(bytes),
+                Show::InParts(reel) => {
+                    unwatched.0 = Some(reel.clone());
+                    reel
+                }
+            };
+            let opened = spawn_blocking(move || Film::watch(reel, sound)).await;
             let film = opened.map_err(|_| ErrorCode::Internal)?;
-            film.map(Fetched::Film).map_err(|_| ErrorCode::Rejected)
+            let film = film.map_err(|_| ErrorCode::Rejected)?;
+            // From here on, the film itself closes it.
+            unwatched.0 = None;
+            Ok(Fetched::Film(film))
         });
     }
 

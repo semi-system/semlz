@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.28)
 include(branding.cmake)
-project(${APP_ID} VERSION 26.12.29 LANGUAGES C CXX)
+project(${APP_ID} VERSION 26.12.30 LANGUAGES C CXX)
 
 option(TEST_HOOKS "Let tests trigger failures inside the engine" OFF)
 option(SANITIZE "Build the C++ side with AddressSanitizer and UBSan" OFF)

@@ -19,7 +19,7 @@ pub use credentials::Credentials;
 pub use envelope::{ServiceError, open_reply, shape};
 pub use frame::{Frame, FrameCodec, encode_frame};
 pub use hosts::{is_trusted, serves_files};
-pub use http::{HttpClient, Reply};
+pub use http::{HttpClient, Part, Reply};
 pub use service::{Method, note};
 pub use session::{AuthorizedSession, DeviceIdentity, Endpoints, Service, SessionProfile};
 pub use socket::{Socket, SocketEvent};

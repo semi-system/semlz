@@ -1022,7 +1022,7 @@ bool CoreClient::showFilm(quint64 film)
 FilmState CoreClient::filmState(quint64 film) const
 {
     const ffi::FilmItem item = (*d->core)->film_state(film);
-    return {.playing = item.playing, .position = item.position_ms, .duration = item.duration_ms,
+    return {.playing = item.playing, .waiting = item.waiting, .position = item.position_ms, .duration = item.duration_ms,
             .size = QSize(int(item.width), int(item.height)), .turns = item.turns};
 }
 

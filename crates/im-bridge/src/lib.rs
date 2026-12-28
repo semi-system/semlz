@@ -159,6 +159,8 @@ mod ffi {
 
     struct FilmItem {
         playing: bool,
+        /// It would go on, but what comes next is not there yet.
+        waiting: bool,
         position_ms: u32,
         duration_ms: u32,
         /// As it has to be shown, after turning. 0 if there is no such film.
@@ -1923,6 +1925,7 @@ impl Core {
         let state = state.flatten().unwrap_or_default();
         ffi::FilmItem {
             playing: state.playing,
+            waiting: state.waiting,
             position_ms: state.position_ms,
             duration_ms: state.duration_ms,
             width: state.width,

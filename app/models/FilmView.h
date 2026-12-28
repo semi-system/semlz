@@ -20,6 +20,8 @@ class FilmView : public QQuickItem
     Q_PROPERTY(double progress READ progress NOTIFY changed)
     Q_PROPERTY(bool failed READ failed NOTIFY changed)
     Q_PROPERTY(bool playing READ playing NOTIFY changed)
+    // It would go on, but what comes next is still on its way.
+    Q_PROPERTY(bool waiting READ waiting NOTIFY changed)
     // From 0 to 1.
     Q_PROPERTY(double place READ place NOTIFY changed)
     Q_PROPERTY(QString time READ time NOTIFY changed)
@@ -37,6 +39,7 @@ public:
     double progress() const { return m_progress; }
     bool failed() const { return m_failed; }
     bool playing() const { return m_state.playing; }
+    bool waiting() const { return m_state.waiting; }
     double place() const { return m_state.duration ? double(m_state.position) / m_state.duration : 0; }
     QString time() const;
     QString length() const;

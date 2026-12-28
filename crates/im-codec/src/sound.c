@@ -82,7 +82,7 @@ size_t im_sound_decode(const uint8_t *bytes, size_t size, size_t most, float **s
 
     Source source;
     Sink sink = {.most = most};
-    AVFormatContext *file = im_source_open(&source, bytes, size);
+    AVFormatContext *file = im_source_of_bytes(&source, bytes, size);
     AVCodecContext *decoder = NULL;
     AVPacket *packet = av_packet_alloc();
     AVFrame *frame = av_frame_alloc();
