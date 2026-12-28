@@ -76,6 +76,8 @@ Item {
         input.cursorPosition = input.length;
     }
     function openPanel(section) {
+        if (!turn.opens() && panel.section === section)
+            return;
         panel.section = section;
         panel.active = true;
     }
@@ -167,6 +169,7 @@ Item {
         else
             prepare(entry);
     }
+    Turn { id: turn; open: panel.active }
     // Created when opened and gone when closed.
     Loader {
         id: panel
@@ -211,6 +214,7 @@ Item {
             drawing: "sticker"
             text: Words.of("composer.stickers")
             ink: panel.active && panel.section === "stickers" ? Theme.accent : Theme.dim
+            onPressed: turn.press()
             onClicked: composer.openPanel("stickers")
         }
         IconButton {
@@ -377,6 +381,7 @@ Item {
             anchors { right: parent.right; rightMargin: 6; bottom: parent.bottom; bottomMargin: 5 }
             drawing: "face"
             text: Words.of("composer.emoji")
+            onPressed: turn.press()
             onClicked: composer.openPanel("emoji")
         }
         IconButton {

@@ -44,7 +44,9 @@ pub use quick::{quick_messages, remove_quick_message, save_quick_message};
 pub use reactions::{parse_reactions, send_reaction};
 pub use realtime::parse_calls;
 pub use receipts::{parse_receipts, parse_typing, tell_seen, tell_typing};
-pub use reminders::{create_reminder, reminders, remove_reminder};
+pub use reminders::{
+    answer_reminder, change_reminder, create_reminder, reminders, remove_reminder,
+};
 pub use remove::{hide, recall};
 pub use secrets::Secrets;
 pub use send::{ClientIds, Outgoing, SendOutcome, send};

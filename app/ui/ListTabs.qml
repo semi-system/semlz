@@ -105,7 +105,10 @@ Item {
         rightPadding: 16
         text: tabs.label?.name ?? Words.of("chats.labels")
         current: tabs.label !== undefined
-        onClicked: choice.active = true
+        onPressed: turn.press()
+        onClicked: if (turn.opens()) choice.active = true
+
+        Turn { id: turn; open: choice.active }
 
         Icon {
             anchors { right: parent.right; verticalCenter: parent.verticalCenter }

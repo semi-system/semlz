@@ -87,6 +87,8 @@ struct User {
     friends: Vec<(String, String)>,
     /// Of all friends, or empty.
     avatar: String,
+    /// If it is another one.
+    large_avatar: Option<String>,
     groups: Vec<Group>,
     /// Groups that someone else has a link to, and whether joining needs a yes.
     offered: Vec<(Group, bool)>,
@@ -361,6 +363,12 @@ impl TestServer {
     }
 
     /// Gives all friends of the user this picture.
+    /// The same picture as large as there is.
+    pub fn set_large_avatar(&self, uid: &str, url: &str) {
+        let mut state = self.shared.lock();
+        state.users.get_mut(uid).unwrap().large_avatar = Some(url.into());
+    }
+
     pub fn set_avatar(&self, uid: &str, url: &str) {
         self.shared.lock().users.get_mut(uid).unwrap().avatar = url.into();
     }
@@ -1029,6 +1037,13 @@ fn remind(user: &mut User, path: &str, body: &Value) -> Option<Value> {
             user.reminders.push(reminder.clone());
             json!({"error_code": 0, "data": reminder})
         }
+        "/api/board/oneone/update" => {
+            let new = data(&body["objectData"]);
+            let id = &new["reminderId"];
+            let old = user.reminders.iter_mut();
+            *old.into_iter().find(|entry| entry["reminderId"] == *id)? = new.clone();
+            json!({"error_code": 0, "data": new})
+        }
         "/api/board/oneone/remove" => {
             let kept = |entry: &Value| entry["reminderId"] != body["reminderId"];
             user.reminders.retain(kept);
@@ -1440,15 +1455,32 @@ impl Inner {
             self.push_poll(uid, &group, &content);
             return sent(answer);
         }
+        let asked: Value = body["objectData"]
+            .as_str()
+            .and_then(|text| serde_json::from_str(text).ok())
+            .unwrap_or_default();
         let group = body["group_id"]
             .as_str()
-            .or_else(|| body["grid"].as_str())?;
+            .or_else(|| body["grid"].as_str())
+            .or_else(|| asked["group_id"].as_str())?;
         let board = &mut user.groups.iter_mut().find(|one| one.id == group)?.board;
         let note = json!({"id": body["topicId"].as_str().map_or(number.to_string(), Into::into), "params": body["params"],
-            "creatorId": uid, "createTime": 1, "startTime": body["startTime"]});
+            "creatorId": uid, "createTime": 1, "startTime": body["startTime"], "repeat": body["repeat"]});
         let answer = match path {
             "/api/board/list" => json!({"count": board.len(), "items": board}),
-            "/api/board/listReminder" => json!([]),
+            "/api/board/listReminder" => board
+                .iter()
+                .filter(|item| item["data"]["startTime"].as_i64() > Some(0))
+                .cloned()
+                .collect(),
+            "/api/board/topic/updateEventResponse" => {
+                let one = board
+                    .iter_mut()
+                    .find(|item| item["data"]["id"] == body["eventId"])?;
+                let count = |kind: i64| i32::from(body["type"] == kind);
+                one["data"]["responseMem"] = json!({"acceptMember": count(1), "rejectMember": count(2), "myResp": body["type"]});
+                json!("")
+            }
             "/api/board/topic/createv2" => {
                 board.insert(0, json!({"boardType": 1, "data": note}));
                 note
@@ -1704,7 +1736,7 @@ fn acquaint(user: &mut User, path: &str, body: &Value) -> Option<Value> {
             json!({"error_code": 0, "data": {"changed_profiles": Value::Object(found.collect())}})
         }
         "/api/social/profile/avatar" => {
-            json!({"error_code": 0, "data": {"full_avatar": user.avatar}})
+            json!({"error_code": 0, "data": {"full_avatar": user.large_avatar.as_ref().unwrap_or(&user.avatar)}})
         }
         "/api/friend/recommendsv2/list" => {
             let items = user.received.iter().map(|(id, words)| {

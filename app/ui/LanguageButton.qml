@@ -9,7 +9,10 @@ ActionButton {
 
     objectName: "language"
     text: Preferences.language === "" ? system : (Language.available.find(one => one.code === Language.code)?.name ?? Language.code)
-    onClicked: menu.open()
+    onPressed: turn.press()
+    onClicked: if (turn.opens()) menu.open()
+
+    Turn { id: turn; open: menu.visible }
 
     PopupMenu {
         id: menu

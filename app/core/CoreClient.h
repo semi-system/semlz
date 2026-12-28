@@ -257,6 +257,9 @@ struct ReminderRow
     qint64 start = 0;
     int repeat = 0; // never, daily, weekly, monthly
     bool ours = false;
+    int yes = 0; // how many of a group come
+    int no = 0;
+    int answer = 0; // whether we come: not said, yes, no
 };
 
 struct LaterRow
@@ -722,6 +725,8 @@ public:
     quint64 removeNote(const QString &account, const QString &group, const QString &note);
     quint64 loadReminders(const QString &account, const QString &conversationKey);
     quint64 createReminder(const QString &account, const QString &conversationKey, const QString &title, qint64 start, int repeat);
+    quint64 changeReminder(const QString &account, const QString &conversationKey, const QString &id, const QString &title, qint64 start, int repeat);
+    quint64 answerReminder(const QString &account, const QString &conversationKey, const QString &id, bool comes);
     quint64 removeReminder(const QString &account, const QString &conversationKey, const QString &id);
     QList<ReminderRow> takeReminders(quint64 request);
     // Texts that wait for their time.

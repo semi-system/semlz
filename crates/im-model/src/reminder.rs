@@ -7,6 +7,12 @@ pub struct Reminder {
     pub repeat: Repeat,
     /// Whether we made it.
     pub ours: bool,
+    pub maker: String,
+    /// How many of a group come, and how many do not.
+    pub yes: u32,
+    pub no: u32,
+    /// Whether we come, once we have said so.
+    pub answer: Option<bool>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

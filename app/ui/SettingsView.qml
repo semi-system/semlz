@@ -169,8 +169,10 @@ Item {
                 objectName: "setting " + kept.name
                 implicitHeight: 34
                 text: kept.known ? Words.of("setting." + kept.name + "." + kept.value) : ""
-                onClicked: menu.open()
+                onPressed: turn.press()
+                onClicked: if (turn.opens()) menu.open()
 
+                Turn { id: turn; open: menu.visible }
                 PopupMenu {
                     id: menu
                     x: choose.width - width
@@ -204,10 +206,15 @@ Item {
             width: Math.min(implicitWidth, 300)
             implicitHeight: 34
             text: chooser.current?.name ?? Words.of("settings.device.system")
+            onPressed: turn.press()
             onClicked: {
+                if (!turn.opens())
+                    return;
                 settings.call.findDevices();
                 menu.open();
             }
+
+            Turn { id: turn; open: menu.visible }
 
             PopupMenu {
                 id: menu

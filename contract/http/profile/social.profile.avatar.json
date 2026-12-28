@@ -1,6 +1,6 @@
 {
   "what": "The large picture of a person",
-  "seen": "not yet",
+  "seen": null,
   "request": {
     "service": "profile",
     "method": "GET",

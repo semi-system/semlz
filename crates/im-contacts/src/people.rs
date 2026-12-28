@@ -107,7 +107,12 @@ pub async fn large_avatar(http: &HttpClient, session: &AuthorizedSession, id: &s
     let data = answer.await.unwrap_or_default();
     let address = ["full_avatar", "bk_full_avatar"].iter();
     let mut address = address.filter_map(|name| crate::text(&data[*name]));
-    address.next().unwrap_or_default()
+    let address = address.next().unwrap_or_default();
+    if !address.is_empty() && !address.starts_with("http") {
+        log::info!("the large picture has no address that can be opened");
+        return String::new();
+    }
+    address
 }
 
 /// The ids of groups that someone is in as well. They are extra, so failing to get them does no harm.

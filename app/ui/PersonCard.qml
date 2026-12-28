@@ -15,7 +15,8 @@ Popup {
     property bool showsGroups
     signal writeChosen(string key)
     signal shareChosen(string id)
-    signal pictureChosen(string source)
+    // The second one is shown if the first cannot be had.
+    signal pictureChosen(string source, string otherwise)
 
     objectName: "personCard"
     parent: Overlay.overlay
@@ -149,7 +150,7 @@ Popup {
                     source: card.person.cover ? card.person.cover + "?fill&radius=" + Math.round(16 * sharp) : ""
                     sourceSize: Qt.size(Math.round(width * sharp), Math.round(height * sharp))
                     HoverHandler { enabled: !!card.person.cover; cursorShape: Qt.PointingHandCursor }
-                    TapHandler { enabled: !!card.person.cover; onTapped: card.pictureChosen(card.person.cover) }
+                    TapHandler { enabled: !!card.person.cover; onTapped: card.pictureChosen(card.person.cover, "") }
                 }
                 Rectangle {
                     x: 16
@@ -168,7 +169,7 @@ Popup {
                         name: card.person.name ?? ""
                         source: card.person.avatar ?? ""
                         HoverHandler { enabled: !!card.person.largeAvatar; cursorShape: Qt.PointingHandCursor }
-                        TapHandler { enabled: !!card.person.largeAvatar; onTapped: card.pictureChosen(card.person.largeAvatar) }
+                        TapHandler { enabled: !!card.person.largeAvatar; onTapped: card.pictureChosen(card.person.largeAvatar, card.person.avatar) }
                     }
                 }
                 Row {

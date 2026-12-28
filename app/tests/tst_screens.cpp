@@ -636,6 +636,40 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void aButtonClosesWhatItHasOpened()
+    {
+        World world;
+        QVERIFY(world.open());
+        // The button that opens it, and something in what it opens.
+        const auto twice = [&](const QString &button, const QString &inside) {
+            for (int round = 0; round < 2; ++round) {
+                if (!world.click(button) || !QTest::qWaitFor([&] { return world.find(inside) != nullptr; }))
+                    return false;
+                const QQuickItem *item = world.find(button);
+                QTest::mouseClick(&world.view, Qt::LeftButton, {}, item->mapToScene({item->width() / 2, item->height() / 2}).toPoint());
+                QTest::qWait(200);
+                if (world.find(inside))
+                    return false;
+            }
+            return true;
+        };
+        QVERIFY(twice(u"me"_s, u"addAccount"_s));
+        QVERIFY(twice(u"chooseSticker"_s, u"tab-emoji"_s));
+        QVERIFY(twice(u"chooseEmoji"_s, u"tab-emoji"_s));
+        QVERIFY(world.click(u"section-settings"_s));
+        QVERIFY(twice(u"language"_s, u"menu language vi"_s));
+        QVERIFY(world.click(u"page calls"_s));
+        for (const QString &sort : {u"microphone"_s, u"loudspeaker"_s, u"camera"_s})
+            QVERIFY2(twice(u"choose "_s + sort, u"menu "_s + sort + u" 0"_s), qPrintable(sort));
+        // Another one opens at once.
+        QVERIFY(world.click(u"choose microphone"_s));
+        QTRY_VERIFY(world.find(u"menu microphone 0"_s));
+        const QQuickItem *next = world.find(u"choose camera"_s);
+        QTest::mouseClick(&world.view, Qt::LeftButton, {}, next->mapToScene({next->width() / 2, next->height() / 2}).toPoint());
+        QTRY_VERIFY(world.find(u"menu camera 0"_s) && !world.find(u"menu microphone 0"_s));
+        QCOMPARE(world.warnings, QStringList());
+    }
+
     void theSidesCanBePulled()
     {
         World world;
@@ -669,6 +703,28 @@ private slots:
         world.picture(u"wide-panel"_s);
         Preferences::instance().reset();
         Preferences::instance().setProperty("language", u"vi"_s);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void aLoginPageThatWasNotFinishedIsMadeAgain()
+    {
+        World world;
+        QVERIFY(world.open());
+        QVERIFY(world.click(u"me"_s));
+        QVERIFY(world.click(u"addAccount"_s));
+        QTRY_VERIFY(world.find(u"codeHint"_s));
+        QTRY_COMPARE(world.login.state(), LoginController::WaitingScan);
+        // As if something had come in between.
+        QQuickItem *page = world.find(u"loginPage"_s);
+        QPointer<QQuickItem> first = page;
+        page->setProperty("begun", false);
+        QTRY_VERIFY_WITH_TIMEOUT(!first, 3000);
+        QTRY_VERIFY(world.find(u"loginPage"_s) && world.find(u"loginPage"_s)->property("begun").toBool());
+        QTRY_COMPARE(world.login.state(), LoginController::WaitingScan);
+        QTest::qWait(1200);
+        QVERIFY(world.find(u"loginPage"_s)->property("begun").toBool());
+        QVERIFY(world.click(u"back"_s));
+        QTRY_VERIFY(world.find(u"conversations"_s));
         QCOMPARE(world.warnings, QStringList());
     }
 
@@ -789,6 +845,17 @@ private slots:
         QTRY_COMPARE(world.text(u"nextReminder"_s), u"Họp dự án, phòng lớn"_s);
         QTRY_VERIFY(!world.find(u"reminderTitle"_s));
 
+        // It is changed.
+        QVERIFY(world.click(u"nextReminder"_s));
+        QVERIFY(world.click(u"changeReminder"_s));
+        QTRY_COMPARE(world.find(u"reminderTitle"_s)->property("text").toString(), u"Họp dự án, phòng lớn"_s);
+        QCOMPARE(world.find(u"reminderTime"_s)->property("text").toString(), u"09:00"_s);
+        world.find(u"reminderTitle"_s)->setProperty("text", u"Họp dự án, phòng nhỏ"_s);
+        world.picture(u"reminder-change"_s);
+        QVERIFY(world.click(u"createReminder"_s));
+        QTRY_COMPARE(world.text(u"nextReminder"_s), u"Họp dự án, phòng nhỏ"_s);
+        QTRY_VERIFY(!world.find(u"reminderTitle"_s));
+
         // Someone else makes an earlier one.
         world.core->tellFakeServer(u"remind"_s, u"%1:Gọi khách hàng"_s.arg(QDateTime::currentMSecsSinceEpoch() + 3600 * 1000));
         QTRY_COMPARE(world.text(u"nextReminder"_s), u"Gọi khách hàng"_s);
@@ -804,6 +871,21 @@ private slots:
         // Another conversation has none.
         world.messages.setConversationKey(u"d:1000003"_s);
         QTRY_VERIFY(!world.find(u"nextReminder"_s));
+
+        // In a group everybody says whether they come.
+        world.core->tellFakeServer(u"write in group"_s, u"Mai họp nhé"_s);
+        QTRY_COMPARE(world.conversations.rowCount(), 3);
+        world.messages.setConversationKey(u"g:9000001"_s);
+        QVERIFY(world.click(u"remind"_s));
+        QTRY_VERIFY(world.find(u"reminderTitle"_s));
+        world.insert(u"Họp lớp"_s);
+        QVERIFY(world.click(u"createReminder"_s));
+        QTRY_COMPARE(world.text(u"nextReminder"_s), u"Họp lớp"_s);
+        QTRY_VERIFY(!world.find(u"reminderTitle"_s));
+        QVERIFY(world.click(u"nextReminder"_s));
+        QVERIFY(world.click(u"reminderYes"_s));
+        QTRY_COMPARE(world.find(u"reminderYes"_s)->property("text").toString(), u"Tham gia · 1"_s);
+        world.picture(u"reminder-answers"_s);
         QCOMPARE(world.warnings, QStringList());
     }
 
@@ -2295,6 +2377,19 @@ private slots:
             QTRY_VERIFY(!world.find(u"viewed"_s));
             QVERIFY2(world.find(u"personName"_s), "only the picture is closed");
         }
+        // If the large one cannot be had, the usual one has to do.
+        world.press(Qt::Key_Escape);
+        QTRY_VERIFY(!world.find(u"personName"_s));
+        world.core->tellFakeServer(u"large avatar"_s, u"https://not-ours.example/large.jpg"_s);
+        QVERIFY(world.click(u"headerFace"_s));
+        QTRY_VERIFY(world.find(u"personPicture"_s) && !world.text(u"personName"_s).isEmpty());
+        QTRY_VERIFY(!world.find(u"personPicture"_s)->property("source").toString().isEmpty());
+        QVERIFY(world.click(u"personPicture"_s));
+        QTRY_VERIFY(world.find(u"viewer"_s) || world.find(u"viewed"_s));
+        QTRY_VERIFY(world.find(u"viewed"_s)->implicitWidth() > 0);
+        QCOMPARE(world.find(u"viewed"_s)->property("status").toInt(), 1);
+        world.press(Qt::Key_Escape);
+        world.warnings.removeIf([](const QString &warning) { return warning.contains(u"no picture"_s); });
         QCOMPARE(world.warnings, QStringList());
     }
 

@@ -1,22 +1,29 @@
 import QtQuick
 import QtQuick.Controls.Basic
 
-// Makes a new reminder for everyone in the conversation.
+// Makes a reminder for everyone in the conversation, or changes one.
 Question {
     id: dialog
 
     required property ReminderModel reminders
     readonly property double time: dialog.reminders.timeOf(day.text, clock.text)
     readonly property bool ready: words.text.trim() !== "" && time > 0 && !reminders.busy
-    property int repeat: ReminderModel.Never
+    // As in ReminderModel.coming, or nothing for a new one.
+    property var changes
+    readonly property double begin: changes?.start ?? reminders.soon()
+    property int repeat: changes?.kind ?? ReminderModel.Never
 
     function submit() {
-        if (ready)
+        if (!ready)
+            return;
+        if (changes)
+            reminders.change(changes.id, words.text, time, repeat);
+        else
             reminders.create(words.text, time, repeat);
     }
 
     objectName: "reminderDialog"
-    title: Words.of("reminder.create")
+    title: Words.of(changes ? "reminder.change" : "reminder.create")
     message: Words.of("reminder.forEveryone")
     onOpened: words.forceActiveFocus()
 
@@ -33,6 +40,7 @@ Question {
             id: words
             objectName: "reminderTitle"
             width: parent.width
+            text: dialog.changes?.title ?? ""
             placeholderText: Words.of("reminder.title")
             maximumLength: 200
             onAccepted: dialog.submit()
@@ -45,7 +53,7 @@ Question {
                 id: day
                 objectName: "reminderDay"
                 width: parent.width - clock.width - 10
-                text: dialog.reminders.dayOf(dialog.reminders.soon())
+                text: dialog.reminders.dayOf(dialog.begin)
                 placeholderText: Words.of("reminder.day")
                 inputMethodHints: Qt.ImhDate
                 wrong: text !== "" && dialog.time === 0
@@ -55,7 +63,7 @@ Question {
                 id: clock
                 objectName: "reminderTime"
                 width: 110
-                text: Qt.formatTime(new Date(dialog.reminders.soon()), "HH:mm")
+                text: Qt.formatTime(new Date(dialog.begin), "HH:mm")
                 placeholderText: Words.of("reminder.time")
                 inputMethodHints: Qt.ImhTime
                 wrong: text !== "" && dialog.time === 0
@@ -84,7 +92,7 @@ Question {
         ActionButton {
             objectName: "createReminder"
             kind: "main"
-            text: Words.of("reminder.confirm")
+            text: Words.of(dialog.changes ? "lock.save" : "reminder.confirm")
             enabled: dialog.ready
             onClicked: dialog.submit()
         }

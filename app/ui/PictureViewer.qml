@@ -11,6 +11,10 @@ Popup {
     property int current: 0
     property real zoom: 1
     readonly property var picture: pictures[current]
+    // A smaller one that is shown if this cannot be had: `otherwise` in the picture.
+    property bool makesDo
+    readonly property string shown: (makesDo ? picture?.otherwise : picture?.source) ?? ""
+    onCurrentChanged: makesDo = false
     signal saveChosen(var localId)
 
     function go(step) {
@@ -48,7 +52,7 @@ Popup {
             id: written
             messages: viewer.keeper
             automatic: Preferences.readPictures
-            source: viewer.picture?.source ?? ""
+            source: viewer.shown
         }
 
         TapHandler { onTapped: viewer.close() }
@@ -72,7 +76,8 @@ Popup {
                 anchors.centerIn: parent
                 width: implicitWidth / sharp / detail * natural * viewer.zoom
                 height: implicitHeight / sharp / detail * natural * viewer.zoom
-                source: viewer.picture?.source ?? ""
+                source: viewer.shown
+                onStatusChanged: if (status === Image.Error && !viewer.makesDo && viewer.picture?.otherwise) viewer.makesDo = true
                 sourceSize: Qt.size(Math.round(viewer.width * sharp * detail), Math.round(viewer.height * sharp * detail))
                 retainWhileLoading: true
                 fillMode: Image.PreserveAspectFit

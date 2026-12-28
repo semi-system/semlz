@@ -224,10 +224,12 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 | [POST /api/board/oneone/create](http/group_board/board.oneone.create.json) | Makes a reminder for two people | 2026-12-27 | [reminders.rs](../crates/im-chat/src/reminders.rs) |
 | [GET /api/board/oneone/list](http/group_board/board.oneone.list.json) | Reminders of a conversation of two | 2026-12-27 | [reminders.rs](../crates/im-chat/src/reminders.rs) |
 | [POST /api/board/oneone/remove](http/group_board/board.oneone.remove.json) | Removes a reminder of two people | 2026-12-27 | [reminders.rs](../crates/im-chat/src/reminders.rs) |
+| [POST /api/board/oneone/update](http/group_board/board.oneone.update.json) | Changes a reminder between two people | no | [reminders.rs](../crates/im-chat/src/reminders.rs) |
 | [GET /api/board/pin/list](http/group_board/board.pin.list.json) | Pinned messages of a group | 2026-12-27 | [pins.rs](../crates/im-chat/src/pins.rs) |
 | [POST /api/board/topic/createv2](http/group_board/board.topic.createv2.json) | Writes a note for a group, or a reminder, or pins a message | 2026-12-27 | [board.rs](../crates/im-chat/src/board.rs), [pins.rs](../crates/im-chat/src/pins.rs), [reminders.rs](../crates/im-chat/src/reminders.rs) |
 | [POST /api/board/topic/remove](http/group_board/board.topic.remove.json) | Removes a note or a reminder of a group | 2026-12-27 | [reminders.rs](../crates/im-chat/src/reminders.rs) |
-| [POST /api/board/topic/updatev2](http/group_board/board.topic.updatev2.json) | Changes a note of a group | 2026-12-27 | [board.rs](../crates/im-chat/src/board.rs) |
+| [POST /api/board/topic/updateEventResponse](http/group_board/board.topic.updateEventResponse.json) | Says whether we come to what a group is reminded of | no | [reminders.rs](../crates/im-chat/src/reminders.rs) |
+| [POST /api/board/topic/updatev2](http/group_board/board.topic.updatev2.json) | Changes a note of a group | 2026-12-27 | [board.rs](../crates/im-chat/src/board.rs), [reminders.rs](../crates/im-chat/src/reminders.rs) |
 
 ### HTTP, service `group_cloud_message`
 
@@ -253,7 +255,7 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 | [GET /api/social/friend/getfriends](http/profile/social.friend.getfriends.json) | The list of friends | 2026-12-27 | [lib.rs](../crates/im-contacts/src/lib.rs) |
 | [POST /api/social/friend/getprofiles/v2](http/profile/social.friend.getprofiles.v2.json) | Profiles of some people | 2026-12-27 | [people.rs](../crates/im-contacts/src/people.rs) |
 | [POST /api/social/group/members](http/profile/social.group.members.json) | Names and pictures of members of a group | 2026-12-27 | [lib.rs](../crates/im-contacts/src/lib.rs) |
-| [GET /api/social/profile/avatar](http/profile/social.profile.avatar.json) | The large picture of a person | not yet | [people.rs](../crates/im-contacts/src/people.rs) |
+| [GET /api/social/profile/avatar](http/profile/social.profile.avatar.json) | The large picture of a person | no | [people.rs](../crates/im-contacts/src/people.rs) |
 | [GET /api/social/profile/getmute](http/profile/social.profile.getmute.json) | Silenced conversations | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
 | [GET /api/social/profile/me-v2](http/profile/social.profile.me-v2.json) | Our own profile | 2026-12-27 | [own.rs](../crates/im-contacts/src/own.rs) |
 | [POST /api/social/profile/setmute](http/profile/social.profile.setmute.json) | Silences a conversation, or no longer | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
@@ -296,7 +298,7 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 | [GET /api/voicecall/cancel](http/voice_call/voicecall.cancel.json) | Gives up before anybody has picked up | no | [calls.rs](../crates/im-chat/src/calls.rs) |
 | [GET /api/voicecall/conf](http/voice_call/voicecall.conf.json) | Tells the other side whether they can see and hear us | no | [calls.rs](../crates/im-chat/src/calls.rs) |
 | [GET /api/voicecall/endcall](http/voice_call/voicecall.endcall.json) | Hangs up | 2026-12-28 | [calls.rs](../crates/im-chat/src/calls.rs) |
-| [GET /api/voicecall/logendcall](http/voice_call/voicecall.logendcall.json) | Tells the service how a call went | not yet | [calls.rs](../crates/im-chat/src/calls.rs) |
+| [GET /api/voicecall/logendcall](http/voice_call/voicecall.logendcall.json) | Tells the service how a call went | no | [calls.rs](../crates/im-chat/src/calls.rs) |
 | [GET /api/voicecall/request](http/voice_call/voicecall.request.json) | Lets the call ring | 2026-12-28 | [calls.rs](../crates/im-chat/src/calls.rs) |
 | [GET /api/voicecall/requestaudio2video](http/voice_call/voicecall.requestaudio2video.json) | Turns a call without pictures into one with them, or agrees when the other side does | no | [calls.rs](../crates/im-chat/src/calls.rs) |
 | [GET /api/voicecall/requestcall](http/voice_call/voicecall.requestcall.json) | Asks for a call, without letting it ring | 2026-12-28 | [calls.rs](../crates/im-chat/src/calls.rs) |

@@ -345,6 +345,11 @@ mod ffi {
         /// 0 never, 1 daily, 2 weekly, 3 monthly.
         repeat: u8,
         ours: bool,
+        /// How many of a group come, and how many do not.
+        yes: u32,
+        no: u32,
+        /// Whether we come: 0 not said, 1 yes, 2 no.
+        answer: u8,
     }
 
     /// Something that is written in a picture. Places are parts of its width and height.
@@ -929,6 +934,22 @@ mod ffi {
             title: &str,
             start_ms: i64,
             repeat: u8,
+        ) -> u64;
+        fn change_reminder(
+            self: &Core,
+            account: &str,
+            conversation: &str,
+            id: &str,
+            title: &str,
+            start_ms: i64,
+            repeat: u8,
+        ) -> u64;
+        fn answer_reminder(
+            self: &Core,
+            account: &str,
+            conversation: &str,
+            id: &str,
+            comes: bool,
         ) -> u64;
         fn remove_reminder(self: &Core, account: &str, conversation: &str, id: &str) -> u64;
         fn take_reminders(self: &Core, request: u64) -> Vec<ReminderItem>;
@@ -2195,6 +2216,36 @@ impl Core {
         })
     }
 
+    fn change_reminder(
+        &self,
+        account: &str,
+        conversation: &str,
+        id: &str,
+        title: &str,
+        start_ms: i64,
+        repeat: u8,
+    ) -> RequestId {
+        let repeat = REPEATS
+            .get(usize::from(repeat))
+            .copied()
+            .unwrap_or_default();
+        self.command(account, conversation, |engine, account, of| {
+            engine.change_reminder(account, of, id, title, start_ms, repeat)
+        })
+    }
+
+    fn answer_reminder(
+        &self,
+        account: &str,
+        conversation: &str,
+        id: &str,
+        comes: bool,
+    ) -> RequestId {
+        self.command(account, conversation, |engine, account, of| {
+            engine.answer_reminder(account, of, id, comes)
+        })
+    }
+
     fn remove_reminder(&self, account: &str, conversation: &str, id: &str) -> RequestId {
         self.command(account, conversation, |engine, account, of| {
             engine.remove_reminder(account, of, id)
@@ -2213,6 +2264,9 @@ impl Core {
                 .find(|(_, repeat)| *repeat == reminder.repeat)
                 .map_or(0, |(number, _)| number),
             ours: reminder.ours,
+            yes: reminder.yes,
+            no: reminder.no,
+            answer: reminder.answer.map_or(0, |comes| if comes { 1 } else { 2 }),
         });
         items.collect()
     }

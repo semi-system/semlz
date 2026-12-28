@@ -5,12 +5,14 @@ use im_model::{ConversationId, ConversationKind, ErrorCode, Reminder, Repeat};
 use im_transport::{AuthorizedSession, HttpClient, Method, Service, ServiceError};
 use serde_json::{Value, json};
 
-use crate::content::unfold;
+use crate::content::{small, unfold};
 use crate::parse::{id, number};
 
 const PER_PAGE: u32 = 20;
 /// What the server says instead of sending an empty list.
 const NONE: i64 = -1;
+const COMES: i64 = 1;
+const STAYS_AWAY: i64 = 2;
 const REPEATS: [Repeat; 4] = [
     Repeat::Never,
     Repeat::Daily,
@@ -66,6 +68,8 @@ fn read(entry: &Value, self_uid: &str) -> Option<Reminder> {
         .as_str()?
         .trim()
         .to_owned();
+    let maker = first(["creatorUid", "creatorId"]);
+    let answers = &entry["responseMem"];
     Some(Reminder {
         id: first(["reminderId", "id"])?,
         title,
@@ -73,7 +77,15 @@ fn read(entry: &Value, self_uid: &str) -> Option<Reminder> {
         repeat: repeat
             .and_then(|n| REPEATS.get(n).copied())
             .unwrap_or_default(),
-        ours: first(["creatorUid", "creatorId"]).is_none_or(|uid| uid == self_uid),
+        ours: maker.as_ref().is_none_or(|uid| uid == self_uid),
+        maker: maker.unwrap_or_else(|| self_uid.to_owned()),
+        yes: small(&answers["acceptMember"]),
+        no: small(&answers["rejectMember"]),
+        answer: match number(&answers["myResp"]) {
+            Some(COMES) => Some(true),
+            Some(STAYS_AWAY) => Some(false),
+            _ => None,
+        },
     })
 }
 
@@ -105,6 +117,57 @@ pub async fn create_reminder(
         });
         ("/api/board/topic/createv2", body)
     };
+    http.call(session, Service::Board, Method::Post, path, Some(&body))
+        .await?;
+    Ok(())
+}
+
+/// Everyone in the conversation hears of this as well.
+pub async fn change_reminder(
+    http: &HttpClient,
+    session: &AuthorizedSession,
+    of: &ConversationId,
+    old: &Reminder,
+    title: &str,
+    start_ms: i64,
+    repeat: Repeat,
+) -> Result<(), ErrorCode> {
+    let repeat = REPEATS.iter().position(|other| *other == repeat);
+    let what = json!({"title": title});
+    let (path, body) = if of.kind == ConversationKind::Direct {
+        let reminder = json!({
+            "toUid": of.remote_id, "type": 0, "color": COLOR, "emoji": EMOJI, "startTime": start_ms,
+            "duration": -1, "params": what, "needPin": false, "repeat": repeat,
+            "creatorUid": old.maker, "reminderId": old.id,
+        });
+        let body = json!({"objectData": reminder.to_string()});
+        ("/api/board/oneone/update", body)
+    } else {
+        let body = json!({
+            "grid": of.remote_id, "type": 0, "color": COLOR, "emoji": EMOJI, "startTime": start_ms,
+            "duration": -1, "params": what.to_string(), "topicId": old.id, "repeat": repeat,
+            "imei": session.identity.device_id, "pinAct": 2,
+        });
+        ("/api/board/topic/updatev2", body)
+    };
+    http.call(session, Service::Board, Method::Post, path, Some(&body))
+        .await?;
+    Ok(())
+}
+
+/// Tells a group whether we come.
+pub async fn answer_reminder(
+    http: &HttpClient,
+    session: &AuthorizedSession,
+    group: &str,
+    reminder: &str,
+    comes: bool,
+) -> Result<(), ErrorCode> {
+    let body = json!({
+        "grid": group, "type": if comes { COMES } else { STAYS_AWAY }, "eventId": reminder,
+        "imei": session.identity.device_id,
+    });
+    let path = "/api/board/topic/updateEventResponse";
     http.call(session, Service::Board, Method::Post, path, Some(&body))
         .await?;
     Ok(())

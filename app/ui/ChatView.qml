@@ -83,9 +83,9 @@ Rectangle {
         });
     }
     // One that belongs to no message.
-    function showPicture(source) {
+    function showPicture(source, otherwise) {
         viewer.list = null;
-        viewer.pictures = [{ source: source }];
+        viewer.pictures = [{ source: source, otherwise: otherwise }];
         viewer.start = 0;
         viewer.active = true;
     }
@@ -163,7 +163,7 @@ Rectangle {
     PersonCard {
         people: view.finder
         contacts: view.contacts
-        onPictureChosen: source => view.showPicture(source)
+        onPictureChosen: (source, otherwise) => view.showPicture(source, otherwise)
         onShareChosen: id => {
             shareDialog.person = id;
             shareDialog.active = true;
@@ -536,6 +536,10 @@ Rectangle {
                 pins: pinned
             }
             ReminderStrip {
+                onChangeChosen: reminder => {
+                    reminderDialog.changes = reminder;
+                    reminderDialog.active = true;
+                }
                 id: strip
                 anchors { left: parent.left; right: parent.right; top: pinStrip.bottom }
                 z: 1
@@ -563,8 +567,11 @@ Rectangle {
             }
             Loader {
                 id: reminderDialog
+                property var changes
                 active: false
+                onActiveChanged: if (!active) changes = undefined
                 sourceComponent: ReminderDialog {
+                    changes: reminderDialog.changes
                     reminders: board
                     visible: true
                     onClosed: reminderDialog.active = false
@@ -784,7 +791,7 @@ Rectangle {
         id: ownProfile
         active: false
         sourceComponent: OwnProfileDialog {
-            onPictureChosen: source => view.showPicture(source)
+            onPictureChosen: (source, otherwise) => view.showPicture(source, otherwise)
             messages: view.messages
             visible: true
             onTroubled: key => view.toldOf(key)
@@ -980,7 +987,7 @@ Rectangle {
                 if (viewer.list)
                     viewer.list.saveFile(localId);
                 else
-                    view.messages.savePicture(viewer.pictures[0].source);
+                    view.messages.savePicture(viewer.item.shown);
             }
         }
     }

@@ -193,7 +193,7 @@ set_source_files_properties(app/ui/Theme.qml app/ui/Words.qml PROPERTIES QT_QML_
 set(qml_files)
 foreach(file ActionButton Avatar Badge BannerCard BankCard BlockedList CallCard CallPanel CallWindow Letters LicenceText LinkCard ChatView ChoosingBar Composer ContactList CutTools CutView ConversationList ConversationMenu FileCard FilePasswordDialog FilmViewer FormatBar GifPage Glide DetailsPanel HiddenDoor HiddenPinDialog HistoryCard HistoryFileCard Icon LabelsDialog LanguageButton LaterDialog LaterStrip ListTabs LockScreen OwnProfileDialog PasscodeDialog NoteDialog PersonCard PhoneBackupCard PollCard PollDialog IconButton Login Main MentionList MenuList
              MessageList MessageMenu MovingSticker Notice PdfViewer PictureGrid PictureViewer PinStrip PopupMenu PullEdge Question QuickDialog QuickList Rail RecipientDialog ReactionPill ReminderCard ReminderDialog ReminderStrip RequestList RowBar Root ScreenCutter SearchResults SeenList Segmented SendDialog SendingRing SettingRow SettingsView Skeleton SmoothBar StatusBanner SureButton StickerPanel TextInputField
-             RecordingBar OverlayButton Theme TickBox Toast ToggleSwitch UpdateCard VoiceCard Words)
+             RecordingBar OverlayButton Theme TickBox Toast ToggleSwitch Turn UpdateCard VoiceCard Words)
   set_source_files_properties(app/ui/${file}.qml PROPERTIES QT_RESOURCE_ALIAS ${file}.qml)
   list(APPEND qml_files app/ui/${file}.qml)
 endforeach()

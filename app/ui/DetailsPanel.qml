@@ -732,7 +732,11 @@ Rectangle {
                     enabled: !panel.groups.busy
                     drawing: "more"
                     text: Words.of("group.manageMember")
+                    onPressed: turn.press()
                     onClicked: {
+                        // That of somebody else is opened at once.
+                        if (!turn.opens() && menu.member.id === member.modelData.id)
+                            return;
                         menu.member = member.modelData;
                         menu.parent = this;
                         menu.open();
@@ -971,6 +975,7 @@ Rectangle {
         }
     }
 
+    Turn { id: turn; open: menu.visible }
     PopupMenu {
         id: menu
         property var member: ({})

@@ -53,7 +53,9 @@ Rectangle {
         implicitWidth: label.implicitWidth + 20
         implicitHeight: 30
         text: Words.of("pin.all")
-        onClicked: all.active = true
+        onPressed: turn.press()
+        onClicked: if (turn.opens()) all.active = true
+        Turn { id: turn; open: all.active }
         Accessible.name: text
         background: Rectangle {
             radius: 15

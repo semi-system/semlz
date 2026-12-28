@@ -8,6 +8,8 @@ Rectangle {
     required property ReminderModel reminders
     readonly property var next: reminders.coming[0]
     readonly property int others: reminders.coming.length - 1
+    readonly property bool inGroup: reminders.messages.conversationKey.startsWith("g:")
+    signal changeChosen(var reminder)
 
     height: next ? 48 : 0
     visible: next !== undefined
@@ -16,7 +18,11 @@ Rectangle {
     Accessible.role: Accessible.Button
     Accessible.name: Words.of("reminder.named", { title: next?.title ?? "" })
     HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
-    TapHandler { onTapped: all.active = true }
+    TapHandler {
+        onPressedChanged: if (pressed) turn.press()
+        onTapped: if (turn.opens()) all.active = true
+    }
+    Turn { id: turn; open: all.active }
 
     Icon {
         id: clock
@@ -86,20 +92,60 @@ Rectangle {
                     id: entry
                     required property var modelData
                     width: ListView.view.width
-                    height: 66
+                    height: strip.inGroup ? 106 : 66
 
                     ReminderCard {
                         x: 8
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: parent.width - 60
+                        y: 7
+                        width: parent.width - 100
                         room: width
                         title: entry.modelData.title
                         moment: ({ month: entry.modelData.moment.month, day: entry.modelData.moment.day,
                                    when: entry.modelData.moment.when + (entry.modelData.repeat ? " · " + entry.modelData.repeat : "") })
                     }
+                    Row {
+                        x: 80
+                        y: 66
+                        spacing: 8
+                        visible: strip.inGroup
+
+                        component Answer: ActionButton {
+                            property bool ours
+                            implicitHeight: 32
+                            enabled: !strip.reminders.busy && !ours
+                            opacity: 1
+                            kind: ours ? "main" : ""
+                        }
+                        Answer {
+                            objectName: "reminderYes"
+                            ours: entry.modelData.answer === 1
+                            text: Words.of("reminder.yes") + (entry.modelData.yes ? " · " + entry.modelData.yes : "")
+                            onClicked: strip.reminders.answer(entry.modelData.id, true)
+                        }
+                        Answer {
+                            objectName: "reminderNo"
+                            ours: entry.modelData.answer === 2
+                            text: Words.of("reminder.no") + (entry.modelData.no ? " · " + entry.modelData.no : "")
+                            onClicked: strip.reminders.answer(entry.modelData.id, false)
+                        }
+                    }
+                    IconButton {
+                        objectName: "changeReminder"
+                        anchors { right: remove.left; rightMargin: 2; verticalCenter: remove.verticalCenter }
+                        enabled: !strip.reminders.busy
+                        drawing: "pencil"
+                        text: Words.of("reminder.change")
+                        onClicked: {
+                            const reminder = entry.modelData;
+                            all.active = false;
+                            strip.changeChosen(reminder);
+                        }
+                    }
                     SureButton {
+                        id: remove
                         objectName: "removeReminder"
-                        anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
+                        anchors { right: parent.right; rightMargin: 6 }
+                        y: 16
                         enabled: !strip.reminders.busy
                         text: Words.of("reminder.remove")
                         onConfirmed: strip.reminders.remove(entry.modelData.id)

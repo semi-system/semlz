@@ -19,7 +19,9 @@ Question {
         width: 34
         height: 34
         text: Words.of("labels.color")
-        onClicked: palette.open()
+        onPressed: turn.press()
+        onClicked: if (turn.opens()) palette.open()
+        Turn { id: turn; open: palette.visible }
         Rectangle {
             anchors.centerIn: parent
             width: 20
