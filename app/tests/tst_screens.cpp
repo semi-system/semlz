@@ -19,6 +19,9 @@
 #include <QDir>
 #include <QGuiApplication>
 #include <QInputMethodEvent>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QMimeData>
 #include <QQmlEngine>
 #include <QQuickItem>
@@ -588,6 +591,68 @@ private slots:
         QTRY_COMPARE(world.text(u"personName"_s), u"Lê Phượng"_s);
         QVERIFY(world.click(u"personWrite"_s));
         QTRY_COMPARE(world.messages.conversationKey(), u"d:1000003"_s);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void whatHappenedToEveryoneStandsInTheMiddle()
+    {
+        World world;
+        QVERIFY(world.open());
+        const auto send = [&](const QString &kind, const QJsonObject &params) {
+            const QJsonObject content{{u"title"_s, u"An đã xóa một nhắc hẹn"_s}, {u"params"_s, params}};
+            world.core->tellFakeServer(u"send other"_s, kind + u':' + QString::fromUtf8(QJsonDocument(content).toJson(QJsonDocument::Compact)));
+        };
+        send(u"chat.ecard"_s, {});
+        world.core->tellFakeServer(u"send reminder"_s, u"%1:Họp dự án"_s.arg(QDateTime::currentMSecsSinceEpoch() + 3600 * 1000));
+        const QJsonObject words{{u"vi"_s, u"Nhắc hẹn: %1$s – %2$s"_s}};
+        const QJsonArray marked{QJsonObject{{u"dpn"_s, u"Họp dự án"_s}}, QJsonObject{{u"dpn"_s, u"Hôm nay lúc 10:00"_s}}};
+        send(u"chat.webcontent"_s, {{u"customMsg"_s, QJsonObject{{u"msg"_s, words}, {u"highLightsV2"_s, marked}}}});
+        QTRY_COMPARE(world.messages.rowCount(), 4);
+        QTRY_COMPARE(world.text(u"bannerTitle"_s), u"Nhắc hẹn: Họp dự án"_s);
+        QTest::qWait(100);
+        world.picture(u"banners"_s);
+        const QQuickItem *title = world.find(u"bannerTitle"_s);
+        const QQuickItem *list = world.find(u"messageList"_s);
+        QVERIFY(qAbs(title->mapToItem(list, QPointF(title->width() / 2, 0)).x() - list->width() / 2) < 2);
+        // Whoever wrote before is not said to have written this.
+        QVERIFY(world.messages.index(2).data(MessageModel::LastInGroupRole).toBool());
+        QVERIFY(world.messages.index(3).data(MessageModel::LastInGroupRole).toBool());
+        QVERIFY(world.click(u"bannerAction"_s));
+        QTRY_VERIFY(world.find(u"board"_s));
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void theSidesCanBePulled()
+    {
+        World world;
+        QVERIFY(world.open());
+        const auto pull = [&](const QString &name, int way) {
+            const QQuickItem *edge = world.find(name);
+            const QPoint at = edge->mapToScene({edge->width() / 2, 300}).toPoint();
+            QTest::mousePress(&world.view, Qt::LeftButton, {}, at);
+            QTest::mouseMove(&world.view, at + QPoint(way / 2, 0));
+            QTest::mouseMove(&world.view, at + QPoint(way, 0));
+            QTest::mouseRelease(&world.view, Qt::LeftButton, {}, at + QPoint(way, 0));
+        };
+        const auto width = [&](const QString &name) { return Preferences::instance().property(name.toLatin1().constData()).toInt(); };
+        const auto left = [&] { return world.find(u"messageList"_s)->mapToScene({}).x(); };
+        const qreal before = left();
+        pull(u"listEdge"_s, 60);
+        QCOMPARE(width(u"listWidth"_s), 380);
+        QCOMPARE(left(), before + 60);
+        pull(u"listEdge"_s, -900);
+        QCOMPARE(width(u"listWidth"_s), 220);
+        const QQuickItem *edge = world.find(u"listEdge"_s);
+        QTest::mouseDClick(&world.view, Qt::LeftButton, {}, edge->mapToScene({edge->width() / 2, 300}).toPoint());
+        QCOMPARE(width(u"listWidth"_s), 320);
+        QVERIFY(world.click(u"showDetails"_s));
+        QTRY_VERIFY(world.find(u"panelEdge"_s));
+        pull(u"panelEdge"_s, -80);
+        QCOMPARE(width(u"panelWidth"_s), 380);
+        QTest::qWait(60);
+        world.picture(u"wide-panel"_s);
+        Preferences::instance().reset();
+        Preferences::instance().setProperty("language", u"vi"_s);
         QCOMPARE(world.warnings, QStringList());
     }
 

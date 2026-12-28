@@ -535,6 +535,7 @@
     "message.check": "Check",
     "message.answer": "Reply",
     "message.copy": "Copy",
+    "message.details": "See the details",
     "message.recall": "Recall for everyone",
     "message.forward": "Forward",
     "message.translate": "Translate",
