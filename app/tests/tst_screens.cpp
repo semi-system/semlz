@@ -2466,7 +2466,7 @@ private slots:
     {
         World world;
         Updater &updater = Updater::instance();
-        updater.start(world.core.get(), u"0.1.0"_s, u"-test-setup"_s, world.ownFolder.filePath(u"update"_s));
+        updater.start(world.core.get(), u"0.1.0"_s, u"-test-setup"_s, world.ownFolder.filePath(u"update"_s), QDir(world.ownFolder.filePath(u"in stalled"_s)));
         QSignalSpy ready(&updater, &Updater::ready);
         QVERIFY(world.open());
         QVERIFY(world.click(u"section-settings"_s));
@@ -2508,17 +2508,30 @@ private slots:
         QVERIFY(world.click(u"section-chats"_s));
         QTRY_VERIFY(world.find(u"updateCard"_s));
         world.picture(u"update"_s);
+        QVERIFY(world.find(u"getUpdate"_s));
         QVERIFY(world.click(u"laterUpdate"_s));
         QTRY_VERIFY(!world.find(u"updateCard"_s));
 
-        updater.start(world.core.get(), u"0.1.0"_s, u"-test-setup"_s, world.ownFolder.filePath(u"update"_s));
+        updater.start(world.core.get(), u"0.1.0"_s, u"-test-setup"_s, world.ownFolder.filePath(u"update"_s), QDir(world.ownFolder.filePath(u"in stalled"_s)));
         world.core->tellFakeServer(u"publish"_s, u"0.3.0"_s);
-        updater.look();
-        QVERIFY(world.click(u"getUpdate"_s));
+        // It is installed from the page that tells of it, too.
+        QVERIFY(world.click(u"section-settings"_s));
+        QVERIFY(world.click(u"versionBelow"_s));
+        QVERIFY(world.click(u"lookForUpdate"_s));
+        QTRY_VERIFY(world.find(u"getUpdateHere"_s) && !world.find(u"lookForUpdate"_s));
+        world.picture(u"update-here"_s);
+        QVERIFY(world.click(u"getUpdateHere"_s));
         QTRY_COMPARE(ready.size(), 1);
         QFile installer(ready[0][0].toString());
         QVERIFY(installer.open(QIODevice::ReadOnly));
         QCOMPARE(installer.readAll(), QByteArray("an installer"));
+        // It is told where the application is now, last and without marks around it.
+        const QString place = QDir::toNativeSeparators(world.ownFolder.filePath(u"in stalled"_s));
+        QCOMPARE(ready[0][1].toStringList(), QStringList({u"/S"_s, u"/UPDATE"_s, u"/D="_s + place}));
+        // If the system does not let it start, one can try again.
+        updater.refused();
+        QTRY_VERIFY(world.find(u"getUpdateHere"_s));
+        QCOMPARE(world.text(u"getUpdateHere"_s), words(u"app.retry"_s));
         QCOMPARE(world.warnings, QStringList());
     }
 

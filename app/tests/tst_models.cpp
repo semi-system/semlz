@@ -9,6 +9,7 @@
 #include "ReminderModel.h"
 #include "SearchModel.h"
 #include "TimeText.h"
+#include "Updater.h"
 
 #include <QAbstractItemModelTester>
 #include <QRandomGenerator>
@@ -62,6 +63,28 @@ class ModelsTest : public QObject
     Q_OBJECT
 
 private slots:
+    void anInstallerIsStarted()
+    {
+        const QTemporaryDir folder;
+        const QString told = folder.filePath(u"told.txt"_s);
+#if defined(Q_OS_WIN)
+        QVERIFY(Updater::run(u"cmd.exe"_s, {u"/C"_s, u"echo"_s, u"/D=in stalled>"_s + QDir::toNativeSeparators(told)}));
+#else
+        const QString script = folder.filePath(u"setup"_s);
+        QFile file(script);
+        QVERIFY(file.open(QFile::WriteOnly));
+        file.write("#!/bin/sh\necho \"$1\" > \"$(dirname \"$0\")/told.txt\"\n");
+        file.close();
+        QVERIFY(file.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        QVERIFY(Updater::run(script, {u"/D=in stalled"_s}));
+#endif
+        QFile answer(told);
+        QTRY_VERIFY(answer.size() > 0);
+        QVERIFY(answer.open(QFile::ReadOnly));
+        QCOMPARE(answer.readAll().trimmed(), QByteArray("/D=in stalled"));
+        QVERIFY(!Updater::run(folder.filePath(u"nothing.exe"_s), {}));
+    }
+
     void addressesAreFoundInTexts()
     {
         const auto found = [](const QString &text) {
