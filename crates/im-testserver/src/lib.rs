@@ -1684,7 +1684,7 @@ fn acquaint(user: &mut User, path: &str, body: &Value) -> Option<Value> {
         let name = friend
             .map(|(_, name)| name)
             .or(stranger.map(|(_, name, _)| name));
-        json!({"userId": id, "displayName": name, "zaloName": name, "avatar": "", "status": "Xin chào", "sdob": "01/02/1990", "gender": 1, "phoneNumber": "84900000002",
+        json!({"userId": id, "displayName": name, "zaloName": name, "avatar": user.avatar, "cover": user.avatar, "status": "Xin chào", "sdob": "01/02/1990", "gender": 1, "phoneNumber": "84900000002",
             "isFr": i32::from(friend.is_some()), "isBlocked": i32::from(user.blocked.iter().any(|one| one == id))})
     };
     let done = json!({"error_code": 0, "data": ""});
@@ -1702,6 +1702,9 @@ fn acquaint(user: &mut User, path: &str, body: &Value) -> Option<Value> {
             let asked = asked.filter_map(|entry| entry.as_str()?.split('_').next());
             let found = asked.map(|id| (id.to_owned(), about(user, id)));
             json!({"error_code": 0, "data": {"changed_profiles": Value::Object(found.collect())}})
+        }
+        "/api/social/profile/avatar" => {
+            json!({"error_code": 0, "data": {"full_avatar": user.avatar}})
         }
         "/api/friend/recommendsv2/list" => {
             let items = user.received.iter().map(|(id, words)| {
@@ -2015,12 +2018,14 @@ async fn talk(shared: Arc<Shared>, uid: String, mut socket: WebSocket) {
                 let Some(Ok(message)) = message else { return };
                 let Message::Binary(bytes) = message else { continue };
                 let cmd = u16::from_le_bytes([bytes[1], bytes[2]]);
-                if cmd == 590 {
+                if cmd == 590 || cmd == 592 {
                     let request: Value = serde_json::from_slice(&bytes[4..]).unwrap();
                     let mut state = shared.lock();
                     let user = state.users.get_mut(&uid).unwrap();
-                    let answer = user.phone.as_ref().map(|phone| phone.answer(&request["data"])).unwrap_or_default();
-                    user.tell(590, &json!({"err": 0}));
+                    let answer = user.phone.as_mut().map(|phone| {
+                        if cmd == 592 { phone.wake() } else { phone.answer(&request["data"]) }
+                    }).unwrap_or_default();
+                    user.tell(cmd, &json!({"err": 0}));
                     for control in answer.controls {
                         user.tell(601, &json!({"controls": [{"content": {"act_type": "transfer_sync2", "act": control.0,
                             "data": control.1.to_string().replace("$files", shared.at("files").as_str())}}]}));

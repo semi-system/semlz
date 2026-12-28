@@ -45,7 +45,7 @@ Item {
         }
         onContentYChanged: fill()
         onContentHeightChanged: Qt.callLater(fill)
-        ScrollBar.vertical: ScrollBar {}
+        ScrollBar.vertical: SmoothBar {}
 
         delegate: AbstractButton {
             id: cell

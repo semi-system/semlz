@@ -253,6 +253,7 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 | [GET /api/social/friend/getfriends](http/profile/social.friend.getfriends.json) | The list of friends | 2026-12-27 | [lib.rs](../crates/im-contacts/src/lib.rs) |
 | [POST /api/social/friend/getprofiles/v2](http/profile/social.friend.getprofiles.v2.json) | Profiles of some people | 2026-12-27 | [people.rs](../crates/im-contacts/src/people.rs) |
 | [POST /api/social/group/members](http/profile/social.group.members.json) | Names and pictures of members of a group | 2026-12-27 | [lib.rs](../crates/im-contacts/src/lib.rs) |
+| [GET /api/social/profile/avatar](http/profile/social.profile.avatar.json) | The large picture of a person | not yet | [people.rs](../crates/im-contacts/src/people.rs) |
 | [GET /api/social/profile/getmute](http/profile/social.profile.getmute.json) | Silenced conversations | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
 | [GET /api/social/profile/me-v2](http/profile/social.profile.me-v2.json) | Our own profile | 2026-12-27 | [own.rs](../crates/im-contacts/src/own.rs) |
 | [POST /api/social/profile/setmute](http/profile/social.profile.setmute.json) | Silences a conversation, or no longer | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |

@@ -46,7 +46,7 @@ Question {
             contentHeight: lines.height
             clip: true
             boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: ScrollBar {}
+            ScrollBar.vertical: SmoothBar {}
             onContentHeightChanged: contentY = Math.max(0, contentHeight - height)
 
             Column {

@@ -10,6 +10,7 @@ Question {
     readonly property bool ready: profile.known && !profile.busy && name.text.trim() !== "" && profile.isBirthday(birthday.text)
     property string problem
     signal troubled(string key)
+    signal pictureChosen(string source)
 
     function submit() {
         if (!ready)
@@ -69,6 +70,9 @@ Question {
                 height: 76
                 name: profile.name
                 source: profile.avatar
+                objectName: "ownFace"
+                HoverHandler { enabled: profile.largeAvatar !== ""; cursorShape: Qt.PointingHandCursor }
+                TapHandler { enabled: profile.largeAvatar !== ""; onTapped: dialog.pictureChosen(profile.largeAvatar) }
             }
             ActionButton {
                 objectName: "ownPicture"

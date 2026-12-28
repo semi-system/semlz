@@ -22,7 +22,7 @@ pub use groups::{
 };
 pub use own::{OwnChange, change_me, me};
 pub use people::{
-    FriendAct, act as befriend, find_by_phone, groups_with, names_of, profile,
+    FriendAct, act as befriend, find_by_phone, groups_with, large_avatar, names_of, profile,
     requests as friend_requests,
 };
 

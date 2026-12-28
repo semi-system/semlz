@@ -119,7 +119,7 @@ Item {
         clip: true
         reuseItems: true
         boundsBehavior: Flickable.StopAtBounds
-        ScrollBar.vertical: ScrollBar {}
+        ScrollBar.vertical: SmoothBar {}
 
         delegate: Item {
             id: row

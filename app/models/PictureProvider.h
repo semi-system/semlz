@@ -16,6 +16,8 @@ public:
 
     // Empty if there is no address.
     static QString source(const QString &account, const QString &url);
+    // The same for whoever has that name. Our own notes have a drawing, which Avatar knows as `notes`.
+    static QString face(const QString &account, const QString &name, const QString &url);
     // The account and the address again. Both are empty if it is something else.
     static QPair<QString, QString> parts(const QString &source);
     // For a sticker: all of its frames side by side in one picture, for MovingSticker.

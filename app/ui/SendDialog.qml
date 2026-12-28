@@ -72,7 +72,7 @@ Popup {
             clip: true
             visible: dialog.pictures.length > 0
             boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: ScrollBar {}
+            ScrollBar.vertical: SmoothBar {}
 
             Flow {
                 id: grid
@@ -130,7 +130,7 @@ Popup {
             spacing: 8
             boundsBehavior: Flickable.StopAtBounds
             model: dialog.others
-            ScrollBar.vertical: ScrollBar {}
+            ScrollBar.vertical: SmoothBar {}
 
             delegate: Item {
                 id: entry

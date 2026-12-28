@@ -67,6 +67,37 @@ Rectangle {
     }
     // The list of people has a filter of its own.
     onAtPeopleChanged: endSearch()
+    // All that can be opened goes through these three, from wherever it was chosen. `list` is the messages, or what a
+    // conversation shares: it knows the message and saves its file. The viewers themselves always belong to the messages.
+    function openPicture(list, localId) {
+        viewer.list = list;
+        viewer.pictures = list.allPictures();
+        viewer.start = viewer.pictures.findIndex(picture => picture.localId === localId);
+        viewer.active = viewer.start >= 0;
+    }
+    // One that belongs to no message.
+    function showPicture(source) {
+        viewer.list = null;
+        viewer.pictures = [{ source: source }];
+        viewer.start = 0;
+        viewer.active = true;
+    }
+    function openFilm(list, localId, url) {
+        voicePlayer.stop();
+        filmViewer.list = list;
+        filmViewer.localId = localId;
+        filmViewer.url = url;
+        filmViewer.active = true;
+    }
+    function openFile(list, localId) {
+        const file = list.readable(localId);
+        if (!file.url)
+            return list.saveFile(localId);
+        pdfViewer.list = list;
+        pdfViewer.localId = localId;
+        pdfViewer.file = file;
+        pdfViewer.active = true;
+    }
     function openLink(url) {
         if (groups.isLink(url))
             groups.look(url);
@@ -125,6 +156,7 @@ Rectangle {
     PersonCard {
         people: view.finder
         contacts: view.contacts
+        onPictureChosen: source => view.showPicture(source)
         onShareChosen: id => {
             shareDialog.person = id;
             shareDialog.active = true;
@@ -547,6 +579,8 @@ Rectangle {
                 onBankCardAsked: url => view.messages.loadBankCard(url)
                 onWordsCopied: words => view.messages.copyWords(words)
                 onLinkChosen: url => view.openLink(url)
+                canCall: ring.visible && ring.enabled
+                onCallChosen: video => view.call.call(view.accounts.current, view.messages.conversationKey, video)
                 onPersonChosen: url => {
                     const [page, uid] = url.split("#uid=");
                     if (uid)
@@ -555,28 +589,9 @@ Rectangle {
                         Qt.openUrlExternally(page);
                 }
                 onSenderChosen: id => view.finder.show(id)
-                onPictureChosen: localId => {
-                    viewer.keeper = view.messages;
-                    viewer.pictures = view.messages.allPictures();
-                    viewer.start = viewer.pictures.findIndex(picture => picture.localId === localId);
-                    viewer.active = viewer.start >= 0;
-                }
-                onFileChosen: localId => {
-                    const file = view.messages.readable(localId);
-                    if (!file.url)
-                        return view.messages.saveFile(localId);
-                    pdfViewer.keeper = view.messages;
-                    pdfViewer.localId = localId;
-                    pdfViewer.file = file;
-                    pdfViewer.active = true;
-                }
-                onFilmChosen: (localId, url) => {
-                    voicePlayer.stop();
-                    filmViewer.keeper = view.messages;
-                    filmViewer.localId = localId;
-                    filmViewer.url = url;
-                    filmViewer.active = true;
-                }
+                onPictureChosen: localId => view.openPicture(view.messages, localId)
+                onFileChosen: localId => view.openFile(view.messages, localId)
+                onFilmChosen: (localId, url) => view.openFilm(view.messages, localId, url)
                 onStopChosen: localId => view.messages.stopSending(localId)
                 onCheckChosen: localId => {
                     checkQuestion.localId = localId;
@@ -700,19 +715,9 @@ Rectangle {
                 clearQuestion.key = view.messages.conversationKey;
                 clearQuestion.active = true;
             }
-            onPicturesChosen: (shared, localId) => {
-                viewer.keeper = shared;
-                viewer.pictures = shared.allPictures();
-                viewer.start = viewer.pictures.findIndex(picture => picture.localId === localId);
-                viewer.active = viewer.start >= 0;
-            }
-            onFilmChosen: (shared, localId, url) => {
-                voicePlayer.stop();
-                filmViewer.keeper = shared;
-                filmViewer.localId = localId;
-                filmViewer.url = url;
-                filmViewer.active = true;
-            }
+            onFileChosen: (shared, localId) => view.openFile(shared, localId)
+            onPicturesChosen: (shared, localId) => view.openPicture(shared, localId)
+            onFilmChosen: (shared, localId, url) => view.openFilm(shared, localId, url)
             onLinkChosen: url => view.openLink(url)
             onPollWanted: pollDialog.active = true
             onNoteWanted: (note, text) => noteDialog.write(note, text)
@@ -727,6 +732,7 @@ Rectangle {
         id: ownProfile
         active: false
         sourceComponent: OwnProfileDialog {
+            onPictureChosen: source => view.showPicture(source)
             messages: view.messages
             visible: true
             onTroubled: key => view.toldOf(key)
@@ -875,26 +881,25 @@ Rectangle {
     }
     Loader {
         id: pdfViewer
-        property MessageModel keeper: null
+        property var list: null
         property var localId
         property var file: ({})
         active: false
         sourceComponent: PdfViewer {
-            keeper: pdfViewer.keeper
+            keeper: view.messages
             localId: pdfViewer.localId
             url: pdfViewer.file.url
             name: pdfViewer.file.name
             visible: true
             onClosed: pdfViewer.active = false
-            onSaveChosen: pdfViewer.keeper.saveFile(pdfViewer.localId)
-            onTextSaved: path => pdfViewer.keeper.fileSaved(path)
+            onSaveChosen: pdfViewer.list.saveFile(pdfViewer.localId)
+            onTextSaved: path => view.messages.fileSaved(path)
             onTextFailed: why => view.toldOf(why)
         }
     }
     Loader {
         id: filmViewer
-        // Whoever knows the message, to save its file.
-        property var keeper
+        property var list: null
         property var localId
         property string url
         active: false
@@ -904,22 +909,27 @@ Rectangle {
             localId: filmViewer.localId
             visible: true
             onClosed: filmViewer.active = false
-            onSaveChosen: filmViewer.keeper.saveFile(filmViewer.localId)
+            onSaveChosen: filmViewer.list.saveFile(filmViewer.localId)
         }
     }
     Loader {
         id: viewer
-        property var keeper
+        property var list: null
         property var pictures: []
         property int start
         active: false
         sourceComponent: PictureViewer {
-            keeper: viewer.keeper
+            keeper: view.messages
             pictures: viewer.pictures
             current: viewer.start
             visible: true
             onClosed: viewer.active = false
-            onSaveChosen: localId => viewer.keeper.saveFile(localId)
+            onSaveChosen: localId => {
+                if (viewer.list)
+                    viewer.list.saveFile(localId);
+                else
+                    view.messages.savePicture(viewer.pictures[0].source);
+            }
         }
     }
     Loader {

@@ -34,6 +34,25 @@ async fn same_server_id_twice_is_one_row() {
 }
 
 #[tokio::test]
+async fn words_with_open_places_are_mended_when_they_come_again() {
+    let f = fixture();
+    let a = direct("7");
+    let body = async || f.store.window(&a, None, 10).await.unwrap()[0].body.clone();
+    let come = async |text| f.store.apply(vec![message(&a, "1", 10, text)], None).await;
+    come("Nhắc hẹn: %1$s").await.unwrap();
+    assert_eq!(
+        come("Nhắc hẹn: họp").await.unwrap(),
+        std::slice::from_ref(&a)
+    );
+    assert_eq!(body().await, "Nhắc hẹn: họp");
+    assert!(
+        come("khác").await.unwrap().is_empty(),
+        "nothing else is changed"
+    );
+    assert_eq!(body().await, "Nhắc hẹn: họp");
+}
+
+#[tokio::test]
 async fn same_text_and_time_with_different_ids_are_two_rows() {
     let f = fixture();
     let a = direct("7");

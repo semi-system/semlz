@@ -110,6 +110,15 @@ fn a_phone_with_android_hands_over_everything_at_once() {
 }
 
 #[test]
+fn a_file_that_is_gone_does_not_keep_a_sleeping_phone_from_answering() {
+    let (world, account) = start(PhoneSays::Asleep);
+    let request = world.engine().bring_history(&account, 0);
+    assert_eq!(world.answer(request), Ok(()));
+    assert_eq!(world.engine().take_size(request), Some(4));
+    assert_eq!(bodies(&world, account, &with(ANH)).len(), 2);
+}
+
+#[test]
 fn whoever_says_no_on_a_phone_with_android_is_understood() {
     let (world, account) = start(PhoneSays::AndroidNo);
     let answer = world.answer(world.engine().bring_history(&account, 0));

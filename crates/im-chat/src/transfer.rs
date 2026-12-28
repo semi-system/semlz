@@ -96,8 +96,8 @@ pub struct Phone<'a> {
 /// What a phone has to say to the first question.
 enum Answer {
     Batches(Vec<Value>),
-    /// It has Android, and this is what it says about its archive.
-    Archive(Value, Box<ArchiveKey>),
+    /// It has Android, and this is its archive with what it says about it.
+    Archive(Value, Box<ArchiveKey>, Vec<u8>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -131,9 +131,9 @@ impl Phone<'_> {
         let asked = json!({"type": "conversation", "priority": 0, "queries": everything});
         let found = match self.request(0, name, asked, &ours, &mut tell).await? {
             Found::Chunks(found) => found,
-            Found::Archive(about, key) => {
+            Found::Archive(about, key, file) => {
                 return self
-                    .take_archive(&about, *key, from_ms, &mut tell, &keep)
+                    .take_archive(&about, *key, file, from_ms, &mut tell, &keep)
                     .await;
             }
         };
@@ -206,7 +206,7 @@ impl Phone<'_> {
             "syncId": sync, "syncType": 0, "ek": BASE64.encode(once.public()), "ik": BASE64.encode(ours.public()),
             "toDevice": 0, "tempKey": "", "deviceName": name, "req": asked, "ver": 1, "ussidx": number,
         });
-        self.say(ASK, &sync, body);
+        say(self.outbox, ASK, &sync, body);
         // Only the first question finds out what kind of phone it is.
         let old = (number == 0).then_some(name);
         let answer = self.listen(&sync, old, tell).await;
@@ -217,10 +217,10 @@ impl Phone<'_> {
             2
         };
         let end = json!({"syncId": sync, "toDevice": 0, "reason": reason});
-        self.say(END, &sync, end);
+        say(self.outbox, END, &sync, end);
         let batches = match answer? {
             Answer::Batches(batches) => batches,
-            Answer::Archive(about, key) => return Ok(Found::Archive(about, key)),
+            Answer::Archive(about, key, file) => return Ok(Found::Archive(about, key, file)),
         };
         let mut files = Vec::new();
         for batch in batches {
@@ -242,13 +242,6 @@ impl Phone<'_> {
         opened.map_err(|_| ErrorCode::Internal)?.map(Found::Chunks)
     }
 
-    /// The server wants a name for each request, and only answers those that have one.
-    fn say(&self, cmd: u16, sync: &str, body: Value) {
-        let name = format!("req_{cmd}_{sync}");
-        self.outbox
-            .send(cmd, 0, json!({"data": body, "reqId": name}));
-    }
-
     /// Waits until the last batch is there, in the order of their numbers. With `old`, which is our name, a phone
     /// that says nothing is asked for an archive as well, and whatever comes first counts.
     async fn listen(
@@ -263,6 +256,12 @@ impl Phone<'_> {
         let mut last = None;
         let mut until = Instant::now() + self.patience.answer;
         let mut woken = false;
+        let outbox = self.outbox;
+        let wake = |woken: &mut bool| {
+            if !std::mem::replace(woken, true) {
+                say(outbox, WAKE, sync, json!({"syncId": sync, "toDevice": 0}));
+            }
+        };
         loop {
             let news = tokio::select! {
                 news = self.news.recv() => Some(news.ok_or(ErrorCode::Network)?),
@@ -319,9 +318,19 @@ impl Phone<'_> {
                         }
                     }
                     ("syncmsg_info", _) => {
-                        let has_file = data["url"].as_str().is_some_and(|url| !url.is_empty());
-                        if let Some(key) = key.take_if(|_| has_file) {
-                            return Ok(Answer::Archive(data, Box::new(key)));
+                        let address = data["url"].as_str().filter(|url| !url.is_empty());
+                        let Some(address) = address else { continue };
+                        // The service also offers what a phone has packed long ago and nobody can fetch any more.
+                        // The phone may only be asleep.
+                        let Ok(file) = self.fetch(address).await else {
+                            log::info!("the archive is gone, and the phone is woken");
+                            until = Instant::now() + self.patience.answer;
+                            tell(TransferStep::Calling);
+                            wake(&mut woken);
+                            continue;
+                        };
+                        if let Some(key) = key.take() {
+                            return Ok(Answer::Archive(data, Box::new(key), file));
                         }
                     }
                     _ => {}
@@ -340,10 +349,7 @@ impl Phone<'_> {
                     match status {
                         2 => {
                             until = Instant::now() + self.patience.answer;
-                            if !std::mem::replace(&mut woken, true) {
-                                let wake = json!({"syncId": sync, "toDevice": 0});
-                                self.say(WAKE, sync, wake);
-                            }
+                            wake(&mut woken);
                         }
                         3 => {
                             until = Instant::now() + self.patience.answer;
@@ -420,10 +426,16 @@ impl Phone<'_> {
     }
 }
 
+/// The server wants a name for each request, and only answers those that have one.
+fn say(outbox: &Outbox, cmd: u16, sync: &str, body: Value) {
+    let name = format!("req_{cmd}_{sync}");
+    outbox.send(cmd, 0, json!({"data": body, "reqId": name}));
+}
+
 /// What came of a question.
 enum Found {
     Chunks(Vec<Vec<u8>>),
-    Archive(Value, Box<ArchiveKey>),
+    Archive(Value, Box<ArchiveKey>, Vec<u8>),
 }
 
 fn number_of(value: &Value, name: &str) -> i64 {

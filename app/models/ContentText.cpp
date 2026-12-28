@@ -46,6 +46,8 @@ QString contentText(MessageKind kind, const QString &body)
         return words(u"content.bankAccount"_s);
     case MessageKind::Poll:
         return words(u"content.poll"_s, {{u"question"_s, body}});
+    case MessageKind::Call:
+        return callTitle(body);
     case MessageKind::Unsupported:
         return words(body == u"end-to-end" ? u"content.endToEnd"_s : u"content.unsupported"_s);
     case MessageKind::Text:
@@ -55,6 +57,29 @@ QString contentText(MessageKind kind, const QString &body)
         break;
     }
     return body;
+}
+
+QString callTitle(const QString &call)
+{
+    const bool video = call.contains(u" video "_s);
+    if (call.endsWith(u" missed"_s))
+        return words(video ? u"content.call.missedVideo"_s : u"content.call.missed"_s);
+    return words(video ? u"content.call.video"_s : u"content.call.audio"_s);
+}
+
+QString callDetail(const QString &call, quint32 ms)
+{
+    const bool ours = call.startsWith(u"out "_s);
+    const QString end = call.section(u' ', 2);
+    if (end == u"took")
+        return words(ours ? u"content.call.out"_s : u"content.call.in"_s) + (ms ? u" · "_s + durationText(ms) : QString());
+    if (end == u"declined")
+        return words(ours ? u"content.call.declined"_s : u"content.call.declinedHere"_s);
+    if (end == u"busy")
+        return words(u"content.call.busy"_s);
+    if (end == u"cancelled")
+        return words(u"content.call.cancelled"_s);
+    return end == u"unanswered" ? words(u"content.call.unanswered"_s) : QString();
 }
 
 QString fileDetail(const QString &name, quint64 size)

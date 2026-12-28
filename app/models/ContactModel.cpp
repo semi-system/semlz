@@ -83,7 +83,7 @@ QString ContactModel::nameOf(const QString &key) const
 QString ContactModel::avatarOf(const QString &key) const
 {
     const auto found = std::ranges::find(m_all, key, &ContactRow::key);
-    return found == m_all.end() ? QString() : PictureProvider::source(m_account, found->avatar);
+    return found == m_all.end() ? QString() : PictureProvider::face(m_account, found->name, found->avatar);
 }
 
 QString ContactModel::notesKey() const
@@ -119,7 +119,7 @@ QVariant ContactModel::data(const QModelIndex &index, int role) const
     case GroupRole:
         return row->key.startsWith(u"g:");
     case AvatarRole:
-        return PictureProvider::source(m_account, row->avatar);
+        return PictureProvider::face(m_account, row->name, row->avatar);
     }
     return {};
 }

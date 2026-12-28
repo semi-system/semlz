@@ -82,7 +82,7 @@ Question {
             reuseItems: true
             boundsBehavior: Flickable.StopAtBounds
             highlightMoveDuration: 0
-            ScrollBar.vertical: ScrollBar {}
+            ScrollBar.vertical: SmoothBar {}
 
             delegate: AbstractButton {
                 id: person

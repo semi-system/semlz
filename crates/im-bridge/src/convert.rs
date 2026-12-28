@@ -145,6 +145,7 @@ pub(crate) fn person_item(person: &Person, words: &str, received: bool) -> ffi::
         name: person.name.clone(),
         own_name: person.own_name.clone(),
         avatar: person.avatar.clone(),
+        large_avatar: person.large_avatar.clone(),
         about: person.about.clone(),
         birthday: person.birthday.clone(),
         gender: match person.gender {
@@ -324,6 +325,7 @@ fn kind_item(kind: MessageKind) -> ffi::MessageKind {
         MessageKind::BankCard => ffi::MessageKind::BankCard,
         MessageKind::Drawn => ffi::MessageKind::Drawn,
         MessageKind::Poll => ffi::MessageKind::Poll,
+        MessageKind::Call => ffi::MessageKind::Call,
     }
 }
 

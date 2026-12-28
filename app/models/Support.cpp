@@ -31,6 +31,16 @@ QUrl Support::reportPage(const QString &version, const QString &system)
     return page;
 }
 
+QString Support::website()
+{
+    return Page;
+}
+
+void Support::openWebsite() const
+{
+    QDesktopServices::openUrl(QUrl(Page));
+}
+
 void Support::report() const
 {
     QDesktopServices::openUrl(reportPage(QCoreApplication::applicationVersion(), QSysInfo::prettyProductName()));

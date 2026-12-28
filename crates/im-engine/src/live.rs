@@ -548,7 +548,12 @@ impl Live {
     pub(crate) fn load_me(&self, request: RequestId, account: &AccountId) {
         self.start_job(request, account, async move |shared, account| {
             let session = account.session()?;
-            let me = im_contacts::me(&account.http, &session).await?;
+            let (me, large) = tokio::join!(
+                im_contacts::me(&account.http, &session),
+                im_contacts::large_avatar(&account.http, &session, &session.remote_uid)
+            );
+            let mut me = me?;
+            me.large_avatar = large;
             shared
                 .rename(&account, &session.remote_uid, &me.own_name)
                 .await;
@@ -575,11 +580,13 @@ impl Live {
         let id = id.to_owned();
         self.start_job(request, account, async move |_, account| {
             let session = account.session()?;
-            let (profile, groups) = tokio::join!(
+            let (profile, groups, large) = tokio::join!(
                 im_contacts::profile(&account.http, &session, &id),
-                im_contacts::groups_with(&account.http, &session, &id)
+                im_contacts::groups_with(&account.http, &session, &id),
+                im_contacts::large_avatar(&account.http, &session, &id)
             );
             let mut person = profile?;
+            person.large_avatar = large;
             person.groups = groups;
             // The list knows the name we gave them.
             let known = account.contacts();
@@ -1570,6 +1577,10 @@ impl Live {
             media.clear().await;
             Ok(())
         });
+    }
+
+    pub(crate) fn fetch_ahead(&self, ahead: bool) {
+        self.shared.gates.fetch_ahead(ahead);
     }
 
     pub(crate) fn limit_pictures(&self, bytes: u64) {

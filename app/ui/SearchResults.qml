@@ -57,7 +57,7 @@ Item {
         anchors { left: parent.left; right: parent.right; top: scope.bottom; topMargin: scope.visible ? 8 : 0; bottom: parent.bottom }
         clip: true
         boundsBehavior: Flickable.StopAtBounds
-        ScrollBar.vertical: ScrollBar {}
+        ScrollBar.vertical: SmoothBar {}
         model: search.hits
 
         header: Column {

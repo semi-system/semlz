@@ -30,6 +30,8 @@ Rectangle {
     signal picturesChosen(SharedModel shared, var localId)
     signal filmChosen(SharedModel shared, var localId, string url)
     signal linkChosen(string url)
+    // Of one of the lists here, which is told as well.
+    signal fileChosen(var shared, var localId)
     signal messageChosen(var localId)
     signal pollWanted()
     // A new note without an id.
@@ -205,7 +207,7 @@ Rectangle {
                 if (line.shared.what === SharedModel.Links)
                     panel.linkChosen(line.modelData.url);
                 else
-                    line.shared.saveFile(line.modelData.localId);
+                    panel.fileChosen(line.shared, line.modelData.localId);
             }
         }
         Rectangle {
@@ -371,7 +373,7 @@ Rectangle {
         contentHeight: content.height
         clip: true
         boundsBehavior: Flickable.StopAtBounds
-        ScrollBar.vertical: ScrollBar {}
+        ScrollBar.vertical: SmoothBar {}
 
         Column {
             id: content
@@ -684,7 +686,7 @@ Rectangle {
             objectName: "members"
             clip: true
             boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: ScrollBar {}
+            ScrollBar.vertical: SmoothBar {}
             model: panel.groups.members
             header: Item {
                 width: ListView.view.width
@@ -745,7 +747,7 @@ Rectangle {
         sourceComponent: ListView {
             clip: true
             boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: ScrollBar {}
+            ScrollBar.vertical: SmoothBar {}
             model: panel.settings
             delegate: Item {
                     id: choice
@@ -802,7 +804,7 @@ Rectangle {
             clip: true
             spacing: 10
             boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: ScrollBar {}
+            ScrollBar.vertical: SmoothBar {}
             model: panel.board.items
             header: Row {
                 x: 16
@@ -937,7 +939,7 @@ Rectangle {
                 cellHeight: cellWidth
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
-                ScrollBar.vertical: ScrollBar {}
+                ScrollBar.vertical: SmoothBar {}
                 onAtYEndChanged: if (atYEnd && all.cut && !all.loading) all.most += 200
                 delegate: SharedPicture {
                     shared: all
@@ -952,7 +954,7 @@ Rectangle {
                 model: visible ? all.items : []
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
-                ScrollBar.vertical: ScrollBar {}
+                ScrollBar.vertical: SmoothBar {}
                 onAtYEndChanged: if (atYEnd && all.cut && !all.loading) all.most += 200
                 delegate: SharedRow {
                     shared: all

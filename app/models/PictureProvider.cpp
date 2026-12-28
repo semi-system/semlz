@@ -1,5 +1,7 @@
 #include "PictureProvider.h"
 
+#include "ContentText.h"
+
 #include <QHash>
 #include <QPointer>
 #include <QUrlQuery>
@@ -112,6 +114,11 @@ QString PictureProvider::source(const QString &account, const QString &url)
         return {};
     const QByteArray key = url.toUtf8().toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals);
     return u"image://media/"_s + account + u'/' + QString::fromLatin1(key);
+}
+
+QString PictureProvider::face(const QString &account, const QString &name, const QString &url)
+{
+    return isOwnNotes(name) ? u"notes"_s : source(account, url);
 }
 
 QPair<QString, QString> PictureProvider::parts(const QString &source)

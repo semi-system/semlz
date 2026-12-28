@@ -55,6 +55,8 @@ class Preferences : public QObject
     Q_PROPERTY(QString recordings MEMBER m_recordings NOTIFY changed)
     // How much room the pictures of each account may take, in megabytes.
     Q_PROPERTY(int pictureRoom MEMBER m_pictureRoom READ pictureRoom NOTIFY changed)
+    // Whether pictures are fetched as soon as they arrive, so that they are here even if they are recalled.
+    Q_PROPERTY(bool fetchAhead MEMBER m_fetchAhead READ fetchAhead NOTIFY changed)
     // How much of the log is kept: so many days, and so many megabytes.
     Q_PROPERTY(int logDays MEMBER m_logDays READ logDays NOTIFY changed)
     Q_PROPERTY(int logSize MEMBER m_logSize READ logSize NOTIFY changed)
@@ -104,6 +106,7 @@ public:
     bool stayInTray() const { return m_stayInTray; }
     bool lookForUpdates() const { return m_lookForUpdates; }
     int pictureRoom() const { return m_pictureRoom; }
+    bool fetchAhead() const { return m_fetchAhead; }
     int logDays() const { return m_logDays; }
     int logSize() const { return m_logSize; }
     bool notify() const { return m_notify; }
@@ -137,6 +140,7 @@ private:
     QString m_downloads;
     QString m_recordings;
     int m_pictureRoom = 500;
+    bool m_fetchAhead = false;
     int m_logDays = 14;
     int m_logSize = 2;
     bool m_notify = true;

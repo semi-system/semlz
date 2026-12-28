@@ -98,7 +98,7 @@ Popup {
                 cellHeight: cellWidth
                 boundsBehavior: Flickable.StopAtBounds
                 model: picker.stickers
-                ScrollBar.vertical: ScrollBar {}
+                ScrollBar.vertical: SmoothBar {}
 
                 delegate: AbstractButton {
                     id: cell
@@ -225,7 +225,7 @@ Popup {
             boundsBehavior: Flickable.StopAtBounds
             model: Emoji.groups
             leftMargin: 12
-            ScrollBar.vertical: ScrollBar {}
+            ScrollBar.vertical: SmoothBar {}
 
             delegate: Column {
                 id: group

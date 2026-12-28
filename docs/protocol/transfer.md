@@ -86,7 +86,8 @@ The controls have the `act_type` `transfer_msg` or `syncmsgmb`:
 
 - `user_confirm`: `user_action` 1 or 3 yes, 0 no, 2 busy.
 - `transfer_error`: with `error_code` 0 only a `status`, 1 active or 2 idle.
-- `syncmsg_info`: `{url, file_name, encrypted_key, checksum_code}`. The file is there. The checksum is MD5 or SHA-256 in hexadecimal digits, or missing.
+- `syncmsg_info`: `{url, file_name, encrypted_key, checksum_code}`. The file is there. The checksum is MD5 or SHA-256 in hexadecimal digits, or missing. **[live, 2026-12-28]** It can also come at once, without any `user_confirm`,
+  and point to a file that is gone (400), while a phone that uses `590` is only asleep. Semlz then wakes it with `592` and goes on waiting.
 
 `encrypted_key` is encrypted with RSA and PKCS #1 v1.5. The first 16 bytes of what comes out, written as 32 capital hexadecimal digits, are the key of AES-256-CBC. Every 65536 bytes of the file are encrypted anew with 16 zeros to
 begin with; what does not fill a block at the end is not encrypted. Inside is `ZDB4.0` and a zero, 7 bytes of unknown meaning, the number of files, and for each the length of its name, the name and its size, all numbers with four

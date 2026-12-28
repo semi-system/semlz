@@ -10,7 +10,7 @@ ListView {
 
     clip: true
     boundsBehavior: Flickable.StopAtBounds
-    ScrollBar.vertical: ScrollBar {}
+    ScrollBar.vertical: SmoothBar {}
     model: people.received.map(person => ({ person: person, received: true })).concat(people.sent.map(person => ({ person: person, received: false })))
 
     // There is no news of these by itself.

@@ -15,6 +15,8 @@ pub struct Person {
     pub own_name: String,
     /// The address of a picture, or empty.
     pub avatar: String,
+    /// The same one as large as there is, or empty.
+    pub large_avatar: String,
     /// What they say about themselves.
     pub about: String,
     /// As the service writes it, such as `01/02/1990`, or empty.

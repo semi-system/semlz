@@ -10,7 +10,7 @@
 | `chat.photo` | picture | 32 |
 | `chat.sticker` | sticker | 36 |
 | `chat.doodle` | drawing by hand, treated as a picture | 37 |
-| `chat.recommended` | link, contact card, or a notice about a call | 38 |
+| `chat.recommended` | link, contact card, or a call that is over: see below | 38 |
 | `chat.link` | link | 40 |
 | `chat.video.msg`, `chat.video` | video | 44 |
 | `chat.voice` | voice message | 31 |
@@ -107,3 +107,16 @@ The service is `sticker`, otherwise `https://tt-sticker-wpa.chat.zalo.me`. Every
 
 Sending: `POST {chat}/api/message/sticker` or `{group}/api/group/sticker` with `stickerId, cateId, type, clientId, imei, ttl: 0, zsource: -1`, and
 `toid` or `grid`. Without a `type`, use 7. **[agreed]**
+
+## Calls in a conversation
+
+`chat.recommended` with the action `recommened.misscall`, or `recommened.calltime`, `recommened.calling` and `recommened.receivecall` for one that took place. `params` is
+`{isCaller, calltype, duration, reason}`: `isCaller` says whether it was us (without it, only `calling` was), `calltype` 1 is video, `duration` is in seconds. **[one source]**
+
+| `reason` of a missed one | |
+|---|---|
+| 0 | not told |
+| 1 | the other side was in a call |
+| 2 | it rang, and nobody answered |
+| 3 | declined |
+| 4, 5 | the caller gave up, after or before it rang |

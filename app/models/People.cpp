@@ -211,6 +211,7 @@ QVariantMap People::toMap(const Person &person) const
             {u"name"_s, person.name},
             {u"ownName"_s, person.ownName},
             {u"avatar"_s, PictureProvider::source(m_messages->account(), person.avatar)},
+            {u"largeAvatar"_s, PictureProvider::source(m_messages->account(), person.largeAvatar.isEmpty() ? person.avatar : person.largeAvatar)},
             {u"about"_s, person.about},
             {u"birthday"_s, person.birthday},
             {u"gender"_s, person.gender == Person::Male     ? words(u"person.male"_s)

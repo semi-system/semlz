@@ -80,6 +80,18 @@ Item {
                 }
             }
         }
+        AbstractButton {
+            objectName: "versionBelow"
+            anchors { left: parent.left; leftMargin: 20; bottom: parent.bottom; bottomMargin: 16 }
+            text: Application.displayName + " " + Application.version
+            onClicked: settings.page = "about"
+            contentItem: Text {
+                text: parent.text
+                color: Theme.dim
+                font { pixelSize: 13; underline: parent.hovered || parent.visualFocus }
+            }
+            HoverHandler { cursorShape: Qt.PointingHandCursor }
+        }
         Rectangle {
             anchors.right: parent.right
             width: 1
@@ -93,7 +105,7 @@ Item {
         contentHeight: page.height + 60
         clip: true
         boundsBehavior: Flickable.StopAtBounds
-        ScrollBar.vertical: ScrollBar {}
+        ScrollBar.vertical: SmoothBar {}
 
         Column {
             id: page
@@ -490,19 +502,27 @@ Item {
             Component.onCompleted: ask()
             onOnlineChanged: ask()
 
-            Heading { text: Words.of("settings.ofAccount") }
-            AccountSetting { name: "display_seen_status"; explained: true }
-            AccountSetting { name: "show_online_status"; explained: true }
-            AccountSetting { name: "view_birthday"; explained: true; values: [0, 1, 2] }
-            AccountSetting { name: "receive_message"; values: [1, 2] }
-            AccountSetting { name: "accept_stranger_call"; values: [3, 4, 2] }
-            Heading { text: Words.of("settings.strangers") }
-            AccountSetting { name: "add_friend_via_phone" }
-            AccountSetting { name: "add_friend_via_qr" }
-            AccountSetting { name: "add_friend_via_group" }
-            AccountSetting { name: "add_friend_via_contact" }
-            AccountSetting { name: "display_on_recommend_friend" }
             Heading { text: Words.of("settings.ofComputer") }
+            SettingRow {
+                title: Words.of("settings.tellSeen")
+                detail: Words.of("settings.tellSeen.detail")
+                ToggleSwitch {
+                    objectName: "tellSeen"
+                    text: Words.of("settings.tellSeen")
+                    checked: !Preferences.tellSeen
+                    onToggled: Preferences.tellSeen = !checked
+                }
+            }
+            SettingRow {
+                title: Words.of("settings.tellTyping")
+                detail: Words.of("settings.tellTyping.detail")
+                ToggleSwitch {
+                    objectName: "tellTyping"
+                    text: Words.of("settings.tellTyping")
+                    checked: !Preferences.tellTyping
+                    onToggled: Preferences.tellTyping = !checked
+                }
+            }
             SettingRow {
                 title: Words.of("lock.setting")
                 detail: Words.of(settings.appLock.enabled ? "lock.setting.on" : "lock.setting.off")
@@ -547,26 +567,18 @@ Item {
                     onChosen: value => Preferences.lockAfter = value
                 }
             }
-            SettingRow {
-                title: Words.of("settings.tellSeen")
-                detail: Words.of("settings.tellSeen.detail")
-                ToggleSwitch {
-                    objectName: "tellSeen"
-                    text: Words.of("settings.tellSeen")
-                    checked: Preferences.tellSeen
-                    onToggled: Preferences.tellSeen = checked
-                }
-            }
-            SettingRow {
-                title: Words.of("settings.tellTyping")
-                detail: Words.of("settings.tellTyping.detail")
-                ToggleSwitch {
-                    objectName: "tellTyping"
-                    text: Words.of("settings.tellTyping")
-                    checked: Preferences.tellTyping
-                    onToggled: Preferences.tellTyping = checked
-                }
-            }
+            Heading { text: Words.of("settings.ofAccount") }
+            AccountSetting { name: "display_seen_status"; explained: true }
+            AccountSetting { name: "show_online_status"; explained: true }
+            AccountSetting { name: "view_birthday"; explained: true; values: [0, 1, 2] }
+            AccountSetting { name: "receive_message"; values: [1, 2] }
+            AccountSetting { name: "accept_stranger_call"; values: [3, 4, 2] }
+            Heading { text: Words.of("settings.strangers") }
+            AccountSetting { name: "add_friend_via_phone" }
+            AccountSetting { name: "add_friend_via_qr" }
+            AccountSetting { name: "add_friend_via_group" }
+            AccountSetting { name: "add_friend_via_contact" }
+            AccountSetting { name: "display_on_recommend_friend" }
         }
     }
     Component {
@@ -612,6 +624,16 @@ Item {
                     }))
                     value: Preferences.pictureRoom
                     onChosen: value => Preferences.pictureRoom = value
+                }
+            }
+            SettingRow {
+                title: Words.of("settings.fetchAhead")
+                detail: Words.of("settings.fetchAhead.detail")
+                ToggleSwitch {
+                    objectName: "fetchAhead"
+                    text: Words.of("settings.fetchAhead")
+                    checked: Preferences.fetchAhead
+                    onToggled: Preferences.fetchAhead = checked
                 }
             }
             SettingRow {
@@ -667,7 +689,7 @@ Item {
                 spacing: 2
                 reuseItems: true
                 boundsBehavior: Flickable.StopAtBounds
-                ScrollBar.vertical: ScrollBar {}
+                ScrollBar.vertical: SmoothBar {}
                 model: Credits { id: made }
 
                 delegate: AbstractButton {
@@ -731,9 +753,30 @@ Item {
         Column {
             spacing: 10
 
-            SettingRow {
-                title: Application.displayName + " " + Application.version
-                detail: Words.of("settings.about.detail")
+            Row {
+                bottomPadding: 6
+                spacing: 18
+                Image {
+                    width: 72
+                    height: 72
+                    source: "qrc:/icon/icon.png"
+                    sourceSize: Qt.size(Math.round(72 * Screen.devicePixelRatio), Math.round(72 * Screen.devicePixelRatio))
+                }
+                Column {
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 4
+                    Text {
+                        text: Application.displayName
+                        color: Theme.text
+                        font { pixelSize: 22; weight: Font.DemiBold }
+                    }
+                    Text {
+                        objectName: "version"
+                        text: Words.of("settings.version", { version: Application.version })
+                        color: Theme.dim
+                        font.pixelSize: 15
+                    }
+                }
             }
             SettingRow {
                 title: Words.of("update.title")
@@ -756,6 +799,16 @@ Item {
                     checked: Preferences.lookForUpdates
                     Accessible.name: parent.title ?? Words.of("update.daily")
                     onToggled: Preferences.lookForUpdates = checked
+                }
+            }
+            SettingRow {
+                title: Words.of("settings.website")
+                detail: Support.website
+                ActionButton {
+                    objectName: "openWebsite"
+                    implicitHeight: 34
+                    text: Words.of("settings.privacyPage.open")
+                    onClicked: Support.openWebsite()
                 }
             }
             SettingRow {
@@ -786,6 +839,10 @@ Item {
                     text: Words.of("settings.privacyPage.open")
                     onClicked: Support.openPrivacy()
                 }
+            }
+            SettingRow {
+                title: Words.of("settings.unofficial")
+                detail: Words.of("settings.about.detail")
             }
             SettingRow {
                 title: Words.of("settings.licence")

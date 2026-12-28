@@ -1,0 +1,20 @@
+{
+  "what": "The large picture of a person",
+  "seen": "not yet",
+  "request": {
+    "service": "profile",
+    "method": "GET",
+    "path": "/api/social/profile/avatar",
+    "params": {
+      "fid": "1000000000000000012",
+      "imei": "<text 69>"
+    }
+  },
+  "response": {
+    "full_avatar": "https://x.zadn.vn/x",
+    "bk_full_avatar": "https://x.zadn.vn/x"
+  },
+  "notes": [
+    "Everywhere else pictures of people come in the size that was asked for with `avatar_size`, 240 at most."
+  ]
+}

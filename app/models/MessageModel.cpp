@@ -590,6 +590,7 @@ QString MessageModel::textOf(const MessageRow &row) const
     case MessageKind::Reminder:
     case MessageKind::BankCard:
     case MessageKind::Poll:
+    case MessageKind::Call:
         return {};
     case MessageKind::Photo:
     case MessageKind::Video:
@@ -757,17 +758,31 @@ QVariantList MessageModel::allPictures() const
 QVariantMap MessageModel::readable(qint64 localId) const
 {
     const MessageRow *row = find(localId);
+    return row ? readableOf(*row) : QVariantMap();
+}
+
+QVariantMap MessageModel::readableOf(const MessageRow &message)
+{
     constexpr quint64 Largest = 200u << 20; // As in PdfPages.
-    if (!row || row->kind != MessageKind::File || !row->attachment.url.startsWith(u"http") || row->attachment.size > Largest
-        || !row->attachment.name.endsWith(u".pdf", Qt::CaseInsensitive))
+    const auto &file = message.attachment;
+    if (message.kind != MessageKind::File || !file.url.startsWith(u"http") || file.size > Largest || !file.name.endsWith(u".pdf", Qt::CaseInsensitive))
         return {};
-    return {{u"url"_s, row->attachment.url}, {u"name"_s, row->attachment.name}};
+    return {{u"url"_s, file.url}, {u"name"_s, file.name}};
 }
 
 void MessageModel::saveFile(qint64 localId)
 {
     if (const MessageRow *row = find(localId))
         saveFileOf(*row);
+}
+
+void MessageModel::savePicture(const QString &source)
+{
+    MessageRow picture;
+    picture.kind = MessageKind::Photo;
+    picture.timestamp = QDateTime::currentMSecsSinceEpoch();
+    picture.attachment.url = PictureProvider::parts(source).second;
+    saveFileOf(picture);
 }
 
 void MessageModel::saveFileOf(const MessageRow &message)
@@ -809,6 +824,11 @@ QHash<qint64, MessageModel::Place> MessageModel::placesIn(const QList<Shown> &ne
         places.insert(newestFirst[row].localId, {.first = !together(row + 1, row), .last = !together(row, row - 1), .newDay = newDay});
     }
     return places;
+}
+
+qint64 MessageModel::idAt(int row) const
+{
+    return row >= 0 && row < m_rows.size() ? m_rows[row].localId : 0;
 }
 
 int MessageModel::rowOf(qint64 localId) const
@@ -858,7 +878,7 @@ QVariant MessageModel::data(const QModelIndex &index, int role) const
     case KindRole:
         return int(row->kind);
     case NameRole:
-        return row->kind == MessageKind::Voice ? words(u"content.voice"_s) : row->attachment.name;
+        return row->kind == MessageKind::Voice ? words(u"content.voice"_s) : row->kind == MessageKind::Call ? callTitle(row->body) : row->attachment.name;
     case DetailRole:
         switch (row->kind) {
         case MessageKind::File:
@@ -872,12 +892,16 @@ QVariant MessageModel::data(const QModelIndex &index, int role) const
             return words(u"content.contact"_s);
         case MessageKind::Location:
             return words(u"content.location"_s);
+        case MessageKind::Call:
+            return callDetail(row->body, row->attachment.durationMs);
         default:
             return QString();
         }
     case UrlRole:
         return row->attachment.url;
     case MomentRole:
+        if (row->kind == MessageKind::Call)
+            return QVariantMap{{u"video"_s, row->body.contains(u" video "_s)}, {u"missed"_s, row->body.endsWith(u" missed"_s)}};
         return row->kind == MessageKind::Reminder ? momentParts(qint64(row->attachment.size)) : QVariantMap();
     case PollRole:
         return row->kind == MessageKind::Poll ? QString::number(row->attachment.size) : QString();
@@ -888,7 +912,7 @@ QVariant MessageModel::data(const QModelIndex &index, int role) const
         return row->kind == MessageKind::BankCard && card != m_bankCards.constEnd() ? QVariant(*card) : QVariant();
     }
     case FaceRole:
-        return row->kind == MessageKind::Contact ? PictureProvider::source(m_account, row->attachment.thumb) : QString();
+        return row->kind == MessageKind::Contact || row->kind == MessageKind::Link ? PictureProvider::source(m_account, row->attachment.thumb) : QString();
     case PicturesRole: {
         QVariantList pictures;
         if (row->kind != MessageKind::Photo && row->kind != MessageKind::Sticker && row->kind != MessageKind::Gif

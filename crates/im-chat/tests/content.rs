@@ -119,7 +119,7 @@ fn reads_sound_video_and_moving_pictures() {
 }
 
 #[test]
-fn a_call_notice_or_a_card_is_not_a_link() {
+fn whatever_else_is_recommended_is_not_a_link() {
     let link = json!({"action": "recommened.link", "title": "xem https://vi.du/1", "href": "https://vi.du/1",
         "thumb": "https://vi.du/t.png", "params": "{\"mediaTitle\":\"Ví dụ\",\"src\":\"vi.du\"}"});
     let message = read("chat.recommended", link);
@@ -128,12 +128,45 @@ fn a_call_notice_or_a_card_is_not_a_link() {
         (MessageKind::Link, "xem https://vi.du/1")
     );
     assert_eq!(message.attachment.unwrap().name, "Ví dụ");
-    for action in ["recommened.groupcall", "recommened.misscall"] {
-        let other = json!({"action": action, "title": "x", "href": "https://vi.du"});
-        let message = read("chat.recommended", other);
-        assert_eq!(message.kind, MessageKind::Unsupported, "{action}");
-        assert!(message.raw.is_some() && message.attachment.is_none());
+    let other = json!({"action": "recommened.groupcall", "title": "x", "href": "https://vi.du"});
+    let message = read("chat.recommended", other);
+    assert_eq!(message.kind, MessageKind::Unsupported);
+    assert!(message.raw.is_some() && message.attachment.is_none());
+}
+
+#[test]
+fn calls_say_who_called_and_how_it_ended() {
+    let read = |action: &str, params: Value| {
+        let content = json!({"action": format!("recommened.{action}"), "title": "", "params": params.to_string()});
+        let message = read("chat.recommended", content);
+        assert_eq!(message.kind, MessageKind::Call);
+        (message.body, message.attachment.unwrap().duration_ms)
+    };
+    let took = json!({"isCaller": 1, "calltype": 1, "duration": 75, "reason": 0});
+    assert_eq!(read("calltime", took), ("out video took".into(), 75_000));
+    let missed = |by_us: i32, reason: i32| json!({"isCaller": by_us, "calltype": 0, "duration": 0, "reason": reason});
+    for (by_us, reason, expected) in [
+        (0, 2, "in audio missed"),
+        (0, 3, "in audio declined"),
+        (1, 1, "out audio busy"),
+        (1, 2, "out audio unanswered"),
+        (1, 3, "out audio declined"),
+        (1, 4, "out audio cancelled"),
+    ] {
+        assert_eq!(read("misscall", missed(by_us, reason)).0, expected);
     }
+    assert_eq!(read("calling", json!({})).0, "out audio took");
+    assert_eq!(read("receivecall", json!({})).0, "in audio took");
+}
+
+#[test]
+fn only_a_missed_call_is_news() {
+    let live = |params: Value| {
+        let content = json!({"action": "recommened.misscall", "params": params.to_string()});
+        read("chat.recommended", content).live
+    };
+    assert!(live(json!({"isCaller": 0, "reason": 2})));
+    assert!(!live(json!({"isCaller": 0, "reason": 3})));
 }
 
 #[test]
@@ -292,6 +325,26 @@ fn what_only_the_service_can_draw_is_named() {
     let removed =
         json!({"action": "msginfo.actionlist", "title": "An đã xóa lời nhắc", "params": "{}"});
     assert_eq!(read("webchat", removed).kind, MessageKind::Notice);
+}
+
+#[test]
+fn places_that_the_service_left_open_are_filled() {
+    let read = |words: &str, marked: Value| {
+        let written = json!({"msg": {"vi": words}, "highLightsV2": marked});
+        let params = json!({"customMsg": written}).to_string();
+        read("chat.webcontent", json!({"params": params})).body
+    };
+    let marked = json!([{"dpn": "Họp dự án", "uid": ""}, {"dpn": "10:00"}]);
+    assert_eq!(
+        read("Nhắc hẹn: %1$s – %2$s\nXem trên điện thoại", marked.clone()),
+        "Nhắc hẹn: Họp dự án – 10:00\nXem trên điện thoại"
+    );
+    assert_eq!(
+        read("%2$s, %1$s, 100% và %x", marked),
+        "10:00, Họp dự án, 100% và %x"
+    );
+    assert_eq!(read("Nhắc hẹn: %1$s", json!([])), "Nhắc hẹn:");
+    assert_eq!(read("Nhắc hẹn: %", Value::Null), "Nhắc hẹn: %");
 }
 
 #[test]

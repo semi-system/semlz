@@ -36,6 +36,9 @@ ListView {
     signal fileChosen(var localId)
     signal filmChosen(var localId, string url)
     signal stopChosen(var localId)
+    // Whether whoever this is with can be called now.
+    property bool canCall: false
+    signal callChosen(bool video)
 
     // Several messages are being chosen, instead of using them one by one.
     property bool choosing: false
@@ -71,7 +74,7 @@ ListView {
     clip: true
     reuseItems: true
     boundsBehavior: Flickable.StopAtBounds
-    ScrollBar.vertical: ScrollBar {}
+    RowBar { objectName: "messageBar"; view: list }
 
     // Keeps at least a screenful loaded beyond both edges.
     function loadAtEdges() {
@@ -185,6 +188,7 @@ ListView {
         readonly property bool hasCard: !hidden && [MessageModel.File, MessageModel.Link, MessageModel.Contact, MessageModel.Location].includes(kind)
         readonly property bool hasVoice: !hidden && kind === MessageModel.Voice && list.voices !== null
         readonly property bool hasReminder: !hidden && kind === MessageModel.Reminder
+        readonly property bool hasCall: !hidden && kind === MessageModel.Call
         readonly property bool hasPoll: !hidden && kind === MessageModel.Poll
         readonly property bool hasBankCard: !hidden && kind === MessageModel.BankCard
         readonly property bool hasPictures: !hidden && pictures.length > 0
@@ -381,11 +385,11 @@ ListView {
             }
             Loader {
                 id: card
-                active: row.hasCard || row.hasVoice || row.hasReminder || row.hasBankCard || row.hasPoll
+                active: row.hasCard || row.hasVoice || row.hasReminder || row.hasCall || row.hasBankCard || row.hasPoll
                 x: row.side
                 y: row.edge + quote.height + (row.kind === MessageModel.Link ? bodyText.height + 8 : 0)
                 height: item?.implicitHeight ?? 0
-                sourceComponent: row.hasVoice ? voiceCard : row.hasBankCard ? bankCard : row.hasPoll ? pollCard : row.hasReminder ? reminderCard : fileCard
+                sourceComponent: row.hasVoice ? voiceCard : row.hasBankCard ? bankCard : row.hasPoll ? pollCard : row.hasReminder ? reminderCard : row.hasCall ? callCard : fileCard
             }
             Component {
                 id: reminderCard
@@ -431,11 +435,25 @@ ListView {
                 }
             }
             Component {
+                id: callCard
+                CallCard {
+                    title: row.attachmentName
+                    detail: row.attachmentDetail
+                    video: row.moment.video ?? false
+                    missed: row.moment.missed ?? false
+                    canCall: list.canCall && !list.choosing
+                    room: bubble.room
+                    width: bubble.width - 28
+                    onCallChosen: list.callChosen(video)
+                }
+            }
+            Component {
                 id: fileCard
                 FileCard {
                     icon: ({ [MessageModel.Link]: "link", [MessageModel.Location]: "place" })[row.kind] ?? "file"
                     person: row.kind === MessageModel.Contact
                     face: row.face
+                    picture: row.kind === MessageModel.Link ? row.face : ""
                     title: row.attachmentName || row.attachmentDetail
                     detail: row.attachmentName ? row.attachmentDetail : ""
                     room: bubble.room

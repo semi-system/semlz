@@ -10,7 +10,7 @@ class People : public QObject
     Q_OBJECT
     QML_ELEMENT
     Q_PROPERTY(MessageModel *messages READ messages WRITE setMessages NOTIFY messagesChanged REQUIRED)
-    // Who was looked for: `id`, `key`, `name`, `ownName`, `avatar`, `about`, `birthday`, `gender` and `phone` in words,
+    // Who was looked for: `id`, `key`, `name`, `ownName`, `avatar`, `largeAvatar`, `about`, `birthday`, `gender` and `phone` in words,
     // `cover`, `groups` with their keys, `isFriend`, `isBlocked`,
     // `isSelf`, `asked` by us, `asking` themselves with `words`. Empty if there is nobody.
     Q_PROPERTY(QVariantMap person READ person NOTIFY personChanged)

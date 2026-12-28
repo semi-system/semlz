@@ -47,6 +47,8 @@ fn parse(
         _ => id(&entry["idTo"])?,
     };
     let content = content::read(entry);
+    // Whoever was in a call, or declined it, knows of it.
+    let live = live && (content.kind != MessageKind::Call || content.body.ends_with(" missed"));
     Some(IncomingMessage {
         conversation: ConversationId { kind, remote_id },
         server_id,

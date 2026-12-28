@@ -1,7 +1,9 @@
 mod common;
 
 use common::{Answer, client, start};
-use im_contacts::{FriendAct, befriend, find_by_phone, friend_requests, groups_with, profile};
+use im_contacts::{
+    FriendAct, befriend, find_by_phone, friend_requests, groups_with, large_avatar, profile,
+};
 use im_model::{ErrorCode, Gender};
 use serde_json::json;
 
@@ -64,6 +66,20 @@ async fn a_profile_says_how_we_stand() {
     );
     let nobody = profile(&client(), &session, "5").await;
     assert_eq!(nobody, Err(ErrorCode::NotFound));
+}
+
+#[tokio::test]
+async fn a_large_picture_is_extra() {
+    let (fake, session) = start().await;
+    assert_eq!(large_avatar(&client(), &session, "7").await, "");
+    let path = "/api/social/profile/avatar";
+    let data = json!({"full_avatar": "https://a.zdn.vn/large", "bk_full_avatar": "https://b.zdn.vn/large"});
+    fake.answer(path, Answer::Data(data));
+    assert_eq!(
+        large_avatar(&client(), &session, "7").await,
+        "https://a.zdn.vn/large"
+    );
+    assert_eq!(fake.bodies(path)[1]["fid"], "7");
 }
 
 #[tokio::test]
