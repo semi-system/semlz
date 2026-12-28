@@ -1,17 +1,18 @@
 //! Keeps an account's messages in step with the server. See docs/protocol/realtime.md.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use im_model::ConversationId;
+use im_model::{ConversationId, ErrorCode};
 use im_store::{Cursor, Store, StoreError};
 use im_transport::{
     AuthorizedSession, Backoff, Frame, HttpClient, NetError, Socket, SocketEvent, shape,
 };
 use serde_json::{Value, json};
-use tokio::sync::{Mutex, mpsc};
-use tokio::time::{Instant, MissedTickBehavior, interval, sleep, sleep_until};
+use tokio::sync::{mpsc, oneshot};
+use tokio::time::{Instant, MissedTickBehavior, interval, sleep, sleep_until, timeout};
 use tokio_util::sync::CancellationToken;
 
 use crate::calls::{CallNews, call_news};
@@ -27,8 +28,6 @@ const OPENED_ELSEWHERE: u16 = 3000;
 const PUSHED_ASIDE: Duration = Duration::from_secs(60);
 const OLD_REACTIONS: [u16; 2] = [610, 611];
 const TRANSFER: [u16; 3] = [590, 591, 592];
-/// See `phone_backup`.
-const BACKUP: std::ops::RangeInclusive<u16> = 630..=634;
 const HEARTBEAT: (u16, u8) = (2, 1);
 const HEARTBEAT_S: i64 = 90;
 const CHECK_EVERY: Duration = Duration::from_secs(5);
@@ -100,8 +99,10 @@ impl Clock for SystemClock {
 /// Frames for the connection, from whoever has them. They wait while there is none.
 #[derive(Clone)]
 pub struct Outbox {
+    /// Who waits for an answer, by the name of the question.
+    asked: Arc<Mutex<HashMap<String, oneshot::Sender<Value>>>>,
     sender: mpsc::UnboundedSender<Order>,
-    waiting: Arc<Mutex<mpsc::UnboundedReceiver<Order>>>,
+    waiting: Arc<tokio::sync::Mutex<mpsc::UnboundedReceiver<Order>>>,
 }
 
 type Order = (u16, u8, Value);
@@ -110,8 +111,9 @@ impl Default for Outbox {
     fn default() -> Self {
         let (sender, waiting) = mpsc::unbounded_channel();
         Self {
+            asked: Arc::default(),
             sender,
-            waiting: Arc::new(Mutex::new(waiting)),
+            waiting: Arc::new(tokio::sync::Mutex::new(waiting)),
         }
     }
 }
@@ -119,6 +121,54 @@ impl Default for Outbox {
 impl Outbox {
     pub fn send(&self, cmd: u16, sub: u8, body: Value) {
         let _ = self.sender.send((cmd, sub, body));
+    }
+
+    /// Asks the service something and waits for what it says. `Rejected` is a no, whose code is in the log.
+    pub async fn ask(
+        &self,
+        cmd: u16,
+        data: Option<Value>,
+        patience: Duration,
+    ) -> Result<Value, ErrorCode> {
+        static NUMBER: AtomicU64 = AtomicU64::new(0);
+        let name = format!("req_{cmd}_{}", NUMBER.fetch_add(1, Ordering::Relaxed));
+        let (answered, answer) = oneshot::channel();
+        self.asked().insert(name.clone(), answered);
+        let mut body = json!({"reqId": name});
+        if let Some(data) = data {
+            body["data"] = data;
+        }
+        self.send(cmd, 0, body);
+        let answer = timeout(patience, answer).await;
+        self.asked().remove(&name);
+        let body = answer
+            .map_err(|_| ErrorCode::Timeout)?
+            .map_err(|_| ErrorCode::Internal)?;
+        let data = unfold(&body["data"]);
+        let codes = [&body["error_code"], &data["err"], &data["data"]["err"]];
+        let code = codes.into_iter().filter_map(number).find(|code| *code != 0);
+        match code {
+            None => Ok(data),
+            Some(code) => {
+                log::warn!("the service said no to {cmd} with code {code}");
+                Err(ErrorCode::Rejected)
+            }
+        }
+    }
+
+    fn asked(&self) -> MutexGuard<'_, HashMap<String, oneshot::Sender<Value>>> {
+        self.asked.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Whether somebody has waited for this.
+    fn hear(&self, body: &Value) -> bool {
+        let mut asked = self.asked();
+        if asked.is_empty() {
+            return false;
+        }
+        let data = unfold(&body["data"]);
+        let waits = data["reqId"].as_str().and_then(|name| asked.remove(name));
+        waits.is_some_and(|waits| waits.send(body.clone()).is_ok())
     }
 
     async fn next(&self) -> Order {
@@ -345,16 +395,7 @@ impl Link {
             }
             return Ok(());
         }
-        if BACKUP.contains(&frame.cmd) {
-            let data = unfold(&frame.body["data"]);
-            let code = [&frame.body["error_code"], &data["err"]];
-            let code = code.into_iter().filter_map(number).find(|code| *code != 0);
-            let news = PhoneNews {
-                act: format!("backup {}", frame.cmd),
-                old: false,
-                data: json!({"code": code.unwrap_or(0), "data": data}),
-            };
-            let _ = self.events.send(RealtimeEvent::Phone(news)).await;
+        if self.settings.outbox.hear(&frame.body) {
             return Ok(());
         }
         match frame.body.get("error_code").and_then(number).unwrap_or(0) {

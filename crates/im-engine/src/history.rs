@@ -7,7 +7,7 @@ use im_chat::realtime::Outbox;
 use im_chat::{Archives, Patience, Phone, PhoneNews, TransferStep, end_archive};
 use im_model::{ConversationKind, ErrorCode};
 use im_store::IncomingMessage;
-use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
+use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use tokio_util::sync::CancellationToken;
 
 use crate::account::Account;
@@ -33,9 +33,9 @@ struct Running {
 }
 
 /// Ends when it is dropped.
-pub(crate) struct Listening<'a>(&'a History);
+pub(crate) struct Occupied<'a>(&'a History);
 
-impl Drop for Listening<'_> {
+impl Drop for Occupied<'_> {
     fn drop(&mut self) {
         *self.0.running() = None;
     }
@@ -57,22 +57,19 @@ impl History {
         self.running().as_ref()?.step
     }
 
-    /// Hears what the service says about a backup, for as long as the first of both is held. Only one thing can go
-    /// on with the phone.
-    pub(crate) fn listen(
-        &self,
-    ) -> Result<(Listening<'_>, UnboundedReceiver<PhoneNews>), ErrorCode> {
-        let (news, heard) = unbounded_channel();
+    /// For as long as the result is held, nothing else can go on with the phone.
+    pub(crate) fn occupy(&self) -> Result<Occupied<'_>, ErrorCode> {
         let mut running = self.running();
         if running.is_some() {
             return Err(ErrorCode::Rejected);
         }
+        let (news, _) = unbounded_channel();
         *running = Some(Running {
             news,
             cancel: CancellationToken::new(),
             step: None,
         });
-        Ok((Listening(self), heard))
+        Ok(Occupied(self))
     }
 
     pub(crate) fn cancel(&self) {
