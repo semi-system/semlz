@@ -52,7 +52,12 @@ was set up again. **Care:** once a computer has keys at the service, others seal
 
 ## 4. Calls in groups
 
-- `/api/voicecall/group/…`: `requestcall`, `request`, `adduser`, `ringring`, `answer`, `cancel`, `join`, `ping`, `state`, `broadcast`, `notify`, `endcall`, `finish`,
-  `sharescreen`. Most take `callId`, `callType`, `hostCall`, `partners` and `data`.
-- Sound and pictures are the business of a program of its own, which is not written in a script. Whether everybody's voice comes by itself or already mixed has to be seen
-  in a real call. It needs at least three accounts.
+- `/api/voicecall/group/…`: `requestcall {groupId, callId, typeRequest, data, partners}`, `request {calleeId, callId, callType, data, session, partners, groupId}`, `adduser`,
+  `ringring`, `answer`, `cancel` and `endcall {calleeId, callId, callType, hostCall, data, partners}`, `join {userId, callId, hostCall, status, srcJoinCall, audiostate,
+  videostate, data}`, `ping` and `broadcast {callId, hostCall, userId, callstate, audiostate, videostate, params}`, `state`, `notify`, `finish`, `sharescreen`.
+- The program that makes the calls says in its own messages that groups have calls through a server that passes on what each one sends (`SFU`, with several sizes of a
+  picture), beside an older way with one mixed voice (`MCU`). Packets then carry an extension of the service's own, and the room is told over the relay who is there.
+- The service decides who may do it: `enable_group_call_for_user`, `enable_group_call_entry_for_group` and `group_call_max_users` in the answer to signing in.
+
+What a packet looks like can only be seen in a real call, with at least three accounts, of which one is Semlz: join, listen, and compare what arrives with calls between two.
+Then voices first, pictures later.
