@@ -64,10 +64,11 @@ Rectangle {
                         color: Theme.accent
                     }
                 }
+                onPressed: turn.press()
                 onClicked: {
                     if (!current)
                         rail.accounts.current = modelData.account;
-                    else
+                    else if (turn.opens())
                         menu.active = true;
                 }
 
@@ -137,6 +138,7 @@ Rectangle {
             border { width: gear.visualFocus ? 2 : 0; color: Theme.accent }
         }
     }
+    Turn { id: turn; open: menu.active }
     Loader {
         id: menu
         active: false

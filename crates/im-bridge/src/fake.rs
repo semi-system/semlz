@@ -188,6 +188,7 @@ pub(crate) fn tell(server: &TestServer, action: &str, argument: &str) {
             }
         }
         // `<path of a file>`: from the next sign-in on, all friends have this picture.
+        "large avatar" => server.set_large_avatar(ME, argument),
         "avatar" => {
             let url = server.put_file("avatar", std::fs::read(argument).expect("a file"));
             server.set_avatar(ME, &url);

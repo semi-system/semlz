@@ -242,14 +242,17 @@ Rectangle {
             fill: shows ? Theme.text : Theme.field
             ink: shows ? Theme.card : Theme.text
             text: Words.of(shows ? "call.screen.stop" : "call.screen.start")
+            onPressed: turn.press()
             onClicked: {
                 if (shows)
                     panel.call.show(false);
                 else if (panel.call.screens.length === 1)
                     panel.call.showScreen(0);
-                else
+                else if (turn.opens())
                     screens.open();
             }
+
+            Turn { id: turn; open: screens.visible }
 
             PopupMenu {
                 id: screens

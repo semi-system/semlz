@@ -15,7 +15,11 @@ Rectangle {
     Accessible.role: Accessible.Button
     Accessible.name: words.text
     HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
-    TapHandler { onTapped: all.active = true }
+    TapHandler {
+        onPressedChanged: if (pressed) turn.press()
+        onTapped: if (turn.opens()) all.active = true
+    }
+    Turn { id: turn; open: all.active }
 
     Icon {
         id: drawing

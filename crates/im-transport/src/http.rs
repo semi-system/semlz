@@ -174,7 +174,11 @@ impl HttpClient {
                 let _ = url.set_scheme("https");
             }
             if !serves_files(&url) {
-                self.check(&url)?;
+                self.check(&url).inspect_err(|_| {
+                    // The server alone, as below.
+                    let name = url.host_str().unwrap_or_default();
+                    log::warn!("no file is fetched from {name}, over {}", url.scheme());
+                })?;
             } else if self.allow_loopback {
                 return Err(NetError::Offline); // Tests never reach the real service.
             }

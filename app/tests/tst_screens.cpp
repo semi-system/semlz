@@ -636,6 +636,40 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void aButtonClosesWhatItHasOpened()
+    {
+        World world;
+        QVERIFY(world.open());
+        // The button that opens it, and something in what it opens.
+        const auto twice = [&](const QString &button, const QString &inside) {
+            for (int round = 0; round < 2; ++round) {
+                if (!world.click(button) || !QTest::qWaitFor([&] { return world.find(inside) != nullptr; }))
+                    return false;
+                const QQuickItem *item = world.find(button);
+                QTest::mouseClick(&world.view, Qt::LeftButton, {}, item->mapToScene({item->width() / 2, item->height() / 2}).toPoint());
+                QTest::qWait(200);
+                if (world.find(inside))
+                    return false;
+            }
+            return true;
+        };
+        QVERIFY(twice(u"me"_s, u"addAccount"_s));
+        QVERIFY(twice(u"chooseSticker"_s, u"tab-emoji"_s));
+        QVERIFY(twice(u"chooseEmoji"_s, u"tab-emoji"_s));
+        QVERIFY(world.click(u"section-settings"_s));
+        QVERIFY(twice(u"language"_s, u"menu language vi"_s));
+        QVERIFY(world.click(u"page calls"_s));
+        for (const QString &sort : {u"microphone"_s, u"loudspeaker"_s, u"camera"_s})
+            QVERIFY2(twice(u"choose "_s + sort, u"menu "_s + sort + u" 0"_s), qPrintable(sort));
+        // Another one opens at once.
+        QVERIFY(world.click(u"choose microphone"_s));
+        QTRY_VERIFY(world.find(u"menu microphone 0"_s));
+        const QQuickItem *next = world.find(u"choose camera"_s);
+        QTest::mouseClick(&world.view, Qt::LeftButton, {}, next->mapToScene({next->width() / 2, next->height() / 2}).toPoint());
+        QTRY_VERIFY(world.find(u"menu camera 0"_s) && !world.find(u"menu microphone 0"_s));
+        QCOMPARE(world.warnings, QStringList());
+    }
+
     void theSidesCanBePulled()
     {
         World world;
@@ -2343,6 +2377,19 @@ private slots:
             QTRY_VERIFY(!world.find(u"viewed"_s));
             QVERIFY2(world.find(u"personName"_s), "only the picture is closed");
         }
+        // If the large one cannot be had, the usual one has to do.
+        world.press(Qt::Key_Escape);
+        QTRY_VERIFY(!world.find(u"personName"_s));
+        world.core->tellFakeServer(u"large avatar"_s, u"https://not-ours.example/large.jpg"_s);
+        QVERIFY(world.click(u"headerFace"_s));
+        QTRY_VERIFY(world.find(u"personPicture"_s) && !world.text(u"personName"_s).isEmpty());
+        QTRY_VERIFY(!world.find(u"personPicture"_s)->property("source").toString().isEmpty());
+        QVERIFY(world.click(u"personPicture"_s));
+        QTRY_VERIFY(world.find(u"viewer"_s) || world.find(u"viewed"_s));
+        QTRY_VERIFY(world.find(u"viewed"_s)->implicitWidth() > 0);
+        QCOMPARE(world.find(u"viewed"_s)->property("status").toInt(), 1);
+        world.press(Qt::Key_Escape);
+        world.warnings.removeIf([](const QString &warning) { return warning.contains(u"no picture"_s); });
         QCOMPARE(world.warnings, QStringList());
     }
 

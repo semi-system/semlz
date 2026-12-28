@@ -557,7 +557,8 @@ ListView {
                 width: 30
                 height: 30
                 text: Words.of("message.options")
-                onClicked: row.openMenu(row.outgoing && !row.central ? bubble.x : bubble.x + bubble.width, bubble.y + bubble.height)
+                onPressed: turn.press()
+                onClicked: if (turn.opens() || menu.message.row !== row.localId) row.openMenu(row.outgoing && !row.central ? bubble.x : bubble.x + bubble.width, bubble.y + bubble.height)
                 background: Rectangle {
                     radius: 15
                     color: more.hovered || more.visualFocus ? Theme.hover : "transparent"
@@ -660,6 +661,7 @@ ListView {
     }
 
     // Created when asked for and gone when closed.
+    Turn { id: turn; open: menu.active }
     Loader {
         id: menu
         property var message: ({ localId: undefined, row: undefined })

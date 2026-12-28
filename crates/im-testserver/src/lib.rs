@@ -87,6 +87,8 @@ struct User {
     friends: Vec<(String, String)>,
     /// Of all friends, or empty.
     avatar: String,
+    /// If it is another one.
+    large_avatar: Option<String>,
     groups: Vec<Group>,
     /// Groups that someone else has a link to, and whether joining needs a yes.
     offered: Vec<(Group, bool)>,
@@ -361,6 +363,12 @@ impl TestServer {
     }
 
     /// Gives all friends of the user this picture.
+    /// The same picture as large as there is.
+    pub fn set_large_avatar(&self, uid: &str, url: &str) {
+        let mut state = self.shared.lock();
+        state.users.get_mut(uid).unwrap().large_avatar = Some(url.into());
+    }
+
     pub fn set_avatar(&self, uid: &str, url: &str) {
         self.shared.lock().users.get_mut(uid).unwrap().avatar = url.into();
     }
@@ -1728,7 +1736,7 @@ fn acquaint(user: &mut User, path: &str, body: &Value) -> Option<Value> {
             json!({"error_code": 0, "data": {"changed_profiles": Value::Object(found.collect())}})
         }
         "/api/social/profile/avatar" => {
-            json!({"error_code": 0, "data": {"full_avatar": user.avatar}})
+            json!({"error_code": 0, "data": {"full_avatar": user.large_avatar.as_ref().unwrap_or(&user.avatar)}})
         }
         "/api/friend/recommendsv2/list" => {
             let items = user.received.iter().map(|(id, words)| {
