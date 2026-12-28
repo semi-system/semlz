@@ -641,8 +641,8 @@ Rectangle {
                 }
                 onFilesWanted: view.chooseFiles(false)
                 onFilesPasted: urls => view.offerFiles(urls)
-                onSubmitted: (text, people, styles, due) => {
-                    view.messages.send(text, due > 0 ? 0 : composer.answering?.localId ?? 0, people, styles, due);
+                onSubmitted: (text, people, styles, due, page) => {
+                    view.messages.send(text, due > 0 ? 0 : composer.answering?.localId ?? 0, people, styles, due, page);
                     if (due === 0)
                         list.jumpToNewest();
                 }

@@ -28,6 +28,9 @@ class Preferences : public QObject
     // Whether the text in a picture is read as soon as it is opened, or only when asked for.
     Q_PROPERTY(bool readPictures MEMBER m_readPictures NOTIFY changed)
 
+    // Whether the service is asked what is behind a link that is being written.
+    Q_PROPERTY(bool previewLinks MEMBER m_previewLinks NOTIFY changed)
+
     // Whether conversations can be encrypted from here. Not in the settings yet, because it was not tried enough.
     Q_PROPERTY(bool encryption MEMBER m_encryption NOTIFY changed)
     // Whether calls to us ring here, or only on the phone.
@@ -120,6 +123,7 @@ private:
     bool m_compactList = false;
     int m_frameRate = 0;
     bool m_readPictures = true;
+    bool m_previewLinks = true;
     bool m_encryption = false;
     bool m_takeCalls = true;
     QString m_microphone;

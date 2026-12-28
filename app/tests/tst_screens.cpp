@@ -2608,6 +2608,44 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void aLinkIsShownBeforeItIsSent()
+    {
+        World world;
+        QTemporaryDir folder;
+        QImage drawing(64, 64, QImage::Format_RGB32);
+        drawing.fill(QColor(u"#3a86ff"_s));
+        QVERIFY(drawing.save(folder.filePath(u"preview.png"_s)));
+        world.core->tellFakeServer(u"offer file"_s, u"preview:"_s + folder.filePath(u"preview.png"_s));
+        QVERIFY(world.open());
+        world.find(u"input"_s)->forceActiveFocus();
+        world.insert(u"xem https://example.com/news nhé"_s);
+        QTRY_COMPARE(world.text(u"linkTitle"_s), u"A page"_s);
+        QCOMPARE(world.text(u"linkDetail"_s), u"example.com · What it is about"_s);
+        QTest::qWait(300);
+        world.picture(u"link-preview"_s);
+        world.press(Qt::Key_Return);
+        QTRY_VERIFY(!world.find(u"linkTitle"_s));
+        QTRY_COMPARE(world.newestBody(), u"xem https://example.com/news nhé"_s);
+        QTRY_COMPARE(world.newestState(), int(MessageRow::Sent));
+        QCOMPARE(world.messages.index(0).data(MessageModel::KindRole).toInt(), int(MessageKind::Link));
+        world.picture(u"link-sent"_s);
+
+        // Without it, the same words are only a text.
+        world.insert(u"https://example.com/news"_s);
+        QVERIFY(world.click(u"dismissLink"_s));
+        QTRY_VERIFY(!world.find(u"linkTitle"_s));
+        world.press(Qt::Key_Return);
+        QTRY_COMPARE(world.newestBody(), u"https://example.com/news"_s);
+        QCOMPARE(world.messages.index(0).data(MessageModel::KindRole).toInt(), int(MessageKind::Text));
+
+        Preferences::instance().setProperty("previewLinks", false);
+        world.insert(u"https://example.com/other"_s);
+        QTest::qWait(1200);
+        QVERIFY(!world.find(u"linkTitle"_s));
+        Preferences::instance().setProperty("previewLinks", true);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
     void aConversationIsEncrypted()
     {
         World world;

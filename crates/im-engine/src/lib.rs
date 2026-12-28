@@ -28,7 +28,7 @@ use im_auth::{SecretStore, best_secret_store};
 pub use im_chat::sticker_url;
 use im_model::{
     AccountId, Attachment, Contact, Content, ConversationId, ConversationSummary, ErrorCode, Label,
-    Mention, MessageKind, MessageRow, QuickMessage, StickerId, StickerPack, Style,
+    LinkPreview, Mention, MessageKind, MessageRow, QuickMessage, StickerId, StickerPack, Style,
 };
 use im_transport::{HttpClient, SessionProfile};
 use url::Url;
@@ -326,6 +326,33 @@ impl Engine {
             ..Content::default()
         };
         self.command(|live, request| live.send(request, account, to, content, reply_to))
+    }
+
+    /// Like [`Self::send_text`], with what is behind a link in it.
+    pub fn send_link(
+        &self,
+        account: &AccountId,
+        to: &ConversationId,
+        text: String,
+        mentions: Vec<Mention>,
+        page: LinkPreview,
+    ) -> RequestId {
+        if text.trim().is_empty() || page.url.is_empty() {
+            return self.reject(ErrorCode::Rejected);
+        }
+        let content = Content {
+            kind: MessageKind::Link,
+            body: text,
+            mentions,
+            attachment: Some(Attachment {
+                url: page.url,
+                name: page.title,
+                thumb: page.picture,
+                ..Attachment::default()
+            }),
+            ..Content::default()
+        };
+        self.command(|live, request| live.send(request, account, to, content, None))
     }
 
     /// Like [`Self::send_styled`], but at that time. It is only sent while the application runs and is connected. If
@@ -854,6 +881,20 @@ impl Engine {
     pub fn close_eyes(&self) {
         if let Some(live) = self.live() {
             live.close_eyes();
+        }
+    }
+
+    /// Asks the service what is behind a link. This computer does not connect to the page. Collect it with
+    /// [`Self::take_link`].
+    pub fn preview_link(&self, account: &AccountId, link: &str) -> RequestId {
+        self.command(|live, request| live.preview_link(request, account, link.to_owned()))
+    }
+
+    /// `None` as well if the page says nothing about itself.
+    pub fn take_link(&self, request: RequestId) -> Option<LinkPreview> {
+        match self.live()?.take_result(request)? {
+            Fetched::Page(page) => page,
+            _ => None,
         }
     }
 

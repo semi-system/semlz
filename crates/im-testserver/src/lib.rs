@@ -743,6 +743,15 @@ impl Inner {
                     "ownerId": body["qmsgOwner"], "fromD": "", "msg": body["qmsg"], "cliMsgType": body["qmsgType"]});
                 entry
             }
+            "/api/message/link" | "/api/group/sendlink" => {
+                let params =
+                    json!({"mediaTitle": body["title"], "src": body["src"], "type": body["type"]});
+                entry(
+                    "chat.recommended",
+                    json!({"action": "recommened.link", "title": body["msg"], "description": body["desc"],
+                        "href": body["href"], "thumb": body["thumb"], "params": params.to_string()}),
+                )
+            }
             "/api/message/sticker" => entry(
                 "chat.sticker",
                 json!({"id": body["stickerId"], "catId": body["cateId"], "type": body["type"]}),
@@ -1081,6 +1090,21 @@ fn keep_in_sight(user: &mut User, uid: &str, path: &str, body: &Value) -> Option
         _ => return None,
     }
     Some(json!({"error_code": 0, "data": {}}))
+}
+
+/// What is behind a link. The picture is there if a test has put it.
+fn look_behind(path: &str, body: &Value, picture: &str) -> Option<Value> {
+    if path != "/api/message/parselink" {
+        return None;
+    }
+    let link = body["link"].as_str()?;
+    let found = if link.ends_with("nothing") {
+        json!({"href": link})
+    } else {
+        json!({"title": "A page", "desc": "What it is\nabout", "src": "example.com", "href": link, "thumb": picture,
+            "media": {"type": 0, "artist": "", "streamUrl": "", "stream_icon": ""}})
+    };
+    Some(json!({"error_code": 0, "data": found}))
 }
 
 /// Prepared texts. There is room for two.
@@ -1726,6 +1750,7 @@ async fn service(
             .or_else(|| hand_over(user, &path, &body, &shared.at("files"), &mut packed))
             .or_else(|| remind(user, &path, &body))
             .or_else(|| prepare(user, &path, &body))
+            .or_else(|| look_behind(&path, &body, shared.at("files/preview").as_ref()))
             .or_else(|| calls::answer(user, &path, &body))
             .or_else(|| acquaint(user, &path, &body))
             .or_else(|| gather(user, &uid, &path, &body))

@@ -95,6 +95,16 @@ struct CallRow
     bool operator==(const CallRow &) const = default;
 };
 
+// What is behind a link. Without a title if there is nothing.
+struct LinkPage
+{
+    QString url;
+    QString title;
+    QString description;
+    QString site;
+    QString picture;
+};
+
 // A prepared text, and the word that finds it.
 struct QuickMessage
 {
@@ -462,6 +472,11 @@ public:
     // At `due` in ms, or at once if that is 0.
     quint64 sendText(const QString &account, const QString &conversationKey, const QString &text,
                      qint64 replyTo = 0, const QList<Mention> &mentions = {}, const QList<Style> &styles = {}, qint64 due = 0);
+    // Asks the service, so that this computer does not connect to the page. Collected with takeLink.
+    quint64 previewLink(const QString &account, const QString &link);
+    LinkPage takeLink(quint64 request);
+    quint64 sendLink(const QString &account, const QString &conversationKey, const QString &text,
+                     const QList<Mention> &mentions, const LinkPage &page);
     // Files on this machine, all of them or none. Pictures among them are sent as pictures.
     quint64 sendFiles(const QString &account, const QString &conversationKey, const QStringList &paths,
                       const QString &words);

@@ -15,7 +15,8 @@ use im_engine::{
     Shared, StickerChoice, TransferStep, Waker, keep_log, sticker_url,
 };
 use im_model::{
-    AccountId, ConversationId, ErrorCode, Gender, Label, Mention, QuickMessage, StickerId, Style,
+    AccountId, ConversationId, ErrorCode, Gender, Label, LinkPreview, Mention, QuickMessage,
+    StickerId, Style,
 };
 
 use convert::{
@@ -303,6 +304,16 @@ mod ffi {
         deaf: bool,
         weak: bool,
         level: u8,
+    }
+
+    /// What is behind a link. Without a title if there is nothing.
+    #[derive(Default)]
+    struct LinkItem {
+        url: String,
+        title: String,
+        description: String,
+        site: String,
+        picture: String,
     }
 
     /// A prepared text.
@@ -655,6 +666,18 @@ mod ffi {
             mentions: Vec<MentionItem>,
             styles: Vec<StyleItem>,
             due_ms: i64,
+        ) -> u64;
+        /// Collected with `take_link`.
+        fn preview_link(self: &Core, account: &str, link: &str) -> u64;
+        fn take_link(self: &Core, request: u64) -> LinkItem;
+        /// Like `send_text`, with what is behind a link in it.
+        fn send_link(
+            self: &Core,
+            account: &str,
+            conversation: &str,
+            text: &str,
+            mentions: Vec<MentionItem>,
+            page: LinkItem,
         ) -> u64;
         /// Texts that wait for their time. Collected with `take_later`.
         fn load_later(self: &Core, account: &str, conversation: &str) -> u64;
@@ -1115,12 +1138,7 @@ impl Core {
         styles: Vec<ffi::StyleItem>,
         due_ms: i64,
     ) -> RequestId {
-        let mentions = mentions.into_iter().map(|mention| Mention {
-            user_id: mention.user_id,
-            start: mention.start,
-            length: mention.length,
-        });
-        let mentions = mentions.collect();
+        let mentions = named(mentions);
         let styles = styles.into_iter().map(|style| Style {
             start: style.start,
             length: style.length,
@@ -1135,6 +1153,43 @@ impl Core {
             } else {
                 engine.send_styled(account, id, text, reply_to, mentions, styles)
             }
+        })
+    }
+
+    fn preview_link(&self, account: &str, link: &str) -> RequestId {
+        self.account_command(account, |engine, account| {
+            engine.preview_link(account, link)
+        })
+    }
+
+    fn take_link(&self, request: RequestId) -> ffi::LinkItem {
+        let page = guard(|| self.engine.take_link(request)).flatten();
+        page.map_or_else(ffi::LinkItem::default, |page| ffi::LinkItem {
+            url: page.url,
+            title: page.title,
+            description: page.description,
+            site: page.site,
+            picture: page.picture,
+        })
+    }
+
+    fn send_link(
+        &self,
+        account: &str,
+        conversation: &str,
+        text: &str,
+        mentions: Vec<ffi::MentionItem>,
+        page: ffi::LinkItem,
+    ) -> RequestId {
+        let page = LinkPreview {
+            url: page.url,
+            title: page.title,
+            description: page.description,
+            site: page.site,
+            picture: page.picture,
+        };
+        self.command(account, conversation, |engine, account, id| {
+            engine.send_link(account, id, text.to_owned(), named(mentions), page)
         })
     }
 
@@ -2401,6 +2456,15 @@ impl Core {
 }
 
 /// A panic must not cross into C++, where it would end the process.
+fn named(mentions: Vec<ffi::MentionItem>) -> Vec<Mention> {
+    let mentions = mentions.into_iter().map(|mention| Mention {
+        user_id: mention.user_id,
+        start: mention.start,
+        length: mention.length,
+    });
+    mentions.collect()
+}
+
 fn guard<T>(run: impl FnOnce() -> T) -> Option<T> {
     catch_unwind(AssertUnwindSafe(run)).ok()
 }

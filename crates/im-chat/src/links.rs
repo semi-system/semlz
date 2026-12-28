@@ -2,7 +2,7 @@
 //! host that somebody else has chosen. See `contract/http/file/message.parselink.json`.
 
 use im_model::{ErrorCode, LinkPreview};
-use im_transport::{AuthorizedSession, HttpClient, Method, Service, serves_files};
+use im_transport::{AuthorizedSession, HttpClient, Method, Service};
 use serde_json::json;
 use url::Url;
 
@@ -26,7 +26,7 @@ pub async fn look_at_link(
         return Ok(None);
     }
     let picture = text("thumb");
-    let is_ours = Url::parse(&picture).is_ok_and(|url| serves_files(&url));
+    let is_ours = Url::parse(&picture).is_ok_and(|url| http.fetches_from(&url));
     Ok(Some(LinkPreview {
         url: link.to_owned(),
         title,

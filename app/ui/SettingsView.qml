@@ -389,6 +389,16 @@ Item {
                 }
             }
             SettingRow {
+                title: Words.of("settings.previewLinks")
+                detail: Words.of("settings.previewLinks.detail")
+                ToggleSwitch {
+                    objectName: "previewLinks"
+                    text: Words.of("settings.previewLinks")
+                    checked: Preferences.previewLinks
+                    onToggled: Preferences.previewLinks = checked
+                }
+            }
+            SettingRow {
                 title: Words.of("settings.recalled")
                 detail: ({
                     ask: Words.of("settings.recalled.askDetail"),

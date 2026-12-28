@@ -68,7 +68,8 @@ public:
     // `replyTo` is the message that is answered, or 0. `people` are entries of `members` whose names stand in
     // the text after an @. `styles` are from Formatter.
     // At `due` in ms, or at once if that is 0.
-    Q_INVOKABLE void send(const QString &text, qint64 replyTo = 0, const QVariantList &people = {}, const QVariantList &styles = {}, qint64 due = 0);
+    Q_INVOKABLE void send(const QString &text, qint64 replyTo = 0, const QVariantList &people = {}, const QVariantList &styles = {}, qint64 due = 0,
+                          const QVariantMap &page = {});
     void sendSticker(const StickerRef &sticker);
     Q_INVOKABLE void sendFiles(const QStringList &paths, const QString &words);
     // Files to choose from, by address: `path`, `name`, `detail`, `picture` and `source`. What is not a file

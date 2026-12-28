@@ -438,17 +438,41 @@ quint64 CoreClient::loadNewer(const QString &account, const QString &conversatio
     return (*d->core)->load_newer(Utf8(account), Utf8(conversationKey));
 }
 
-quint64 CoreClient::sendText(const QString &account, const QString &conversationKey,
-                             const QString &text, qint64 replyTo, const QList<Mention> &mentions,
-                             const QList<Style> &styles, qint64 due)
+static rust::Vec<ffi::MentionItem> listOf(const QList<Mention> &mentions)
 {
     rust::Vec<ffi::MentionItem> list;
     for (const Mention &mention : mentions)
         list.push_back({.user_id = mention.userId.toStdString(), .start = mention.start, .length = mention.length});
+    return list;
+}
+
+quint64 CoreClient::sendText(const QString &account, const QString &conversationKey,
+                             const QString &text, qint64 replyTo, const QList<Mention> &mentions,
+                             const QList<Style> &styles, qint64 due)
+{
     rust::Vec<ffi::StyleItem> looks;
     for (const Style &style : styles)
         looks.push_back({.start = style.start, .length = style.length, .look = style.look.toStdString()});
-    return (*d->core)->send_text(Utf8(account), Utf8(conversationKey), Utf8(text), replyTo, std::move(list), std::move(looks), due);
+    return (*d->core)->send_text(Utf8(account), Utf8(conversationKey), Utf8(text), replyTo, listOf(mentions), std::move(looks), due);
+}
+
+quint64 CoreClient::previewLink(const QString &account, const QString &link)
+{
+    return (*d->core)->preview_link(Utf8(account), Utf8(link));
+}
+
+LinkPage CoreClient::takeLink(quint64 request)
+{
+    const ffi::LinkItem page = (*d->core)->take_link(request);
+    return {.url = toQt(page.url), .title = toQt(page.title), .description = toQt(page.description), .site = toQt(page.site), .picture = toQt(page.picture)};
+}
+
+quint64 CoreClient::sendLink(const QString &account, const QString &conversationKey, const QString &text,
+                             const QList<Mention> &mentions, const LinkPage &page)
+{
+    return (*d->core)->send_link(Utf8(account), Utf8(conversationKey), Utf8(text), listOf(mentions),
+                                 {.url = page.url.toStdString(), .title = page.title.toStdString(), .description = page.description.toStdString(),
+                                  .site = page.site.toStdString(), .picture = page.picture.toStdString()});
 }
 
 quint64 CoreClient::sendFiles(const QString &account, const QString &conversationKey,

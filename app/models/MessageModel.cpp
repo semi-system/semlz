@@ -264,7 +264,8 @@ void MessageModel::markRead()
         m_core->markRead(m_account, m_conversationKey, m_tellSeen);
 }
 
-void MessageModel::send(const QString &text, qint64 replyTo, const QVariantList &people, const QVariantList &styles, qint64 due)
+void MessageModel::send(const QString &text, qint64 replyTo, const QVariantList &people, const QVariantList &styles, qint64 due,
+                        const QVariantMap &page)
 {
     const QString trimmed = text.trimmed();
     if (!m_core || trimmed.isEmpty() || m_conversationKey.isEmpty())
@@ -297,7 +298,16 @@ void MessageModel::send(const QString &text, qint64 replyTo, const QVariantList 
         if (from < to)
             looks.append({.start = quint32(from), .length = quint32(to - from), .look = style[u"look"_s].toString()});
     }
-    m_sending.insert(m_core->sendText(m_account, m_conversationKey, trimmed, replyTo, mentions, looks, due), {draftName(), trimmed});
+    // The service has no room for the rest in a message with a link. The text may also have changed since.
+    const bool plain = !replyTo && !due && looks.isEmpty() && !m_encrypted;
+    const QList<WebLink> links = plain && !page.isEmpty() ? linksIn(trimmed) : QList<WebLink>();
+    const bool linked = !links.isEmpty() && links.first().url == page[u"url"_s].toString();
+    const quint64 request = linked
+        ? m_core->sendLink(m_account, m_conversationKey, trimmed, mentions,
+                           {.url = page[u"url"_s].toString(), .title = page[u"title"_s].toString(), .description = page[u"description"_s].toString(),
+                            .site = page[u"site"_s].toString(), .picture = page[u"thumb"_s].toString()})
+        : m_core->sendText(m_account, m_conversationKey, trimmed, replyTo, mentions, looks, due);
+    m_sending.insert(request, {draftName(), trimmed});
     m_toldTyping.invalidate();
 }
 

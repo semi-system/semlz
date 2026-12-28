@@ -17,7 +17,7 @@ Item {
     // `people` are those whose names were chosen after an @.
     // `styles` say how parts of the text look.
     // `due` is a time in ms, or 0 for now.
-    signal submitted(string text, var people, var styles, double due)
+    signal submitted(string text, var people, var styles, double due, var page)
     signal laterWanted()
     signal picturesWanted()
     signal filesWanted()
@@ -37,7 +37,7 @@ Item {
 
     readonly property bool recording: recorder.active
     readonly property real fieldHeight: recording ? 44 : Math.max(44, Math.min(160, input.implicitHeight))
-    implicitHeight: fieldHeight + 24 + (answering ? 60 : 0) + (tools.visible ? 40 : 0) + (formatting ? 38 : 0)
+    implicitHeight: fieldHeight + 24 + (answering || preview.active ? 60 : 0) + (tools.visible ? 40 : 0) + (formatting ? 38 : 0)
     property bool formatting
 
     onConversationChanged: {
@@ -91,9 +91,10 @@ Item {
         if (text.trim() === "")
             return;
         const styles = input.preeditText === "" ? formatter.styles() : [];
+        const page = look.page;
         Qt.inputMethod.reset();
         input.clear();
-        submitted(text, input.people, styles, due);
+        submitted(text, input.people, styles, due, page);
         input.people = [];
         formatter.reset();
         answering = null;
@@ -124,6 +125,11 @@ Item {
                 composer.focusInput();
             }
         }
+    }
+    readonly property LinkLook look: LinkLook {
+        messages: composer.drafts
+        text: input.text
+        active: Preferences.previewLinks && composer.ready && !composer.sealed && !composer.answering
     }
     readonly property QuickMessages quick: QuickMessages { messages: composer.drafts }
     Loader {
@@ -278,6 +284,19 @@ Item {
         x: 14
         y: field.y - 38
         sourceComponent: FormatBar { formatter: composer.formatter }
+    }
+    Loader {
+        id: preview
+        active: composer.look.page.url !== undefined && !composer.recording
+        anchors { left: parent.left; right: parent.right; leftMargin: 16; rightMargin: 16 }
+        y: tools.visible ? 48 : 8
+        sourceComponent: LinkCard {
+            page: composer.look.page
+            onDismissed: {
+                composer.look.dismiss();
+                composer.focusInput();
+            }
+        }
     }
     Loader {
         active: composer.answering !== null
