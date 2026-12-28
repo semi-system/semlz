@@ -1919,7 +1919,7 @@ impl Shared {
                     login_with_qr(http, auth, profile, identity, sender, stop).await
                 }
                 Method::Password(who) => {
-                    let auth = config.password_url.clone();
+                    let auth = config.auth_url.clone();
                     login_with_password(http, auth, profile, identity, who, sender, stop).await
                 }
             }

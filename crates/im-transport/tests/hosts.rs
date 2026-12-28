@@ -37,6 +37,18 @@ fn files_come_from_more_places_than_credentials_go_to() {
     let files = url("https://file-stal-13.dlfl.vn/a/b");
     assert!(serves_files(&files) && !is_trusted(&files));
     assert!(serves_files(&url("https://f1-zpcloud.zdn.vn/a.jpg")));
+    // Films, and what the service names besides.
+    for domain in [
+        "dlmd.me",
+        "dlfl.me",
+        "dlfl.info",
+        "mdchat.me",
+        "flchat.vn",
+        "pchat.vn",
+    ] {
+        let place = url(&format!("https://video-stal-3.{domain}/a.mp4"));
+        assert!(serves_files(&place) && !is_trusted(&place), "{domain}");
+    }
     for bad in [
         "http://file.dlfl.vn/a",
         "https://dlfl.vn.example.com/a",

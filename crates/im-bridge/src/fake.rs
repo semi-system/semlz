@@ -40,7 +40,6 @@ pub(crate) fn start(waker: Arc<dyn Waker>, data_dir: &Path) -> Result<Core, Erro
     let (config, _) = EngineConfig::standard(data_dir, "semlz-test");
     let config = EngineConfig {
         auth_url: server.url(),
-        password_url: server.url(),
         http: server.client(),
         secrets: Arc::new(FileSecrets::new(data_dir)),
         sound: match std::env::var_os("SEMLZ_TEST_DEAF") {

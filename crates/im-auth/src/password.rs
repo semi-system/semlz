@@ -13,10 +13,8 @@ use url::Url;
 use zeroize::Zeroizing;
 
 use crate::LoginState;
-use crate::info::{authorize, fetch, signed_url};
+use crate::info::{authorize, fetch, signed_fields};
 use crate::qr::SESSION_COOKIE;
-
-const PAGE: &str = "https://chat.zalo.me";
 
 /// Who signs in with a password. Wiped from memory when dropped, hidden from debug output.
 pub struct PhoneLogin {
@@ -113,10 +111,11 @@ async fn ask(
         "imei": identity.device_id,
     });
     let path = "api/login/loginByPasswv2";
-    let (mut url, cipher) = signed_url(auth, path, "loginbypasswv2", &body, profile, identity)
-        .ok_or(ServiceError::Protocol)?;
-    url.query_pairs_mut().append_pair("ref", PAGE);
-    let reply = http.post_form(url, &[], None).await?;
+    let url = auth.join(path).map_err(|_| ServiceError::Protocol)?;
+    let (fields, cipher) = signed_fields("loginbypasswv2", &body, profile, identity);
+    let fields: Vec<_> = fields.iter().map(|(k, v)| (&**k, &**v)).collect();
+    // In the body, or the service finds the signature wrong.
+    let reply = http.post_form(url, &fields, None).await?;
     credentials.absorb(&reply.headers);
     let data = open_reply(&reply, |data| cipher.open(data))?;
     if let Some(cookie) = data[SESSION_COOKIE].as_str() {

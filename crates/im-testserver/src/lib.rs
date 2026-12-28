@@ -11,7 +11,7 @@ use axum::extract::{DefaultBodyLimit, OriginalUri, Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
-use axum::{Json, Router};
+use axum::{Form, Json, Router};
 use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
 use im_crypto::{RequestCipher, SessionKey, seal_password, sign};
 use im_transport::{HttpClient, encode_frame};
@@ -250,7 +250,7 @@ impl TestServer {
         self.shared.lock().changing = true;
     }
 
-    /// Lets the user sign in without a code. Other passwords are refused with code 9001.
+    /// Lets the user sign in without a code. Other passwords are refused with code 18017.
     pub fn set_password(&self, uid: &str, phone: &str, password: &str) {
         let mut state = self.shared.lock();
         let user = state.users.get_mut(uid).unwrap();
@@ -931,8 +931,8 @@ fn session_cookie(uid: &str) -> String {
     format!("zpw_sek=user-{uid}; Path=/; Secure")
 }
 
-async fn by_password(State(shared): State<Arc<Shared>>, Query(params): Query<Params>) -> Response {
-    let (cipher, body) = match open("loginbypasswv2", params, "ref") {
+async fn by_password(State(shared): State<Arc<Shared>>, Form(params): Form<Params>) -> Response {
+    let (cipher, body) = match open("loginbypasswv2", params, "") {
         Ok(request) => request,
         Err(refusal) => return refusal,
     };
@@ -950,7 +950,7 @@ async fn by_password(State(shared): State<Arc<Shared>>, Query(params): Query<Par
             sealed(&cipher, &json!({"error_code": 0, "data": {}})),
         )
             .into_response(),
-        None => sealed(&cipher, &json!({"error_code": 9001})),
+        None => sealed(&cipher, &json!({"error_code": 18017})),
     }
 }
 

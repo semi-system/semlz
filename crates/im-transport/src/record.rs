@@ -41,7 +41,14 @@ mod on {
     ];
     /// Fields that tell different kinds of entries of one list apart.
     const KINDS: &[&str] = &["msgType", "act_type", "act", "action", "cmd", "type"];
-    const SERVICE_DOMAINS: &[&str] = &["zalo.me", "zaloapp.com", "zdn.vn", "zadn.vn", "dlfl.vn"];
+    const SERVICE_DOMAINS: &[&str] = &[
+        "zalo.me",
+        "zaloapp.com",
+        "zdn.vn",
+        "zadn.vn",
+        "dlfl.vn",
+        "dlmd.me",
+    ];
     const KINDS_MAX: usize = 12;
 
     struct Recorder {

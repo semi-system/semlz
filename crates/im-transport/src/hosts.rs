@@ -1,8 +1,16 @@
 use url::{Host, Url};
 
 const DOMAINS: [&str; 4] = ["zalo.me", "zaloapp.com", "zdn.vn", "zadn.vn"];
-/// Where the service keeps files besides. They get no credentials.
-const FILE_DOMAINS: [&str; 1] = ["dlfl.vn"];
+/// Where the service keeps files besides: films at `dlmd.me`, files at `dlfl.vn`. They get no credentials.
+const FILE_DOMAINS: [&str; 7] = [
+    "dlfl.vn",
+    "dlfl.me",
+    "dlfl.info",
+    "dlmd.me",
+    "mdchat.me",
+    "flchat.vn",
+    "pchat.vn",
+];
 
 /// Whether credentials may be sent to this address.
 pub fn is_trusted(url: &Url) -> bool {

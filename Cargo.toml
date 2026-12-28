@@ -56,7 +56,7 @@ ruzstd = "0.8"
 bzip2 = "0.6"
 rqrr = { version = "0.9", default-features = false }
 zeroize = { version = "1", features = ["serde"] }
-axum = { version = "0.8", default-features = false, features = ["http1", "json", "original-uri", "query", "tokio"] }
+axum = { version = "0.8", default-features = false, features = ["form", "http1", "json", "original-uri", "query", "tokio"] }
 bytes = "1"
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots", "system-proxy"] }

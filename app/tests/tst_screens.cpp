@@ -289,7 +289,7 @@ private slots:
         world.press(Qt::Key_Return);
         world.type(u"sai"_s);
         world.press(Qt::Key_Return);
-        QTRY_VERIFY(world.text(u"passwordProblem"_s).contains(u"9001"_s));
+        QTRY_COMPARE(world.text(u"passwordProblem"_s), words(u"login.problem.password"_s));
         world.picture(u"login-refused"_s);
 
         QVERIFY(world.click(u"password"_s));
@@ -2671,6 +2671,8 @@ private slots:
         QVERIFY(world.click(u"page data"_s));
         QCOMPARE(choice("logDays").toInt(), 14);
         world.find(u"settingsScroll"_s)->setProperty("contentY", 440);
+        QVERIFY(world.click(u"option 0"_s));
+        QCOMPARE(choice("pictureRoom").toInt(), 0);
         QVERIFY(world.click(u"option 2048"_s));
         QCOMPARE(choice("pictureRoom").toInt(), 2048);
         QVERIFY(!choice("fetchAhead").toBool());

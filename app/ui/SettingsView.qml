@@ -635,9 +635,9 @@ Item {
                 detail: Words.of("settings.pictures.room.detail")
                 Segmented {
                     objectName: "pictureRoom"
-                    options: [500, 1024, 2048, 5120, 10240].map(room => ({
+                    options: [500, 1024, 2048, 5120, 10240, 0].map(room => ({
                         value: room,
-                        text: room < 1024 ? Words.of("settings.log.megabytes", { size: room }) : Words.of("settings.gigabytes", { size: room / 1024 })
+                        text: room === 0 ? Words.of("settings.noLimit") : room < 1024 ? Words.of("settings.log.megabytes", { size: room }) : Words.of("settings.gigabytes", { size: room / 1024 })
                     }))
                     value: Preferences.pictureRoom
                     onChosen: value => Preferences.pictureRoom = value

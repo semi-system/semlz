@@ -131,6 +131,19 @@ pub(crate) fn signed_url(
     profile: &SessionProfile,
     identity: &DeviceIdentity,
 ) -> Option<(Url, RequestCipher)> {
+    let (fields, cipher) = signed_fields(tag, body, profile, identity);
+    let mut url = auth.join(path).ok()?;
+    url.query_pairs_mut().extend_pairs(&fields);
+    Some((url, cipher))
+}
+
+/// The same for a request that has them in its body.
+pub(crate) fn signed_fields(
+    tag: &str,
+    body: &Value,
+    profile: &SessionProfile,
+    identity: &DeviceIdentity,
+) -> (Vec<(String, String)>, RequestCipher) {
     let nonce = RequestCipher::random_nonce();
     let cipher = RequestCipher::new(
         profile.api_type,
@@ -146,11 +159,10 @@ pub(crate) fn signed_url(
         ("type".to_owned(), profile.api_type.to_string()),
         ("client_version".to_owned(), profile.api_version.to_string()),
     ]);
-    let mut url = auth.join(path).ok()?;
-    url.query_pairs_mut()
-        .extend_pairs(&params)
-        .append_pair("signkey", &sign(tag, &params));
-    Some((url, cipher))
+    let signature = sign(tag, &params);
+    let mut fields: Vec<_> = params.into_iter().collect();
+    fields.push(("signkey".to_owned(), signature));
+    (fields, cipher)
 }
 
 pub(crate) fn authorize(

@@ -46,8 +46,8 @@ Pictures that were sent together share `params.group_layout_id`, with `id_in_gro
 
 ## Downloading
 
-GET the address in the message directly, but only over HTTPS and only from trusted domains or `dlfl.vn`, where files from others are kept
-**[live, 2026-12-27]**. Send no cookies. This works for pictures as well as files. **[live, 2026-12-27]**
+GET the address in the message directly, but only over HTTPS and only from trusted domains or those where the service keeps files besides
+(`FILE_DOMAINS` in `im-transport/src/hosts.rs`): files from others at `dlfl.vn` **[live, 2026-12-27]**, films at `dlmd.me`. Send no cookies. This works for pictures as well as files. **[live, 2026-12-27]**
 
 ## Uploading
 

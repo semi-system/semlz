@@ -186,7 +186,10 @@ impl HttpClient {
             let name = url.host_str().unwrap_or_default().to_owned();
             let request = self.client.get(url.clone()).timeout(DOWNLOAD_TIMEOUT);
             let answer = timeout(STALLED.min(self.patience), request.send()).await;
-            let mut response = answer.map_err(|_| NetError::NoReply)?.map_err(cause)?;
+            let answer = answer.map_err(|_| NetError::NoReply);
+            let answer = answer.and_then(|answer| answer.map_err(cause));
+            let mut response =
+                answer.inspect_err(|error| log::warn!("no file from {name}: {error}"))?;
             log::info!("a file from {name}: {}", response.status().as_u16());
             if let (true, Some(place)) = (
                 response.status().is_redirection(),

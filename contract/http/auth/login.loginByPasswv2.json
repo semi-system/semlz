@@ -1,6 +1,6 @@
 {
   "what": "Signs in with phone number and password",
-  "seen": null,
+  "seen": "2026-12-28",
   "code": [
     "crates/im-auth/src/password.rs"
   ],
@@ -23,11 +23,18 @@
     }
   },
   "errors": {
+    "18012": "too often",
+    "18013": "wrong number",
+    "18017": "wrong number or password",
+    "18022": "wrong signature, also if the fields are in the query",
+    "18029": "a captcha is wanted",
+    "18040": "no password was set",
     "18060": "wrongly encrypted",
-    "18022": "wrong signature"
+    "18070": "a confirmation is wanted",
+    "18077": "only a QR code will do"
   },
   "notes": [
-    "Never called: the request comes from a reference project.",
+    "The fields go into the body as a form. Only seen with a number that nobody has: what a success looks like is not known.",
     "How the password is encrypted is in docs/protocol/login.md."
   ]
 }

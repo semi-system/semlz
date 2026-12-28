@@ -252,7 +252,7 @@ fn a_phone_number_and_password_sign_in_too() {
 
     assert_eq!(
         by_password(&world, "sai", None),
-        LoginState::Refused { code: 9001 }
+        LoginState::Refused { code: 18017 }
     );
     assert!(world.engine().account_infos().is_empty());
 
