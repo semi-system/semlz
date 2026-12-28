@@ -1,0 +1,23 @@
+{
+  "what": "When somebody was here last",
+  "seen": "2026-12-28",
+  "request": {
+    "method": "GET",
+    "params": {
+      "conv_type": 1,
+      "imei": "<text 69>",
+      "uid": "100000000000000068"
+    },
+    "path": "/api/social/profile/lastOnline",
+    "service": "profile"
+  },
+  "response": {
+    "lastOnline": 0,
+    "settings": {
+      "show_online_status": true
+    }
+  },
+  "notes": [
+    "`lastOnline` is 0 if they do not tell. `settings.show_online_status` is not ours: it was true while ours was off."
+  ]
+}

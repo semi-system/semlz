@@ -1,0 +1,31 @@
+{
+  "what": "Our own pictures, the present one first",
+  "seen": "2026-12-28",
+  "request": {
+    "method": "GET",
+    "params": {
+      "albumId": "0",
+      "count": 20,
+      "imei": "<text 69>",
+      "page": 1
+    },
+    "path": "/api/social/avatar-list",
+    "service": "profile"
+  },
+  "response": {
+    "albumId": "0",
+    "hasMore": 0,
+    "nextPhotoId": "0",
+    "photos": [
+      {
+        "bkUrl": "https://x.zadn.vn/x.jpg",
+        "photoId": "10000000070",
+        "thumbnail": "https://x.zadn.vn/x.jxl",
+        "url": "https://x.zadn.vn/x.jxl"
+      }
+    ]
+  },
+  "notes": [
+    "`page` begins at 1. `bkUrl` is a JPEG, the others are JPEG XL."
+  ]
+}

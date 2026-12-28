@@ -1,0 +1,22 @@
+{
+  "what": "Up to where messages of a group were received and seen",
+  "seen": "2026-12-28",
+  "request": {
+    "method": "POST",
+    "params": {
+      "param": "{\"data\":[{\"ids\":[\"1000000000070\"],\"tId\":\"1000000000000000071\"}]}"
+    },
+    "path": "/api/group/getStatusMsg",
+    "service": "group"
+  },
+  "response": {
+    "data": "{\"data\":{\"statusInfos\":[{\"ids\":[{\"deliver\":\"<text 2>\",\"id\":\"<text 2>\",\"seen\":\"<text 2>\"}],\"tid\":\"1000000000000000071\"}]},\"error_code\":0,\"error_message\":null}",
+    "status": 0
+  },
+  "errors": {
+    "112": "`ids` are missing"
+  },
+  "notes": [
+    "`param` is JSON as text, and so is `data`. Without `ids` it is refused."
+  ]
+}

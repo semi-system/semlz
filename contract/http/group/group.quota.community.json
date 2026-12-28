@@ -1,0 +1,22 @@
+{
+  "what": "Whether a group can become a community",
+  "seen": "2026-12-28",
+  "request": {
+    "method": "GET",
+    "params": {
+      "grId": "1000000000000000069",
+      "language": "vi"
+    },
+    "path": "/api/group/quota/community",
+    "service": "group"
+  },
+  "response": {
+    "canUpgr": false,
+    "curComm": 0,
+    "error_message_localize": "<text 150>",
+    "quotaComm": 0
+  },
+  "notes": [
+    "`error_message_localize` says why not."
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "what": "No longer wants messages of an official account",
+  "seen": "2026-12-28",
+  "request": {
+    "method": "POST",
+    "params": {
+      "oaid": "1000000000000000068"
+    },
+    "path": "/api/social/oa/block",
+    "service": "profile"
+  },
+  "response": "",
+  "notes": [
+    "The answer is a success. `oa_status.blocked` in the profile still was 0 right after it, so what it does is not certain."
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "what": "Whom we have blocked, with their profiles",
+  "seen": "2026-12-28",
+  "request": {
+    "method": "GET",
+    "params": {
+      "avatar": 75,
+      "count": 50,
+      "page": 1
+    },
+    "path": "/api/friend/blocklistv2",
+    "service": "friend"
+  },
+  "response": {
+    "hasMore": 0,
+    "profiles": [
+      {
+        "avatar": "https://x.zadn.vn/x.jpg",
+        "bgavatar": "",
+        "cover": "https://x.zadn.vn/x",
+        "displayName": "<text 13>",
+        "dob": 0,
+        "gender": 0,
+        "isActive": 1,
+        "isActivePC": 1,
+        "isActiveWeb": 0,
+        "isFr": 0,
+        "isValid": 1,
+        "key": 0,
+        "lastActionTime": 1700000000072,
+        "lastUpdateTime": 1700000073,
+        "phoneNumber": "",
+        "sdob": "<text 5>",
+        "status": "<text 1>",
+        "type": 0,
+        "userId": "1000000000000000074",
+        "userKey": "1000000000000000074",
+        "username": "<text 12>",
+        "zaloName": "<text 13>"
+      }
+    ],
+    "version": 1000000000000082
+  },
+  "notes": [
+    "`page` begins at 1."
+  ]
+}

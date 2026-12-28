@@ -1,0 +1,14 @@
+{
+  "what": "Forgets the PIN of hidden conversations",
+  "seen": "2026-12-28",
+  "request": {
+    "method": "GET",
+    "params": {},
+    "path": "/api/hiddenconvers/reset",
+    "service": "conversation"
+  },
+  "response": "",
+  "notes": [
+    "Tried without any hidden ones. What becomes of them otherwise is not known."
+  ]
+}

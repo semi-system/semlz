@@ -1,0 +1,19 @@
+{
+  "what": "Friends out of the phone's contacts",
+  "seen": "2026-12-28",
+  "request": {
+    "method": "GET",
+    "params": {
+      "phonebook_version": 0
+    },
+    "path": "/api/social/friend/phonebook/v2",
+    "service": "profile"
+  },
+  "response": {
+    "phonebook": {},
+    "version": 0
+  },
+  "notes": [
+    "Empty for an account without contacts."
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "what": "Pins a note or a poll of a group",
+  "seen": "2026-12-28",
+  "request": {
+    "method": "GET",
+    "params": {
+      "grid": "1000000000000000068",
+      "topicId": "1000000077",
+      "type": 0
+    },
+    "path": "/api/board/pinv2",
+    "service": "group_board"
+  },
+  "response": {
+    "color": -10000070,
+    "createTime": 1700000000076,
+    "creatorId": "100000000000000067",
+    "duration": -1,
+    "editTime": 1700000000076,
+    "editorId": "100000000000000067",
+    "emoji": "",
+    "id": "1000000077",
+    "params": "{\"pollId\":1000000081,\"title\":\"<text 22>\"}",
+    "repeat": 0,
+    "startTime": -1,
+    "type": 0
+  },
+  "notes": [
+    "`type` as in `pin/update`. The answer is how it stands on the board."
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "what": "Says that we are here",
+  "seen": "2026-12-28",
+  "request": {
+    "method": "GET",
+    "params": {
+      "imei": "<text 69>",
+      "status": 1
+    },
+    "path": "/api/social/profile/ping",
+    "service": "profile"
+  },
+  "response": {
+    "status": true
+  },
+  "notes": [
+    "Friends see us as online after it, if `show_online_status` is on.",
+    "Semlz only sends it if somebody wants to be seen."
+  ]
+}

@@ -1,0 +1,41 @@
+{
+  "what": "One reminder of a group",
+  "seen": "2026-12-28",
+  "request": {
+    "method": "GET",
+    "params": {
+      "eventId": "100000000000000086",
+      "imei": "<text 69>"
+    },
+    "path": "/api/board/topic/getReminder",
+    "service": "group_board"
+  },
+  "response": {
+    "color": -1,
+    "createTime": 1700000000085,
+    "creatorId": "100000000000000067",
+    "duration": -1,
+    "editTime": 1700000000085,
+    "editorId": "100000000000000067",
+    "emoji": "<text 1>",
+    "eventType": 5,
+    "groupId": "1000000000000000068",
+    "id": "100000000000000086",
+    "onlyMe": 0,
+    "params": {
+      "setTitle": true,
+      "title": "<text 18>"
+    },
+    "repeat": 0,
+    "repeatData": [],
+    "repeatInfo": null,
+    "repeatRule": [],
+    "responseMem": {
+      "acceptMember": 1,
+      "myResp": 1,
+      "rejectMember": 0
+    },
+    "startTime": 1700000000084,
+    "type": 0
+  }
+}

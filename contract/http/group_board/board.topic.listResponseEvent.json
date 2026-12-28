@@ -1,0 +1,23 @@
+{
+  "what": "Who comes to what a group is reminded of, and who does not",
+  "seen": "2026-12-28",
+  "request": {
+    "method": "GET",
+    "params": {
+      "eventId": "100000000000000086"
+    },
+    "path": "/api/board/topic/listResponseEvent",
+    "service": "group_board"
+  },
+  "response": {
+    "acceptMember": [
+      "100000000000000067"
+    ],
+    "rejectMember": [
+      "100000000000000067"
+    ]
+  },
+  "notes": [
+    "Two lists of ids."
+  ]
+}

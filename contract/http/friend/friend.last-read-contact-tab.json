@@ -1,0 +1,13 @@
+{
+  "what": "When we looked at the requests of friends last",
+  "seen": "2026-12-28",
+  "request": {
+    "method": "GET",
+    "params": {},
+    "path": "/api/friend/last-read-contact-tab",
+    "service": "friend"
+  },
+  "response": {
+    "ts": 1700000000071
+  }
+}

@@ -1,7 +1,7 @@
 //! Asks the real service single questions and shows the form of the answers, with everything that
 //! could tell who or what replaced. For finding out how something not yet supported works.
 //! It sends what it is told to: only ask for things that change nothing, or in a group made for testing.
-//! `$group` stands for the group whose name is in SEMLZ_GROUP.
+//! `$group` stands for the group whose name is in SEMLZ_GROUP, and `$named` for whoever the conversation in SEMLZ_NAMED is with.
 //!
 //! Usage: ask DATA_FOLDER SERVICE_NAME QUESTIONS.json
 //! with `[{"service": "conversation", "method": "GET", "path": "/api/…", "params": {…}}]`, where
@@ -83,6 +83,12 @@ fn main() {
             assert!(found.next().is_none(), "several groups have that name");
             group.id.remote_id.clone()
         });
+        let named = std::env::var("SEMLZ_NAMED").map_or(String::new(), |name| {
+            let mut found = known.iter().filter(|c| c.title == name);
+            let named = found.next().expect("a conversation with that name");
+            assert!(found.next().is_none(), "several have that name");
+            named.id.remote_id.clone()
+        });
         let now = std::time::UNIX_EPOCH.elapsed().expect("a clock").as_secs();
         let kinds = [MessageKind::Voice, MessageKind::Photo, MessageKind::File];
         let mut found = [const { String::new() }; 3];
@@ -162,6 +168,7 @@ fn main() {
                 .replace("$own/notes/client", &own[0].1)
                 .replace("$own/group/id", &own[1].0)
                 .replace("$own/group/client", &own[1].1)
+                .replace("$named", &named)
                 .replace("$name", &session.display_name)
                 .replace("$voice", &voice)
                 .replace("$photo", &photo)

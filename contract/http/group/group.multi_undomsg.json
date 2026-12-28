@@ -1,0 +1,28 @@
+{
+  "what": "Recalls several messages of a group at once",
+  "seen": "2026-12-28",
+  "request": {
+    "method": "POST",
+    "params": {
+      "grid": "1000000000000000068",
+      "msgs": [
+        {
+          "cliMsgId": 1700000000069,
+          "cliMsgIdUndo": 1700000000070,
+          "globalMsgId": 1000000000071
+        }
+      ]
+    },
+    "path": "/api/group/multi_undomsg",
+    "service": "group"
+  },
+  "response": {
+    "data": {
+      "1700000000069": "1000000000081"
+    },
+    "status": 0
+  },
+  "notes": [
+    "`cliMsgId` is a new number for each, `cliMsgIdUndo` the one that it was sent with. `data` has the numbers of the notices."
+  ]
+}

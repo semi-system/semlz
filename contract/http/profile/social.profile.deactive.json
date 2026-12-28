@@ -1,0 +1,15 @@
+{
+  "what": "Says that we are gone",
+  "seen": "2026-12-28",
+  "request": {
+    "method": "GET",
+    "params": {
+      "imei": "<text 69>"
+    },
+    "path": "/api/social/profile/deactive",
+    "service": "profile"
+  },
+  "response": {
+    "status": true
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "what": "The pictures of several people at once",
+  "seen": "2026-12-28",
+  "request": {
+    "method": "POST",
+    "params": {
+      "avatar_size": 120,
+      "friend_ids": [
+        "100000000000000068"
+      ],
+      "srcReq": -1
+    },
+    "path": "/api/social/profile/avatar-url",
+    "service": "profile"
+  },
+  "response": {
+    "100000000000000068": {
+      "avatar": "https://x.zadn.vn/x.jpg"
+    }
+  }
+}

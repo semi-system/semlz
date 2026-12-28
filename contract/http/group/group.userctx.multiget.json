@@ -1,0 +1,26 @@
+{
+  "what": "What a group is to us",
+  "seen": "2026-12-28",
+  "request": {
+    "method": "POST",
+    "params": {
+      "grids": [
+        "1000000000000000069"
+      ],
+      "imei": "<text 69>"
+    },
+    "path": "/api/group/userctx/multiget",
+    "service": "group"
+  },
+  "response": {
+    "1000000000000000069": {
+      "purpose": "<text 4>",
+      "role": [
+        "<text 4>"
+      ]
+    }
+  },
+  "notes": [
+    "As `context/multiget` for people."
+  ]
+}

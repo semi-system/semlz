@@ -1,6 +1,6 @@
 {
   "what": "Changes our own picture",
-  "seen": null,
+  "seen": "2026-12-28",
   "request": {
     "service": "file",
     "method": "POST",
@@ -14,7 +14,6 @@
   },
   "response": "",
   "notes": [
-    "The picture is the form field `fileContent`, and `params` stand in the address, as with the picture of a group.",
-    "Not tried yet, because friends would see it."
+    "The picture is the form field `fileContent`, and `params` stand in the address, as with the picture of a group."
   ]
 }

@@ -1,0 +1,19 @@
+{
+  "what": "Up to where we have read, as the service knows it",
+  "seen": "2026-12-28",
+  "request": {
+    "method": "GET",
+    "params": {
+      "param": "{\"group\":[\"1000000000000000069\"],\"oneone\":[\"100000000000000068\"]}"
+    },
+    "path": "/api/preloadconvers/get-last-seen",
+    "service": "chat"
+  },
+  "response": {
+    "data": "{\"data\":{\"clearUnreadInfo\":[{\"actionId\":null,\"idTo\":\"100000000000000068\",\"isGroup\":0,\"lastMsgId\":\"1000000000085\",\"type\":0}]},\"error_code\":0,\"error_message\":\"<text 8>\"}",
+    "status": 0
+  },
+  "notes": [
+    "`data` is JSON as text with an envelope of its own."
+  ]
+}
