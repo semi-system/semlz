@@ -85,6 +85,7 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 | Sample | What for | Seen for real | Code |
 |---|---|---|---|
 | [POST /api/message/delete](http/chat/message.delete.json) | Deletes messages on our side | 2026-12-27 | [remove.rs](../crates/im-chat/src/remove.rs) |
+| [POST /api/message/link](http/chat/message.link.json) | Sends words with a link and what is behind it | no | [send.rs](../crates/im-chat/src/send.rs) |
 | [POST /api/message/quote](http/chat/message.quote.json) | Replies to a message | 2026-12-27 | [send.rs](../crates/im-chat/src/send.rs) |
 | [POST /api/message/seenv2](http/chat/message.seenv2.json) | Tells that we have seen a message | no | [receipts.rs](../crates/im-chat/src/receipts.rs) |
 | [POST /api/message/sms](http/chat/message.sms.json) | Sends text to one person | 2026-12-27 | [send.rs](../crates/im-chat/src/send.rs) |
@@ -131,6 +132,7 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 | [GET /api/message/delete_snapshot_mobile_msg](http/file/message.delete_snapshot_mobile_msg.json) | Says that the archive of the phone is not needed any more | no | [android.rs](../crates/im-chat/src/android.rs) |
 | [POST /api/message/forward](http/file/message.forward.json) | Sends a recording, a video or a contact card by its address | 2026-12-27 | [send.rs](../crates/im-chat/src/send.rs) |
 | [POST /api/message/mforward](http/file/message.mforward.json) | Sends text to several people at once | 2026-12-27 | not used yet |
+| [GET /api/message/parselink](http/file/message.parselink.json) | Tells what is behind a link | no | [links.rs](../crates/im-chat/src/links.rs) |
 | [POST /api/message/photo_original/send](http/file/message.photo_original.send.json) | Sends an uploaded picture | 2026-12-27 | [send.rs](../crates/im-chat/src/send.rs) |
 | [POST /api/message/photo_original/upload](http/file/message.photo_original.upload.json) | Uploads a picture, piece by piece | 2026-12-27 | [upload.rs](../crates/im-media/src/upload.rs) |
 | [GET /api/message/pull_mobile_msg](http/file/message.pull_mobile_msg.json) | Asks a phone with Android for everything it has | no | [android.rs](../crates/im-chat/src/android.rs) |
@@ -189,6 +191,7 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 | [GET /api/group/pending-mems/review](http/group/group.pending-mems.review.json) | Lets someone into a group, or not | no | [groups.rs](../crates/im-contacts/src/groups.rs) |
 | [POST /api/group/quote](http/group/group.quote.json) | Replies to a message in a group | 2026-12-27 | [send.rs](../crates/im-chat/src/send.rs) |
 | [POST /api/group/seenv2](http/group/group.seenv2.json) | Tells a group that we have seen a message | 2026-12-27 | [receipts.rs](../crates/im-chat/src/receipts.rs) |
+| [POST /api/group/sendlink](http/group/group.sendlink.json) | Sends words with a link and what is behind it to a group | no | [send.rs](../crates/im-chat/src/send.rs) |
 | [POST /api/group/sendmsg](http/group/group.sendmsg.json) | Sends text to a group | 2026-12-27 | [send.rs](../crates/im-chat/src/send.rs) |
 | [GET /api/group/setting/update](http/group/group.setting.update.json) | Changes what members of a group may do | no | [groups.rs](../crates/im-contacts/src/groups.rs) |
 | [POST /api/group/sticker](http/group/group.sticker.json) | Sends a sticker to a group | 2026-12-27 | [send.rs](../crates/im-chat/src/send.rs) |

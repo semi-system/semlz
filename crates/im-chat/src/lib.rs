@@ -7,6 +7,7 @@ mod calls;
 mod content;
 pub mod encrypted;
 mod history;
+mod links;
 mod parse;
 mod phone_backup;
 mod pins;
@@ -32,6 +33,7 @@ pub use calls::{
 };
 pub use content::{parse_stored, sticker_url};
 pub use history::preload;
+pub use links::look_at_link;
 pub use parse::parse_messages;
 pub use phone_backup::{ForPhone, Packed};
 pub use pins::{pin, pins, unpin};

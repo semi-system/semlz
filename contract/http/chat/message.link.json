@@ -1,0 +1,33 @@
+{
+  "what": "Sends words with a link and what is behind it",
+  "seen": null,
+  "request": {
+    "service": "chat",
+    "method": "POST",
+    "path": "/api/message/link",
+    "params": {
+      "msg": "<text 30>",
+      "href": "https://example.com/news",
+      "src": "example.com",
+      "title": "<text 12>",
+      "desc": "",
+      "language": "vi",
+      "thumb": "https://x.zdn.vn/x.jpg",
+      "type": 0,
+      "media": "{}",
+      "clientId": 1700000000000,
+      "imei": "<text 69>",
+      "ttl": 0,
+      "toId": "1000000000000000001",
+      "mentionInfo": ""
+    }
+  },
+  "response": {
+    "msgId": "1000000000001"
+  },
+  "notes": [
+    "The names are those of the official client for computers. Not tried by us yet.",
+    "It is `toId` here, not `toid`.",
+    "`msg` is everything that was written, with the link in it."
+  ]
+}

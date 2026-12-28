@@ -6,6 +6,7 @@ mod conversation;
 mod error;
 mod group;
 mod later;
+mod link;
 mod message;
 mod name;
 mod person;
@@ -22,6 +23,7 @@ pub use conversation::{
 pub use error::ErrorCode;
 pub use group::{GroupInfo, GroupSetting, Member, Role};
 pub use later::Later;
+pub use link::LinkPreview;
 pub use message::{
     Attachment, Content, END_TO_END, Mention, MessageKind, MessageRow, MessageState,
     ONLY_NUMBERED_HERE, Quote, Reached, Reaction, StickerId, StickerPack, Style, Upload,

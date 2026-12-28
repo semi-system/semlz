@@ -9,6 +9,7 @@ use im_transport::{AuthorizedSession, HttpClient, Method, NetError, Service, Ser
 use serde_json::{Value, json};
 
 use crate::content::{EVERYONE, kind_number};
+use crate::links::site;
 use crate::parse::id;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -106,12 +107,7 @@ fn request(
                 body["visibility"] = json!(0);
             }
             if !direct && !content.mentions.is_empty() {
-                let list = content.mentions.iter().map(|mention| {
-                    let everyone = mention.user_id.is_empty();
-                    let user = if everyone { EVERYONE } else { &mention.user_id };
-                    json!({"pos": mention.start, "uid": user, "len": mention.length, "type": u8::from(everyone)})
-                });
-                body["mentionInfo"] = json!(Value::from_iter(list).to_string());
+                body["mentionInfo"] = json!(mentions(content));
             }
             if !content.styles.is_empty() {
                 let list = content.styles.iter().map(
@@ -137,6 +133,21 @@ fn request(
                     ["/api/message/quote", "/api/group/quote"]
                 }
             }
+        }
+        (MessageKind::Link, _) => {
+            let page = content.attachment.as_ref()?;
+            let fields = json!({
+                "msg": content.body, "href": page.url, "src": site(&page.url), "title": page.name, "desc": "",
+                "thumb": page.thumb, "type": 0, "media": "{}", "language": "vi", "ttl": 0,
+            });
+            add(&mut body, fields);
+            if direct {
+                body["toId"] = json!(to.remote_id);
+                body["mentionInfo"] = json!("");
+            } else {
+                body["mentionInfo"] = json!(mentions(content));
+            }
+            ["/api/message/link", "/api/group/sendlink"]
         }
         (MessageKind::Sticker, _) => {
             let sticker = content.attachment.as_ref()?.sticker?;
@@ -197,6 +208,15 @@ fn request(
         (None, false) => Service::Group,
     };
     Some((service, paths[usize::from(!direct)], body))
+}
+
+fn mentions(content: &Content) -> String {
+    let list = content.mentions.iter().map(|mention| {
+        let everyone = mention.user_id.is_empty();
+        let user = if everyone { EVERYONE } else { &mention.user_id };
+        json!({"pos": mention.start, "uid": user, "len": mention.length, "type": u8::from(everyone)})
+    });
+    Value::from_iter(list).to_string()
 }
 
 /// See "Uploading" in docs/protocol/media.md.
