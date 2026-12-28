@@ -552,6 +552,11 @@ impl Store {
             .await
     }
 
+    /// Everyone that there is an encrypted conversation with.
+    pub async fn secret_people(&self) -> Result<Vec<String>, StoreError> {
+        self.read(secrets::people).await
+    }
+
     pub async fn secret_devices(&self, person: &str) -> Result<Vec<u32>, StoreError> {
         let person = person.to_owned();
         self.read(move |db| secrets::devices(db, &person)).await

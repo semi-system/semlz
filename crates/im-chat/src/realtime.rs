@@ -79,6 +79,8 @@ pub enum RealtimeEvent {
     Heard(Heard),
     /// The phone, or the server, says something about a transfer.
     Phone(PhoneNews),
+    /// A conversation is encrypted now.
+    Sealed,
     Call(CallNews),
 }
 
@@ -414,6 +416,7 @@ impl Link {
         if let Some(secrets) = &self.settings.secrets
             && secrets.hear(frame.cmd, &frame.body["data"]).await
         {
+            let _ = self.events.send(RealtimeEvent::Sealed).await;
             return Ok(());
         }
         match frame.body.get("error_code").and_then(number).unwrap_or(0) {

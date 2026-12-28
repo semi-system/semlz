@@ -77,6 +77,13 @@ pub(crate) fn devices(db: &Connection, person: &str) -> Result<Vec<u32>, StoreEr
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
+/// Everyone that there is a session with.
+pub(crate) fn people(db: &Connection) -> Result<Vec<String>, StoreError> {
+    let mut query = db.prepare_cached("SELECT DISTINCT person FROM secret_sessions")?;
+    let rows = query.query_map([], |row| row.get(0))?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
 pub(crate) fn step(db: &Connection, step: &SecretStep) -> Result<(), StoreError> {
     db.execute(
         "INSERT INTO secret_sessions (person, device, session) VALUES (?1, ?2, ?3)

@@ -1023,6 +1023,18 @@ impl Engine {
         self.command(|live, request| live.back_up(request, account, to, password))
     }
 
+    /// Encrypts a conversation with one person, so that only the devices of both can read what is written from then
+    /// on. The first time, this gives the service keys of this computer. `Unavailable` means that the person has no
+    /// device that can do it.
+    pub fn encrypt(&self, account: &AccountId, id: &ConversationId) -> RequestId {
+        self.command(|live, request| live.encrypt(request, account, id))
+    }
+
+    pub fn is_encrypted(&self, account: &AccountId, id: &ConversationId) -> bool {
+        let account = self.live().and_then(|live| live.account(account));
+        account.is_some_and(|account| account.is_sealed(id))
+    }
+
     /// Hands the messages that are here to the phone. Once this is done, somebody has to agree there. The service
     /// keeps the backup for some days, sealed with a key that it could make itself. [`Self::progress`] tells how
     /// far it is, [`Self::cancel`] ends it, and [`Self::take_size`] tells how many messages it has. `NotFound`
