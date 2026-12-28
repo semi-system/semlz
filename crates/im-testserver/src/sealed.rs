@@ -4,11 +4,37 @@ use std::collections::HashMap;
 
 use serde_json::{Value, json};
 
-use crate::Inner;
+use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
+use im_crypto::KeyPair;
+use im_crypto::signal::{Identity, PreKey, sign_pre_key};
+
+use crate::{Inner, TestServer};
 
 /// The keys of the computer of each user.
 #[derive(Default)]
 pub(crate) struct KeysThere(HashMap<String, Value>);
+
+impl TestServer {
+    /// This person has a computer that can read what is sealed, although nobody looks at it.
+    pub fn give_keys(&self, uid: &str) {
+        let pair = || KeyPair::random().unwrap();
+        let us = Identity {
+            keys: pair(),
+            registration: 5,
+        };
+        let signed = PreKey {
+            id: 6,
+            keys: pair(),
+        };
+        let signature = BASE64.encode(sign_pre_key(&us, &signed).unwrap());
+        let key = |id: u32, keys: &KeyPair| json!({"id": id, "key": BASE64.encode(keys.public())});
+        let keys = json!({
+            "deviceId": 2, "opKeys": [key(7, &pair())],
+            "preKey": {"iKey": key(5, &us.keys), "spKey": key(6, &signed.keys), "signature": signature},
+        });
+        self.shared.lock().keys.0.insert(uid.into(), keys);
+    }
+}
 
 impl Inner {
     /// A command over the connection of this user.

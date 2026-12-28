@@ -68,6 +68,7 @@ pub(crate) fn tell(server: &TestServer, action: &str, argument: &str) {
         "change code" => server.change_code(),
         "decline" => server.decline_codes(argument == "yes"),
         // `<sender>:<text>`, or only a text from the usual friend.
+        "keys" => server.give_keys(argument),
         "write" => {
             let (from, text) = argument.split_once(':').unwrap_or((FRIEND, argument));
             server.push(ME, from, text);

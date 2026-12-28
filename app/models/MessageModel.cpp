@@ -62,6 +62,12 @@ MessageModel::MessageModel(CoreClient *core, QObject *parent) : RowModel(parent)
                 emit dataChanged(index(int(row)), index(int(row)), {ProgressRole});
         }
     });
+    connect(core, &CoreClient::conversationsChanged, this, [this](const QString &account) {
+        if (account == m_account)
+            lookWhetherEncrypted();
+    });
+    connect(this, &MessageModel::conversationKeyChanged, this, &MessageModel::lookWhetherEncrypted);
+    connect(this, &MessageModel::accountChanged, this, &MessageModel::lookWhetherEncrypted);
     connect(core, &CoreClient::commandDone, this, [this](quint64 request, int errorCode) {
         if (request == m_measuring) {
             m_measuring = 0;
@@ -204,6 +210,19 @@ void MessageModel::openOriginal(const Quote &quote)
         return;
     m_soughtIn = m_conversationKey;
     m_actions.insert(m_core->findOriginal(m_account, m_conversationKey, quote), Finding);
+}
+
+void MessageModel::encrypt()
+{
+    if (m_core && !m_conversationKey.isEmpty() && !m_encrypted)
+        m_actions.insert(m_core->encrypt(m_account, m_conversationKey), Encrypting);
+}
+
+void MessageModel::lookWhetherEncrypted()
+{
+    const bool encrypted = m_core && !m_conversationKey.isEmpty() && m_core->isEncrypted(m_account, m_conversationKey);
+    if (std::exchange(m_encrypted, encrypted) != encrypted)
+        emit encryptedChanged();
 }
 
 void MessageModel::setRecalledStyle(const QString &style)

@@ -994,6 +994,16 @@ void CoreClient::cancelHistory(const QString &account)
     (*d->core)->cancel_history(Utf8(account));
 }
 
+quint64 CoreClient::encrypt(const QString &account, const QString &conversationKey)
+{
+    return (*d->core)->encrypt(Utf8(account), Utf8(conversationKey));
+}
+
+bool CoreClient::isEncrypted(const QString &account, const QString &conversationKey) const
+{
+    return (*d->core)->is_encrypted(Utf8(account), Utf8(conversationKey));
+}
+
 quint64 CoreClient::backUpForPhone(const QString &account)
 {
     return (*d->core)->back_up_for_phone(Utf8(account));

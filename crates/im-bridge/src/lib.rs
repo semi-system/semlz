@@ -821,6 +821,9 @@ mod ffi {
         /// The history in one file that opens with the password. `progress` and `cancel` work for both, and
         /// `take_size` tells how many messages the file has.
         fn back_up(self: &Core, account: &str, to: &str, password: &str) -> u64;
+        /// From then on, only the devices of both people can read what is written there.
+        fn encrypt(self: &Core, account: &str, conversation: &str) -> u64;
+        fn is_encrypted(self: &Core, account: &str, conversation: &str) -> bool;
         /// Hands the messages that are here to the phone, where somebody has to agree in the end.
         fn back_up_for_phone(self: &Core, account: &str) -> u64;
         fn take_in(self: &Core, account: &str, from: &str, password: &str) -> u64;
@@ -1759,6 +1762,19 @@ impl Core {
                 self.engine.cancel_history(&account);
             }
         });
+    }
+
+    fn encrypt(&self, account: &str, conversation: &str) -> RequestId {
+        self.command(account, conversation, Engine::encrypt)
+    }
+
+    fn is_encrypted(&self, account: &str, conversation: &str) -> bool {
+        let found = guard(|| {
+            let account = account.parse().ok()?;
+            let id = parse_key(conversation)?;
+            Some(self.engine.is_encrypted(&account, &id))
+        });
+        found.flatten().unwrap_or(false)
     }
 
     fn back_up_for_phone(&self, account: &str) -> RequestId {

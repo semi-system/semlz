@@ -7,6 +7,8 @@ Item {
     // Which conversation the text belongs to. Every one keeps its own unfinished text.
     property string conversation
     property bool ready: true
+    // Only texts can be encrypted so far.
+    property bool sealed
     property string placeholder
     // Keeps the unfinished texts, also while this view is gone.
     required property MessageModel drafts
@@ -185,7 +187,7 @@ Item {
     }
     Shortcut {
         id: cutKeys
-        enabled: composer.ready
+        enabled: composer.ready && !composer.sealed
         sequence: "Ctrl+Shift+S"
         onActivated: screen.start()
     }
@@ -199,6 +201,7 @@ Item {
         IconButton {
             id: stickerButton
             objectName: "chooseSticker"
+            visible: !composer.sealed
             drawing: "sticker"
             text: Words.of("composer.stickers")
             ink: panel.active && panel.section === "stickers" ? Theme.accent : Theme.dim
@@ -206,18 +209,21 @@ Item {
         }
         IconButton {
             objectName: "choosePictures"
+            visible: !composer.sealed
             drawing: "image"
             text: Words.of("composer.sendPictures")
             onClicked: composer.picturesWanted()
         }
         IconButton {
             objectName: "cutScreen"
+            visible: !composer.sealed
             drawing: "cut"
             text: Words.of("screen.cut") + " (" + cutKeys.nativeText + ")"
             onClicked: screen.start()
         }
         IconButton {
             objectName: "chooseFiles"
+            visible: !composer.sealed
             drawing: "clip"
             text: Words.of("composer.sendFiles")
             onClicked: composer.filesWanted()
@@ -232,6 +238,7 @@ Item {
         }
         IconButton {
             objectName: "record"
+            visible: !composer.sealed
             drawing: "microphone"
             text: Words.of("voice.record")
             ink: composer.recording ? Theme.accent : Theme.dim

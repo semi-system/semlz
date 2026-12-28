@@ -35,11 +35,20 @@ Done in Semlz. On 2026-12-28 the service took all of it, 78 messages of the test
 
 ## 3. End-to-end encrypted conversations
 
-- The protocol is that of Signal: identity, signed and one-time keys, sessions between devices, and sender keys in groups. It is published, so it can be written
-  from its description. The libraries that exist are under the AGPL and cannot be used here.
-- Messages go to `/api/e2ee/pc/message/…` and `/api/e2ee/pc/group/…`; `/api/group/getlg/e2ee` lists the groups that have it.
-- Still to be read: how keys are registered and asked for, the form of a sealed message, and what happens to one that cannot be opened.
-- **Care:** keys belong to a device, and a mistake could make messages unreadable elsewhere. Only between accounts made for testing, and only when the user says so.
+Texts between two people are done, and work between two accounts of Semlz with a stand-in for the service. **Nothing of it has been tried on the real service**, so it
+is only offered when `encryption=true` stands under `[choices]` in `interface.ini`.
+
+- The protocol is Signal's, in version 3, with other names for the purposes of its keys: `ZaloText`, `ZaloRatchet` and `ZaloMessageKeys`. `im_crypto::signal` is written
+  from its description. It has talked with the library of the official client in both directions, 1200 messages in 40 talks.
+- A sealed text is one byte for its kind (1 usual, 3 the first of a session) and the bytes of Signal, in base64.
+- Commands of the socket: 540 gives the service our keys, 541 asks for those of a person, 542 gives more one-time keys, 543 begins a session, 544 answers it, 545 says that
+  we are done with an event. Events come as `eesession`.
+- `POST /api/e2ee/pc/message/sms` of the service `chat_e2e` has `listParams`, one text for each device of the other person and for our own others.
+- Our identity key is made by chance and kept with everything else of the account.
+- Whatever cannot be sealed is not sent at all in such a conversation.
+
+Still missing: trying it with two test accounts and a phone; answers, pictures and files; groups, which have keys of their own; switching it off; what a device does after it
+was set up again. **Care:** once a computer has keys at the service, others seal for it as well.
 
 ## 4. Calls in groups
 
