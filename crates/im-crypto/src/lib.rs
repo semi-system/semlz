@@ -1,6 +1,7 @@
 //! The ciphers of docs/protocol/envelope.md and docs/protocol/realtime.md. No I/O.
 
 pub mod archive;
+pub mod backup;
 mod cbc_mode;
 mod frame;
 mod password;
