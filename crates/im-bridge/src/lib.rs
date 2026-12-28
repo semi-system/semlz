@@ -1034,10 +1034,10 @@ mod ffi {
         fn show_screen_in_call(self: &Core, index: i32, x: i32, y: i32, width: i32, height: i32);
         /// How much room the pictures of each account may take.
         fn limit_pictures(self: &Core, megabytes: u32);
-        /// Whether pictures are fetched as soon as they arrive.
-        fn fetch_ahead(self: &Core, ahead: bool);
-        /// Whether calls to us ring here, or only on the phone.
-        fn take_calls(self: &Core, are_taken: bool);
+        /// Whether pictures for this account are fetched as soon as they arrive.
+        fn fetch_ahead(self: &Core, account: &str, ahead: bool);
+        /// Whether calls to this account ring here, or only on the phone.
+        fn take_calls(self: &Core, account: &str, are_taken: bool);
         /// What is plugged in.
         fn find_devices(self: &Core) -> u64;
         fn take_devices(self: &Core, request: u64) -> Vec<DeviceItem>;
@@ -2283,12 +2283,20 @@ impl Core {
         guard(|| self.engine.limit_pictures(megabytes));
     }
 
-    fn fetch_ahead(&self, ahead: bool) {
-        guard(|| self.engine.fetch_ahead(ahead));
+    fn fetch_ahead(&self, account: &str, ahead: bool) {
+        guard(|| {
+            if let Ok(account) = account.parse() {
+                self.engine.fetch_ahead(&account, ahead);
+            }
+        });
     }
 
-    fn take_calls(&self, are_taken: bool) {
-        guard(|| self.engine.take_calls(are_taken));
+    fn take_calls(&self, account: &str, are_taken: bool) {
+        guard(|| {
+            if let Ok(account) = account.parse() {
+                self.engine.take_calls(&account, are_taken);
+            }
+        });
     }
 
     fn find_devices(&self) -> RequestId {

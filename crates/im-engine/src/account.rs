@@ -928,7 +928,8 @@ impl Account {
                     RealtimeEvent::Link(LinkState::Expired) => self.expire(),
                     RealtimeEvent::Stored(conversations) => changed.extend(conversations),
                     RealtimeEvent::Pictures(addresses) => {
-                        if let Some(media) = self.media() {
+                        if let Some(media) = self.media().filter(|_| self.gates.is_ahead(&self.id))
+                        {
                             media.fetch_ahead(addresses);
                         }
                     }

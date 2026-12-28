@@ -210,17 +210,32 @@ int main(int argc, char *argv[])
     CallController call(core.get());
     std::unique_ptr<QQmlApplicationEngine> callEngine;
     const auto tellCore = [&] {
-        core->takeCalls(choices.takeCalls());
         core->chooseDevice(DeviceRow::Microphone, choices.microphone());
         core->chooseDevice(DeviceRow::Loudspeaker, choices.loudspeaker());
         core->chooseDevice(DeviceRow::Camera, choices.camera());
         core->allowOpenH264(choices.openH264());
         core->limitPictures(choices.pictureRoom());
-        core->fetchAhead(choices.fetchAhead());
         core->limitLog(choices.logDays(), choices.logSize());
     };
+    qsizetype told = 0;
+    const auto tellOfAccounts = [&] {
+        const QVariantList all = accounts.all();
+        told = all.size();
+        for (const QVariant &entry : all) {
+            const QString account = entry.toMap()[u"account"_s].toString();
+            core->takeCalls(account, choices.choiceOf(account, "takeCalls").toBool());
+            core->fetchAhead(account, choices.choiceOf(account, "fetchAhead").toBool());
+        }
+    };
     QObject::connect(&choices, &Preferences::changed, &app, tellCore);
+    QObject::connect(&choices, &Preferences::changed, &app, tellOfAccounts);
+    // With every message as well, which changes nothing here.
+    QObject::connect(&accounts, &AccountController::allChanged, &app, [&] {
+        if (accounts.all().size() != told)
+            tellOfAccounts();
+    });
     tellCore();
+    tellOfAccounts();
     const auto showCall = [&] {
         if (!call.active()) {
             // Not from inside a signal of the window itself.

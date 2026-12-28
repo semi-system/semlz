@@ -591,12 +591,12 @@ public:
     void showInCall(bool shows);
     // Shows a screen instead, counted from 0 and at this place in its own pixels.
     void showScreenInCall(int index, const QRect &place);
-    // How much room the pictures of each account may take.
+    // How much room the pictures of each account may take, or 0 for as much as there is.
     void limitPictures(int megabytes);
-    // Whether pictures are fetched as soon as they arrive.
-    void fetchAhead(bool ahead);
-    // Whether calls to us ring here, or only on the phone.
-    void takeCalls(bool taken);
+    // Whether pictures for this account are fetched as soon as they arrive.
+    void fetchAhead(const QString &account, bool ahead);
+    // Whether calls to this account ring here, or only on the phone.
+    void takeCalls(const QString &account, bool taken);
     // What is plugged in. Collect the answer with the same request number.
     quint64 findDevices();
     QList<DeviceRow> takeDevices(quint64 request);

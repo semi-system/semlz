@@ -385,6 +385,16 @@ Item {
                     onToggled: Preferences.notifyContent = checked
                 }
             }
+            SettingRow {
+                title: Words.of("settings.takeCalls")
+                detail: Words.of("settings.takeCalls.detail")
+                ToggleSwitch {
+                    objectName: "takeCalls"
+                    text: Words.of("settings.takeCalls")
+                    checked: Preferences.takeCalls
+                    onToggled: Preferences.takeCalls = checked
+                }
+            }
             Heading { text: Words.of("settings.messages") }
             SettingRow {
                 title: Words.of("settings.previewLinks")
@@ -404,6 +414,16 @@ Item {
                     text: Words.of("settings.suggestStickers")
                     checked: Preferences.suggestStickers
                     onToggled: Preferences.suggestStickers = checked
+                }
+            }
+            SettingRow {
+                title: Words.of("settings.fetchAhead")
+                detail: Words.of("settings.fetchAhead.detail")
+                ToggleSwitch {
+                    objectName: "fetchAhead"
+                    text: Words.of("settings.fetchAhead")
+                    checked: Preferences.fetchAhead
+                    onToggled: Preferences.fetchAhead = checked
                 }
             }
             SettingRow {
@@ -587,16 +607,6 @@ Item {
             spacing: 10
             Component.onCompleted: settings.call.findDevices()
 
-            SettingRow {
-                title: Words.of("settings.takeCalls")
-                detail: Words.of("settings.takeCalls.detail")
-                ToggleSwitch {
-                    objectName: "takeCalls"
-                    text: Words.of("settings.takeCalls")
-                    checked: Preferences.takeCalls
-                    onToggled: Preferences.takeCalls = checked
-                }
-            }
             DeviceSetting { sort: "microphone"; icon: "microphone" }
             DeviceSetting { sort: "loudspeaker"; icon: "loudspeaker" }
             DeviceSetting { sort: "camera"; icon: "camera" }
@@ -728,16 +738,6 @@ Item {
                     }))
                     value: Preferences.pictureRoom
                     onChosen: value => Preferences.pictureRoom = value
-                }
-            }
-            SettingRow {
-                title: Words.of("settings.fetchAhead")
-                detail: Words.of("settings.fetchAhead.detail")
-                ToggleSwitch {
-                    objectName: "fetchAhead"
-                    text: Words.of("settings.fetchAhead")
-                    checked: Preferences.fetchAhead
-                    onToggled: Preferences.fetchAhead = checked
                 }
             }
             SettingRow {

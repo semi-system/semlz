@@ -1139,18 +1139,18 @@ impl Engine {
         }
     }
 
-    /// Whether pictures of others are fetched as soon as they arrive, also those that nobody looks at. They are kept like
+    /// Whether pictures that others send to this account are fetched as soon as they arrive, also those that nobody looks at. They are kept like
     /// all others, and can be seen here even if they are recalled.
-    pub fn fetch_ahead(&self, ahead: bool) {
+    pub fn fetch_ahead(&self, account: &AccountId, ahead: bool) {
         if let Some(live) = self.live() {
-            live.fetch_ahead(ahead);
+            live.fetch_ahead(account, ahead);
         }
     }
 
-    /// Whether calls to us ring here. Otherwise the phone rings alone, and nobody is told that we are here.
-    pub fn take_calls(&self, are_taken: bool) {
+    /// Whether calls to this account ring here. Otherwise the phone rings alone, and nobody is told that we are here.
+    pub fn take_calls(&self, account: &AccountId, are_taken: bool) {
         if let Some(live) = self.live() {
-            live.calls().take(are_taken);
+            live.calls().take(account, are_taken);
         }
     }
 
