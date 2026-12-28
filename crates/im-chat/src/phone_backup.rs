@@ -149,7 +149,7 @@ impl<'a> ForPhone<'a> {
         unknown.sort_unstable();
         unknown.dedup();
         for some in unknown.chunks(IDS) {
-            let asked = json!({"noiseUids": some});
+            let asked = json!({"noiseUids": json!(some).to_string()});
             let answer = self.http.call(
                 self.session,
                 Service::Profile,

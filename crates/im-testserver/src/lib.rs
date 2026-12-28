@@ -1613,15 +1613,13 @@ fn acquaint(user: &mut User, path: &str, body: &Value) -> Option<Value> {
             json!({"error_code": 0, "data": {"data": Value::Object(ids.iter().map(real).collect())}})
         }
         "/api/gid/encrypt" => {
-            let ids = body["noiseUids"].as_array().unwrap().iter();
-            let noise = |id: &Value| {
-                let id = id.as_str().unwrap();
-                (
-                    id.to_owned(),
-                    json!(format!("noise-{}", id.trim_start_matches('g'))),
-                )
+            let ids: Vec<String> =
+                serde_json::from_str(body["noiseUids"].as_str().unwrap()).unwrap();
+            let noise = |id: &String| {
+                let of = id.trim_start_matches('g');
+                (id.clone(), json!(format!("noise-{of}")))
             };
-            json!({"error_code": 0, "data": {"data": Value::Object(ids.map(noise).collect())}})
+            json!({"error_code": 0, "data": {"data": Value::Object(ids.iter().map(noise).collect())}})
         }
         "/api/friend/group/related" => {
             let ids: Vec<String> =

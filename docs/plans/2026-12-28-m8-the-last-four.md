@@ -31,7 +31,7 @@ Commands of the socket, all with `reqId`: 631 opens a session, 630 announces the
 
 People and groups are named by their global ids, not by those that belong to a computer. Conversations without one are left out.
 
-Done in Semlz, against a stand-in for the service and the phone. Still open: whether a real phone takes a file of ours, which needs the test account on a phone.
+Done in Semlz. On 2026-12-28 the service took all of it, 78 messages of the test account, without an error. Still open: what the phone makes of it.
 
 ## 3. End-to-end encrypted conversations
 

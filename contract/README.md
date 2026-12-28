@@ -78,7 +78,7 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 
 | Sample | What for | Seen for real | Code |
 |---|---|---|---|
-| [POST /api/backuppc2mb/upload](http/backuppcmobile/backuppc2mb.upload.json) | Takes a piece of a backup that the phone is to restore | no | [phone_backup.rs](../crates/im-chat/src/phone_backup.rs) |
+| [POST /api/backuppc2mb/upload](http/backuppcmobile/backuppc2mb.upload.json) | Takes a piece of a backup that the phone is to restore | 2026-12-28 | [phone_backup.rs](../crates/im-chat/src/phone_backup.rs) |
 
 ### HTTP, service `chat`
 
@@ -230,7 +230,7 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 | Sample | What for | Seen for real | Code |
 |---|---|---|---|
 | [GET /api/gid/decrypt](http/profile/gid.decrypt.json) | Turns ids that the phone uses back into the usual ones | 2026-12-27 | [transfer.rs](../crates/im-chat/src/transfer.rs) |
-| [GET /api/gid/encrypt](http/profile/gid.encrypt.json) | Turns the usual ids into those that the phone uses | no | [phone_backup.rs](../crates/im-chat/src/phone_backup.rs) |
+| [GET /api/gid/encrypt](http/profile/gid.encrypt.json) | Turns the usual ids into those that the phone uses | 2026-12-28 | [phone_backup.rs](../crates/im-chat/src/phone_backup.rs) |
 | [GET /api/social/friend/getfriends](http/profile/social.friend.getfriends.json) | The list of friends | 2026-12-27 | [lib.rs](../crates/im-contacts/src/lib.rs) |
 | [POST /api/social/friend/getprofiles/v2](http/profile/social.friend.getprofiles.v2.json) | Profiles of some people | 2026-12-27 | [people.rs](../crates/im-contacts/src/people.rs) |
 | [POST /api/social/group/members](http/profile/social.group.members.json) | Names and pictures of members of a group | 2026-12-27 | [lib.rs](../crates/im-contacts/src/lib.rs) |
