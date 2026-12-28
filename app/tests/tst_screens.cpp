@@ -672,6 +672,28 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void aLoginPageThatWasNotFinishedIsMadeAgain()
+    {
+        World world;
+        QVERIFY(world.open());
+        QVERIFY(world.click(u"me"_s));
+        QVERIFY(world.click(u"addAccount"_s));
+        QTRY_VERIFY(world.find(u"codeHint"_s));
+        QTRY_COMPARE(world.login.state(), LoginController::WaitingScan);
+        // As if something had come in between.
+        QQuickItem *page = world.find(u"loginPage"_s);
+        QPointer<QQuickItem> first = page;
+        page->setProperty("begun", false);
+        QTRY_VERIFY_WITH_TIMEOUT(!first, 3000);
+        QTRY_VERIFY(world.find(u"loginPage"_s) && world.find(u"loginPage"_s)->property("begun").toBool());
+        QTRY_COMPARE(world.login.state(), LoginController::WaitingScan);
+        QTest::qWait(1200);
+        QVERIFY(world.find(u"loginPage"_s)->property("begun").toBool());
+        QVERIFY(world.click(u"back"_s));
+        QTRY_VERIFY(world.find(u"conversations"_s));
+        QCOMPARE(world.warnings, QStringList());
+    }
+
     void callsStandInTheConversation()
     {
         World world;

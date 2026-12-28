@@ -3,6 +3,7 @@ import QtQuick.Controls.Basic
 
 Rectangle {
     id: view
+    objectName: "loginPage"
 
     required property LoginController login
     // The account to sign in again, if there is one, and its name.
@@ -11,6 +12,8 @@ Rectangle {
     property bool canGoBack
     property bool keysInFile
     property string mode: "code"
+    // Whether all of it is there.
+    property bool begun
     signal back()
 
     readonly property bool byCode: mode === "code"
@@ -70,7 +73,11 @@ Rectangle {
         }
     }
 
-    Component.onCompleted: if (byCode && login.state === LoginController.Idle) login.startCode(renew)
+    Component.onCompleted: {
+        begun = true;
+        if (byCode && login.state === LoginController.Idle)
+            login.startCode(renew);
+    }
     Component.onDestruction: login.cancel()
 
     Rectangle {

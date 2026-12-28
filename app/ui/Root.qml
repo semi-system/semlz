@@ -18,9 +18,15 @@ Item {
     readonly property bool isOpen: appLock.known && !appLock.locked
     readonly property bool atLogin: accounts.current === "" || wantsLogin
 
+    // While the login page is made anew.
+    property bool startsAgain
+
+    // Whoever asks is about to go away together with the messages, and has to be done first.
     function askToLogIn(account) {
-        renew = account;
-        wantsLogin = true;
+        Qt.callLater(() => {
+            root.renew = account;
+            root.wantsLogin = true;
+        });
     }
 
     Connections {
@@ -104,9 +110,20 @@ Item {
             onSignedOutHere: root.askToLogIn("")
         }
     }
+    // It was seen once that the page stopped halfway, with everything in one corner. Nobody can leave such a page.
+    Timer {
+        interval: 1000
+        repeat: true
+        running: entrance.active && !(entrance.item?.begun ?? false)
+        onTriggered: {
+            root.startsAgain = true;
+            Qt.callLater(() => root.startsAgain = false);
+        }
+    }
     Loader {
+        id: entrance
         anchors.fill: parent
-        active: root.isOpen && root.atLogin
+        active: root.isOpen && root.atLogin && !root.startsAgain
         sourceComponent: Login {
             login: root.login
             renew: root.accounts.current === "" ? "" : root.renew
