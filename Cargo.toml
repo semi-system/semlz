@@ -22,6 +22,7 @@ im-call = { path = "crates/im-call" }
 im-codec = { path = "crates/im-codec" }
 im-media = { path = "crates/im-media" }
 im-ocr = { path = "crates/im-ocr" }
+im-pdf = { path = "crates/im-pdf" }
 im-testserver = { path = "crates/im-testserver" }
 im-engine = { path = "crates/im-engine" }
 im-bridge = { path = "crates/im-bridge" }
@@ -41,6 +42,8 @@ libloading = "0.8"
 sonora = { version = "=0.3.0", default-features = false }
 ed25519-dalek = { version = "2", default-features = false, features = ["alloc"] }
 flate2 = "1"
+# Nothing but Rust, and still in motion. Only for crates/im-pdf.
+hayro = "=0.10.0"
 hkdf = "0.12"
 image = { version = "0.25", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
 log = { version = "0.4", features = ["std"] }
