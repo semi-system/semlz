@@ -561,7 +561,15 @@ Rectangle {
                     viewer.start = viewer.pictures.findIndex(picture => picture.localId === localId);
                     viewer.active = viewer.start >= 0;
                 }
-                onFileChosen: localId => view.messages.saveFile(localId)
+                onFileChosen: localId => {
+                    const file = view.messages.readable(localId);
+                    if (!file.url)
+                        return view.messages.saveFile(localId);
+                    pdfViewer.keeper = view.messages;
+                    pdfViewer.localId = localId;
+                    pdfViewer.file = file;
+                    pdfViewer.active = true;
+                }
                 onFilmChosen: (localId, url) => {
                     voicePlayer.stop();
                     filmViewer.keeper = view.messages;
@@ -862,6 +870,24 @@ Rectangle {
                     }
                 }
             ]
+        }
+    }
+    Loader {
+        id: pdfViewer
+        property MessageModel keeper: null
+        property var localId
+        property var file: ({})
+        active: false
+        sourceComponent: PdfViewer {
+            keeper: pdfViewer.keeper
+            localId: pdfViewer.localId
+            url: pdfViewer.file.url
+            name: pdfViewer.file.name
+            visible: true
+            onClosed: pdfViewer.active = false
+            onSaveChosen: pdfViewer.keeper.saveFile(pdfViewer.localId)
+            onTextSaved: path => pdfViewer.keeper.fileSaved(path)
+            onTextFailed: why => view.toldOf(why)
         }
     }
     Loader {

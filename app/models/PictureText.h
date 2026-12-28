@@ -1,6 +1,7 @@
 #pragma once
 
 #include "MessageModel.h"
+#include "PdfReader.h"
 
 #include <QHash>
 #include <QVariantList>
@@ -14,6 +15,8 @@ class PictureText : public QObject
     Q_PROPERTY(MessageModel *messages READ messages WRITE setMessages NOTIFY messagesChanged REQUIRED)
     // Whether every picture is read at once. Otherwise only with `read`.
     Q_PROPERTY(bool automatic READ automatic WRITE setAutomatic NOTIFY automaticChanged)
+    // For a page of a document, whose `source` is "page " and its number, from 0.
+    Q_PROPERTY(PdfReader *reader READ reader WRITE setReader NOTIFY readerChanged)
     // As the models give it. Those that were read before are kept as long as this is there.
     Q_PROPERTY(QString source READ source WRITE setSource NOTIFY sourceChanged)
     Q_PROPERTY(bool hasWords READ hasWords NOTIFY wordsChanged)
@@ -29,6 +32,8 @@ public:
 
     MessageModel *messages() const { return m_messages; }
     void setMessages(MessageModel *messages);
+    PdfReader *reader() const { return m_reader; }
+    void setReader(PdfReader *reader);
     bool automatic() const { return m_automatic; }
     void setAutomatic(bool automatic);
     QString source() const { return m_source; }
@@ -53,6 +58,7 @@ public:
 
 signals:
     void messagesChanged();
+    void readerChanged();
     void automaticChanged();
     void sourceChanged();
     void wordsChanged();
@@ -65,6 +71,7 @@ private:
     void pick(qsizetype from, qsizetype to);
 
     QPointer<MessageModel> m_messages;
+    QPointer<PdfReader> m_reader;
     bool m_automatic = false;
     QString m_source;
     QHash<QString, QList<PictureWord>> m_known;

@@ -36,16 +36,16 @@ Popup {
         Keys.onRightPressed: viewer.go(1)
         Keys.onPressed: event => {
             if (event.matches(StandardKey.Copy))
-                letters.copy();
+                written.copy();
             else if (event.matches(StandardKey.SelectAll))
-                letters.pickAll();
+                written.pickAll();
             else
                 return;
             event.accepted = true;
         }
 
         PictureText {
-            id: letters
+            id: written
             messages: viewer.keeper
             automatic: Preferences.readPictures
             source: viewer.picture?.source ?? ""
@@ -79,61 +79,14 @@ Popup {
 
                 TapHandler { onDoubleTapped: viewer.zoom = viewer.zoom > 1 ? 1 : 2 }
 
-                Repeater {
-                    model: letters.picked
-
-                    Rectangle {
-                        required property rect modelData
-                        objectName: "pickedWords"
-                        x: modelData.x * image.width - 1
-                        y: modelData.y * image.height - 1
-                        width: modelData.width * image.width + 2
-                        height: modelData.height * image.height + 2
-                        color: Theme.accent
-                        opacity: 0.35
-                    }
-                }
-                // Words can be marked like in a text. Everything beside them belongs to the picture.
-                MouseArea {
-                    id: pointer
-                    objectName: "letters"
-
-                    property bool picking
-                    readonly property point place: Qt.point(mouseX / width, mouseY / height)
-
+                Letters {
                     anchors.fill: parent
-                    enabled: letters.hasWords
-                    hoverEnabled: true
-                    acceptedButtons: Qt.LeftButton | Qt.RightButton
-                    cursorShape: picking || (containsMouse && letters.isWord(place)) ? Qt.IBeamCursor : Qt.ArrowCursor
-                    preventStealing: picking
-                    onPressed: mouse => {
-                        if (mouse.button === Qt.RightButton) {
-                            if (!letters.isPicked(place) && letters.isWord(place))
-                                letters.pickWord(place);
-                            mouse.accepted = letters.picked.length > 0;
-                            if (mouse.accepted) {
-                                const at = mapToItem(viewer.contentItem, mouse.x, mouse.y);
-                                menu.x = Math.min(at.x, viewer.width - menu.width - 8);
-                                menu.y = Math.min(at.y, viewer.height - menu.height - 8);
-                                menu.open();
-                            }
-                            return;
-                        }
-                        picking = letters.isWord(place);
-                        // The first click beside the words only takes the marks away.
-                        mouse.accepted = picking || letters.picked.length > 0;
-                        letters.clear();
-                        if (picking)
-                            letters.begin(place);
-                    }
-                    onPositionChanged: if (picking) letters.extend(place)
-                    onReleased: picking = false
-                    onCanceled: picking = false
-                    onDoubleClicked: mouse => {
-                        mouse.accepted = letters.isWord(place);
-                        if (mouse.accepted)
-                            letters.pickWord(place);
+                    letters: written
+                    onMenuWanted: (x, y) => {
+                        const at = mapToItem(viewer.contentItem, x, y);
+                        menu.x = Math.min(at.x, viewer.width - menu.width - 8);
+                        menu.y = Math.min(at.y, viewer.height - menu.height - 8);
+                        menu.open();
                     }
                 }
             }
@@ -158,8 +111,8 @@ Popup {
         PopupMenu {
             id: menu
             actions: [
-                { name: "copyWords", icon: "copy", text: Words.of("message.copy"), run: letters.copy },
-                { name: "pickAll", icon: "format", text: Words.of("picture.pickAll"), run: letters.pickAll }
+                { name: "copyWords", icon: "copy", text: Words.of("message.copy"), run: written.copy },
+                { name: "pickAll", icon: "format", text: Words.of("picture.pickAll"), run: written.pickAll }
             ]
         }
         Row {
@@ -168,10 +121,10 @@ Popup {
 
             Text {
                 objectName: "reading"
-                visible: letters.busy || letters.isRead
+                visible: written.busy || written.isRead
                 height: parent.height
                 verticalAlignment: Text.AlignVCenter
-                text: letters.busy ? Words.of("picture.reading") : letters.hasWords ? Words.of("picture.howToMark") : Words.of("picture.noText")
+                text: written.busy ? Words.of("picture.reading") : written.hasWords ? Words.of("picture.howToMark") : Words.of("picture.noText")
                 color: "#ffffff"
                 font.pixelSize: 14
             }
@@ -188,13 +141,13 @@ Popup {
             }
             OverlayButton {
                 objectName: "readPicture"
-                enabled: !letters.busy && !letters.isRead
+                enabled: !written.busy && !written.isRead
                 opacity: enabled || lit ? 1 : 0.5
-                lit: letters.hasWords
+                lit: written.hasWords
                 letters: "OCR"
                 text: Words.of("picture.read")
                 onClicked: {
-                    letters.read();
+                    written.read();
                     viewer.contentItem.forceActiveFocus(); // The keys go on belonging to the picture.
                 }
             }

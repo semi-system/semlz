@@ -97,6 +97,8 @@ public:
     Q_INVOKABLE void copy(const QVariantList &localIds) const;
     // All pictures that are loaded, oldest first: `localId` and `source`.
     Q_INVOKABLE QVariantList allPictures() const;
+    // `url` and `name` of a file that can be looked at here, or nothing.
+    Q_INVOKABLE QVariantMap readable(qint64 localId) const;
     // Saves the picture or file of a message where downloads go.
     Q_INVOKABLE void copyWords(const QString &words);
     // Has `BankCardRole` filled.
