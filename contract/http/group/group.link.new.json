@@ -1,6 +1,6 @@
 {
   "what": "Makes a link for joining a group",
-  "seen": null,
+  "seen": "2026-12-28",
   "request": {
     "method": "GET",
     "params": {
@@ -14,8 +14,5 @@
     "link": "https://x.zalo.me/x.jpg",
     "expiration_date": 1700000000003,
     "enabled": 1
-  },
-  "notes": [
-    "The request is what Semlz sends to the fake server; there is no real answer yet."
-  ]
+  }
 }

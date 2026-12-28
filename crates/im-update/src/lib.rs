@@ -11,8 +11,8 @@ use std::time::Duration;
 use bytes::Bytes;
 use ed25519_dalek::{Signature, VerifyingKey};
 use im_model::ErrorCode;
+use reqwest::header::LOCATION;
 use reqwest::{Client, Response, redirect};
-use serde_json::Value;
 use sha2::{Digest, Sha256};
 use tokio::time::timeout;
 use url::Url;
@@ -21,7 +21,9 @@ pub use cisco::OpenH264File;
 
 /// The public half of the key that signs releases, in hexadecimal digits.
 const KEY: &str = include_str!("../../../packaging/update.pub");
-const LATEST: &str = "https://api.github.com/repos/semi-system/semlz/releases/latest";
+/// The pages for people. Programs that do not sign in are only answered 60 times an hour by the other interface, and many
+/// homes can share one address.
+const RELEASES: &str = "https://github.com/semi-system/semlz/releases/";
 const SUMS: &str = "SHA256SUMS";
 const SIGNATURE: &str = "SHA256SUMS.sig";
 const LARGEST_PACKAGE: u64 = 400 << 20;
@@ -32,24 +34,16 @@ const PATIENCE: Duration = Duration::from_secs(30);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Release {
     pub version: String,
-    /// What is new, in the form of Markdown.
-    pub notes: String,
     pub page: String,
-    files: Vec<File>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-struct File {
-    name: String,
-    url: Url,
-    size: u64,
 }
 
 /// Where releases are, and who has to have signed them.
 #[derive(Clone)]
 pub struct Updates {
     client: Client,
-    latest: Url,
+    /// Does not go where it is sent, but says where that is.
+    asker: Client,
+    releases: Url,
     key: VerifyingKey,
     /// Only for tests.
     loopback: bool,
@@ -61,22 +55,25 @@ impl Updates {
     /// # Panics
     /// If the system's TLS certificates cannot be loaded, or the key in here is none.
     pub fn new(name: &str) -> Self {
-        let latest = Url::parse(LATEST).expect("a constant address");
+        let releases = Url::parse(RELEASES).expect("a constant address");
         let key = read_key(KEY.trim()).expect("a constant key");
-        Self::with(name, latest, key, false)
+        Self::with(name, releases, key, false)
     }
 
-    fn with(name: &str, latest: Url, key: VerifyingKey, loopback: bool) -> Self {
-        let client = Client::builder()
-            .user_agent(name)
-            .connect_timeout(PATIENCE)
-            .https_only(!loopback)
-            .redirect(redirect::Policy::limited(5))
-            .build()
-            .expect("TLS could not be set up");
+    fn with(name: &str, releases: Url, key: VerifyingKey, loopback: bool) -> Self {
+        let client = |redirects| {
+            Client::builder()
+                .user_agent(name)
+                .connect_timeout(PATIENCE)
+                .https_only(!loopback)
+                .redirect(redirects)
+                .build()
+                .expect("TLS could not be set up")
+        };
         Self {
-            client,
-            latest,
+            client: client(redirect::Policy::limited(5)),
+            asker: client(redirect::Policy::none()),
+            releases,
             key,
             loopback,
         }
@@ -84,42 +81,49 @@ impl Updates {
 
     /// Another place and another key.
     #[doc(hidden)]
-    pub fn for_tests(latest: Url, key: [u8; 32]) -> Self {
+    pub fn for_tests(releases: Url, key: [u8; 32]) -> Self {
         let key = VerifyingKey::from_bytes(&key).expect("a key");
-        Self::with("Tests", latest, key, true)
+        Self::with("Tests", releases, key, true)
     }
 
     /// `None` if there is nothing newer than `current`.
     pub async fn look(&self, current: &str) -> Result<Option<Release>, ErrorCode> {
-        let bytes = self.fetch(&self.latest, LARGEST_TEXT).await;
-        let bytes = match bytes {
-            Err(ErrorCode::NotFound) => return Ok(None), // Nothing has been released yet.
-            bytes => bytes?,
+        // It sends whoever asks to the page of the newest one, or to the list while there is none.
+        let asked = self.asker.get(self.address("latest")?).send();
+        let answer = timeout(PATIENCE, asked).await;
+        let answer = answer
+            .map_err(|_| ErrorCode::Timeout)?
+            .map_err(|_| ErrorCode::Network)?;
+        let place = answer.headers().get(LOCATION);
+        let page = match (answer.status().as_u16(), place) {
+            (301 | 302 | 303 | 307 | 308, Some(place)) => place.to_str().unwrap_or_default(),
+            (404, _) => return Ok(None),
+            (403 | 429, _) => return Err(ErrorCode::RateLimited),
+            _ => return Err(ErrorCode::Network),
         };
-        let release: Value = serde_json::from_slice(&bytes).map_err(|_| ErrorCode::Internal)?;
-        let text = |name: &str| release[name].as_str().unwrap_or_default().to_owned();
-        let tag = text("tag_name");
-        let version = tag.strip_prefix('v').unwrap_or(&tag).to_owned();
+        let page = self.releases.join(page).map_err(|_| ErrorCode::Internal)?;
+        if page.path().trim_end_matches('/') == self.releases.path().trim_end_matches('/') {
+            return Ok(None);
+        }
+        let start = format!("{}tag/v", self.releases);
+        let version = page
+            .as_str()
+            .strip_prefix(&start)
+            .ok_or(ErrorCode::Internal)?;
         let newer =
-            number(&version).ok_or(ErrorCode::Internal)? > number(current).unwrap_or_default();
+            number(version).ok_or(ErrorCode::Internal)? > number(current).unwrap_or_default();
         if !newer {
             return Ok(None);
         }
-        let assets = release["assets"].as_array().into_iter().flatten();
-        let files = assets.filter_map(|asset| {
-            Some(File {
-                name: asset["name"].as_str()?.to_owned(),
-                url: asset["browser_download_url"].as_str()?.parse().ok()?,
-                size: asset["size"].as_u64()?,
-            })
-        });
         log::info!("version {version} is there");
         Ok(Some(Release {
-            files: files.collect(),
-            notes: text("body"),
-            page: text("html_url"),
-            version,
+            version: version.to_owned(),
+            page: page.to_string(),
         }))
+    }
+
+    fn address(&self, place: &str) -> Result<Url, ErrorCode> {
+        self.releases.join(place).map_err(|_| ErrorCode::Internal)
     }
 
     /// Fetches the file of the release whose name ends like that, once it is certain that it comes from us.
@@ -131,45 +135,42 @@ impl Updates {
         folder: &Path,
         mut progress: impl FnMut(u64, u64),
     ) -> Result<PathBuf, ErrorCode> {
-        let find = |what: &dyn Fn(&str) -> bool| {
-            let found = release.files.iter().find(|file| what(&file.name));
-            found.ok_or(ErrorCode::NotFound)
-        };
-        let sums = self.fetch(&find(&|name| name == SUMS)?.url, LARGEST_TEXT);
-        let sums = sums.await?;
-        let signature = self.fetch(&find(&|name| name == SIGNATURE)?.url, LARGEST_TEXT);
-        let signature =
-            Signature::from_slice(&signature.await?).map_err(|_| refused("its form"))?;
+        let file = |name: &str| self.address(&format!("download/v{}/{name}", release.version));
+        let sums = self.fetch(&file(SUMS)?, LARGEST_TEXT).await?;
+        let signature = self.fetch(&file(SIGNATURE)?, LARGEST_TEXT).await?;
+        let signature = Signature::from_slice(&signature).map_err(|_| refused("its form"))?;
         self.key
             .verify_strict(&sums, &signature)
             .map_err(|_| refused("its signature"))?;
         let sums = String::from_utf8(sums).map_err(|_| refused("its list"))?;
         // An older release was signed as well, so the name has to fit the version that was promised.
         let version = format!("-{}-", release.version);
-        let wanted = |name: &str| name.ends_with(ending) && name.contains(&version);
-        let package = find(&wanted)?;
-        let expected = sums
+        let (expected, name) = sums
             .lines()
             .filter_map(|line| line.split_once("  "))
-            .find(|(_, name)| *name == package.name)
-            .map(|(sum, _)| sum)
-            .ok_or_else(|| refused("its list"))?;
-        if package.size > LARGEST_PACKAGE || package.name.contains(['/', '\\']) {
+            .find(|(_, name)| name.ends_with(ending) && name.contains(&version))
+            .ok_or(ErrorCode::NotFound)?;
+        if name.contains(['/', '\\']) {
+            return Err(refused("its package"));
+        }
+        let mut response = self.ask(&file(name)?).await?;
+        // Not everybody says how much it will be.
+        let size = response.content_length().unwrap_or(0);
+        if size > LARGEST_PACKAGE {
             return Err(refused("its package"));
         }
         std::fs::create_dir_all(folder).map_err(|_| ErrorCode::Unavailable)?;
-        let path = folder.join(&package.name);
-        let mut response = self.ask(&package.url).await?;
+        let path = folder.join(name);
         let (mut hash, mut done) = (Sha256::new(), 0);
         let mut file = std::fs::File::create(&path).map_err(|_| ErrorCode::Unavailable)?;
         while let Some(piece) = next(&mut response).await? {
             done += piece.len() as u64;
-            if done > package.size {
+            if done > LARGEST_PACKAGE {
                 break;
             }
             hash.update(&piece);
             file.write_all(&piece).map_err(|_| ErrorCode::Unavailable)?;
-            progress(done, package.size);
+            progress(done, size.max(done));
         }
         file.sync_all().map_err(|_| ErrorCode::Unavailable)?;
         drop(file);
@@ -182,8 +183,7 @@ impl Updates {
 
     async fn ask(&self, url: &Url) -> Result<Response, ErrorCode> {
         let host = url.host_str().unwrap_or_default();
-        let known = host == "github.com" || host == "api.github.com";
-        if !known && !self.loopback {
+        if host != "github.com" && !self.loopback {
             return Err(refused("its address"));
         }
         let answer = timeout(PATIENCE, self.client.get(url.clone()).send()).await;

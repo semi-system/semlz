@@ -625,6 +625,15 @@ Rectangle {
                 onBankCardAsked: url => view.messages.loadBankCard(url)
                 onWordsCopied: words => view.messages.copyWords(words)
                 onLinkChosen: url => view.openLink(url)
+                onAccountChosen: (bank, number) => {
+                    if (bank === "") {
+                        view.messages.copyWords(number);
+                        view.toldOf("bankCard.copied");
+                    } else {
+                        accountDialog.details = view.messages.accountCard(bank, number);
+                        accountDialog.active = true;
+                    }
+                }
                 canCall: ring.visible && ring.enabled
                 onBoardChosen: view.showBoard()
                 onCallChosen: video => view.call.call(view.accounts.current, view.messages.conversationKey, video)
@@ -821,6 +830,20 @@ Rectangle {
                 view.messages.copyWords(text);
                 view.toldOf("group.linkCopied");
             }
+        }
+    }
+    Loader {
+        id: accountDialog
+        property var details
+        active: false
+        sourceComponent: AccountDialog {
+            details: accountDialog.details
+            visible: true
+            onCopyChosen: number => {
+                view.messages.copyWords(number);
+                view.toldOf("bankCard.copied");
+            }
+            onClosed: accountDialog.active = false
         }
     }
     Loader {

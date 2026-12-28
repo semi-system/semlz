@@ -23,10 +23,12 @@ Rectangle {
         Repeater {
             model: pill.reactions.slice(0, 3)
 
-            Text {
+            FaceMark {
                 required property var modelData
-                text: modelData.picture
-                font.pixelSize: 13
+                anchors.verticalCenter: parent.verticalCenter
+                face: modelData.picture
+                signs: modelData.icon
+                size: source ? 16 : 13
             }
         }
         Text {

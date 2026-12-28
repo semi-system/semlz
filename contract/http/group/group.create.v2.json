@@ -1,6 +1,6 @@
 {
   "what": "Creates a group",
-  "seen": null,
+  "seen": "2026-12-28",
   "request": {
     "method": "POST",
     "params": {
@@ -32,7 +32,6 @@
     "error_data": {}
   },
   "notes": [
-    "The request is what Semlz sends to the fake server; there is no real answer yet.",
     "`errorMembers` holds those who could not be added, and the answer is a success even then."
   ]
 }

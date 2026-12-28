@@ -1,6 +1,6 @@
 {
   "what": "Those who may not join a group again",
-  "seen": null,
+  "seen": "2026-12-28",
   "request": {
     "service": "group",
     "method": "GET",
@@ -23,7 +23,6 @@
     "has_more": 0
   },
   "notes": [
-    "The names are those of the official client for computers. Not tried by us yet, for want of a group that we manage.",
     "Whoever does not manage the group gets 114 (2026-12-28).",
     "`page` counts from 1."
   ]

@@ -1,6 +1,6 @@
 {
   "what": "Removes people from a group",
-  "seen": null,
+  "seen": "2026-12-28",
   "request": {
     "method": "POST",
     "params": {
@@ -15,8 +15,5 @@
   },
   "response": {
     "errorMembers": []
-  },
-  "notes": [
-    "The request is what Semlz sends to the fake server; there is no real answer yet."
-  ]
+  }
 }

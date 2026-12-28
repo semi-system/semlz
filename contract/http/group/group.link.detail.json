@@ -1,6 +1,6 @@
 {
   "what": "The link for joining a group, if there is one",
-  "seen": "2026-12-27",
+  "seen": "2026-12-28",
   "request": {
     "method": "GET",
     "params": {

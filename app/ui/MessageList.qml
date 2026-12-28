@@ -34,6 +34,8 @@ ListView {
     signal hideChosen(var localId)
     signal bringBackChosen(var localId)
     signal linkChosen(string url)
+    // `bank` is its number between banks, or empty if it is not certain.
+    signal accountChosen(string bank, string number)
     signal bankCardAsked(string url)
     signal wordsCopied(string words)
     // The address ends with `#uid=` and the id.
@@ -333,7 +335,7 @@ ListView {
             readonly property bool menuFor: (menu.active && menu.message.row === row.localId) || list.sought === row.localId
 
             x: row.central ? (row.width - width) / 2 : row.outgoing ? row.width - width - 20 : 62 + row.inset
-            y: sender.visible ? sender.y + sender.height + 4 : row.start + (row.firstInGroup ? 10 : 3)
+            y: sender.visible ? sender.y + sender.height + 4 : row.start + (row.firstInGroup ? 10 : row.central ? 6 : 3)
             width: Math.min(Math.max(bodyText.visible ? bodyText.implicitWidth : 0, translation.item?.implicitWidth ?? 0, quote.item?.implicitWidth ?? 0, card.item?.implicitWidth ?? 0, picture.item?.implicitWidth ?? 0), room) + row.side * 2
             height: (card.active ? card.y + card.height : bodyText.visible ? bodyText.y + bodyText.height : picture.y + picture.height) + (translation.active ? translation.height + 10 : 0) + row.edge
             radius: row.isRemark ? 13 : 16
@@ -537,7 +539,15 @@ ListView {
                 text: row.styled || row.body
                 textFormat: row.styled ? Text.StyledText : Text.PlainText
                 linkColor: Theme.accent
-                onLinkActivated: url => url.startsWith("person:") ? list.senderChosen(url.slice(7)) : list.linkChosen(url)
+                onLinkActivated: url => {
+                    const [kind, bank, number] = url.split(":");
+                    if (kind === "person")
+                        list.senderChosen(bank);
+                    else if (kind === "bank")
+                        list.accountChosen(bank, number);
+                    else
+                        list.linkChosen(url);
+                }
                 wrapMode: Text.Wrap
                 horizontalAlignment: row.isRemark ? Text.AlignHCenter : Text.AlignLeft
                 color: row.supported && !row.hidden && !row.isRemark ? Theme.text : Theme.dim

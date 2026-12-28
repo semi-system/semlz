@@ -156,7 +156,6 @@ struct DeviceRow
 struct NewVersion
 {
     QString version; // empty if there is nothing newer
-    QString notes;
     QString page;
 };
 
@@ -774,8 +773,13 @@ public:
     quint64 findOriginal(const QString &account, const QString &conversationKey, const Quote &quote);
     qint64 takePlace(quint64 request);
     // The bank card at the address of a message. Works once.
+    // Something that never changes, whose SHA-256 is `sum`.
+    quint64 loadExactly(const QString &account, const QString &url, const QString &sum);
+    QByteArray takeBytes(quint64 request);
     quint64 loadBankCard(const QString &account, const QString &url);
     BankCard takeBankCard(quint64 request);
+    // A PNG of the code with which money is sent to an account, or empty. `bin` names the bank between banks.
+    static QByteArray accountCode(const QString &bin, const QString &number);
     // By the name that the service gives it. Leads to the settings as they are then.
     quint64 changeSetting(const QString &account, const QString &name, qint64 value);
     AccountSettings takeAccountSettings(quint64 request);

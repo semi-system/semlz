@@ -1,6 +1,9 @@
 #include "Looks.h"
 
+#include "BankNumbers.h"
+#include "FaceSheet.h"
 #include "Faces.h"
+#include "Preferences.h"
 
 #include <QHash>
 #include <QRegularExpression>
@@ -118,6 +121,37 @@ QList<WebLink> linksIn(const QString &text)
     return links;
 }
 
+// With those that are written as themselves, if there are pictures for them.
+static QList<Face> allFacesIn(const QString &text)
+{
+    QList<Face> faces = facesIn(text);
+    if (!FaceSheet::instance().ready())
+        return faces;
+    QList<Face> all;
+    auto known = faces.cbegin();
+    for (qsizetype at = 0; at < text.size();) {
+        if (known != faces.cend() && known->start == at) {
+            all.append(*known);
+            at += known++->length;
+        } else if (const qsizetype length = FaceSheet::lengthAt(text, at)) {
+            all.append({at, length, text.sliced(at, length)});
+            at += length;
+        } else {
+            ++at;
+        }
+    }
+    return all;
+}
+
+static QString imageOf(const QString &face, const Look &look)
+{
+    const QString source = FaceSheet::instance().sourceOf(face);
+    if (source.isEmpty())
+        return {};
+    const int letters = look.size < 0 ? 13 : look.size == 1 ? 18 : look.size ? 20 : Preferences::instance().textSize();
+    return u"<img src=\"%1\" width=\"%2\" height=\"%2\" align=\"middle\">"_s.arg(source).arg(qRound(letters * 1.4));
+}
+
 QString styledText(const QString &text, const QList<Mention> &mentions, const QList<Style> &styles)
 {
     QList<Look> looks = looksOf(styles, text.size());
@@ -135,16 +169,24 @@ QString styledText(const QString &text, const QList<Mention> &mentions, const QL
         named = end;
     }
     const QHash<qsizetype, QString> marks = marksOf(text, styles);
-    QList<WebLink> links = linksIn(text);
-    // An address inside of a name is none.
-    links.removeIf([&](const WebLink &link) {
-        return std::ranges::any_of(names, [&](const WebLink &name) { return link.start < name.start + name.length && name.start < link.start + link.length; });
-    });
-    links += names;
+    // What lies inside of a name or an address is nothing of its own.
+    const auto add = [&names](QList<WebLink> links) {
+        links.removeIf([&](const WebLink &link) {
+            return std::ranges::any_of(names, [&](const WebLink &name) { return link.start < name.start + name.length && name.start < link.start + link.length; });
+        });
+        names += links;
+    };
+    add(linksIn(text));
+    QList<WebLink> accounts;
+    for (const BankNumber &account : bankNumbersIn(text))
+        accounts.append({account.start, account.length, u"bank:"_s + account.bin + u':' + account.number});
+    add(accounts);
+    QList<WebLink> &links = names;
     std::ranges::sort(links, {}, &WebLink::start);
-    if (links.isEmpty() && marks.isEmpty() && std::ranges::all_of(looks, &Look::isPlain))
+    const QList<Face> faces = allFacesIn(text);
+    const bool pictured = FaceSheet::instance().ready() && !faces.isEmpty();
+    if (links.isEmpty() && marks.isEmpty() && !pictured && std::ranges::all_of(looks, &Look::isPlain))
         return {};
-    const QList<Face> faces = facesIn(text);
     auto face = faces.begin();
     QString result;
     auto link = links.begin();
@@ -177,8 +219,10 @@ QString styledText(const QString &text, const QList<Mention> &mentions, const QL
             tag(u"font"_s, (look.color ? u" color=\"#"_s + Look::colors().value(look.color - 1) + u'"' : QString())
                                + (look.size ? u" size=\""_s + QString::number(look.size < 0 ? 2 : look.size + 3) + u'"' : QString()));
         }
-        const QString words = isFace && end == before ? face->picture : text.sliced(start, end - start);
-        result += open + words.toHtmlEscaped().replace(u'\n', u"<br>"_s) + close;
+        const bool whole = isFace && end == before;
+        const QString words = whole ? face->picture : text.sliced(start, end - start);
+        const QString image = whole ? imageOf(text.sliced(start, end - start), look) : QString();
+        result += open + (image.isEmpty() ? words.toHtmlEscaped().replace(u'\n', u"<br>"_s) : image) + close;
         if (linked && end == limit)
             ++link;
     }

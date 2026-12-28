@@ -1095,7 +1095,7 @@ quint64 CoreClient::lookForUpdate(const QString &current)
 NewVersion CoreClient::takeRelease(quint64 request)
 {
     const ffi::ReleaseItem item = (*d->core)->take_release(request);
-    return {.version = toQt(item.version), .notes = toQt(item.notes), .page = toQt(item.page)};
+    return {.version = toQt(item.version), .page = toQt(item.page)};
 }
 
 quint64 CoreClient::fetchUpdate(const QString &ending, const QString &folder)
@@ -1357,9 +1357,26 @@ qint64 CoreClient::takePlace(quint64 request)
     return (*d->core)->take_place(request);
 }
 
+quint64 CoreClient::loadExactly(const QString &account, const QString &url, const QString &sum)
+{
+    return (*d->core)->load_exactly(Utf8(account), Utf8(url), Utf8(sum));
+}
+
+QByteArray CoreClient::takeBytes(quint64 request)
+{
+    const rust::Vec<uint8_t> bytes = (*d->core)->take_bytes(request);
+    return QByteArray(reinterpret_cast<const char *>(bytes.data()), qsizetype(bytes.size()));
+}
+
 quint64 CoreClient::loadBankCard(const QString &account, const QString &url)
 {
     return (*d->core)->load_bank_card(Utf8(account), Utf8(url));
+}
+
+QByteArray CoreClient::accountCode(const QString &bin, const QString &number)
+{
+    const rust::Vec<uint8_t> code = ffi::account_code(Utf8(bin), Utf8(number));
+    return QByteArray(reinterpret_cast<const char *>(code.data()), qsizetype(code.size()));
 }
 
 BankCard CoreClient::takeBankCard(quint64 request)

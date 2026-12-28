@@ -6,6 +6,7 @@
 #include "Bench.h"
 #include "ContactModel.h"
 #include "ConversationModel.h"
+#include "FaceSheet.h"
 #include "FramePacing.h"
 #include "Language.h"
 #include "LoginController.h"
@@ -152,6 +153,7 @@ int main(int argc, char *argv[])
         contacts.setAccount(accounts.current());
         conversations.setAccount(accounts.current());
         messages.setAccount(accounts.current());
+        FaceSheet::instance().fetch(core.get(), accounts.current());
     };
     QObject::connect(&accounts, &AccountController::currentChanged, &accounts, showCurrent);
     showCurrent();

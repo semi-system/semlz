@@ -12,8 +12,10 @@
 #include "ScreenGrab.h"
 #include "RegisterTypes.h"
 #include "Support.h"
+#include "FaceSheet.h"
 #include "Updater.h"
 
+#include <QBuffer>
 #include <QClipboard>
 #include <QPainter>
 #include <QPdfWriter>
@@ -700,8 +702,10 @@ private slots:
         const QQuickItem *list = world.find(u"messageList"_s);
         QVERIFY(qAbs(title->mapToItem(list, QPointF(title->width() / 2, 0)).x() - list->width() / 2) < 2);
         // Whoever wrote before is not said to have written this.
-        QVERIFY(world.messages.index(2).data(MessageModel::LastInGroupRole).toBool());
         QVERIFY(world.messages.index(3).data(MessageModel::LastInGroupRole).toBool());
+        // The time of what happened together is told once.
+        QVERIFY(!world.messages.index(2).data(MessageModel::LastInGroupRole).toBool());
+        QVERIFY(world.messages.index(0).data(MessageModel::LastInGroupRole).toBool());
         // The remark is within its frame.
         world.core->tellFakeServer(u"send other"_s, u"chat.ecard:{\"title\":\"An đã xóa một nhắc hẹn\"}"_s);
         QTRY_COMPARE(world.messages.rowCount(), 5);
@@ -1411,6 +1415,85 @@ private slots:
         world.find(u"ownWords"_s)->setProperty("text", u"Đã về"_s);
         QVERIFY(world.click(u"saveOwn"_s));
         QTRY_COMPARE(world.text(u"ownProblem"_s), words(u"own.wordsDropped"_s));
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void theFacesOfTheServiceAreOffered()
+    {
+        World world;
+        QVERIFY(world.open());
+        QVERIFY(world.click(u"chooseEmoji"_s));
+        QTRY_VERIFY(world.find(u"emoji 😄"_s));
+        QVERIFY2(!world.find(u"emoji :d"_s), "there are no pictures yet");
+        QImage image(51 * 64, 41 * 64, QImage::Format_RGB32);
+        image.fill(QColor(u"#ffcc33"_s));
+        QByteArray png;
+        QBuffer buffer(&png);
+        QVERIFY(buffer.open(QBuffer::WriteOnly) && image.save(&buffer, "PNG"));
+        QVERIFY(FaceSheet::instance().take(png));
+        const auto away = qScopeGuard([] { FaceSheet::instance().forget(); });
+        QTRY_VERIFY(world.find(u"emoji :d"_s));
+        QTest::qWait(300);
+        world.picture(u"faces"_s);
+        QVERIFY(world.click(u"input"_s));
+        world.insert(u"vui"_s);
+        QVERIFY(world.click(u"chooseEmoji"_s));
+        QVERIFY(world.click(u"emoji :d"_s));
+        QVERIFY(world.click(u"emoji :b"_s));
+        QTRY_COMPARE(world.find(u"input"_s)->property("text").toString(), u"vui :d :b "_s);
+        world.press(Qt::Key_Escape);
+        QTRY_VERIFY(!world.find(u"emoji :d"_s));
+        world.press(Qt::Key_Return);
+        QTRY_COMPARE(world.newestState(), int(MessageRow::Sent));
+        QTRY_COMPARE(world.messages.index(0).data(MessageModel::StyledRole).toString().count(u"<img"_s), 2);
+        world.core->tellFakeServer(u"react"_s, u"/-heart"_s);
+        world.messages.send(u"Chúc mừng 🎉🎂 nhé ❤️ :-bye /-strong"_s);
+        QTRY_COMPARE(world.newestState(), int(MessageRow::Sent));
+        QTest::qWait(300);
+        world.picture(u"faces-sent"_s);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void anAccountInATextHasACode()
+    {
+        World world;
+        QVERIFY(world.open());
+        const auto press = [&](const QString &text) {
+            world.messages.send(text);
+            const auto newest = [&]() -> QQuickItem * {
+                QList<QQuickItem *> items{world.view.contentItem()};
+                while (!items.isEmpty()) {
+                    QQuickItem *item = items.takeLast();
+                    items.append(item->childItems());
+                    if (item->isVisible() && item->objectName() == u"words" && item->property("text").toString().contains(u"<a href=\"bank:"_s)
+                        && QString(item->property("text").toString()).remove(QRegularExpression(u"<[^>]*>"_s)) == text)
+                        return item;
+                }
+                return nullptr;
+            };
+            QTRY_VERIFY(newest());
+            QTRY_COMPARE(world.newestState(), int(MessageRow::Sent));
+            QTest::qWait(250);
+            QTest::mouseClick(&world.view, Qt::LeftButton, {}, newest()->mapToScene({30, 9}).toPoint());
+        };
+        press(u"0123456789 vcb nhé"_s);
+        QTRY_VERIFY(world.find(u"accountDialog"_s) || world.find(u"closeAccount"_s));
+        QCOMPARE(world.text(u"bankNumber"_s), u"0123456789"_s);
+        const QVariantMap card = MessageModel::accountCard(u"970436"_s, u"0123456789"_s);
+        QCOMPARE(card[u"bank"_s].toString(), u"Vietcombank"_s);
+        QVERIFY(card[u"code"_s].toString().startsWith(u"data:image/png;base64,"_s));
+        QCOMPARE(MessageModel::accountCard({}, u"0123456789"_s)[u"code"_s].toString(), QString());
+        QTest::qWait(250);
+        world.picture(u"account"_s);
+        QVERIFY(world.click(u"copyNumber"_s));
+        QCOMPARE(QGuiApplication::clipboard()->text(), u"0123456789"_s);
+        QVERIFY(world.click(u"closeAccount"_s));
+        QTRY_VERIFY(!world.find(u"closeAccount"_s));
+
+        // Without a certain bank there is only the number.
+        press(u"0987654321 vcb hoặc acb"_s);
+        QTRY_COMPARE(QGuiApplication::clipboard()->text(), u"0987654321"_s);
+        QVERIFY(!world.find(u"closeAccount"_s));
         QCOMPARE(world.warnings, QStringList());
     }
 

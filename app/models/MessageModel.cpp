@@ -1,6 +1,8 @@
 #include "MessageModel.h"
 
+#include "BankNumbers.h"
 #include "ContentText.h"
+#include "FaceSheet.h"
 #include "Faces.h"
 #include "Language.h"
 #include "Looks.h"
@@ -23,14 +25,29 @@
 
 using namespace Qt::StringLiterals;
 
-// Messages further apart than this do not belong together.
-static constexpr qint64 GroupGapMs = 5 * 60 * 1000;
+static QString pictureOf(const QByteArray &png)
+{
+    return png.isEmpty() ? QString() : u"data:image/png;base64,"_s + QString::fromLatin1(png.toBase64());
+}
+
+// Messages further apart than this do not belong together, and the time is told again.
+static constexpr qint64 GroupGapMs = 15 * 60 * 1000;
 
 MessageModel::MessageModel(CoreClient *core, QObject *parent) : RowModel(parent), m_core(core)
 {
     connect(&Language::instance(), &Language::changed, this, [this] {
         if (!m_pictureSpace.isEmpty())
             measurePictures();
+    });
+    const auto redraw = [this] {
+        if (!m_rows.isEmpty())
+            emit dataChanged(index(0), index(int(m_rows.size()) - 1), {StyledRole});
+    };
+    connect(&FaceSheet::instance(), &FaceSheet::changed, this, redraw);
+    // Faces are as large as the letters beside them.
+    connect(&Preferences::instance(), &Preferences::changed, this, [redraw, size = Preferences::instance().textSize()]() mutable {
+        if (std::exchange(size, Preferences::instance().textSize()) != size)
+            redraw();
     });
     m_typing.setSingleShot(true);
     m_typing.setInterval(6000);
@@ -84,7 +101,7 @@ MessageModel::MessageModel(CoreClient *core, QObject *parent) : RowModel(parent)
             QVariantMap shown;
             if (!errorCode && !card.bank.isEmpty())
                 shown = {{u"bank"_s, card.bank}, {u"number"_s, card.number}, {u"holder"_s, card.holder},
-                         {u"code"_s, card.code.isEmpty() ? QString() : u"data:image/png;base64,"_s + QString::fromLatin1(card.code.toBase64())}};
+                         {u"code"_s, pictureOf(card.code)}};
             m_bankCards.insert(url, shown);
             for (qsizetype row = 0; row < m_rows.size(); ++row) {
                 if (m_rows[row].kind == MessageKind::BankCard && m_rows[row].attachment.url == url)
@@ -918,8 +935,8 @@ QHash<qint64, MessageModel::Place> MessageModel::placesIn(const QList<Shown> &ne
             return false;
         const MessageRow &a = newestFirst[older];
         const MessageRow &b = newestFirst[newer];
-        return a.outgoing == b.outgoing && a.senderId == b.senderId
-            && !standsAlone(a) && !standsAlone(b) && b.timestamp - a.timestamp < GroupGapMs && dayOf(a) == dayOf(b);
+        const bool alike = standsAlone(a) ? standsAlone(b) : !standsAlone(b) && a.outgoing == b.outgoing && a.senderId == b.senderId;
+        return alike && b.timestamp - a.timestamp < GroupGapMs && dayOf(a) == dayOf(b);
     };
     QHash<qint64, Place> places;
     places.reserve(newestFirst.size());
@@ -1106,6 +1123,11 @@ QHash<int, QByteArray> MessageModel::roleNames() const
 void MessageModel::copyWords(const QString &words)
 {
     QGuiApplication::clipboard()->setText(words);
+}
+
+QVariantMap MessageModel::accountCard(const QString &bin, const QString &number)
+{
+    return {{u"bank"_s, bankName(bin)}, {u"number"_s, number}, {u"holder"_s, QString()}, {u"code"_s, pictureOf(CoreClient::accountCode(bin, number))}};
 }
 
 void MessageModel::loadBankCard(const QString &url)

@@ -131,10 +131,12 @@ target_compile_definitions(app_core PRIVATE APP_ID="${APP_ID}")
 qt_add_library(app_models STATIC
   app/models/AppLock.cpp app/models/AppLock.h
   app/models/AccountController.cpp app/models/AccountController.h
+  app/models/BankNumbers.cpp app/models/BankNumbers.h
   app/models/Board.cpp app/models/Board.h
   app/models/CallController.cpp app/models/CallController.h
   app/models/CallPicture.cpp app/models/CallPicture.h
   app/models/Credits.cpp app/models/Credits.h app/models/Faces.cpp app/models/Faces.h
+  app/models/FaceSheet.cpp app/models/FaceSheet.h
   app/models/ContactModel.cpp app/models/ContactModel.h
   app/models/ContentText.cpp app/models/ContentText.h
   app/models/ConversationModel.cpp app/models/ConversationModel.h
@@ -191,7 +193,7 @@ target_compile_definitions(app_models PRIVATE APP_ID="${APP_ID}")
 
 set_source_files_properties(app/ui/Theme.qml app/ui/Words.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set(qml_files)
-foreach(file ActionButton Attached Avatar Badge BannerCard BankCard BlockedList CallCard CallPanel CallWindow Letters LicenceText LinkCard ChatView ChoosingBar Composer ContactList CutTools CutView ConversationList ConversationMenu FileCard FilePasswordDialog FilmViewer FormatBar GifPage GroupCard Glide DetailsPanel HiddenDoor HiddenPinDialog HistoryCard HistoryFileCard Icon LabelsDialog LanguageButton LaterDialog LaterStrip ListTabs LockScreen OwnProfileDialog PasscodeDialog NoteDialog PersonCard PhoneBackupCard PollCard PollDialog IconButton Login Main MentionList MenuList
+foreach(file AccountDialog ActionButton Attached Avatar Badge BannerCard BankCard BlockedList CallCard CallPanel CallWindow Letters LicenceText LinkCard ChatView ChoosingBar Composer ContactList CutTools CutView ConversationList ConversationMenu FaceMark FileCard FilePasswordDialog FilmViewer FormatBar GifPage GroupCard Glide DetailsPanel HiddenDoor HiddenPinDialog HistoryCard HistoryFileCard Icon LabelsDialog LanguageButton LaterDialog LaterStrip ListTabs LockScreen OwnProfileDialog PasscodeDialog NoteDialog PersonCard PhoneBackupCard PollCard PollDialog IconButton Login Main MentionList MenuList
              MessageList MessageMenu MovingSticker Notice PdfViewer PictureGrid PictureViewer PinStrip PopupMenu PullEdge Question QuickDialog QuickList Rail RecipientDialog ReactionPill ReminderCard ReminderDialog ReminderStrip RequestList RowBar Root ScreenCutter SearchResults SeenList Segmented SendingRing SettingRow SettingsView Skeleton SmoothBar StatusBanner SureButton StickerPanel TextInputField
              RecordingBar OverlayButton Theme TickBox Toast ToggleSwitch Turn UpdateCard VoiceCard Words)
   set_source_files_properties(app/ui/${file}.qml PROPERTIES QT_RESOURCE_ALIAS ${file}.qml)
@@ -204,6 +206,8 @@ qt_add_qml_module(app_models URI App NO_PLUGIN OUTPUT_DIRECTORY "${CMAKE_BINARY_
   QML_FILES ${qml_files})
 # What Cisco wants people to be able to read.
 qt_add_resources(app_models terms PREFIX /terms BASE crates/im-codec/openh264 FILES crates/im-codec/openh264/BINARY_LICENSE.txt)
+# Which face is where on the sheet that the service offers.
+qt_add_resources(app_models faces PREFIX /faces BASE app/faces FILES app/faces/faces.txt)
 qt_add_resources(app_models icon PREFIX /icon BASE packaging FILES packaging/icon.png)
 qt_add_resources(app_models credits PREFIX /credits BASE app/credits FILES app/credits/credits.json)
 qt_add_resources(app_models languages PREFIX /languages BASE app/languages

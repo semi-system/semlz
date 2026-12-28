@@ -10,6 +10,8 @@ Popup {
     // "stickers", "gifs" or "emoji".
     property string section: "stickers"
     signal emojiChosen(string emoji)
+    // One of the service's own, by the signs that stand for it.
+    signal signsChosen(string signs)
 
     objectName: "stickerPanel"
     width: 380
@@ -223,7 +225,8 @@ Popup {
             objectName: "emoji"
             clip: true
             boundsBehavior: Flickable.StopAtBounds
-            model: Emoji.groups
+            // The service's own come first, as soon as there are pictures of them.
+            model: [...(FaceSheet.ready ? [{ name: "Zalo", all: FaceSheet.signs, signs: true }] : []), ...Emoji.groups]
             leftMargin: 12
             ScrollBar.vertical: SmoothBar {}
 
@@ -243,7 +246,7 @@ Popup {
                     width: parent.width
 
                     Repeater {
-                        model: group.modelData.all
+                        model: group.modelData.signs ? group.modelData.all : group.modelData.all.filter(face => FaceSheet.ready && FaceSheet.sourceOf(face) || FaceSheet.canDraw(face))
 
                         AbstractButton {
                             id: face
@@ -252,16 +255,17 @@ Popup {
                             width: 39
                             height: 39
                             text: modelData
-                            onClicked: panel.emojiChosen(modelData)
+                            onClicked: group.modelData.signs ? panel.signsChosen(modelData) : panel.emojiChosen(modelData)
                             background: Rectangle {
                                 radius: 9
                                 color: face.hovered || face.visualFocus ? Theme.hover : "transparent"
                             }
-                            contentItem: Text {
-                                text: face.text
-                                font.pixelSize: 22
-                                horizontalAlignment: Text.AlignHCenter
-                                verticalAlignment: Text.AlignVCenter
+                            contentItem: Item {
+                                FaceMark {
+                                    anchors.centerIn: parent
+                                    face: face.text
+                                    size: source ? 26 : 22
+                                }
                             }
                         }
                     }

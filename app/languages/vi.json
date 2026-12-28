@@ -304,6 +304,8 @@
     "time.format.month": "'TH'M",
     "time.format.entry": "dd/MM/yyyy",
     "bankCard.copy": "Sao chép số",
+    "bankCard.copied": "Đã sao chép số tài khoản",
+    "bankCard.check": "Semlz đọc số này từ tin nhắn. Hãy xem đúng tên người nhận trong ứng dụng ngân hàng rồi mới chuyển.",
     "bankCard.code": "Mã QR chuyển khoản",
     "people.title": "Bạn bè",
     "people.search": "Tìm theo tên",

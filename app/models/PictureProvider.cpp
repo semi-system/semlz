@@ -1,6 +1,7 @@
 #include "PictureProvider.h"
 
 #include "ContentText.h"
+#include "FaceSheet.h"
 
 #include <QHash>
 #include <QPointer>
@@ -142,6 +143,15 @@ QQuickImageResponse *PictureProvider::requestImageResponse(const QString &id, co
 {
     const QUrlQuery options(id.section(u'?', 1));
     auto *response = new Response;
+    if (id.startsWith(u"faces/")) {
+        response->giveUp = [] {};
+        response->image = FaceSheet::instance().cut(id.sliced(6), requestedSize);
+        if (response->image.isNull())
+            response->error = u"no picture"_s;
+        // Nobody listens before this has returned.
+        QMetaObject::invokeMethod(response, &QQuickImageResponse::finished, Qt::QueuedConnection);
+        return response;
+    }
     std::tie(response->account, response->url) = parts(u"image://media/"_s + id);
     response->frame = {.size = requestedSize,
                        .fill = options.hasQueryItem(u"fill"_s),

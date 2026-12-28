@@ -1380,9 +1380,31 @@ impl Engine {
         self.command(|live, request| live.read_voice(request, account, local_id))
     }
 
+    /// Fetches something that never changes, whose SHA-256 is `sum`. Collect it with [`Self::take_bytes`].
+    pub fn load_exactly(&self, account: &AccountId, url: &str, sum: &str) -> RequestId {
+        self.command(|live, request| live.load_exactly(request, account, url, sum))
+    }
+
+    pub fn take_bytes(&self, request: RequestId) -> Option<Vec<u8>> {
+        match self.live()?.take_result(request)? {
+            Fetched::Bytes(bytes) => Some(bytes),
+            _ => None,
+        }
+    }
+
     /// Reads the bank card at the address of a message. Collect it with [`Self::take_bank_card`].
     pub fn load_bank_card(&self, account: &AccountId, url: &str) -> RequestId {
         self.command(|live, request| live.load_bank_card(request, account, url))
+    }
+
+    /// A PNG of the code with which banking applications send money there. `bin` names the bank between banks.
+    pub fn account_code(bin: &str, number: &str) -> Option<Vec<u8>> {
+        let card = BankCard {
+            bin: bin.into(),
+            number: number.into(),
+            ..BankCard::default()
+        };
+        im_auth::draw_code(&card.code()?)
     }
 
     /// With a PNG of its code, which is empty if there is none.

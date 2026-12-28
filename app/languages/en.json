@@ -304,6 +304,8 @@
     "time.format.month": "MMM",
     "time.format.entry": "yyyy-MM-dd",
     "bankCard.copy": "Copy the number",
+    "bankCard.copied": "The number was copied",
+    "bankCard.check": "This was made out in a text. Compare the name that your bank shows before you send money.",
     "bankCard.code": "QR code for a transfer",
     "people.title": "Friends",
     "people.search": "Search by name",
