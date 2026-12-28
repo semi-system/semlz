@@ -1,12 +1,18 @@
-//! Names the cameras of this computer. With the word `look`, also opens the first one for two seconds and tells what
+//! Names the cameras, microphones and loudspeakers of this computer. With the word `look`, also opens the first camera for two seconds and tells what
 //! kind of pictures it gives. Nothing is kept.
 
 use std::time::{Duration, Instant};
 
-use im_codec::{Camera, Output, cameras};
+use im_codec::{Camera, DeviceKind, Output, devices};
 
 fn main() {
-    let list = cameras(Output::Loudspeaker);
+    for kind in [DeviceKind::Microphone, DeviceKind::Loudspeaker] {
+        println!("{kind:?}");
+        for device in devices(Output::Loudspeaker, kind) {
+            println!("  {}", device.name);
+        }
+    }
+    let list = devices(Output::Loudspeaker, DeviceKind::Camera);
     println!("{} cameras", list.len());
     for camera in &list {
         println!("  {}", camera.name);

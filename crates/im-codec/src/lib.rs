@@ -3,6 +3,7 @@
 
 mod camera;
 mod coder;
+mod devices;
 mod film;
 mod player;
 mod recorder;
@@ -13,8 +14,9 @@ mod speech;
 mod talk;
 mod tape;
 
-pub use camera::{Camera, CameraName, NoCamera, Taken, cameras};
+pub use camera::{Camera, NoCamera, Taken};
 pub use coder::{CodedPicture, NotCoded, OpenH264, Pace, PictureCoder, i420_size};
+pub use devices::{DeviceKind, DeviceName, choose_device, chosen_device, devices, is_chosen};
 pub use film::{Film, FilmFacts, FilmPicture, FilmState};
 pub use player::{Output, Player, PlayerState, Unavailable};
 pub use recorder::{NotEncoded, Recorder, RecorderState, Recording, has_microphone};

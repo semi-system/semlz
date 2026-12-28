@@ -1245,8 +1245,9 @@ private slots:
         picture(u"call-video-both"_s);
         press(u"callTape"_s);
         QTRY_VERIFY(!world.call.taping());
-        QTRY_VERIFY(hint().startsWith(u"Đã lưu trong thư mục tải về: Đỗ Ngọc Ánh "));
+        QTRY_VERIFY(hint().startsWith(u"Đã lưu: Đỗ Ngọc Ánh "));
         const QString kept = world.core->call().tapeFile;
+        QCOMPARE(QFileInfo(kept).absolutePath(), QStandardPaths::writableLocation(QStandardPaths::MoviesLocation));
         QVERIFY(kept.endsWith(u".mp4") && QFileInfo(kept).size() > 10'000);
         QFile::remove(kept);
         press(u"callShow"_s);
@@ -1452,6 +1453,18 @@ private slots:
         QVERIFY2(QFileInfo(path).fileName().startsWith(u"Zalo ") && path.endsWith(u".png"), qPrintable(path));
         QCOMPARE(QImage(path).size(), QSize(600, 900));
         QVERIFY(QFile::remove(path));
+        // Somewhere else, as long as that is there.
+        Preferences &choices = Preferences::instance();
+        const QTemporaryDir other;
+        choices.setFolder(u"downloads"_s, QUrl::fromLocalFile(other.path()));
+        QVERIFY(world.click(u"savePicture"_s));
+        QTRY_COMPARE(saved.size(), 2);
+        QCOMPARE(QFileInfo(saved[1][0].toString()).absolutePath(), QFileInfo(other.path()).absoluteFilePath());
+        QTRY_VERIFY(world.text(u"toast"_s).endsWith(QFileInfo(other.path()).fileName()));
+        choices.setProperty("downloads", u"/nowhere/at/all"_s);
+        QCOMPARE(choices.folder("downloads"), QStandardPaths::writableLocation(QStandardPaths::DownloadLocation));
+        QCOMPARE(choices.folder("recordings"), QStandardPaths::writableLocation(QStandardPaths::MoviesLocation));
+        choices.setProperty("downloads", QString());
         QStandardPaths::setTestModeEnabled(false);
         world.press(Qt::Key_Escape);
         QTRY_VERIFY(!world.find(u"viewed"_s));
@@ -2194,19 +2207,45 @@ private slots:
         QVERIFY(world.click(u"page privacy"_s));
         // Kept by the service, unlike the one below.
         QTRY_VERIFY(world.accounts.settingsKnown());
-        QVERIFY(world.accounts.showsSeen());
+        const auto kept = [&](const QString &name) { return world.accounts.settings().value(name).toInt(); };
+        QCOMPARE(kept(u"display_seen_status"_s), 1);
         world.core->tellFakeServer(u"refuse"_s, u"1"_s);
-        QVERIFY(world.click(u"showsSeen"_s));
+        QVERIFY(world.click(u"setting display_seen_status"_s));
         QTRY_COMPARE(world.text(u"toast"_s), u"Không đổi được cài đặt. Hãy thử lại."_s);
-        QVERIFY(world.find(u"showsSeen"_s)->property("checked").toBool());
+        QVERIFY(world.find(u"setting display_seen_status"_s)->property("checked").toBool());
         world.core->tellFakeServer(u"refuse"_s, u""_s);
-        QVERIFY(world.click(u"showsSeen"_s));
-        QTRY_VERIFY(!world.accounts.showsSeen());
-        QVERIFY(!world.find(u"showsSeen"_s)->property("checked").toBool());
+        QVERIFY(world.click(u"setting display_seen_status"_s));
+        QTRY_COMPARE(kept(u"display_seen_status"_s), 0);
+        QVERIFY(!world.find(u"setting display_seen_status"_s)->property("checked").toBool());
+        world.picture(u"settings-account"_s);
+        QVERIFY(world.click(u"setting accept_stranger_call"_s));
+        QVERIFY(world.click(u"menu accept_stranger_call 4"_s));
+        QTRY_COMPARE(kept(u"accept_stranger_call"_s), 4);
+        QTRY_COMPARE(world.text(u"setting accept_stranger_call"_s), u"Bạn bè và người từng liên hệ"_s);
+        world.find(u"settingsScroll"_s)->setProperty("contentY", 700);
         QVERIFY(world.click(u"tellSeen"_s));
         QCOMPARE(choice("tellSeen").toBool(), false);
         QTRY_COMPARE(world.messages.property("tellSeen").toBool(), false);
         world.picture(u"settings-privacy"_s);
+        QVERIFY(world.click(u"page calls"_s));
+        QTRY_COMPARE(world.call.devices().value(u"camera"_s).toList().size(), 2);
+        QCOMPARE(world.text(u"choose microphone"_s), u"Theo hệ thống"_s);
+        QVERIFY(world.click(u"choose microphone"_s));
+        world.picture(u"settings-devices"_s);
+        QVERIFY(world.click(u"menu microphone 2"_s));
+        QCOMPARE(choice("microphone").toString(), u"test-2"_s);
+        QCOMPARE(world.text(u"choose microphone"_s), u"Test 2"_s);
+        QCOMPARE(choice("loudspeaker").toString(), QString());
+        QVERIFY(world.click(u"takeCalls"_s));
+        QCOMPARE(choice("takeCalls").toBool(), false);
+        world.picture(u"settings-calls"_s);
+        QVERIFY(world.click(u"page data"_s));
+        QCOMPARE(choice("logDays").toInt(), 14);
+        world.find(u"settingsScroll"_s)->setProperty("contentY", 280);
+        QVERIFY(world.click(u"option 30"_s));
+        QVERIFY(world.click(u"option 50"_s));
+        QCOMPARE(choice("logDays").toInt(), 30);
+        QCOMPARE(choice("logSize").toInt(), 50);
         for (const QString &page : {u"news"_s, u"messages"_s, u"data"_s, u"about"_s}) {
             QVERIFY(world.click(u"page "_s + page));
             QTest::qWait(60);
@@ -2360,6 +2399,13 @@ private slots:
         grab->show({screen}, {QGuiApplication::primaryScreen()});
         QTRY_VERIFY(cover() && cover()->activeFocusItem());
         QTest::keyClick(cover(), Qt::Key_Escape);
+        QTRY_VERIFY(!cover());
+        world.view.requestActivate();
+        QSignalSpy refused(grab, &ScreenGrab::refused);
+        world.press(Qt::Key_S, Qt::ControlModifier | Qt::ShiftModifier);
+        // There may be no screen to take here, which is also an answer.
+        QTRY_VERIFY(cover() || !refused.isEmpty());
+        grab->forget();
         QTRY_VERIFY(!cover());
         QVERIFY(!world.find(u"sendTitle"_s));
 
@@ -2550,6 +2596,7 @@ private slots:
             QVERIFY(world.open());
             QVERIFY(world.click(u"section-settings"_s));
             QVERIFY(world.click(u"page privacy"_s));
+            world.find(u"settingsScroll"_s)->setProperty("contentY", 500);
             QVERIFY(world.click(u"setPasscode"_s));
             QTRY_COMPARE(world.view.focusObject(), world.find(u"newPasscode"_s));
             world.insert(u"123"_s);

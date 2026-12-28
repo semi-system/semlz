@@ -3,6 +3,7 @@
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::time::{Duration, Instant};
 
+use crate::devices::{DeviceKind, DeviceName, chosen_device, test_devices};
 use crate::{FilmPicture, Output, i420_size};
 
 /// Pictures are made at most so large. More would only be blurred on its way.
@@ -33,14 +34,6 @@ unsafe extern "C" {
     fn im_camera_close(camera: *mut RawCamera);
 }
 
-/// One that is plugged in.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct CameraName {
-    /// As the system knows it.
-    pub id: String,
-    pub name: String,
-}
-
 /// There is none, it is used by somebody else, or we may not use it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NoCamera;
@@ -56,29 +49,24 @@ pub struct Taken {
 }
 
 /// The one that the system prefers comes first. Takes a moment.
-pub fn cameras(output: Output) -> Vec<CameraName> {
+pub(crate) fn cameras(output: Output) -> Vec<DeviceName> {
     match output {
         Output::Loudspeaker => {}
-        Output::Nowhere => {
-            return vec![CameraName {
-                id: "test".into(),
-                name: "Test".into(),
-            }];
-        }
+        Output::Nowhere => return test_devices(),
         Output::Deaf => return Vec::new(),
     }
     unsafe extern "C" fn found(with: *mut c_void, id: *const c_char, name: *const c_char) {
         // SAFETY: `with` is the list below, and both texts end with a zero and stay for this call.
         unsafe {
-            let list = &mut *with.cast::<Vec<CameraName>>();
+            let list = &mut *with.cast::<Vec<DeviceName>>();
             let text = |text: *const c_char| CStr::from_ptr(text).to_string_lossy().into_owned();
-            list.push(CameraName {
+            list.push(DeviceName {
                 id: text(id),
                 name: text(name),
             });
         }
     }
-    let mut list: Vec<CameraName> = Vec::new();
+    let mut list: Vec<DeviceName> = Vec::new();
     // SAFETY: the list outlives the call, which is the only time it is used.
     unsafe { im_camera_list(found, (&raw mut list).cast()) };
     list
@@ -88,19 +76,30 @@ pub struct Camera(Kind);
 
 enum Kind {
     Device(*mut RawCamera),
-    /// A slope that wanders. How many pictures there were since then.
-    Test(Instant, u32),
+    /// A slope that wanders. How many pictures there were since then, and whether it is the second one, whose
+    /// pictures are darker.
+    Test(Instant, u32, bool),
 }
 
 // SAFETY: nothing in it belongs to a thread, and it is only used by one at a time.
 unsafe impl Send for Camera {}
 
 impl Camera {
+    /// The chosen one, or else the first that can be used. Takes a moment, and may make the system ask the person.
+    pub fn open_wanted(output: Output) -> Result<Self, NoCamera> {
+        let mut list = cameras(output);
+        let chosen = chosen_device(DeviceKind::Camera);
+        list.sort_by_key(|one| one.id != chosen);
+        list.iter()
+            .find_map(|one| Self::open(output, &one.id).ok())
+            .ok_or(NoCamera)
+    }
+
     /// Takes a moment, and may make the system ask the person.
     pub fn open(output: Output, id: &str) -> Result<Self, NoCamera> {
         match output {
             Output::Loudspeaker => {}
-            Output::Nowhere => return Ok(Self(Kind::Test(Instant::now(), 0))),
+            Output::Nowhere => return Ok(Self(Kind::Test(Instant::now(), 0, id == "test-2"))),
             Output::Deaf => return Err(NoCamera),
         }
         let id = CString::new(id).map_err(|_| NoCamera)?;
@@ -117,12 +116,12 @@ impl Camera {
     pub fn take(&mut self) -> Result<Option<Taken>, NoCamera> {
         match &mut self.0 {
             Kind::Device(camera) => take(*camera),
-            Kind::Test(since, count) => {
+            Kind::Test(since, count, is_dark) => {
                 if since.elapsed() < TEST_EVERY * *count {
                     return Ok(None);
                 }
                 *count += 1;
-                Ok(Some(test_picture(*count)))
+                Ok(Some(test_picture(*count, *is_dark)))
             }
         }
     }
@@ -160,13 +159,14 @@ fn take(camera: *mut RawCamera) -> Result<Option<Taken>, NoCamera> {
     }
 }
 
-fn test_picture(turn: u32) -> Taken {
+fn test_picture(turn: u32, is_dark: bool) -> Taken {
     let (width, height) = TEST_SIZE;
     let mut i420 = vec![128; i420_size(width, height)];
     let mut pixels = Vec::with_capacity(width as usize * height as usize * 4);
     for y in 0..height {
         for x in 0..width {
-            let bright = ((x + 4 * turn) % 256 / 2 + y * 100 / height) as u8;
+            let bright =
+                ((x + 4 * turn) % 256 / 2 + y * 100 / height) as u8 / if is_dark { 4 } else { 1 };
             i420[(y * width + x) as usize] = bright;
             pixels.extend([bright, bright, bright, 255]);
         }

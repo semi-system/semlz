@@ -6,7 +6,10 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use im_codec::{Camera, CodedPicture, OpenH264, Output, Pace, PictureCoder, cameras};
+use im_codec::{
+    Camera, CodedPicture, DeviceKind, NoCamera, OpenH264, Output, Pace, PictureCoder,
+    chosen_device, is_chosen,
+};
 use tokio::sync::mpsc::{Receiver, Sender, channel, error::TrySendError};
 
 use crate::sight::Window;
@@ -49,18 +52,24 @@ impl Studio {
     /// Takes a moment, and may make the system ask the person.
     pub(crate) fn open(output: Output, library: &Path) -> Result<Self, NotShown> {
         let library = OpenH264::load(library).map_err(|_| NotShown::NoCoder)?;
-        let list = cameras(output);
-        let camera = list
-            .iter()
-            .find_map(|one| Camera::open(output, &one.id).ok());
-        let camera = camera.ok_or(NotShown::NoCamera)?;
+        let choice = chosen_device(DeviceKind::Camera);
+        let camera = Camera::open_wanted(output).map_err(|NoCamera| NotShown::NoCamera)?;
         let wishes = Arc::new(Wishes::default());
         wishes.bits.store(FIRST_BITS, Ordering::Relaxed);
         let window = Window::default();
         let (sender, made) = channel(WAITING);
         let work = {
             let (wishes, window) = (wishes.clone(), window.clone());
-            move || film(camera, &library, &wishes, &window, &sender)
+            move || {
+                film(
+                    output,
+                    (camera, choice),
+                    &library,
+                    &wishes,
+                    &window,
+                    &sender,
+                )
+            }
         };
         thread::Builder::new()
             .name("studio".into())
@@ -106,8 +115,10 @@ impl Drop for Studio {
     }
 }
 
+/// The camera comes with what was chosen when it was opened.
 fn film(
-    mut camera: Camera,
+    output: Output,
+    (mut camera, mut choice): (Camera, String),
     library: &OpenH264,
     wishes: &Wishes,
     window: &Window,
@@ -118,6 +129,14 @@ fn film(
     let mut last = Instant::now();
     let mut due = begun;
     while !wishes.ends.load(Ordering::Relaxed) {
+        if !is_chosen(DeviceKind::Camera, &choice) {
+            choice = chosen_device(DeviceKind::Camera);
+            // If it cannot be used, or is the same one, we stay with what we have.
+            if let Ok(other) = Camera::open_wanted(output) {
+                camera = other;
+                last = Instant::now();
+            }
+        }
         let taken = match camera.take() {
             Ok(Some(taken)) => taken,
             Ok(None) if last.elapsed() < SILENT_FOR => {

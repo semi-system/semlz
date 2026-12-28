@@ -2,11 +2,11 @@
 
 use std::time::{Duration, Instant};
 
-use im_codec::{Camera, NoCamera, Output, cameras, i420_size};
+use im_codec::{Camera, DeviceKind, NoCamera, Output, devices, i420_size};
 
 #[test]
 fn a_camera_gives_one_picture_after_the_other() {
-    let list = cameras(Output::Nowhere);
+    let list = devices(Output::Nowhere, DeviceKind::Camera);
     let mut camera = Camera::open(Output::Nowhere, &list[0].id).unwrap();
     let start = Instant::now();
     let mut pictures = Vec::new();
@@ -22,10 +22,8 @@ fn a_camera_gives_one_picture_after_the_other() {
 
 #[test]
 fn without_a_camera_there_is_none() {
-    assert!(cameras(Output::Deaf).is_empty());
+    assert!(devices(Output::Deaf, DeviceKind::Camera).is_empty());
     assert!(matches!(Camera::open(Output::Deaf, ""), Err(NoCamera)));
-    // Asking the system does no harm, whatever it has.
-    let _ = cameras(Output::Loudspeaker);
     assert!(Camera::open(Output::Loudspeaker, "no such camera \u{0} at all").is_err());
     assert!(Camera::open(Output::Loudspeaker, "no such camera").is_err());
 }

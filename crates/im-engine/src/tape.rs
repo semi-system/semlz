@@ -220,7 +220,10 @@ impl Film {
             let first = self.picture(&mut pictures, 0)?;
             let path = name("mp4");
             match Tape::start(&path, Some((&first, size.0, size.1))) {
-                Ok(tape) => return Some((tape, Some(pictures), 0)),
+                Ok(tape) => {
+                    log::info!("call: it is being kept, with pictures");
+                    return Some((tape, Some(pictures), 0));
+                }
                 Err(_) => {
                     self.tell(|told| told.failed = true);
                     return None;
@@ -231,6 +234,7 @@ impl Film {
         if tape.is_err() {
             self.tell(|told| told.failed = true);
         }
+        log::info!("call: it is being kept, only the sound: {}", tape.is_ok());
         Some((tape.ok()?, None, 0))
     }
 
@@ -245,7 +249,10 @@ impl Film {
     }
 
     fn keep(&self, tape: Tape) {
-        match tape.finish() {
+        let seconds = tape.duration_ms() / 1000;
+        let finished = tape.finish();
+        log::info!("call: {seconds} s were kept: {}", finished.is_ok());
+        match finished {
             Ok(path) => self.tell(|told| told.file = Some(path)),
             Err(_) => self.tell(|told| told.failed = true),
         }

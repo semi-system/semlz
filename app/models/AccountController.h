@@ -23,7 +23,8 @@ class AccountController : public QObject
     Q_PROPERTY(bool complete READ complete NOTIFY changed)
     // Kept by the service for all devices of the account. Unknown until `loadSettings` has asked.
     Q_PROPERTY(bool settingsKnown READ settingsKnown NOTIFY settingsChanged)
-    Q_PROPERTY(bool showsSeen READ showsSeen NOTIFY settingsChanged)
+    // By the names of the service, see im-auth/src/settings.rs.
+    Q_PROPERTY(QVariantMap settings READ settings NOTIFY settingsChanged)
     // Every account as { account, name, unread }.
     Q_PROPERTY(QVariantList all READ all NOTIFY allChanged)
     // Whether the system has no key store, so that keys lie in a file.
@@ -54,9 +55,9 @@ public:
     Q_INVOKABLE void deleteData();
     Q_INVOKABLE void reopen();
     Q_INVOKABLE void loadSettings();
-    Q_INVOKABLE void setShowsSeen(bool shows);
+    Q_INVOKABLE void changeSetting(const QString &name, int value);
     bool settingsKnown() const { return m_settings.known; }
-    bool showsSeen() const { return m_settings.showsSeen; }
+    QVariantMap settings() const { return m_settings.values; }
 
 signals:
     void currentChanged();

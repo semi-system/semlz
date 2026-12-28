@@ -1,8 +1,12 @@
 #include "Preferences.h"
 
+#include <QDir>
+#include <QFileInfo>
 #include <QMetaProperty>
 #include <QQmlEngine>
 #include <QSettings>
+#include <QStandardPaths>
+#include <QUrl>
 
 using namespace Qt::StringLiterals;
 
@@ -67,6 +71,27 @@ void Preferences::save() const
         else
             saved.setValue(Group + name, value);
     });
+}
+
+QString Preferences::folder(const char *choice) const
+{
+    const QString chosen = property(choice).toString();
+    // A drive may have been taken away.
+    if (!chosen.isEmpty() && QFileInfo(chosen).isDir())
+        return chosen;
+    return QStandardPaths::writableLocation(choice == "recordings"_L1 ? QStandardPaths::MoviesLocation
+                                                                      : QStandardPaths::DownloadLocation);
+}
+
+QString Preferences::place(const QString &choice) const
+{
+    return QDir::toNativeSeparators(folder(choice.toLatin1().constData()));
+}
+
+void Preferences::setFolder(const QString &choice, const QUrl &folder)
+{
+    if (folder.isLocalFile())
+        setProperty(choice.toLatin1().constData(), folder.toLocalFile());
 }
 
 void Preferences::reset()

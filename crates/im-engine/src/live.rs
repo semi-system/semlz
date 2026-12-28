@@ -8,7 +8,7 @@ use im_auth::{
     new_identity,
 };
 use im_chat::BankCard;
-use im_codec::{Film, FilmFacts, Output, Player, Recorder, Sound};
+use im_codec::{DeviceKind, DeviceName, Film, FilmFacts, Output, Player, Recorder, Sound};
 use im_contacts::{FriendAct, GroupAct, LabelChange, OwnChange};
 use im_media::{Frame, LocalFile, Picture};
 use im_model::{
@@ -134,6 +134,7 @@ pub(crate) enum Fetched {
     Requests(FriendRequests),
     Group(Box<GroupInfo>),
     Release(Option<Box<Release>>),
+    Devices(Vec<(DeviceKind, DeviceName)>),
     Created(ConversationId),
 }
 
@@ -789,17 +790,19 @@ impl Live {
         });
     }
 
-    /// Changes them first if `shows_seen` is given.
+    /// Changes one of them first if it is given.
     pub(crate) fn account_settings(
         &self,
         request: RequestId,
         account: &AccountId,
-        shows_seen: Option<bool>,
+        change: Option<(String, i64)>,
     ) {
         self.start_job(request, account, async move |_, account| {
             let (http, session) = (&account.http, account.session()?);
-            let settings = match shows_seen {
-                Some(shows) => im_auth::set_shows_seen(http, &session, shows).await?,
+            let settings = match change {
+                Some((name, value)) => {
+                    im_auth::change_setting(http, &session, &name, value).await?
+                }
                 None => im_auth::fetch_settings(http, &session).await?,
             };
             Ok(Fetched::Settings(settings))
@@ -1025,6 +1028,28 @@ impl Live {
         let person = person.to_owned();
         self.with_account(request, account, async move |shared, account| {
             shared.calls.start(&account, &person, shows)
+        });
+    }
+
+    pub(crate) fn find_devices(&self, request: RequestId) {
+        self.start_common_job(request, async move |shared| {
+            let sound = shared.config.sound;
+            let find = move || {
+                let kinds = [
+                    DeviceKind::Microphone,
+                    DeviceKind::Loudspeaker,
+                    DeviceKind::Camera,
+                ];
+                let all = kinds.map(|kind| {
+                    let devices = im_codec::devices(sound, kind).into_iter();
+                    devices.map(move |device| (kind, device))
+                });
+                all.into_iter().flatten().collect()
+            };
+            let found = tokio::task::spawn_blocking(find).await;
+            found
+                .map(Fetched::Devices)
+                .map_err(|_| ErrorCode::Unavailable)
         });
     }
 

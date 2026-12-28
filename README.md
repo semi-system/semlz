@@ -29,7 +29,8 @@ Not yet: calls in groups, end-to-end encrypted conversations.
 
 Messages, pictures and sessions stay on your computer and are encrypted; the keys are in the system's key store. Semlz has no servers of its own, collects nothing
 and only connects to the servers of the service, and once a day to GitHub to look for a new version, which can be switched off. At its first start it fetches
-OpenH264 from Cisco, which makes your picture in calls; that can be switched off as well. The log holds no messages, names or user ids.
+OpenH264 from Cisco, which makes your picture in calls; that can be switched off as well. The log holds no messages, names or user ids,
+takes 2 MB at most and forgets everything after two weeks, unless you choose otherwise.
 
 ## Building
 

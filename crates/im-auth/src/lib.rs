@@ -18,5 +18,5 @@ pub use password::{PhoneLogin, login_with_password};
 pub use picture::draw_code;
 pub use qr::{LoginState, login_with_qr};
 pub use secrets::{FileSecrets, SecretError, SecretStore, SystemSecrets, best_secret_store};
-pub use settings::{AccountSettings, fetch_settings, set_shows_seen};
+pub use settings::{AccountSettings, change_setting, fetch_settings};
 pub use vault::{Vault, VaultError};

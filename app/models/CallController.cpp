@@ -3,13 +3,13 @@
 #include "ContentText.h"
 #include "Language.h"
 #include "PictureProvider.h"
+#include "Preferences.h"
 
 #include <QDateTime>
 #include <QDesktopServices>
 #include <QFile>
 #include <QFileInfo>
 #include <QRegularExpression>
-#include <QStandardPaths>
 #include <QUrl>
 
 #include <algorithm>
@@ -33,6 +33,18 @@ CallController::CallController(CoreClient *core, QObject *parent) : QObject(pare
             m_request = 0;
             if (errorCode)
                 emit failed();
+        } else if (request == m_search) {
+            m_search = 0;
+            if (errorCode)
+                return;
+            QVariantList sorts[3];
+            for (const DeviceRow &device : m_core->takeDevices(request))
+                sorts[device.sort].append(QVariantMap{{u"id"_s, device.id}, {u"name"_s, device.name}});
+            const QVariantMap found{{u"microphone"_s, sorts[DeviceRow::Microphone]},
+                                    {u"loudspeaker"_s, sorts[DeviceRow::Loudspeaker]},
+                                    {u"camera"_s, sorts[DeviceRow::Camera]}};
+            if (std::exchange(m_devices, found) != found)
+                emit devicesChanged();
         } else if (request == m_person) {
             m_person = 0;
             if (errorCode)
@@ -176,7 +188,7 @@ void CallController::tape(bool on)
     static const QRegularExpression forbidden(u"[\\x00-\\x1f\\\\/:*?\"<>|]"_s);
     const QString who = (m_name.isEmpty() ? words(u"call.title"_s) : m_name.left(60)).replace(forbidden, u"_"_s).trimmed();
     const QString when = QDateTime::currentDateTime().toString(u"yyyy-MM-dd HH.mm"_s);
-    const QString folder = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
+    const QString folder = Preferences::instance().folder("recordings");
     m_core->tapeCall(u"%1/%2 %3"_s.arg(folder, who, when));
 }
 
@@ -184,6 +196,12 @@ void CallController::openTape()
 {
     if (!m_call.tapeFile.isEmpty())
         QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(m_call.tapeFile).absolutePath()));
+}
+
+void CallController::findDevices()
+{
+    if (m_core && !m_search)
+        m_search = m_core->findDevices();
 }
 
 QString CallController::codecTerms()

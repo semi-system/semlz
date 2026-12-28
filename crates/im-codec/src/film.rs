@@ -336,7 +336,8 @@ impl Film {
         self.stage().playing = true;
         let mut device = lock(&self.device);
         if device.is_none() && self.info.has_sound != 0 {
-            *device = open_output(self.output, self.scene.clone(), Gone::default()).ok();
+            let rate = self.stage().rate;
+            *device = open_output(self.output, rate, self.scene.clone(), &Gone::default()).ok();
         }
         let mut stage = self.stage();
         stage.clock = device.is_none().then(Instant::now);

@@ -116,7 +116,8 @@ struct User {
     aliases: Vec<(String, String)>,
     /// By the list they are in, with the time.
     marked: Vec<(String, String, i64)>,
-    hides_seen: bool,
+    /// What was changed of `contract/http/auth/setting.me.json`.
+    settings: serde_json::Map<String, Value>,
     refuses_calls: bool,
     /// Whether conversations have two boxes, and those in the second one, as in
     /// `contract/http/label/archivedchat.list.json`.
@@ -1132,8 +1133,17 @@ fn arrange(user: &mut User, path: &str, body: &Value) -> Option<Value> {
             };
             json!({"labelData": labels, "version": 1, "lastUpdateTime": 1})
         }
-        "/api/setting/me" => json!({"display_seen_status": i32::from(!user.hides_seen),
-            "archived_chat_status": i32::from(user.two_boxes)}),
+        "/api/setting/me" => {
+            let mut settings = json!({"accept_stranger_call": 2, "add_friend_via_contact": 1,
+                "add_friend_via_group": 1, "add_friend_via_phone": 1, "add_friend_via_qr": 1,
+                "display_on_recommend_friend": 1, "display_seen_status": 1, "receive_message": 1,
+                "setting_2FA_status": 0, "show_online_status": false, "view_birthday": 0,
+                "archived_chat_status": i32::from(user.two_boxes)});
+            for (name, value) in &user.settings {
+                settings[name] = value.clone();
+            }
+            settings
+        }
         "/api/setting/update" if body.get("archivedChatStatus").is_some() => {
             user.two_boxes = body["archivedChatStatus"] == 1;
             json!("")
@@ -1149,7 +1159,7 @@ fn arrange(user: &mut User, path: &str, body: &Value) -> Option<Value> {
             json!({"needResync": false, "version": 2})
         }
         "/api/setting/update" => {
-            user.hides_seen = body["display_seen_status"] == 0;
+            user.settings.extend(body.as_object().unwrap().clone());
             json!("")
         }
         "/api/social/profile/me-v2" => {

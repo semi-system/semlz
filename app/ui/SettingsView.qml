@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import QtQuick.Dialogs
 
 // All choices, by subject. A new one is a row on a page here and a property of Preferences.
 Item {
@@ -86,6 +87,7 @@ Item {
         }
     }
     Flickable {
+        objectName: "settingsScroll"
         anchors { left: list.right; right: parent.right; top: parent.top; bottom: parent.bottom }
         contentHeight: page.height + 60
         clip: true
@@ -113,6 +115,140 @@ Item {
         }
     }
 
+    // One that the service keeps, for all devices. A switch, or a menu if there are several `values`.
+    component AccountSetting: SettingRow {
+        id: kept
+        required property string name
+        property var values: []
+        property bool explained
+        readonly property bool online: settings.accounts.status === AccountController.Online
+        readonly property var value: settings.accounts.settings[name]
+        readonly property bool known: value !== undefined
+
+        enabled: known && online
+        opacity: enabled ? 1 : 0.5
+        title: Words.of("setting." + name)
+        detail: known ? (explained ? Words.of("setting." + name + ".detail") : "")
+                      : Words.of(online ? "settings.seen.asking" : "settings.seen.offline")
+
+        Loader {
+            sourceComponent: kept.values.length > 0 ? several : single
+        }
+        Component {
+            id: single
+
+            ToggleSwitch {
+                objectName: "setting " + kept.name
+                text: kept.title
+                checked: kept.value === 1
+                onToggled: {
+                    settings.accounts.changeSetting(kept.name, checked ? 1 : 0);
+                    // What it shows is what the service says.
+                    checked = Qt.binding(() => kept.value === 1);
+                }
+            }
+        }
+        Component {
+            id: several
+
+            ActionButton {
+                id: choose
+                objectName: "setting " + kept.name
+                implicitHeight: 34
+                text: kept.known ? Words.of("setting." + kept.name + "." + kept.value) : ""
+                onClicked: menu.open()
+
+                PopupMenu {
+                    id: menu
+                    x: choose.width - width
+                    y: choose.height + 6
+                    actions: kept.values.map(value => ({
+                        name: kept.name + " " + value, icon: "people", ticked: kept.value === value,
+                        text: Words.of("setting." + kept.name + "." + value),
+                        run: () => settings.accounts.changeSetting(kept.name, value)
+                    }))
+                }
+            }
+        }
+    }
+    component DeviceSetting: SettingRow {
+        id: chooser
+        // As it is called in `Preferences` and among the devices.
+        required property string sort
+        required property string icon
+        readonly property string chosen: Preferences[sort]
+        // Undefined until somebody has looked.
+        readonly property var plugged: settings.call.devices[sort]
+        readonly property var current: plugged?.find(device => device.id === chosen)
+
+        title: Words.of("settings." + sort)
+        detail: !plugged ? "" : plugged.length === 0 ? Words.of("settings.device.none")
+              : chosen && !current ? Words.of("settings.device.away") : ""
+
+        ActionButton {
+            id: choose
+            objectName: "choose " + chooser.sort
+            width: Math.min(implicitWidth, 300)
+            implicitHeight: 34
+            text: chooser.current?.name ?? Words.of("settings.device.system")
+            onClicked: {
+                settings.call.findDevices();
+                menu.open();
+            }
+
+            PopupMenu {
+                id: menu
+                x: choose.width - width
+                y: choose.height + 6
+                actions: [{ id: "", name: Words.of("settings.device.system") }].concat(chooser.plugged ?? []).map((device, place) => ({
+                    name: chooser.sort + " " + place, icon: chooser.icon, text: device.name,
+                    ticked: device.id === (chooser.current?.id ?? ""),
+                    run: () => Preferences[chooser.sort] = device.id
+                }))
+            }
+        }
+    }
+    component FolderSetting: SettingRow {
+        id: place
+        // As it is called in `Preferences`.
+        required property string choice
+
+        title: Words.of("settings." + choice)
+        detail: {
+            Preferences[choice]; // Whenever it changes.
+            return Preferences.place(choice);
+        }
+        Row {
+            spacing: 8
+            ActionButton {
+                objectName: "usual " + place.choice
+                visible: Preferences[place.choice] !== ""
+                implicitHeight: 34
+                text: Words.of("settings.folder.usual")
+                onClicked: Preferences[place.choice] = ""
+            }
+            ActionButton {
+                objectName: "choose " + place.choice
+                implicitHeight: 34
+                text: Words.of("settings.folder.choose")
+                onClicked: folders.active = true
+
+                Loader {
+                    id: folders
+                    active: false
+                    sourceComponent: FolderDialog {
+                        title: place.title
+                        onAccepted: {
+                            Preferences.setFolder(place.choice, selectedFolder);
+                            folders.active = false;
+                        }
+                        onRejected: folders.active = false
+                    }
+                    onLoaded: item.open()
+                }
+            }
+        }
+    }
     component Heading: Text {
         topPadding: 10
         color: Theme.dim
@@ -288,6 +424,21 @@ Item {
 
         Column {
             spacing: 10
+            Component.onCompleted: settings.call.findDevices()
+
+            SettingRow {
+                title: Words.of("settings.takeCalls")
+                detail: Words.of("settings.takeCalls.detail")
+                ToggleSwitch {
+                    objectName: "takeCalls"
+                    text: Words.of("settings.takeCalls")
+                    checked: Preferences.takeCalls
+                    onToggled: Preferences.takeCalls = checked
+                }
+            }
+            DeviceSetting { sort: "microphone"; icon: "microphone" }
+            DeviceSetting { sort: "loudspeaker"; icon: "loudspeaker" }
+            DeviceSetting { sort: "camera"; icon: "camera" }
 
             SettingRow {
                 title: Words.of("settings.openH264")
@@ -339,26 +490,17 @@ Item {
             onOnlineChanged: ask()
 
             Heading { text: Words.of("settings.ofAccount") }
-            SettingRow {
-                readonly property bool known: settings.accounts.settingsKnown
-
-                enabled: known && privacyPage.online
-                opacity: enabled ? 1 : 0.5
-                title: Words.of("settings.seen")
-                detail: !known ? privacyPage.online ? Words.of("settings.seen.asking") : Words.of("settings.seen.offline")
-                      : settings.accounts.showsSeen ? Words.of("settings.seen.on")
-                      : Words.of("settings.seen.off")
-                ToggleSwitch {
-                    objectName: "showsSeen"
-                    text: Words.of("settings.seen")
-                    checked: settings.accounts.showsSeen
-                    onToggled: {
-                        settings.accounts.setShowsSeen(checked);
-                        // What it shows is what the service says.
-                        checked = Qt.binding(() => settings.accounts.showsSeen);
-                    }
-                }
-            }
+            AccountSetting { name: "display_seen_status"; explained: true }
+            AccountSetting { name: "show_online_status"; explained: true }
+            AccountSetting { name: "view_birthday"; explained: true; values: [0, 1, 2] }
+            AccountSetting { name: "receive_message"; values: [1, 2] }
+            AccountSetting { name: "accept_stranger_call"; values: [3, 4, 2] }
+            Heading { text: Words.of("settings.strangers") }
+            AccountSetting { name: "add_friend_via_phone" }
+            AccountSetting { name: "add_friend_via_qr" }
+            AccountSetting { name: "add_friend_via_group" }
+            AccountSetting { name: "add_friend_via_contact" }
+            AccountSetting { name: "display_on_recommend_friend" }
             Heading { text: Words.of("settings.ofComputer") }
             SettingRow {
                 title: Words.of("lock.setting")
@@ -442,6 +584,8 @@ Item {
                 keeper: settings.historyFile
                 ready: settings.accounts.status === AccountController.Online
             }
+            FolderSetting { choice: "downloads" }
+            FolderSetting { choice: "recordings" }
             SettingRow {
                 title: Words.of("settings.pictures")
                 detail: settings.messages.pictureSpace ? Words.of("settings.pictures.detail", { size: settings.messages.pictureSpace }) : Words.of("settings.pictures.measuring")
@@ -455,6 +599,27 @@ Item {
                 title: Words.of("settings.encrypted")
                 detail: settings.accounts.keysInFile ? Words.of("settings.encrypted.file")
                                                      : Words.of("settings.encrypted.store")
+            }
+            Heading { text: Words.of("settings.log") }
+            SettingRow {
+                title: Words.of("settings.log.days")
+                detail: Words.of("settings.log.detail")
+                Segmented {
+                    objectName: "logDays"
+                    options: [1, 7, 14, 30].map(days => ({ value: days, text: Words.of("settings.log.forDays", { count: days }) }))
+                    value: Preferences.logDays
+                    onChosen: value => Preferences.logDays = value
+                }
+            }
+            SettingRow {
+                title: Words.of("settings.log.size")
+                detail: Words.of("settings.log.size.detail")
+                Segmented {
+                    objectName: "logSize"
+                    options: [1, 2, 10, 50].map(size => ({ value: size, text: Words.of("settings.log.megabytes", { size: size }) }))
+                    value: Preferences.logSize
+                    onChosen: value => Preferences.logSize = value
+                }
             }
         }
     }

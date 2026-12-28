@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QObject>
+#include <QUrl>
 #include <QVariantMap>
 #include <QtQmlIntegration/qqmlintegration.h>
 
@@ -27,6 +28,13 @@ class Preferences : public QObject
     // Whether the text in a picture is read as soon as it is opened, or only when asked for.
     Q_PROPERTY(bool readPictures MEMBER m_readPictures NOTIFY changed)
 
+    // Whether calls to us ring here, or only on the phone.
+    Q_PROPERTY(bool takeCalls MEMBER m_takeCalls READ takeCalls NOTIFY changed)
+    // As the system knows them, or empty for those that it prefers.
+    Q_PROPERTY(QString microphone MEMBER m_microphone READ microphone NOTIFY changed)
+    Q_PROPERTY(QString loudspeaker MEMBER m_loudspeaker READ loudspeaker NOTIFY changed)
+    Q_PROPERTY(QString camera MEMBER m_camera READ camera NOTIFY changed)
+
     // Whether our picture in calls may be made with OpenH264, which comes from Cisco.
     Q_PROPERTY(bool openH264 MEMBER m_openH264 READ openH264 NOTIFY changed)
     // Whether somebody has read that the other side is not told of a recording.
@@ -37,6 +45,12 @@ class Preferences : public QObject
 
     // Whether to ask once a day if there is a newer version.
     Q_PROPERTY(bool lookForUpdates MEMBER m_lookForUpdates NOTIFY changed)
+    // Where files go that are saved, and calls that are kept. Empty is where the system wants downloads, and films.
+    Q_PROPERTY(QString downloads MEMBER m_downloads NOTIFY changed)
+    Q_PROPERTY(QString recordings MEMBER m_recordings NOTIFY changed)
+    // How much of the log is kept: so many days, and so many megabytes.
+    Q_PROPERTY(int logDays MEMBER m_logDays READ logDays NOTIFY changed)
+    Q_PROPERTY(int logSize MEMBER m_logSize READ logSize NOTIFY changed)
 
     Q_PROPERTY(bool notify MEMBER m_notify NOTIFY changed)
     // Whether notifications show who wrote what.
@@ -65,13 +79,25 @@ public:
     void keepIn(const QString &file);
     Q_INVOKABLE void reset();
 
+    // For "downloads" or "recordings": the chosen folder, or the usual one while that is not there.
+    QString folder(const char *choice) const;
+    // The same as somebody would read it.
+    Q_INVOKABLE QString place(const QString &choice) const;
+    Q_INVOKABLE void setFolder(const QString &choice, const QUrl &folder);
+
     QString language() const { return m_language; }
     QString theme() const { return m_theme; }
     int frameRate() const { return m_frameRate; }
+    bool takeCalls() const { return m_takeCalls; }
+    QString microphone() const { return m_microphone; }
+    QString loudspeaker() const { return m_loudspeaker; }
+    QString camera() const { return m_camera; }
     bool openH264() const { return m_openH264; }
     bool startWithSystem() const { return m_startWithSystem; }
     bool stayInTray() const { return m_stayInTray; }
     bool lookForUpdates() const { return m_lookForUpdates; }
+    int logDays() const { return m_logDays; }
+    int logSize() const { return m_logSize; }
     bool notify() const { return m_notify; }
     int lockAfter() const { return m_lockAfter; }
     bool notifyContent() const { return m_notifyContent; }
@@ -89,11 +115,19 @@ private:
     bool m_compactList = false;
     int m_frameRate = 0;
     bool m_readPictures = true;
+    bool m_takeCalls = true;
+    QString m_microphone;
+    QString m_loudspeaker;
+    QString m_camera;
     bool m_openH264 = true;
     bool m_knowsTaping = false;
     bool m_startWithSystem = false;
     bool m_stayInTray = true;
     bool m_lookForUpdates = true;
+    QString m_downloads;
+    QString m_recordings;
+    int m_logDays = 14;
+    int m_logSize = 2;
     bool m_notify = true;
     bool m_notifyContent = true;
     bool m_enterSends = true;

@@ -101,10 +101,10 @@ void AccountController::loadSettings()
         m_settingsRequest = m_core->loadAccountSettings(m_row.id);
 }
 
-void AccountController::setShowsSeen(bool shows)
+void AccountController::changeSetting(const QString &name, int value)
 {
     if (!m_core || m_row.id.isEmpty())
         return;
-    m_settingsRequest = m_core->setShowsSeen(m_row.id, shows);
+    m_settingsRequest = m_core->changeSetting(m_row.id, name, value);
     m_tasks.insert(m_settingsRequest, ChangingSettings);
 }

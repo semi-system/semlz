@@ -10,9 +10,9 @@ use std::sync::{Arc, Once};
 
 use cxx::UniquePtr;
 use im_engine::{
-    BoardAct, Engine, EngineConfig, Frame, FriendAct, FriendRequest, GroupAct, GroupSetting,
-    LabelChange, LoginId, OwnChange, PhoneLogin, PollRules, Repeat, RequestId, Shared,
-    StickerChoice, TransferStep, Waker, keep_log, sticker_url,
+    BoardAct, DeviceKind, Engine, EngineConfig, Frame, FriendAct, FriendRequest, GroupAct,
+    GroupSetting, LabelChange, LoginId, OwnChange, PhoneLogin, PollRules, Repeat, RequestId,
+    Shared, StickerChoice, TransferStep, Waker, keep_log, sticker_url,
 };
 use im_model::{
     AccountId, ConversationId, ErrorCode, Gender, Label, Mention, QuickMessage, StickerId, Style,
@@ -169,6 +169,19 @@ mod ffi {
         level: u8,
         /// Nothing more is taken in.
         full: bool,
+    }
+
+    enum DeviceSort {
+        Microphone,
+        Loudspeaker,
+        Camera,
+    }
+
+    /// One that is plugged in.
+    struct DeviceItem {
+        sort: DeviceSort,
+        id: String,
+        name: String,
     }
 
     struct ReleaseItem {
@@ -343,7 +356,13 @@ mod ffi {
     struct AccountSettingsItem {
         /// False if they could not be had. The rest means nothing then.
         known: bool,
-        shows_seen: bool,
+        values: Vec<SettingItem>,
+    }
+
+    /// By the name that the service gives it, see `im_auth::settings`.
+    struct SettingItem {
+        name: String,
+        value: i64,
     }
 
     struct LabelItem {
@@ -737,6 +756,8 @@ mod ffi {
         fn has_hidden_pin(self: &Core, account: &str) -> bool;
         /// Whether there is a box for conversations that matter less.
         fn has_two_boxes(self: &Core, account: &str) -> bool;
+        /// How much of the log is kept. Whichever of both is reached first counts.
+        fn limit_log(self: &Core, days: u32, megabytes: u32);
         fn set_two_boxes(self: &Core, account: &str, on: bool) -> u64;
         fn set_aside(self: &Core, account: &str, conversation: &str, is_aside: bool) -> u64;
         fn opens_hidden(self: &Core, account: &str, digits: &str) -> bool;
@@ -844,6 +865,13 @@ mod ffi {
         fn take_own_picture(self: &Core) -> PictureItem;
         /// Switches our camera on or off. The first time, this fetches OpenH264 from Cisco.
         fn show_in_call(self: &Core, shows: bool);
+        /// Whether calls to us ring here, or only on the phone.
+        fn take_calls(self: &Core, are_taken: bool);
+        /// What is plugged in.
+        fn find_devices(self: &Core) -> u64;
+        fn take_devices(self: &Core, request: u64) -> Vec<DeviceItem>;
+        /// Uses this one from now on, or the one that the system prefers if it is empty or not there.
+        fn choose_device(self: &Core, sort: DeviceSort, id: &str);
         /// Cisco wants that the person can switch it off.
         fn allow_openh264(self: &Core, is_allowed: bool);
         /// Keeps the call in this file, whose name still needs an ending, or ends that if it is empty.
@@ -891,7 +919,7 @@ mod ffi {
         fn load_bank_card(self: &Core, account: &str, url: &str) -> u64;
         fn take_bank_card(self: &Core, request: u64) -> BankCardItem;
         fn load_account_settings(self: &Core, account: &str) -> u64;
-        fn set_shows_seen(self: &Core, account: &str, shows: bool) -> u64;
+        fn change_setting(self: &Core, account: &str, name: &str, value: i64) -> u64;
         fn take_account_settings(self: &Core, request: u64) -> AccountSettingsItem;
         fn sign_out(self: &Core, account: &str) -> u64;
         fn reopen(self: &Core, account: &str) -> u64;
@@ -1452,6 +1480,11 @@ impl Core {
         })
     }
 
+    #[allow(clippy::unused_self)] // There is one log, but the interface only knows the core.
+    fn limit_log(&self, days: u32, megabytes: u32) {
+        guard(|| im_engine::limit_log(im_engine::LogLimits { days, megabytes }));
+    }
+
     fn has_two_boxes(&self, account: &str) -> bool {
         let account = account.parse().ok();
         account.is_some_and(|account| self.engine.has_two_boxes(&account))
@@ -1832,6 +1865,39 @@ impl Core {
         guard(|| self.engine.show_in_call(shows));
     }
 
+    fn take_calls(&self, are_taken: bool) {
+        guard(|| self.engine.take_calls(are_taken));
+    }
+
+    fn find_devices(&self) -> RequestId {
+        guard(|| self.engine.find_devices()).unwrap_or_default()
+    }
+
+    fn take_devices(&self, request: RequestId) -> Vec<ffi::DeviceItem> {
+        let devices = guard(|| self.engine.take_devices(request)).flatten();
+        let devices = devices.unwrap_or_default().into_iter();
+        let item = |(kind, device): (DeviceKind, im_engine::DeviceName)| ffi::DeviceItem {
+            sort: match kind {
+                DeviceKind::Microphone => ffi::DeviceSort::Microphone,
+                DeviceKind::Loudspeaker => ffi::DeviceSort::Loudspeaker,
+                DeviceKind::Camera => ffi::DeviceSort::Camera,
+            },
+            id: device.id,
+            name: device.name,
+        };
+        devices.map(item).collect()
+    }
+
+    #[allow(clippy::unused_self)] // There is one choice, but the interface only knows the core.
+    fn choose_device(&self, sort: ffi::DeviceSort, id: &str) {
+        let kind = match sort {
+            ffi::DeviceSort::Microphone => DeviceKind::Microphone,
+            ffi::DeviceSort::Loudspeaker => DeviceKind::Loudspeaker,
+            _ => DeviceKind::Camera,
+        };
+        guard(|| im_engine::choose_device(kind, id));
+    }
+
     fn allow_openh264(&self, is_allowed: bool) {
         guard(|| self.engine.allow_openh264(is_allowed));
     }
@@ -2002,9 +2068,9 @@ impl Core {
         self.account_command(account, Engine::load_account_settings)
     }
 
-    fn set_shows_seen(&self, account: &str, shows: bool) -> RequestId {
+    fn change_setting(&self, account: &str, name: &str, value: i64) -> RequestId {
         self.account_command(account, |engine, account| {
-            engine.set_shows_seen(account, shows)
+            engine.change_setting(account, name, value)
         })
     }
 
@@ -2012,7 +2078,14 @@ impl Core {
         let settings = guard(|| self.engine.take_account_settings(request)).flatten();
         ffi::AccountSettingsItem {
             known: settings.is_some(),
-            shows_seen: settings.is_some_and(|settings| settings.shows_seen),
+            values: settings
+                .into_iter()
+                .flat_map(|settings| settings.0)
+                .map(|(name, value)| ffi::SettingItem {
+                    name: name.into(),
+                    value,
+                })
+                .collect(),
         }
     }
 

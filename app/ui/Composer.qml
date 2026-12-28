@@ -183,6 +183,12 @@ Item {
         onPicked: file => composer.filesPasted([file])
         onRefused: composer.screenTroubled()
     }
+    Shortcut {
+        id: cutKeys
+        enabled: composer.ready
+        sequence: "Ctrl+Shift+S"
+        onActivated: screen.start()
+    }
     Row {
         id: tools
         visible: composer.ready
@@ -207,7 +213,7 @@ Item {
         IconButton {
             objectName: "cutScreen"
             drawing: "cut"
-            text: Words.of("screen.cut")
+            text: Words.of("screen.cut") + " (" + cutKeys.nativeText + ")"
             onClicked: screen.start()
         }
         IconButton {

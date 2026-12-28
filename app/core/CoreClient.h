@@ -5,6 +5,7 @@
 #include <QList>
 #include <QObject>
 #include <QRectF>
+#include <QVariantMap>
 
 #include <memory>
 
@@ -117,6 +118,15 @@ struct Person
     bool isBlocked = false;
     QString words; // said with a request
     bool received = false; // Of a request: by them, or else by us.
+};
+
+// A microphone, loudspeaker or camera that is plugged in.
+struct DeviceRow
+{
+    enum Sort { Microphone, Loudspeaker, Camera };
+    Sort sort;
+    QString id;
+    QString name;
 };
 
 struct NewVersion
@@ -245,7 +255,7 @@ struct BankCard
 struct AccountSettings
 {
     bool known = false; // whether they could be had at all
-    bool showsSeen = false;
+    QVariantMap values; // by the names of the service
 };
 
 struct LabelRow
@@ -484,6 +494,8 @@ public:
     quint64 setMarked(const QString &account, const QString &conversationKey, bool marked);
     // Whether there is a box for conversations that matter less.
     bool hasTwoBoxes(const QString &account) const;
+    // How much of the log is kept. Whichever of both is reached first counts.
+    void limitLog(int days, int megabytes);
     quint64 setTwoBoxes(const QString &account, bool on);
     quint64 setAside(const QString &account, const QString &conversationKey, bool aside);
     // Removes its messages from this machine only.
@@ -506,6 +518,13 @@ public:
     QImage takeOwnPicture();
     // Switches our camera on or off. The first time, this fetches OpenH264 from Cisco.
     void showInCall(bool shows);
+    // Whether calls to us ring here, or only on the phone.
+    void takeCalls(bool taken);
+    // What is plugged in. Collect the answer with the same request number.
+    quint64 findDevices();
+    QList<DeviceRow> takeDevices(quint64 request);
+    // Uses this one from now on, or the one that the system prefers if it is empty or not there.
+    void chooseDevice(DeviceRow::Sort sort, const QString &id);
     // Cisco wants that the person can switch it off.
     void allowOpenH264(bool allowed);
     // Keeps the call in this file, whose name still needs an ending, or ends that if it is empty.
@@ -661,8 +680,8 @@ public:
     // The bank card at the address of a message. Works once.
     quint64 loadBankCard(const QString &account, const QString &url);
     BankCard takeBankCard(quint64 request);
-    // Whether others learn what we have seen, and we what they have. Leads to the settings as they are then.
-    quint64 setShowsSeen(const QString &account, bool shows);
+    // By the name that the service gives it. Leads to the settings as they are then.
+    quint64 changeSetting(const QString &account, const QString &name, qint64 value);
     AccountSettings takeAccountSettings(quint64 request);
     // Everyone in a group. Collect them with the same request number. Works once.
     quint64 loadMembers(const QString &account, const QString &groupId);

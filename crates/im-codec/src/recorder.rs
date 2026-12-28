@@ -2,9 +2,10 @@ use std::ffi::c_int;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
-use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+use cpal::traits::{DeviceTrait, StreamTrait};
 use cpal::{FromSample, Sample, SampleFormat, SizedSample, Stream, StreamConfig};
 
+use crate::devices::{DeviceKind, wanted_devices};
 use crate::player::{Gone, notice};
 use crate::{Output, Unavailable};
 
@@ -131,7 +132,8 @@ impl Recorder {
             }
             Output::Loudspeaker => {
                 let taken = self.taken.clone();
-                Device::Stream(open_input(Gone::default(), move |rate| {
+                Device::Stream(open_input(&Gone::default(), |rate| {
+                    let taken = taken.clone();
                     lock(&taken).rate = rate;
                     move |heard: &[f32]| {
                         let mut taken = lock(&taken);
@@ -193,7 +195,7 @@ fn milliseconds(samples: usize, rate: u32) -> u32 {
 /// Whether there is one at all. It may still refuse to be opened.
 pub fn has_microphone(output: Output) -> bool {
     match output {
-        Output::Loudspeaker => cpal::default_host().default_input_device().is_some(),
+        Output::Loudspeaker => wanted_devices(DeviceKind::Microphone).next().is_some(),
         Output::Nowhere => true,
         Output::Deaf => false,
     }
@@ -201,9 +203,19 @@ pub fn has_microphone(output: Output) -> bool {
 
 /// Opens the microphone. `listener` gets its rate and returns what is to be done with every piece of sound, which
 /// is one channel. It ends when the stream is dropped.
-pub(crate) fn open_input<F>(
+pub(crate) fn open_input<F>(gone: &Gone, listener: impl Fn(u32) -> F) -> Result<Stream, Unavailable>
+where
+    F: FnMut(&[f32]) + Send + 'static,
+{
+    wanted_devices(DeviceKind::Microphone)
+        .find_map(|device| open_device(&device, gone.clone(), &listener).ok())
+        .ok_or(Unavailable)
+}
+
+fn open_device<F>(
+    device: &cpal::Device,
     gone: Gone,
-    listener: impl FnOnce(u32) -> F,
+    listener: impl Fn(u32) -> F,
 ) -> Result<Stream, Unavailable>
 where
     F: FnMut(&[f32]) + Send + 'static,
@@ -212,19 +224,16 @@ where
         log::info!("no microphone: {error}");
         Unavailable
     };
-    let device = cpal::default_host()
-        .default_input_device()
-        .ok_or(Unavailable)?;
     let config = device.default_input_config().map_err(unavailable)?;
     let format = config.sample_format();
     let config = StreamConfig::from(config);
     let hear = listener(config.sample_rate);
     let stream = match format {
-        SampleFormat::F32 => stream::<f32>(&device, config, gone, hear),
-        SampleFormat::I16 => stream::<i16>(&device, config, gone, hear),
-        SampleFormat::I32 => stream::<i32>(&device, config, gone, hear),
-        SampleFormat::U16 => stream::<u16>(&device, config, gone, hear),
-        SampleFormat::U8 => stream::<u8>(&device, config, gone, hear),
+        SampleFormat::F32 => stream::<f32>(device, config, gone, hear),
+        SampleFormat::I16 => stream::<i16>(device, config, gone, hear),
+        SampleFormat::I32 => stream::<i32>(device, config, gone, hear),
+        SampleFormat::U16 => stream::<u16>(device, config, gone, hear),
+        SampleFormat::U8 => stream::<u8>(device, config, gone, hear),
         other => {
             log::info!("no microphone: the device gives {other}");
             return Err(Unavailable);
