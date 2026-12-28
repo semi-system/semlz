@@ -18,7 +18,7 @@ FOLDERS = [("qt", re.compile(r"qt6", re.IGNORECASE)), ("ffmpeg", re.compile(r"(a
 OF_WINDOWS = re.compile(
     r"(api-ms-win-|ext-ms-).*|(advapi32|authz|avrt|bcrypt|bcryptprimitives|combase|comctl32|comdlg32|crypt32|cryptbase|d3d1[12]|d3d9|dcomp|"
     r"dnsapi|dwmapi|dwrite|dxgi|gdi32|icuuc|imm32|iphlpapi|kernel32|mmdevapi|mpr|msvcrt|ncrypt|netapi32|ntdll|ole32|oleaut32|opengl32|powrprof|"
-    r"propsys|rpcrt4|secur32|setupapi|shcore|shell32|shlwapi|synchronization|ucrtbase|user32|userenv|uxtheme|version|wer|winhttp|winmm|winspool|"
+    r"propsys|rpcrt4|secur32|setupapi|shcore|shell32|shlwapi|synchronization|ucrtbase|user32|userenv|uxtheme|version|wer|wevtapi|winhttp|winmm|winspool|"
     r"ws2_32|wtsapi32|uiautomationcore|d2d1|normaliz)\.(dll|drv)", re.IGNORECASE)
 
 
