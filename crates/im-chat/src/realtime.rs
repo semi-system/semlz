@@ -20,6 +20,7 @@ use crate::content::unfold;
 use crate::parse::{id, number, parse_messages};
 use crate::reactions::parse_reactions;
 use crate::receipts::{parse_receipts, parse_typing};
+use crate::secrets::Secrets;
 use crate::transfer::PhoneNews;
 use crate::voice::{self, Heard};
 
@@ -123,6 +124,15 @@ impl Outbox {
         let _ = self.sender.send((cmd, sub, body));
     }
 
+    /// Tells the service something without waiting for what it says.
+    pub(crate) fn tell(&self, cmd: u16, data: Value) {
+        self.send(
+            cmd,
+            0,
+            json!({"reqId": format!("tell_{cmd}"), "data": data}),
+        );
+    }
+
     /// Asks the service something and waits for what it says. `Rejected` is a no, whose code is in the log.
     pub async fn ask(
         &self,
@@ -186,6 +196,8 @@ pub struct Settings {
     /// A number from 0 to 1.
     pub random: Arc<dyn Fn() -> f64 + Send + Sync>,
     pub outbox: Outbox,
+    /// Opens what is sealed. Without it, a line says that it cannot be read.
+    pub secrets: Option<Secrets>,
 }
 
 impl Default for Settings {
@@ -195,6 +207,7 @@ impl Default for Settings {
             clock: Arc::new(SystemClock),
             random: Arc::new(random),
             outbox: Outbox::default(),
+            secrets: None,
         }
     }
 }
@@ -398,6 +411,11 @@ impl Link {
         if self.settings.outbox.hear(&frame.body) {
             return Ok(());
         }
+        if let Some(secrets) = &self.settings.secrets
+            && secrets.hear(frame.cmd, &frame.body["data"]).await
+        {
+            return Ok(());
+        }
         match frame.body.get("error_code").and_then(number).unwrap_or(0) {
             0 => {}
             600 | -102 => return Err(End::Expired),
@@ -453,7 +471,10 @@ impl Link {
         let queue = (frame.cmd, frame.sub);
         let pull = connection.pulls.get_mut(&queue);
         let live = pull.as_ref().is_none_or(|pull| !pull.history);
-        let messages = parse_messages(data, &self.session.remote_uid, live);
+        let mut messages = parse_messages(data, &self.session.remote_uid, live);
+        if let Some(secrets) = &self.settings.secrets {
+            secrets.open_all(&mut messages).await;
+        }
         let reactions = parse_reactions(data, &self.session.remote_uid);
 
         // Only answers to our own requests move a cursor. An empty queue is remembered as well.

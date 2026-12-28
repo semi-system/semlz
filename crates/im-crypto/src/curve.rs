@@ -61,8 +61,8 @@ impl KeyPair {
 }
 
 impl KeyPair {
-    /// To keep it.
-    pub(crate) fn secret(&self) -> &Key {
+    /// To keep it where nobody else can read it.
+    pub fn secret(&self) -> &[u8; 32] {
         &self.secret
     }
 }
