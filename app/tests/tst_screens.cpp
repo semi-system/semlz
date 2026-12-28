@@ -12,8 +12,10 @@
 #include "ScreenGrab.h"
 #include "RegisterTypes.h"
 #include "Support.h"
+#include "FaceSheet.h"
 #include "Updater.h"
 
+#include <QBuffer>
 #include <QClipboard>
 #include <QPainter>
 #include <QPdfWriter>
@@ -1413,6 +1415,42 @@ private slots:
         world.find(u"ownWords"_s)->setProperty("text", u"Đã về"_s);
         QVERIFY(world.click(u"saveOwn"_s));
         QTRY_COMPARE(world.text(u"ownProblem"_s), words(u"own.wordsDropped"_s));
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void theFacesOfTheServiceAreOffered()
+    {
+        World world;
+        QVERIFY(world.open());
+        QVERIFY(world.click(u"chooseEmoji"_s));
+        QTRY_VERIFY(world.find(u"emoji 😄"_s));
+        QVERIFY2(!world.find(u"emoji :d"_s), "there are no pictures yet");
+        QImage image(51 * 64, 41 * 64, QImage::Format_RGB32);
+        image.fill(QColor(u"#ffcc33"_s));
+        QByteArray png;
+        QBuffer buffer(&png);
+        QVERIFY(buffer.open(QBuffer::WriteOnly) && image.save(&buffer, "PNG"));
+        QVERIFY(FaceSheet::instance().take(png));
+        const auto away = qScopeGuard([] { FaceSheet::instance().forget(); });
+        QTRY_VERIFY(world.find(u"emoji :d"_s));
+        QTest::qWait(300);
+        world.picture(u"faces"_s);
+        QVERIFY(world.click(u"input"_s));
+        world.insert(u"vui"_s);
+        QVERIFY(world.click(u"chooseEmoji"_s));
+        QVERIFY(world.click(u"emoji :d"_s));
+        QVERIFY(world.click(u"emoji :b"_s));
+        QTRY_COMPARE(world.find(u"input"_s)->property("text").toString(), u"vui :d :b "_s);
+        world.press(Qt::Key_Escape);
+        QTRY_VERIFY(!world.find(u"emoji :d"_s));
+        world.press(Qt::Key_Return);
+        QTRY_COMPARE(world.newestState(), int(MessageRow::Sent));
+        QTRY_COMPARE(world.messages.index(0).data(MessageModel::StyledRole).toString().count(u"<img"_s), 2);
+        world.core->tellFakeServer(u"react"_s, u"/-heart"_s);
+        world.messages.send(u"Chúc mừng 🎉🎂 nhé ❤️ :-bye /-strong"_s);
+        QTRY_COMPARE(world.newestState(), int(MessageRow::Sent));
+        QTest::qWait(300);
+        world.picture(u"faces-sent"_s);
         QCOMPARE(world.warnings, QStringList());
     }
 

@@ -114,6 +114,7 @@ public:
     bool lookForUpdates() const { return m_lookForUpdates; }
     int pictureRoom() const { return m_pictureRoom; }
     bool fetchAhead() const { return m_fetchAhead; }
+    int textSize() const { return m_textSize; }
     int logDays() const { return m_logDays; }
     int logSize() const { return m_logSize; }
     bool notify() const { return m_notify; }

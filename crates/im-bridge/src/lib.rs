@@ -193,7 +193,6 @@ mod ffi {
     struct ReleaseItem {
         /// Empty if there is nothing newer.
         version: String,
-        notes: String,
         page: String,
     }
 
@@ -1068,6 +1067,9 @@ mod ffi {
         ) -> u64;
         fn remove_quick_message(self: &Core, account: &str, id: i64) -> u64;
         fn take_quick_messages(self: &Core, request: u64) -> Vec<QuickItem>;
+        /// Something that never changes, whose SHA-256 is `sum`.
+        fn load_exactly(self: &Core, account: &str, url: &str, sum: &str) -> u64;
+        fn take_bytes(self: &Core, request: u64) -> Vec<u8>;
         fn load_bank_card(self: &Core, account: &str, url: &str) -> u64;
         fn take_bank_card(self: &Core, request: u64) -> BankCardItem;
         /// A PNG of the code with which money is sent to an account, or nothing.
@@ -2001,14 +2003,9 @@ impl Core {
         let release = guard(|| self.engine.take_release(request))
             .flatten()
             .flatten();
-        let (version, notes, page) = release.map_or_else(Default::default, |release| {
-            (release.version, release.notes, release.page)
-        });
-        ffi::ReleaseItem {
-            version,
-            notes,
-            page,
-        }
+        let (version, page) =
+            release.map_or_else(Default::default, |release| (release.version, release.page));
+        ffi::ReleaseItem { version, page }
     }
 
     fn fetch_update(&self, ending: &str, folder: &str) -> RequestId {
@@ -2448,6 +2445,17 @@ impl Core {
     fn take_place(&self, request: RequestId) -> i64 {
         let place = guard(|| self.engine.take_place(request)).flatten();
         place.unwrap_or_default()
+    }
+
+    fn load_exactly(&self, account: &str, url: &str, sum: &str) -> RequestId {
+        self.account_command(account, |engine, account| {
+            engine.load_exactly(account, url, sum)
+        })
+    }
+
+    fn take_bytes(&self, request: RequestId) -> Vec<u8> {
+        let bytes = guard(|| self.engine.take_bytes(request)).flatten();
+        bytes.unwrap_or_default()
     }
 
     fn load_bank_card(&self, account: &str, url: &str) -> RequestId {

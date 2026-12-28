@@ -1380,6 +1380,18 @@ impl Engine {
         self.command(|live, request| live.read_voice(request, account, local_id))
     }
 
+    /// Fetches something that never changes, whose SHA-256 is `sum`. Collect it with [`Self::take_bytes`].
+    pub fn load_exactly(&self, account: &AccountId, url: &str, sum: &str) -> RequestId {
+        self.command(|live, request| live.load_exactly(request, account, url, sum))
+    }
+
+    pub fn take_bytes(&self, request: RequestId) -> Option<Vec<u8>> {
+        match self.live()?.take_result(request)? {
+            Fetched::Bytes(bytes) => Some(bytes),
+            _ => None,
+        }
+    }
+
     /// Reads the bank card at the address of a message. Collect it with [`Self::take_bank_card`].
     pub fn load_bank_card(&self, account: &AccountId, url: &str) -> RequestId {
         self.command(|live, request| live.load_bank_card(request, account, url))

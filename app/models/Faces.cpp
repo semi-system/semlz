@@ -7,9 +7,10 @@
 using namespace Qt::StringLiterals;
 
 // The nearest pictures there are to what the official clients draw. `:v` has none.
-static const QHash<QString, QString> &pictures()
+using Pictures = std::initializer_list<std::pair<QString, QString>>;
+static const Pictures &inOrder()
 {
-    static const QHash<QString, QString> all{
+    static const Pictures all{
         {u":)"_s, u"🙂"_s},          {u":~"_s, u"😟"_s},        {u":b"_s, u"😍"_s},          {u":')"_s, u"😂"_s},
         {u"8-)"_s, u"😎"_s},         {u":-(("_s, u"😭"_s},      {u":$"_s, u"☺️"_s},           {u":3"_s, u"😊"_s},
         {u":z"_s, u"😴"_s},          {u":(("_s, u"😢"_s},       {u"&-("_s, u"😰"_s},         {u":-h"_s, u"😡"_s},
@@ -34,6 +35,24 @@ static const QHash<QString, QString> &pictures()
         {u"_()_"_s, u"🙏"_s},        {u"/-no"_s, u"☝️"_s},       {u"/-bad"_s, u"🤙"_s},       {u"/-loveu"_s, u"🤟"_s},
     };
     return all;
+}
+
+static const QHash<QString, QString> &pictures()
+{
+    static const QHash<QString, QString> all(inOrder());
+    return all;
+}
+
+QStringList faceCodes()
+{
+    QStringList codes;
+    for (const auto &[code, picture] : inOrder()) {
+        // The same face as `:q`.
+        if (code != u";8")
+            codes.append(code);
+    }
+    codes.append(u":v"_s);
+    return codes;
 }
 
 static constexpr qsizetype Longest = 10; // /-showlove
@@ -61,6 +80,11 @@ QList<Face> facesIn(const QString &text)
             QString picture;
             for (; length > 1 && picture.isEmpty(); --length)
                 picture = faceOf(word.sliced(at, length).toString());
+            // Only the service itself has a picture for this one.
+            if (picture.isEmpty() && word.sliced(at).startsWith(u":v", Qt::CaseInsensitive)) {
+                picture = word.sliced(at, 2).toString();
+                length = 1;
+            }
             if (picture.isEmpty())
                 break;
             here.append({start + at, length + 1, picture});

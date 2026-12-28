@@ -2,6 +2,7 @@
 #include "ContactModel.h"
 #include "ContentText.h"
 #include "ConversationModel.h"
+#include "FaceSheet.h"
 #include "Language.h"
 #include "Looks.h"
 #include "MessageModel.h"
@@ -13,6 +14,8 @@
 #include "Updater.h"
 
 #include <QAbstractItemModelTester>
+#include <QBuffer>
+#include <QPainter>
 #include <QRandomGenerator>
 #include <QSettings>
 #include <QSignalSpy>
@@ -143,6 +146,49 @@ private slots:
 
         QCOMPARE(styledText(u"vcb 0123456789 nhé"_s, {}, {}), u"vcb <a href=\"bank:970436:0123456789\">0123456789</a> nhé"_s);
         QCOMPARE(styledText(u"www.b.vn/vcb-0123456789"_s, {}, {}).count(u"<a "_s), 1);
+    }
+
+    void facesAreCutFromTheSheet()
+    {
+        FaceSheet &sheet = FaceSheet::instance();
+        QCOMPARE(sheet.sourceOf(u":d"_s), QString());
+        QCOMPARE(styledText(u"vui :d 😀"_s, {}, {}), QString());
+        QVERIFY(!sheet.take("no picture"));
+        const auto png = [](const QSize &size) {
+            QImage image(size, QImage::Format_RGB32);
+            image.fill(Qt::white);
+            // The first of the service's own.
+            QPainter(&image).fillRect(41 * 64, 0, 64, 64, Qt::red);
+            QByteArray bytes;
+            QBuffer buffer(&bytes);
+            buffer.open(QBuffer::WriteOnly);
+            image.save(&buffer, "PNG");
+            return bytes;
+        };
+        QVERIFY(!sheet.take(png({64, 64})));
+        QVERIFY(!sheet.ready());
+        QVERIFY(sheet.take(png({51 * 64, 41 * 64})));
+        const QString red = sheet.sourceOf(u":d"_s);
+        QCOMPARE(red, u"image://media/faces/41-0"_s);
+        QCOMPARE(sheet.sourceOf(u":D"_s), red);
+        const QImage cut = sheet.cut(u"41-0"_s, {20, 20});
+        QCOMPARE(cut.size(), QSize(20, 20));
+        QCOMPARE(cut.pixelColor(10, 10), QColor(Qt::red));
+        QVERIFY(sheet.cut(u"51-0"_s, {20, 20}).isNull());
+        for (const QString &code : FaceSheet::signs())
+            QVERIFY2(!sheet.sourceOf(code).isEmpty(), qPrintable(code));
+
+        const auto image = [&](const QString &face) {
+            return u"<img src=\"%1\" width=\"21\" height=\"21\" align=\"middle\">"_s.arg(sheet.sourceOf(face));
+        };
+        QCOMPARE(styledText(u"vui :d 😀"_s, {}, {}), u"vui "_s + image(u":d"_s) + u' ' + image(u"😀"_s));
+        // With and without the mark for a picture, with a colour of skin, and a flag of two letters.
+        QCOMPARE(styledText(u"❤️❤👍🏽🇻🇳"_s, {}, {}), image(u"❤"_s) + image(u"❤"_s) + image(u"👍🏽"_s) + image(u"🇻🇳"_s));
+        // Newer ones and ordinary signs stay letters.
+        QCOMPARE(styledText(u"🥸 © ™ → 1"_s, {}, {}), QString());
+        QCOMPARE(styledText(u"👩‍🚀"_s, {}, {}), QString());
+        sheet.forget();
+        QCOMPARE(styledText(u"vui :d"_s, {}, {}), QString());
     }
 
     void addressesInTextsAreLinks()

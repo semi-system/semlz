@@ -202,6 +202,11 @@ Item {
                 composer.focusInput();
             }
             onEmojiChosen: emoji => input.insert(input.cursorPosition, emoji)
+            // Signs are only a face if they stand alone.
+            onSignsChosen: signs => {
+                const before = input.getText(input.cursorPosition - 1, input.cursorPosition);
+                input.insert(input.cursorPosition, (before.trim() ? " " : "") + signs + " ");
+            }
         }
     }
     ScreenCutter {

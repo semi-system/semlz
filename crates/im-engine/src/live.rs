@@ -20,6 +20,7 @@ use im_model::{
 use im_ocr::Word;
 use im_transport::AuthorizedSession;
 use im_update::Release;
+use sha2::{Digest, Sha256};
 use tokio::runtime::{Builder, Runtime};
 use tokio::sync::watch;
 use tokio::task::spawn_blocking;
@@ -118,6 +119,7 @@ pub(crate) enum Fetched {
     Size(u64),
     Settings(AccountSettings),
     Reminders(Vec<Reminder>),
+    Bytes(Vec<u8>),
     /// The ids of those who come, and of those who do not.
     Answers(Vec<String>, Vec<String>),
     Pins(Vec<Pin>),
@@ -1542,6 +1544,25 @@ impl Live {
     pub(crate) fn read_voice(&self, request: RequestId, account: &AccountId, local_id: i64) {
         self.with_account(request, account, async move |_, account| {
             account.read_voice(local_id).await
+        });
+    }
+
+    pub(crate) fn load_exactly(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        url: &str,
+        sum: &str,
+    ) {
+        let (url, sum) = (url.to_owned(), sum.to_owned());
+        self.start_job(request, account, async move |_, account| {
+            let media = account.media().ok_or(ErrorCode::Unavailable)?;
+            let bytes = media.bytes(url).await?;
+            if format!("{:x}", Sha256::digest(&bytes)) != sum {
+                log::warn!("a file of the service is not the one that was expected");
+                return Err(ErrorCode::Rejected);
+            }
+            Ok(Fetched::Bytes(bytes))
         });
     }
 

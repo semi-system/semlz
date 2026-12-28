@@ -85,11 +85,13 @@ Popup {
                             color: reaction.mine ? Theme.selected : reaction.hovered ? Theme.hover : "transparent"
                             border { width: reaction.visualFocus ? 2 : 0; color: Theme.accent }
                         }
-                        contentItem: Text {
-                            text: reaction.text
-                            font.pixelSize: 21
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
+                        contentItem: Item {
+                            FaceMark {
+                                anchors.centerIn: parent
+                                face: reaction.text
+                                signs: reaction.modelData[0]
+                                size: source ? 26 : 21
+                            }
                         }
                     }
                 }

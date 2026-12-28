@@ -209,6 +209,8 @@ impl TestServer {
             .route("/confirm", get(confirm))
             .route("/api/login/getLoginInfo", get(login_info))
             .route("/files/{name}", get(file))
+            .route("/releases/latest", get(releases::latest))
+            .route("/releases/download/{tag}/{name}", get(releases::package))
             .fallback(service)
             .layer(DefaultBodyLimit::disable())
             .with_state(shared.clone());
@@ -1732,6 +1734,7 @@ fn gather(user: &mut User, uid: &str, path: &str, body: &Value) -> Option<Value>
         "blockedmems/add" => {
             let these = group.members.iter().filter(|(id, _)| people.contains(id));
             group.blocked.extend(these.cloned());
+            group.members.retain(|(id, _)| !people.contains(id));
             "block_member"
         }
         "blockedmems/remove" => {

@@ -2,6 +2,7 @@
 
 #include "BankNumbers.h"
 #include "ContentText.h"
+#include "FaceSheet.h"
 #include "Faces.h"
 #include "Language.h"
 #include "Looks.h"
@@ -37,6 +38,16 @@ MessageModel::MessageModel(CoreClient *core, QObject *parent) : RowModel(parent)
     connect(&Language::instance(), &Language::changed, this, [this] {
         if (!m_pictureSpace.isEmpty())
             measurePictures();
+    });
+    const auto redraw = [this] {
+        if (!m_rows.isEmpty())
+            emit dataChanged(index(0), index(int(m_rows.size()) - 1), {StyledRole});
+    };
+    connect(&FaceSheet::instance(), &FaceSheet::changed, this, redraw);
+    // Faces are as large as the letters beside them.
+    connect(&Preferences::instance(), &Preferences::changed, this, [redraw, size = Preferences::instance().textSize()]() mutable {
+        if (std::exchange(size, Preferences::instance().textSize()) != size)
+            redraw();
     });
     m_typing.setSingleShot(true);
     m_typing.setInterval(6000);
