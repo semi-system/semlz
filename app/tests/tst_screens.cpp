@@ -1368,6 +1368,12 @@ private slots:
         QTRY_VERIFY(world.find(u"ownBirthday"_s));
         QTRY_COMPARE(field(u"ownBirthday"_s), u"03/04/1991"_s);
         QCOMPARE(field(u"ownWords"_s), u"Đi vắng"_s);
+
+        // The service may say yes and keep the old words. Then nobody is told that all is well.
+        world.core->tellFakeServer(u"drop words"_s);
+        world.find(u"ownWords"_s)->setProperty("text", u"Đã về"_s);
+        QVERIFY(world.click(u"saveOwn"_s));
+        QTRY_COMPARE(world.text(u"ownProblem"_s), words(u"own.wordsDropped"_s));
         QCOMPARE(world.warnings, QStringList());
     }
 

@@ -38,6 +38,7 @@ Question {
         }
         onSaved: dialog.close()
         onFailed: dialog.problem = Words.of("own.failed")
+        onWordsDropped: dialog.problem = Words.of("own.wordsDropped")
         onBadPicture: dialog.problem = Words.of("group.trouble.picture")
         onLoadingFailed: {
             dialog.troubled("own.notLoaded");

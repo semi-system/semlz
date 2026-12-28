@@ -119,6 +119,8 @@ struct User {
     labels: String,
     /// People who are no friends: id, name and phone number.
     strangers: Vec<(String, String, String)>,
+    /// Says that the words about ourselves were taken, and drops them.
+    drops_words: bool,
     /// Requests by others and by us: id and words.
     received: Vec<(String, String)>,
     asked_friends: Vec<(String, String)>,
@@ -364,6 +366,10 @@ impl TestServer {
 
     /// Gives all friends of the user this picture.
     /// The same picture as large as there is.
+    pub fn drop_words(&self, uid: &str) {
+        self.shared.lock().users.get_mut(uid).unwrap().drops_words = true;
+    }
+
     pub fn set_large_avatar(&self, uid: &str, url: &str) {
         let mut state = self.shared.lock();
         state.users.get_mut(uid).unwrap().large_avatar = Some(url.into());
@@ -1281,7 +1287,9 @@ fn arrange(user: &mut User, path: &str, body: &Value) -> Option<Value> {
             json!("")
         }
         "/api/social/profile/status" => {
-            user.own.2 = body["status"].as_str().unwrap().into();
+            if !user.drops_words {
+                user.own.2 = body["status"].as_str().unwrap().into();
+            }
             json!("")
         }
         "/api/conv/addUnreadMark" => {

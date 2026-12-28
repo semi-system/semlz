@@ -50,6 +50,7 @@
     "own.picture": "Change the picture…",
     "own.birthday.form": "dd/mm/yyyy",
     "own.failed": "That could not be saved. The service only allows some changes every few days.",
+    "own.wordsDropped": "Zalo does not take the words about you from a computer. Change them on your phone. Everything else was saved.",
     "own.notLoaded": "Your profile could not be loaded. Please try again.",
     "group.title": "About the group",
     "details.title": "About the conversation",
