@@ -40,6 +40,10 @@ def main():
     (folder / "ffmpeg").mkdir()
     program = folder / identifier
     shutil.copy2(build / identifier, program)
+    # The program that reads documents needs nothing but the C library.
+    reader = folder / "pdf" / f"{identifier}-pdf"
+    reader.parent.mkdir()
+    shutil.copy2(build / reader.name, reader)
 
     scan = subprocess.run(
         [qt / "libexec/qmlimportscanner", "-rootPath", ROOT / "app/ui", "-importPath", qt / "qml"],
@@ -74,7 +78,7 @@ def main():
     known = dict(re.findall(r"^\s+(\S+) \(libc6,x86-64[^)]*\) => (\S+)$",
                             subprocess.run(["/sbin/ldconfig", "-p"], check=True, capture_output=True, text=True).stdout, re.MULTILINE))
     add_system(folder, known.get)
-    for part in [program, *folder.rglob("*.so*")]:
+    for part in [program, reader, *folder.rglob("*.so*")]:
         subprocess.run(["strip", "--strip-unneeded", part], check=True)
     point_to_folders(folder)
     if found := missing(folder):
@@ -98,7 +102,7 @@ DEPENDS = ("libstdc++6, libasound2t64 | libasound2, libdbus-1-3, libegl1, libfon
 def oldest_libc(folder):
     """The first version of the C library that has everything the files ask for."""
     asked = {(2, 28)}
-    for path in [folder / branding("APP_ID"), *folder.rglob("*.so*")]:
+    for path in [folder / branding("APP_ID"), folder / "pdf" / f"{branding('APP_ID')}-pdf", *folder.rglob("*.so*")]:
         symbols = subprocess.run(["objdump", "-T", path], check=True, capture_output=True, text=True).stdout
         asked |= {(int(major), int(minor)) for major, minor in re.findall(r"GLIBC_(\d+)\.(\d+)", symbols)}
     return "{}.{}".format(*max(asked))
@@ -133,7 +137,7 @@ def make_deb(folder, output, name, identifier):
         encoding="utf-8")
     for path in root.rglob("*"):  # Folders on other systems' disks lose these.
         if not path.is_symlink():
-            path.chmod(0o755 if path.is_dir() or path.name == identifier or ".so" in path.name else 0o644)
+            path.chmod(0o755 if path.is_dir() or path.name in (identifier, f"{identifier}-pdf") or ".so" in path.name else 0o644)
     target = output / f"{identifier}_{version()}_amd64.deb"
     subprocess.run(["dpkg-deb", "--root-owner-group", "-Zxz", "--build", root, target], check=True, stdout=subprocess.DEVNULL)
     shutil.rmtree(root)

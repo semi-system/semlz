@@ -77,7 +77,12 @@ endif()
 set(OCR_DIR "$ENV{${ocr_variable}}")
 file(COPY "${OCR_DIR}/ocr" DESTINATION "${CMAKE_BINARY_DIR}")
 
-corrosion_import_crate(MANIFEST_PATH Cargo.toml CRATES im-bridge LOCKED FEATURES ${rust_features})
+corrosion_import_crate(MANIFEST_PATH Cargo.toml CRATES im-bridge im-pdf LOCKED FEATURES ${rust_features})
+# Reads documents from strangers, in a process of its own. It is called like the application, so that people know it.
+set(pdf_reader "${CMAKE_BINARY_DIR}/${APP_ID}-pdf${CMAKE_EXECUTABLE_SUFFIX}")
+add_custom_command(OUTPUT "${pdf_reader}" COMMAND ${CMAKE_COMMAND} -E copy "$<TARGET_FILE:im-pdf>" "${pdf_reader}"
+                   DEPENDS "$<TARGET_FILE:im-pdf>" cargo-build_im-pdf VERBATIM)
+add_custom_target(pdf_reader ALL DEPENDS "${pdf_reader}")
 corrosion_set_env_vars(im_bridge "${ffmpeg_variable}=${FFMPEG_DIR}" "${voice_variable}=${VOICE_DIR}" "${ocr_variable}=${OCR_DIR}")
 target_link_directories(im_bridge-static INTERFACE "${FFMPEG_DIR}/lib" "${FFMPEG_DIR}/bin")
 # What the libraries of the core need beyond themselves. Corrosion only knows the standard ones.
@@ -148,6 +153,9 @@ qt_add_library(app_models STATIC
   app/models/Names.cpp app/models/Names.h
   app/models/Notifier.cpp app/models/Notifier.h
   app/models/OwnProfile.cpp app/models/OwnProfile.h
+  app/models/PdfPage.cpp app/models/PdfPage.h
+  app/models/PdfPages.cpp app/models/PdfPages.h
+  app/models/PdfReader.cpp app/models/PdfReader.h
   app/models/People.cpp app/models/People.h
   app/models/PictureText.cpp app/models/PictureText.h
   app/models/PinModel.cpp app/models/PinModel.h
@@ -178,11 +186,13 @@ endif()
 target_include_directories(app_models PUBLIC app/models)
 target_compile_definitions(app_models PRIVATE APP_PAGE="${APP_PAGE}")
 target_link_libraries(app_models PUBLIC app_core Qt6::Gui Qt6::Qml Qt6::Quick)
+add_dependencies(app_models pdf_reader)
+target_compile_definitions(app_models PRIVATE APP_ID="${APP_ID}")
 
 set_source_files_properties(app/ui/Theme.qml app/ui/Words.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set(qml_files)
-foreach(file ActionButton Avatar Badge BankCard BlockedList CallPanel CallWindow LicenceText LinkCard ChatView ChoosingBar Composer ContactList CutTools CutView ConversationList ConversationMenu FileCard FilePasswordDialog FilmViewer FormatBar GifPage DetailsPanel HiddenDoor HiddenPinDialog HistoryCard HistoryFileCard Icon LabelsDialog LanguageButton LaterDialog LaterStrip ListTabs LockScreen OwnProfileDialog PasscodeDialog NoteDialog PersonCard PhoneBackupCard PollCard PollDialog IconButton Login Main MentionList MenuList
-             MessageList MessageMenu MovingSticker Notice PictureGrid PictureViewer PinStrip PopupMenu Question QuickDialog QuickList Rail RecipientDialog ReactionPill ReminderCard ReminderDialog ReminderStrip RequestList Root ScreenCutter SearchResults SeenList Segmented SendDialog SendingRing SettingRow SettingsView Skeleton StatusBanner SureButton StickerPanel TextInputField
+foreach(file ActionButton Avatar Badge BankCard BlockedList CallPanel CallWindow Letters LicenceText LinkCard ChatView ChoosingBar Composer ContactList CutTools CutView ConversationList ConversationMenu FileCard FilePasswordDialog FilmViewer FormatBar GifPage DetailsPanel HiddenDoor HiddenPinDialog HistoryCard HistoryFileCard Icon LabelsDialog LanguageButton LaterDialog LaterStrip ListTabs LockScreen OwnProfileDialog PasscodeDialog NoteDialog PersonCard PhoneBackupCard PollCard PollDialog IconButton Login Main MentionList MenuList
+             MessageList MessageMenu MovingSticker Notice PdfViewer PictureGrid PictureViewer PinStrip PopupMenu Question QuickDialog QuickList Rail RecipientDialog ReactionPill ReminderCard ReminderDialog ReminderStrip RequestList Root ScreenCutter SearchResults SeenList Segmented SendDialog SendingRing SettingRow SettingsView Skeleton StatusBanner SureButton StickerPanel TextInputField
              RecordingBar OverlayButton Theme TickBox Toast ToggleSwitch UpdateCard VoiceCard Words)
   set_source_files_properties(app/ui/${file}.qml PROPERTIES QT_RESOURCE_ALIAS ${file}.qml)
   list(APPEND qml_files app/ui/${file}.qml)
@@ -246,6 +256,7 @@ if(TEST_HOOKS)
   app_test(tst_live app_models)
   app_test(tst_screens app_models)
 endif()
+app_test(tst_pdf app_models)
 app_test(tst_models app_models)
 app_test(tst_ui app_models)
 # The application itself, from the command line to the first picture of its window.

@@ -743,6 +743,16 @@ QVariantList MessageModel::allPictures() const
     return pictures;
 }
 
+QVariantMap MessageModel::readable(qint64 localId) const
+{
+    const MessageRow *row = find(localId);
+    constexpr quint64 Largest = 200u << 20; // As in PdfPages.
+    if (!row || row->kind != MessageKind::File || !row->attachment.url.startsWith(u"http") || row->attachment.size > Largest
+        || !row->attachment.name.endsWith(u".pdf", Qt::CaseInsensitive))
+        return {};
+    return {{u"url"_s, row->attachment.url}, {u"name"_s, row->attachment.name}};
+}
+
 void MessageModel::saveFile(qint64 localId)
 {
     if (const MessageRow *row = find(localId))

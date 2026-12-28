@@ -17,10 +17,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 FOLDER = ROOT / "app/credits"
 TARGETS = ("x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc", "aarch64-apple-darwin")
-# `im-webrtc` is a library of its own, which the application loads during calls.
-ROOTS = ("im-bridge", "im-webrtc")
+# `im-webrtc` is a library of its own, which the application loads during calls, and `im-pdf` a program that it starts.
+ROOTS = ("im-bridge", "im-webrtc", "im-pdf")
 # Packages that belong to something whose licence is here already.
-BELONG = {"sonora": "webrtc"}
+BELONG = {"sonora": "webrtc", "alloc": "alloc-stdlib"}
 LICENCE = re.compile(r"^(licen[cs]e|copying|notice|unlicense|copyright)", re.IGNORECASE)
 
 
@@ -51,6 +51,8 @@ def text_of(package):
             if chosen:
                 files = chosen
                 break
+    # Fonts and tables that came from elsewhere have one of their own.
+    files += sorted(path for path in (folder / "assets").glob("*") if LICENCE.match(path.name))
     texts = [path.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n").strip() for path in files]
     return "\n\n".join(text for text in texts if text)
 

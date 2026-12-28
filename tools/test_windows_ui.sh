@@ -14,12 +14,12 @@ for runtime in libgcc_s_seh-1.dll libstdc++-6.dll libwinpthread-1.dll; do
 done
 cp -u "$qt/plugins/platforms/qoffscreen.dll" "$folder/platforms/"
 cp -ru "$qt"/qml/{QtQuick,QtQml} "$folder/qml/"
-cp "$built"/tst_{models,ui}.exe "$built"/*.dll "$folder/"
+cp "$built"/tst_{models,ui,pdf}.exe "$built"/*-pdf.exe "$built"/*.dll "$folder/"
 
 export QT_QPA_PLATFORM=offscreen QT_FORCE_STDERR_LOGGING=1 QML_IMPORT_PATH="$PWD/$folder/qml"
 export WSLENV="QT_QPA_PLATFORM:QT_FORCE_STDERR_LOGGING:QML_IMPORT_PATH/p"
 cd "$folder"
-for test in tst_models tst_ui; do
+for test in tst_models tst_ui tst_pdf; do
   "./$test.exe" >"$test.txt" 2>&1 || { grep -v '^PASS' "$test.txt"; exit 1; }
   grep '^Totals' "$test.txt"
 done

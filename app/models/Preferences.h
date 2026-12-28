@@ -25,7 +25,7 @@ class Preferences : public QObject
     // Frames per second at most, or 0 for what the display does.
     Q_PROPERTY(int frameRate MEMBER m_frameRate NOTIFY changed)
 
-    // Whether the text in a picture is read as soon as it is opened, or only when asked for.
+    // Whether the text in a picture is read as soon as it is opened, or only when asked for. Chosen in the picture viewer.
     Q_PROPERTY(bool readPictures MEMBER m_readPictures NOTIFY changed)
 
     // Whether the service is asked what is behind a link that is being written.
@@ -122,7 +122,7 @@ private:
     int m_textSize = 15;
     bool m_compactList = false;
     int m_frameRate = 0;
-    bool m_readPictures = true;
+    bool m_readPictures = false;
     bool m_previewLinks = true;
     bool m_encryption = false;
     bool m_takeCalls = true;

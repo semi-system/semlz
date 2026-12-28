@@ -312,16 +312,6 @@ Item {
                     onChosen: value => Preferences.frameRate = value
                 }
             }
-            SettingRow {
-                title: Words.of("settings.readPictures")
-                detail: Words.of("settings.readPictures.detail")
-                ToggleSwitch {
-                    objectName: "readPictures"
-                    text: Words.of("settings.readPictures")
-                    checked: Preferences.readPictures
-                    onToggled: Preferences.readPictures = checked
-                }
-            }
             Heading { text: Words.of("settings.starting") }
             SettingRow {
                 title: Words.of("settings.withSystem")

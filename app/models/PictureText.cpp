@@ -17,7 +17,8 @@ PictureText::~PictureText()
         return;
     if (m_request)
         core->cancel(m_request);
-    core->closeEyes();
+    if (!m_reader)
+        core->closeEyes();
 }
 
 void PictureText::setMessages(MessageModel *messages)
@@ -63,8 +64,32 @@ void PictureText::setAutomatic(bool automatic)
         read();
 }
 
+void PictureText::setReader(PdfReader *reader)
+{
+    if (reader == m_reader)
+        return;
+    m_reader = reader;
+    emit readerChanged();
+    if (!reader)
+        return;
+    connect(&reader->pages(), &PdfPages::read, this, [this](int page, const QList<PictureWord> &words) {
+        const QString source = u"page "_s + QString::number(page);
+        if (source != m_source || m_known.contains(source))
+            return;
+        m_known.insert(source, words);
+        emit wordsChanged();
+    });
+    if (m_automatic)
+        read();
+}
+
 void PictureText::read()
 {
+    if (m_reader) {
+        if (m_source.startsWith(u"page ") && !isRead())
+            m_reader->pages().readWords(m_source.sliced(5).toInt());
+        return;
+    }
     const auto [account, address] = PictureProvider::parts(m_source);
     if (!m_messages || m_request || address.isEmpty() || isRead())
         return;

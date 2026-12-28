@@ -10,7 +10,7 @@ Semlz has no servers of its own. It collects nothing, counts nothing and shows n
 | GitHub | Once a day, and when you look for a new version | That a computer with your internet address asks for the newest version. Can be switched off under About. |
 | Cisco | Once, at the first start | That a computer with your internet address fetches OpenH264, which makes your picture in calls. Can be switched off under Calls. |
 
-Links, places and files open in your browser or another program, which then have rules of their own. Calls go through relays of Zalo, not directly from one person
+Links, places and most files open in your browser or another program, which then have rules of their own. PDFs are shown by Semlz itself. Calls go through relays of Zalo, not directly from one person
 to the other.
 
 ## What stays on your computer
@@ -20,7 +20,9 @@ to the other.
 - **The log** tells what went wrong. It holds no messages, names, phone numbers or user ids. It is never sent anywhere; you decide whether you attach it to a report.
 - **Files that you save and calls that you record** are ordinary files in the folders that you have chosen, and are not encrypted. The other side is not told that a
   call is recorded. In many countries you have to ask first.
-- **The text in pictures** is read on your computer. Turning a voice message into text is done by Zalo, and only when you ask for it.
+- **The text in pictures and PDFs** is read on your computer. A PDF is read by a small program of its own, so that one made to do harm finds none of your messages. On Linux
+  and macOS that program can open no files and no connections; on Windows it can change nothing of yours and start nothing.
+- **Turning a voice message into text** is done by Zalo, and only when you ask for it.
 - **Translating a message** is done by Zalo as well, and only when you ask for it. The translation is not kept.
 - **Links that you write** are told to Zalo about half a second after you have written them, also if you do not send them, so that Zalo can visit the page and tell what
   it is. Your computer does not connect to it. Can be switched off under Messages.
