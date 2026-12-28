@@ -77,6 +77,35 @@ pub(crate) fn name_unknown(db: &Connection, people: &[Contact]) -> Result<(), St
     Ok(())
 }
 
+/// Those who wrote with us but are no friends, the latest first. No list tells how they look.
+pub(crate) fn strangers(db: &Connection) -> Result<Vec<String>, StoreError> {
+    let mut query = db.prepare_cached(
+        "SELECT remote_id FROM conversations
+         WHERE kind = ?1 AND last_message IS NOT NULL AND NOT (title <> '' AND listed = 1)
+         ORDER BY last_ts_ms DESC LIMIT 200",
+    )?;
+    let ids = query.query_map([kind_number(ConversationKind::Direct)], |row| row.get(0))?;
+    Ok(ids.collect::<Result<_, _>>()?)
+}
+
+/// How people look who are no friends. What the list of friends says is not touched.
+pub(crate) fn show_faces(db: &Connection, people: &[Contact]) -> Result<(), StoreError> {
+    let mut update = db.prepare_cached(
+        "INSERT INTO conversations (kind, remote_id, title, avatar, listed) VALUES (?1, ?2, ?3, ?4, 0)
+         ON CONFLICT DO UPDATE SET avatar = excluded.avatar
+         WHERE avatar <> excluded.avatar AND NOT (title <> '' AND listed = 1)",
+    )?;
+    for person in people.iter().filter(|person| !person.avatar.is_empty()) {
+        update.execute(params![
+            kind_number(person.id.kind),
+            person.id.remote_id,
+            person.name,
+            person.avatar
+        ])?;
+    }
+    Ok(())
+}
+
 /// Under which our own picture is kept. Nobody has this id, and without a title it is no contact.
 pub(crate) const OURSELVES: &str = "me";
 

@@ -73,14 +73,14 @@ pub async fn profile(
     read_person(&data["changed_profiles"][id]).ok_or(ErrorCode::NotFound)
 }
 
-/// The names of people who are no friends, as far as they can be had. Those of friends are known already.
-pub async fn names_of(
+/// People who are no friends, as far as they can be had. Friends are known already.
+pub async fn strangers(
     http: &HttpClient,
     session: &AuthorizedSession,
     people: &[String],
-) -> Vec<(String, String)> {
+) -> Vec<Person> {
     const TOGETHER: usize = 50;
-    let mut names = Vec::new();
+    let mut all = Vec::new();
     for some in people.chunks(TOGETHER) {
         let versions: Vec<_> = some.iter().map(|id| format!("{id}_0")).collect();
         let body = json!({
@@ -90,13 +90,16 @@ pub async fn names_of(
         let path = "/api/social/friend/getprofiles/v2";
         let answer = http.call(session, Service::Profile, Method::Post, path, Some(&body));
         let data = answer.await.unwrap_or_default();
-        let found = some.iter().filter_map(|id| {
+        let found = some.iter();
+        all.extend(found.filter_map(|id| {
             let person = read_person(&data["changed_profiles"][id])?;
-            Some((id.clone(), person.name))
-        });
-        names.extend(found.filter(|(_, name)| !name.is_empty()));
+            Some(Person {
+                id: id.clone(),
+                ..person
+            })
+        }));
     }
-    names
+    all
 }
 
 /// The address of someone's picture as large as there is, or empty. It is extra as well.

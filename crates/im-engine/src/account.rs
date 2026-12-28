@@ -95,6 +95,8 @@ pub(crate) struct Account {
     ending: tokio::sync::Notify,
     /// Friends or groups came, went or changed.
     acquainted: tokio::sync::Notify,
+    /// Somebody may be shown who is no friend.
+    met: tokio::sync::Notify,
     appointments: tokio::sync::Notify,
     /// Held while the labels are read, changed and written.
     labelling: tokio::sync::Mutex<()>,
@@ -223,6 +225,7 @@ impl Account {
             rearranged: tokio::sync::Notify::new(),
             ending: tokio::sync::Notify::new(),
             acquainted: tokio::sync::Notify::new(),
+            met: tokio::sync::Notify::new(),
             appointments: tokio::sync::Notify::new(),
             labelling: tokio::sync::Mutex::default(),
             arranged: tokio::sync::Mutex::default(),
@@ -561,7 +564,11 @@ impl Account {
 
     pub(crate) async fn names_of(&self, people: &[String]) -> Vec<(String, String)> {
         match self.session() {
-            Ok(session) => im_contacts::names_of(&self.http, &session, people).await,
+            Ok(session) => {
+                let found = im_contacts::strangers(&self.http, &session, people).await;
+                let names = found.into_iter().map(|person| (person.id, person.name));
+                names.filter(|(_, name)| !name.is_empty()).collect()
+            }
             Err(_) => Vec::new(),
         }
     }
@@ -800,6 +807,7 @@ impl Account {
             self.follow(news),
             self.keep_arranged(&session, &running.cancel),
             self.keep_acquainted(&session, store, &running.cancel),
+            self.look_at_strangers(&session, store, &running.cancel),
             self.look_at_ourselves(&session, &running.cancel),
             self.fill(&session, store),
             self.deliver(texts, &session, store),
@@ -948,6 +956,7 @@ impl Account {
         self.arrange_unless_changed(arrangement, before).await;
         self.refresh_views(changed).await;
         self.lock().filled = true;
+        self.met.notify_one();
         self.changes.mark(Change::Accounts);
     }
 
@@ -957,6 +966,50 @@ impl Account {
         if let Some(Ok(me)) = cancel.run_until_cancelled(me).await {
             self.set_avatar(&me.avatar).await;
         }
+    }
+
+    /// Asks how those look who are in no list, everybody once.
+    async fn look_at_strangers(
+        &self,
+        session: &AuthorizedSession,
+        store: &Store,
+        cancel: &CancellationToken,
+    ) {
+        let mut asked = HashSet::from([session.remote_uid.clone()]);
+        let mut turned = self.view.turned();
+        let look = async {
+            loop {
+                tokio::select! {
+                    () = self.met.notified() => {}
+                    changed = turned.changed() => if changed.is_err() { return },
+                }
+                tokio::time::sleep(Duration::from_millis(150)).await;
+                if !self.lock().filled {
+                    continue; // Friends are not known yet.
+                }
+                let mut people = store.strangers().await.unwrap_or_default();
+                let shown = self.view.faceless(self.id);
+                let (place, writers) = shown.unzip();
+                people.extend(writers.into_iter().flatten());
+                people.retain(|id| asked.insert(id.clone()));
+                if people.is_empty() {
+                    continue;
+                }
+                let found = im_contacts::strangers(&self.http, session, &people).await;
+                let faces = found.into_iter().map(|person| Contact {
+                    id: ConversationId {
+                        kind: ConversationKind::Direct,
+                        remote_id: person.id,
+                    },
+                    name: person.name,
+                    avatar: person.avatar,
+                });
+                if store.show_faces(faces.collect()).await.is_ok() {
+                    self.refresh_views(place.into_iter().collect()).await;
+                }
+            }
+        };
+        cancel.run_until_cancelled(look).await;
     }
 
     async fn keep_directory(&self, store: &Store, directory: Directory) {
@@ -1706,6 +1759,7 @@ impl Account {
     async fn refresh_views(&self, changed: Vec<ConversationId>) {
         self.reload().await;
         self.view.changed(self.id, changed);
+        self.met.notify_one();
     }
 
     /// Reads the conversation list again and announces it if it is different.

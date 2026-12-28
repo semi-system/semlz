@@ -223,6 +223,22 @@ impl Store {
         written.await.unwrap_or(Err(StoreError::Closed))
     }
 
+    /// The ids of those who wrote with us but are no friends.
+    pub async fn strangers(&self) -> Result<Vec<String>, StoreError> {
+        self.read(conversations::strangers).await
+    }
+
+    /// How people look who are no friends.
+    pub async fn show_faces(&self, people: Vec<Contact>) -> Result<(), StoreError> {
+        self.write(move |db| {
+            let transaction = db.transaction()?;
+            conversations::show_faces(&transaction, &people)?;
+            transaction.commit()?;
+            Ok(())
+        })
+        .await
+    }
+
     /// For people who have no name here yet.
     pub async fn name_unknown(&self, people: Vec<Contact>) -> Result<(), StoreError> {
         self.write(move |db| {

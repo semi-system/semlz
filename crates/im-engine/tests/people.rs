@@ -4,7 +4,9 @@ mod common;
 
 use common::{ANH, World, wait, with};
 use im_engine::{FriendAct, OwnChange};
-use im_model::{AccountId, ErrorCode, FriendRequests, Gender, Person};
+use im_model::{
+    AccountId, ConversationId, ConversationKind, ErrorCode, FriendRequests, Gender, Person,
+};
 
 const ME: &str = "1000001";
 const VY: &str = "1000009";
@@ -39,6 +41,39 @@ fn requests(world: &World, account: AccountId) -> FriendRequests {
     let request = world.engine().load_friend_requests(&account);
     world.answer(request).unwrap();
     world.engine().take_friend_requests(request).unwrap()
+}
+
+#[test]
+fn those_who_are_no_friends_have_faces_too() {
+    let (world, account) = start();
+    let face = "https://s160-ava-talk.zadn.vn/a.jpg";
+    world.server.set_avatar(ME, face);
+    // Somebody else's message in a group, from a person we never wrote with.
+    world
+        .server
+        .push_in_group(ME, "9000001", VY, "Chào cả nhóm");
+    let group = ConversationId {
+        kind: ConversationKind::Group,
+        remote_id: "9000001".into(),
+    };
+    wait("the group", || {
+        let rows = world.open(account, &group);
+        rows.last()
+            .is_some_and(|row| row.sender_id == VY && row.sender_avatar == face)
+    });
+    assert!(!names(&world, account).contains(&"Võ Tường Vy".into()));
+
+    world.server.add_stranger(ME, "1000010", "Báo Mới", "");
+    world.server.push(ME, "1000010", "Tin sáng");
+    let shown = || {
+        let list = world.engine().conversations(&account);
+        list.iter()
+            .find(|one| one.id == with("1000010"))
+            .map(|one| one.avatar.clone())
+    };
+    wait("the face", || shown().as_deref() == Some(face));
+    // Nobody has become a friend by that.
+    assert!(!names(&world, account).contains(&"Báo Mới".into()));
 }
 
 #[test]
