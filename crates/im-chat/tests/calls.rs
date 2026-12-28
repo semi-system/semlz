@@ -132,11 +132,16 @@ async fn whoever_is_called_answers_or_not() {
     accept_call(&http, &session, &invitation, chosen)
         .await
         .unwrap();
-    decline_call(&http, &session, &invitation).await.unwrap();
+    decline_call(&http, &session, &invitation, false)
+        .await
+        .unwrap();
+    decline_call(&http, &session, &invitation, true)
+        .await
+        .unwrap();
     let sent = fake.bodies(ANSWER);
     assert_eq!(
-        (&sent[0]["status"], &sent[1]["status"]),
-        (&json!(0), &json!(3))
+        (&sent[0]["status"], &sent[1]["status"], &sent[2]["status"]),
+        (&json!(0), &json!(3), &json!(1))
     );
     assert_eq!(sent[0]["session_id"], "bi-mat");
     let abilities: Value = serde_json::from_str(sent[0]["extendData"].as_str().unwrap()).unwrap();

@@ -61,6 +61,8 @@ See `contract/http/voice_call`. What the other side does comes over the socket a
 | `ring_ring` | It rings at the other side |
 | `answer` | `status` 0: picked up, and `params.rtpSerIp` names the relay. 5 comes at the very beginning and means nothing. Others are a refusal |
 | `cancel`, `end_call` | It is over |
+| `mute_audio` | `type` 1: the other side has turned its microphone off, 0: on again. **[one source]** |
+| `onoff_camera` | `type` 0: its camera is off, 1: on. **[one source]** |
 
 Calls that we make on another device are told to us as well, as `request` with ourselves in `uidN`. An invitation older than a minute was meant for somebody who was here then.
 

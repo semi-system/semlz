@@ -306,6 +306,8 @@ mod ffi {
         muted: bool,
         /// Nobody hears us, because there is no microphone.
         deaf: bool,
+        /// The other side has turned its microphone off.
+        silent_there: bool,
         weak: bool,
         level: u8,
     }

@@ -345,6 +345,7 @@
     "call.noDevice": "Không dùng được cả micro lẫn loa.",
     "call.deaf": "Không có micro. Cắm vào là dùng được ngay.",
     "call.weak": "Mạng yếu",
+    "call.silentThere": "Người kia đang tắt micro",
     "call.mute": "Tắt micro",
     "call.unmute": "Bật micro",
     "call.hangUp": "Cúp máy",

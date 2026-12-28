@@ -23,7 +23,7 @@ use tokio::net::UdpSocket;
 use tokio::runtime::Handle;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::task::{JoinHandle, spawn_blocking};
-use tokio::time::{Interval, MissedTickBehavior, interval, sleep_until, timeout};
+use tokio::time::{Interval, MissedTickBehavior, interval, sleep, sleep_until, timeout};
 
 use crate::account::Account;
 use crate::bell::{Bell, Ring};
@@ -54,6 +54,8 @@ const ACKNOWLEDGE_EVERY: Duration = Duration::from_millis(200);
 const KEPT: usize = 100;
 /// About a second of pictures.
 const PICTURES_KEPT: usize = 256;
+/// Seconds before the report of a call is sent again, if there is no connection.
+const REPORT_AGAIN: [u64; 7] = [1, 1, 2, 3, 5, 8, 13];
 /// How often a device that is missing is looked for.
 const LOOK_EVERY: Duration = Duration::from_secs(2);
 
@@ -114,6 +116,8 @@ pub struct CallState {
     pub muted: bool,
     /// The other side cannot hear us because there is no microphone. One that comes is used at once.
     pub deaf: bool,
+    /// The other side has turned its microphone off.
+    pub silent_there: bool,
     pub weak: bool,
     pub showing: Showing,
     /// It is a screen that is shown or prepared, and not we ourselves.
@@ -327,7 +331,9 @@ impl Calls {
         let Some(orders) = begun else {
             // We are talking to somebody else.
             let http = account.http.clone();
-            tokio::spawn(async move { im_chat::decline_call(&http, &session, &invitation).await });
+            tokio::spawn(
+                async move { im_chat::decline_call(&http, &session, &invitation, true).await },
+            );
             return;
         };
         let course = Course::new(self, account, session, &invitation.caller, orders);
@@ -363,6 +369,7 @@ impl Calls {
                 talked: Duration::ZERO,
                 muted: false,
                 deaf: false,
+                silent_there: false,
                 weak: false,
                 showing: Showing::Off,
                 shows_screen: false,
@@ -452,7 +459,9 @@ fn call_of(news: &CallNews) -> u32 {
         | CallNews::Refused { call, .. }
         | CallNews::Over(call)
         | CallNews::WantsPictures(call) => *call,
-        CallNews::Accepted { call, .. } => *call,
+        CallNews::Accepted { call, .. }
+        | CallNews::Microphone { call, .. }
+        | CallNews::Camera { call, .. } => *call,
     }
 }
 
@@ -513,9 +522,20 @@ impl Course {
         if let Some((call, result)) = report {
             let by_us = invitation.is_none();
             let (http, session) = (&self.http, &self.session);
-            let told = im_chat::report_call(http, session, &self.person, call, by_us, result).await;
-            if let Err(error) = told {
-                log::info!("the service did not take the report of a call: {error:?}");
+            let mut waits = REPORT_AGAIN.iter();
+            loop {
+                let told =
+                    im_chat::report_call(http, session, &self.person, call, by_us, result).await;
+                match (told, waits.next()) {
+                    (Err(ErrorCode::Network | ErrorCode::Timeout), Some(seconds)) => {
+                        sleep(Duration::from_secs(*seconds)).await;
+                    }
+                    (Err(error), _) => {
+                        log::info!("the service did not take the report of a call: {error:?}");
+                        break;
+                    }
+                    (Ok(()), _) => break,
+                }
             }
         }
     }
@@ -637,7 +657,7 @@ impl Course {
                 order = self.orders.recv() => match order {
                     Some(Order::Accept) => break,
                     None | Some(Order::HangUp) => {
-                        let _ = im_chat::decline_call(&self.http, &self.session, invitation).await;
+                        let _ = im_chat::decline_call(&self.http, &self.session, invitation, false).await;
                         return CallEnd::Declined;
                     }
                     Some(Order::Mute(muted)) => self.change(|active| active.state.muted = muted),
@@ -661,7 +681,7 @@ impl Course {
         let (speech, way) = match ready {
             Ok(ready) if !self.has_hung_up() => ready,
             other => {
-                let _ = im_chat::decline_call(&self.http, &self.session, invitation).await;
+                let _ = im_chat::decline_call(&self.http, &self.session, invitation, false).await;
                 return other.err().unwrap_or(CallEnd::Declined);
             }
         };
@@ -824,6 +844,11 @@ impl Course {
                         let _ = spawn_blocking(move || drop(ended)).await;
                         self.mark();
                     }
+                    Some(Order::News(CallNews::Microphone { on, .. })) => {
+                        self.change(|active| active.state.silent_there = !on);
+                    }
+                    // Its last picture would stand there as if nothing moved.
+                    Some(Order::News(CallNews::Camera { on: false, .. })) => window.close(),
                     Some(Order::News(CallNews::WantsPictures(_))) => {
                         // Without an answer their side gives up and says that we are too old for it.
                         is_video = true;

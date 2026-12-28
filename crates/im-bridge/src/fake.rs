@@ -133,7 +133,7 @@ pub(crate) fn tell(server: &TestServer, action: &str, argument: &str) {
             server.tell_of_call(
                 ME,
                 act,
-                &serde_json::json!({"callId": call, "status": status}),
+                &serde_json::json!({"callId": call, "status": status, "type": status}),
             );
         }
         // `<version>`, with something that calls itself an installer

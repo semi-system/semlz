@@ -75,6 +75,16 @@ pub enum CallNews {
     Over(u32),
     /// They want to turn a call without pictures into one with them.
     WantsPictures(u32),
+    /// Their microphone was turned on or off.
+    Microphone {
+        call: u32,
+        on: bool,
+    },
+    /// Their camera was turned on or off.
+    Camera {
+        call: u32,
+        on: bool,
+    },
 }
 
 /// Somebody calls us.
@@ -167,17 +177,18 @@ pub async fn accept_call(
     Ok(())
 }
 
-/// Also for whoever calls while we are talking to somebody else.
+/// `busy` is for whoever calls while we are talking to somebody else.
 pub async fn decline_call(
     http: &HttpClient,
     session: &AuthorizedSession,
     invitation: &Invitation,
+    busy: bool,
 ) -> Result<(), ErrorCode> {
     let meeting = &invitation.meeting;
     let relay = meeting.relays.first();
     let address = |of: fn(&Relay) -> SocketAddr| relay.map(|relay| of(relay).to_string());
     let body = json!({
-        "callerId": invitation.caller, "callId": meeting.call, "status": DECLINED, "codec": "",
+        "callerId": invitation.caller, "callId": meeting.call, "status": if busy { BUSY } else { DECLINED }, "codec": "",
         "rtpAddress": address(|relay| relay.sound), "rtcpAddress": address(|relay| relay.reports),
         "session_id": meeting.session, "imei": session.identity.device_id,
     });
@@ -440,6 +451,14 @@ pub(crate) fn call_news(content: &Value, own_id: &str, now_ms: i64) -> Option<Ca
             }),
         },
         "end_call" | "cancel" => Some(CallNews::Over(call)),
+        "mute_audio" => number(&data["type"]).map(|kind| CallNews::Microphone {
+            call,
+            on: kind == 0,
+        }),
+        "onoff_camera" => number(&data["type"]).map(|kind| CallNews::Camera {
+            call,
+            on: kind != 0,
+        }),
         "requestaudio2video" | "req_audio2video" | "audio2video" | "switch_video" => {
             Some(CallNews::WantsPictures(call))
         }

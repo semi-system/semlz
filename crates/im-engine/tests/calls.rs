@@ -207,6 +207,12 @@ fn the_service_learns_how_every_call_went() {
     until(&world, CallStep::Ringing);
     picked_up(&world);
     until(&world, CallStep::Talking);
+    for (kind, silent) in [(1, true), (0, false)] {
+        world
+            .server
+            .tell_of_call(ME, "mute_audio", &json!({"callId": OURS, "type": kind}));
+        wait("their microphone", || state(&world).silent_there == silent);
+    }
     std::thread::sleep(std::time::Duration::from_millis(1100));
     world.engine().hang_up_call();
     until(&world, CallStep::Over(CallEnd::HungUp));
@@ -309,7 +315,7 @@ fn a_call_stops_ringing_when_it_is_settled() {
     // Somebody else is told that we are busy, and the first one goes on ringing.
     world.server.call(ME, OTHER, 12);
     wait("the second one to be declined", || {
-        answers() == [(json!(12), json!(3))]
+        answers() == [(json!(12), json!(1))]
     });
     assert_eq!(
         (&*state(&world).person, state(&world).step),

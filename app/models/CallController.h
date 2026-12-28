@@ -43,6 +43,8 @@ class CallController : public QObject
     Q_PROPERTY(bool muted READ muted NOTIFY changed)
     // Nobody hears us, because there is no microphone.
     Q_PROPERTY(bool deaf READ deaf NOTIFY changed)
+    // The other side has turned its microphone off.
+    Q_PROPERTY(bool silentThere READ silentThere NOTIFY changed)
     Q_PROPERTY(bool weak READ weak NOTIFY changed)
     // How loud it is here, from 0 to 1.
     Q_PROPERTY(qreal level READ level NOTIFY levelChanged)
@@ -85,6 +87,7 @@ public:
     QString status() const;
     bool muted() const { return m_call.muted; }
     bool deaf() const { return m_call.deaf; }
+    bool silentThere() const { return m_call.silentThere; }
     bool weak() const { return m_call.weak; }
     qreal level() const { return m_call.level / 255.0; }
     bool discreet() const { return m_discreet; }

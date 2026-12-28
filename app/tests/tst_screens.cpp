@@ -1178,7 +1178,12 @@ private slots:
         QTRY_COMPARE(world.call.step(), CallController::Talking);
         QTRY_COMPARE(text(u"callStatus"_s), u"00:01"_s);
         QVERIFY(world.call.level() > 0);
+        world.core->tellFakeServer(u"call act"_s, u"mute_audio:4711:1"_s);
+        QTRY_VERIFY(world.call.silentThere());
+        QCOMPARE(text(u"callSilent"_s), u"Người kia đang tắt micro"_s);
         picture(u"call-talking"_s);
+        world.core->tellFakeServer(u"call act"_s, u"mute_audio:4711:0"_s);
+        QTRY_VERIFY(!world.call.silentThere());
         press(u"callMute"_s);
         QTRY_VERIFY(world.call.muted());
         QTRY_COMPARE(world.call.level(), 0.0);
