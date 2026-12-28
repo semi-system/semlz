@@ -1,0 +1,23 @@
+{
+  "what": "The words that there are fitting stickers for",
+  "seen": "2026-12-28",
+  "request": {
+    "method": "GET",
+    "params": {
+      "imei": "<text 69>"
+    },
+    "path": "/api/message/sticker/suggest/keywords",
+    "service": "sticker"
+  },
+  "response": {
+    "expired_time": 10011,
+    "keywords": [
+      "<text 2>",
+      "<text 3>"
+    ],
+    "word_search": 4
+  },
+  "notes": [
+    "3216 words on 2026-12-28, also signs such as `:v`. `word_search` is how many words a text may have, `expired_time` how many seconds this holds."
+  ]
+}

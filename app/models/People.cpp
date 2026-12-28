@@ -24,7 +24,14 @@ void People::setMessages(MessageModel *messages)
         m_blockedRequest = 0;
         m_blockedKnown = false;
         emit blockedChanged();
+        m_refused.clear();
+        m_hereRequest = {};
+        emit blockedHereChanged();
         loadRequests();
+    });
+    connect(messages, &MessageModel::conversationKeyChanged, this, [this] {
+        emit blockedHereChanged();
+        askHere();
     });
     connect(core(), &CoreClient::contactsChanged, this, [this](const QString &account) {
         if (m_messages && account == m_messages->account())
@@ -32,11 +39,17 @@ void People::setMessages(MessageModel *messages)
     });
     // Nothing can be asked while there is no connection.
     connect(core(), &CoreClient::accountsChanged, this, [this] {
-        if (!m_known && !m_requests)
+        if (!m_known && !m_requests) {
             loadRequests();
+            askHere();
+        }
     });
     connect(core(), &CoreClient::commandDone, this, [this](quint64 request, int errorCode) {
-        if (request == m_requests) {
+        if (request == m_hereRequest.first) {
+            const QString id = std::exchange(m_hereRequest, {}).second;
+            if (!errorCode)
+                refuse(id, core()->takePerson(request).isBlocked);
+        } else if (request == m_requests) {
             m_requests = 0;
             if (errorCode)
                 return;
@@ -96,6 +109,8 @@ void People::setMessages(MessageModel *messages)
             const auto [what, id] = *deed;
             m_deeds.erase(deed);
             emit busyChanged();
+            if (!errorCode && (what == Block || what == Unblock))
+                refuse(id, what == Block);
             errorCode ? emit failed(what) : emit done(what);
             if (!errorCode && m_blockedKnown && (what == Block || what == Unblock))
                 loadBlocked();
@@ -105,6 +120,27 @@ void People::setMessages(MessageModel *messages)
         }
     });
     loadRequests();
+    askHere();
+}
+
+QString People::here() const
+{
+    const QString key = m_messages ? m_messages->conversationKey() : QString();
+    return key.startsWith(u"d:") ? key.sliced(2) : QString();
+}
+
+void People::askHere()
+{
+    if (core() && !m_messages->account().isEmpty() && !here().isEmpty())
+        m_hereRequest = {core()->loadProfile(m_messages->account(), here()), here()};
+}
+
+void People::refuse(const QString &id, bool refused)
+{
+    if (refused == m_refused.contains(id))
+        return;
+    refused ? (void)m_refused.insert(id) : (void)m_refused.remove(id);
+    emit blockedHereChanged();
 }
 
 void People::loadRequests()

@@ -526,6 +526,8 @@ public:
     quint64 loadRecentStickers(const QString &account);
     quint64 loadStickers(const QString &account, quint32 pack);
     quint64 searchStickers(const QString &account, const QString &words);
+    // Those that fit what is being written. The service only hears of words that it has stickers for.
+    quint64 suggestStickers(const QString &account, const QString &words);
     QList<StickerRef> takeStickers(quint64 request);
     // Into the language with this code.
     quint64 translate(const QString &account, qint64 localId, const QString &into);
@@ -631,6 +633,8 @@ public:
     // Looks for someone by their whole phone number. The answers of both are collected with takePerson.
     quint64 findPerson(const QString &account, const QString &phone);
     quint64 loadPerson(const QString &account, const QString &id);
+    // Without groups and the large picture, which take more questions.
+    quint64 loadProfile(const QString &account, const QString &id);
     // What others see of us. All of these are collected with takePerson too. The birthday is written like 01/02/1990.
     quint64 loadMe(const QString &account);
     quint64 changeWhoIAm(const QString &account, const QString &name, const QString &birthday, Person::Gender gender);

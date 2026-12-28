@@ -2016,6 +2016,12 @@ async fn service(
                     let who = body["fids"][0].as_str().unwrap();
                     json!({who: format!("https://qr.zdn.vn/{who}.jpg")})
                 }
+                "/api/message/sticker/suggest/keywords" => {
+                    json!({"keywords": ["xin chào", "vui"], "word_search": 4})
+                }
+                "/api/message/sticker/suggest/stickers" => {
+                    json!({"sugg_sticker": [{"sticker_id": 1207, "cate_id": 12, "type": 7}]})
+                }
                 "/api/message/sticker/search" => {
                     json!([{"sticker_id": 1105, "cate_id": 11, "type": 7}])
                 }

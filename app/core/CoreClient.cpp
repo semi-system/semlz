@@ -531,6 +531,11 @@ quint64 CoreClient::searchStickers(const QString &account, const QString &words)
     return (*d->core)->load_stickers(Utf8(account), ffi::StickerSource::Words, 0, Utf8(words));
 }
 
+quint64 CoreClient::suggestStickers(const QString &account, const QString &words)
+{
+    return (*d->core)->load_stickers(Utf8(account), ffi::StickerSource::Fitting, 0, Utf8(words));
+}
+
 QList<StickerRef> CoreClient::takeStickers(quint64 request)
 {
     QList<StickerRef> stickers;
@@ -814,6 +819,11 @@ QList<QuickMessage> CoreClient::takeQuickMessages(quint64 request)
     for (const ffi::QuickItem &item : (*d->core)->take_quick_messages(request))
         messages.append({.id = item.id, .keyword = toQt(item.keyword), .text = toQt(item.text)});
     return messages;
+}
+
+quint64 CoreClient::loadProfile(const QString &account, const QString &id)
+{
+    return (*d->core)->load_profile(Utf8(account), Utf8(id));
 }
 
 quint64 CoreClient::loadMe(const QString &account)

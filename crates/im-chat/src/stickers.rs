@@ -109,6 +109,30 @@ pub async fn search_stickers(
     Ok(read(list.as_array(), "sticker_id", "cate_id"))
 }
 
+/// The words, in small letters, that the service has a few fitting stickers for.
+pub async fn sticker_words(
+    http: &HttpClient,
+    session: &AuthorizedSession,
+) -> Result<Vec<String>, ErrorCode> {
+    let body = json!({"imei": session.identity.device_id});
+    let answer = ask(http, session, "suggest/keywords", &body).await?;
+    let words = answer["keywords"].as_array().into_iter().flatten();
+    let words = words.filter_map(|word| Some(word.as_str()?.trim().to_lowercase()));
+    Ok(words.filter(|word| !word.is_empty()).collect())
+}
+
+/// Those that fit one of [`sticker_words`].
+pub async fn stickers_for(
+    http: &HttpClient,
+    session: &AuthorizedSession,
+    word: &str,
+) -> Result<Vec<StickerId>, ErrorCode> {
+    let body = json!({"keyword": word, "gif": 0, "guggy": 0, "imei": session.identity.device_id});
+    let answer = ask(http, session, "suggest/stickers", &body).await?;
+    let list = answer["sugg_sticker"].as_array();
+    Ok(read(list, "sticker_id", "cate_id"))
+}
+
 fn read(list: Option<&Vec<Value>>, id: &str, category: &str) -> Vec<StickerId> {
     let mut stickers: Vec<StickerId> = Vec::new();
     for entry in list.into_iter().flatten() {

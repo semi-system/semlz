@@ -1,7 +1,7 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use im_chat::{search_stickers, sticker_packs, stickers_of};
+use im_chat::{search_stickers, sticker_packs, sticker_words, stickers_for, stickers_of};
 use im_model::{ErrorCode, StickerId, StickerPack};
 use im_transport::HttpClient;
 
@@ -16,6 +16,9 @@ pub enum StickerChoice {
     Recent,
     Pack(u32),
     Words(String),
+    /// Those that fit these words, which somebody is still writing. The service only hears of them if they are among
+    /// those that it has told us, and never of anything else.
+    Fitting(String),
 }
 
 /// What has been asked for since the application started. The lists rarely change.
@@ -26,6 +29,8 @@ pub(crate) struct Stickers(Mutex<Known>);
 struct Known {
     packs: Option<Vec<StickerPack>>,
     contents: HashMap<u32, Vec<StickerId>>,
+    words: Option<HashSet<String>>,
+    fitting: HashMap<String, Vec<StickerId>>,
 }
 
 impl Stickers {
@@ -65,7 +70,34 @@ impl Stickers {
             StickerChoice::Words(words) => {
                 search_stickers(http, &*account.session()?, &words).await
             }
+            StickerChoice::Fitting(words) => self.fitting(account, http, &words).await,
         }
+    }
+
+    async fn fitting(
+        &self,
+        account: &Account,
+        http: &HttpClient,
+        words: &str,
+    ) -> Result<Vec<StickerId>, ErrorCode> {
+        let words = words.trim().to_lowercase();
+        let session = account.session()?;
+        if self.known().words.is_none() {
+            let list = sticker_words(http, &session).await?;
+            self.known().words = Some(list.into_iter().collect());
+        }
+        {
+            let known = self.known();
+            if !known.words.iter().any(|list| list.contains(&words)) {
+                return Ok(Vec::new());
+            }
+            if let Some(stickers) = known.fitting.get(&words) {
+                return Ok(stickers.clone());
+            }
+        }
+        let stickers = stickers_for(http, &session, &words).await?;
+        self.known().fitting.insert(words, stickers.clone());
+        Ok(stickers)
     }
 
     fn known(&self) -> MutexGuard<'_, Known> {

@@ -26,6 +26,8 @@ class People : public QObject
     Q_PROPERTY(bool blockedKnown READ blockedKnown NOTIFY blockedChanged)
     // Something is being asked of the server.
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
+    // Whether we refuse the messages of the person whose conversation is open. The service is asked each time one is opened.
+    Q_PROPERTY(bool blockedHere READ blockedHere NOTIFY blockedHereChanged)
 
 public:
     enum Deed { Ask, TakeBack, Accept, Reject, Remove, Block, Unblock, Rename };
@@ -42,6 +44,7 @@ public:
     QVariantList invitations() const { return m_invitations; }
     QVariantList blocked() const { return m_blocked; }
     bool blockedKnown() const { return m_blockedKnown; }
+    bool blockedHere() const { return m_refused.contains(here()); }
     bool busy() const { return !m_deeds.isEmpty() || m_answering; }
 
     // Whether this could be a whole phone number. Only then it is worth a question.
@@ -64,6 +67,7 @@ signals:
     void personChanged();
     void requestsChanged();
     void blockedChanged();
+    void blockedHereChanged();
     void busyChanged();
     void nobodyFound();
     void lookingFailed();
@@ -76,6 +80,10 @@ signals:
 private:
     CoreClient *core() const { return m_messages ? m_messages->core() : nullptr; }
     void loadRequests();
+    // The id of whoever the open conversation is with, or empty.
+    QString here() const;
+    void askHere();
+    void refuse(const QString &id, bool refused);
     void look(quint64 request);
     QVariantMap toMap(const Person &person) const;
     void update();
@@ -92,6 +100,8 @@ private:
     quint64 m_invitationsRequest = 0;
     quint64 m_answering = 0;
     quint64 m_blockedRequest = 0;
+    QSet<QString> m_refused; // ids of those that are known to be blocked
+    QPair<quint64, QString> m_hereRequest;
     bool m_blockedKnown = false;
     bool m_known = false;
     QSet<quint64> m_cards;

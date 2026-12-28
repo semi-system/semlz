@@ -33,6 +33,8 @@ class Preferences : public QObject
 
     // Whether the service is asked what is behind a link that is being written.
     Q_PROPERTY(bool previewLinks MEMBER m_previewLinks NOTIFY changed)
+    // Whether stickers are offered that fit what is being written.
+    Q_PROPERTY(bool suggestStickers MEMBER m_suggestStickers NOTIFY changed)
 
     // Whether conversations can be encrypted from here. Not in the settings yet, because it was not tried enough.
     Q_PROPERTY(bool encryption MEMBER m_encryption NOTIFY changed)
@@ -137,6 +139,7 @@ private:
     int m_frameRate = 0;
     bool m_readPictures = false;
     bool m_previewLinks = true;
+    bool m_suggestStickers = true;
     bool m_encryption = false;
     bool m_takeCalls = true;
     QString m_microphone;

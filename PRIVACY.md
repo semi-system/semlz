@@ -26,8 +26,10 @@ to the other.
 - **Translating a message** is done by Zalo as well, and only when you ask for it. The translation is not kept.
 - **Links that you write** are told to Zalo about half a second after you have written them, also if you do not send them, so that Zalo can visit the page and tell what
   it is. Your computer does not connect to it. Can be switched off under Messages.
+- **Stickers that fit what you write** are found by comparing a few words with a list that comes from Zalo. That happens on your computer. Only if the whole text is
+  one of the words on that list, such as "hello", Zalo is asked for its stickers and so learns that word. Can be switched off under Messages.
 
-Neither of these two happens in an encrypted conversation.
+None of these three happens in an encrypted conversation.
 
 ## What others learn
 

@@ -67,6 +67,24 @@ fn stickers_can_be_chosen_and_sent() {
 }
 
 #[test]
+fn only_known_words_are_told_while_somebody_writes() {
+    let world = World::new();
+    let account = world.sign_in(ME);
+    let fitting = |words: &str| choose(&world, account, StickerChoice::Fitting(words.into()));
+    assert!(fitting("mật khẩu của tôi là 1234").is_empty());
+    for words in [" Xin Chào", "xin chào"] {
+        assert_eq!(fitting(words), [1207], "{words}");
+    }
+    let requests = world.server.requests();
+    let asked = |path: &str| {
+        let of = requests.iter().filter(|r| r.path.ends_with(path));
+        of.map(|r| r.body["keyword"].clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(asked("/suggest/keywords").len(), 1);
+    assert_eq!(asked("/suggest/stickers"), ["xin chào"]);
+}
+
+#[test]
 fn without_a_session_only_the_recent_ones_are_there() {
     let world = World::new();
     let account = world.sign_in(ME);

@@ -1,0 +1,30 @@
+{
+  "what": "A few stickers that fit one of these words",
+  "seen": "2026-12-28",
+  "request": {
+    "method": "GET",
+    "params": {
+      "gif": 1,
+      "guggy": 0,
+      "imei": "<text 69>",
+      "keyword": "<text 8>"
+    },
+    "path": "/api/message/sticker/suggest/stickers",
+    "service": "sticker"
+  },
+  "response": {
+    "expired_time": 10011,
+    "sugg_gif": null,
+    "sugg_guggy": null,
+    "sugg_sticker": [
+      {
+        "cate_id": 10069,
+        "sticker_id": 10070,
+        "type": 7
+      }
+    ]
+  },
+  "notes": [
+    "Semlz sends `gif` 0, because it only shows stickers here."
+  ]
+}

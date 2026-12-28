@@ -149,6 +149,26 @@ Item {
         text: input.text
         active: Preferences.previewLinks && composer.ready && !composer.sealed && !composer.answering && composer.files.length === 0
     }
+    readonly property StickerHints hints: StickerHints {
+        messages: composer.drafts
+        text: input.text
+        active: Preferences.suggestStickers && composer.ready && !composer.sealed && !composer.answering && composer.files.length === 0 && !panel.active
+    }
+    Loader {
+        active: composer.hints.stickers.length > 0 && !composer.recording && !composer.picker
+        x: 16
+        y: -height - 4
+        sourceComponent: StickerStrip {
+            hints: composer.hints
+            most: composer.width - 32
+            // It takes the place of the words.
+            onChosen: place => {
+                composer.hints.send(place);
+                input.clear();
+                composer.focusInput();
+            }
+        }
+    }
     readonly property QuickMessages quick: QuickMessages { messages: composer.drafts }
     Loader {
         id: prepared

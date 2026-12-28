@@ -1295,6 +1295,35 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void nobodyWritesToWhomTheyHaveBlocked()
+    {
+        World world;
+        QVERIFY(world.open());
+        QTRY_VERIFY(world.find(u"input"_s));
+        QVERIFY(!world.find(u"blockedBar"_s));
+        QVERIFY(world.click(u"input"_s));
+        world.insert(u"dở dang"_s);
+        const auto *finder = world.view.rootObject()->findChild<People *>();
+        QVERIFY(finder);
+        const_cast<People *>(finder)->act(u"1000002"_s, People::Block);
+        QTRY_VERIFY(world.find(u"blockedBar"_s) && !world.find(u"input"_s));
+        QCOMPARE(world.text(u"blockedTitle"_s), u"Bạn đã chặn Đỗ Ngọc Ánh"_s);
+        world.picture(u"blocked-here"_s);
+        const int before = world.messages.rowCount();
+        world.press(Qt::Key_Return);
+        QTest::qWait(150);
+        QCOMPARE(world.messages.rowCount(), before);
+        // Somebody else can be written to, and it is known again when one comes back.
+        world.messages.setConversationKey(u"d:1000003"_s);
+        QTRY_VERIFY(world.find(u"input"_s) && !world.find(u"blockedBar"_s));
+        world.messages.setConversationKey(u"d:1000002"_s);
+        QTRY_VERIFY(world.find(u"blockedBar"_s));
+        QVERIFY(world.click(u"unblockHere"_s));
+        QTRY_VERIFY(world.find(u"input"_s) && !world.find(u"blockedBar"_s));
+        QCOMPARE(world.find(u"input"_s)->property("text").toString(), u"dở dang"_s);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
     void aGroupTellsWhoHasSeenAMessage()
     {
         World world;
@@ -1416,6 +1445,34 @@ private slots:
         QVERIFY(world.click(u"saveOwn"_s));
         QTRY_COMPARE(world.text(u"ownProblem"_s), words(u"own.wordsDropped"_s));
         QCOMPARE(world.warnings, QStringList());
+    }
+
+    void stickersAreOfferedForAFewWords()
+    {
+        World world;
+        QVERIFY(world.open());
+        QVERIFY(world.click(u"input"_s));
+        world.insert(u"Xin chào"_s);
+        QTRY_VERIFY(world.find(u"hint 0"_s));
+        QTest::qWait(150);
+        world.picture(u"sticker-hints"_s);
+        // Something else is no longer a greeting.
+        world.insert(u" bạn"_s);
+        QTRY_VERIFY(!world.find(u"hint 0"_s));
+        world.find(u"input"_s)->setProperty("text", u"vui"_s);
+        QVERIFY(world.click(u"dismissHints"_s));
+        QTRY_VERIFY(!world.find(u"hint 0"_s));
+        Preferences::instance().setProperty("suggestStickers", false);
+        world.find(u"input"_s)->setProperty("text", u"xin chào"_s);
+        QTest::qWait(600);
+        QVERIFY(!world.find(u"hint 0"_s));
+        Preferences::instance().setProperty("suggestStickers", true);
+        const int before = world.messages.rowCount();
+        QVERIFY(world.click(u"hint 0"_s));
+        QTRY_COMPARE(world.messages.rowCount(), before + 1);
+        QCOMPARE(world.messages.index(0).data(MessageModel::KindRole).toInt(), int(MessageKind::Sticker));
+        QCOMPARE(world.find(u"input"_s)->property("text").toString(), QString());
+        QTRY_VERIFY(!world.find(u"hint 0"_s));
     }
 
     void theFacesOfTheServiceAreOffered()

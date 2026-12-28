@@ -325,6 +325,8 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 | [GET /api/message/sticker/category/sticker_detail](http/sticker/message.sticker.category.sticker_detail.json) | Details of stickers | 2026-12-27 | [stickers.rs](../crates/im-chat/src/stickers.rs) |
 | [GET /api/message/sticker/personalized/list](http/sticker/message.sticker.personalized.list.json) | Sticker packs of the account | 2026-12-27 | [stickers.rs](../crates/im-chat/src/stickers.rs) |
 | [GET /api/message/sticker/search](http/sticker/message.sticker.search.json) | Finds stickers by words | 2026-12-27 | [stickers.rs](../crates/im-chat/src/stickers.rs) |
+| [GET /api/message/sticker/suggest/keywords](http/sticker/message.sticker.suggest.keywords.json) | The words that there are fitting stickers for | 2026-12-28 | not used yet |
+| [GET /api/message/sticker/suggest/stickers](http/sticker/message.sticker.suggest.stickers.json) | A few stickers that fit one of these words | 2026-12-28 | not used yet |
 
 ### HTTP, service `voice_call`
 

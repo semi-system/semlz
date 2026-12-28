@@ -408,6 +408,16 @@ Item {
                 }
             }
             SettingRow {
+                title: Words.of("settings.suggestStickers")
+                detail: Words.of("settings.suggestStickers.detail")
+                ToggleSwitch {
+                    objectName: "suggestStickers"
+                    text: Words.of("settings.suggestStickers")
+                    checked: Preferences.suggestStickers
+                    onToggled: Preferences.suggestStickers = checked
+                }
+            }
+            SettingRow {
                 title: Words.of("settings.recalled")
                 detail: ({
                     ask: Words.of("settings.recalled.askDetail"),
