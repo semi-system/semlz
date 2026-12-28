@@ -136,7 +136,7 @@ pub fn set_schema_version(path: &Path, key: &DbKey, version: u32) {
 /// # Panics
 /// If the database cannot be made.
 pub fn phone_database(rows: &[crate::PhoneRow]) -> Vec<u8> {
-    let db = Connection::open_in_memory().unwrap();
+    let mut db = Connection::open_in_memory().unwrap();
     db.execute_batch(
         "CREATE TABLE ChatContent (SenderId INTEGER, CliMsgId INTEGER, GlbMsgId INTEGER, MsgStatus INTEGER,
          MsgType INTEGER, TimeStamp INTEGER, MsgContent TEXT, BinNet BLOB)",

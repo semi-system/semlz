@@ -93,7 +93,7 @@ void ScreenGrab::show(const QList<QImage> &images, const QList<QScreen *> &scree
     }
     m_shots.clear();
     for (qsizetype place = 0; place < images.size(); ++place) {
-        m_shots.append(QVariantMap{{u"screen"_s, QVariant::fromValue(screens.value(place))},
+        m_shots.append(QVariantMap{{u"screen"_s, QGuiApplication::screens().indexOf(screens.value(place))},
                                    {u"source"_s, u"image://%1/%2/%3"_s.arg(m_name).arg(place).arg(rounds)}});
     }
     emit shotsChanged();

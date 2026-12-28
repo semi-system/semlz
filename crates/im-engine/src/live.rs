@@ -1614,7 +1614,11 @@ impl Live {
         self.start_job(request, account, async move |_, account| {
             let media = account.media().ok_or(ErrorCode::Unavailable)?;
             let bytes = media.bytes(url).await?;
-            if format!("{:x}", Sha256::digest(&bytes)) != sum {
+            let ours: String = Sha256::digest(&bytes)
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect();
+            if ours != sum {
                 log::warn!("a file of the service is not the one that was expected");
                 return Err(ErrorCode::Rejected);
             }

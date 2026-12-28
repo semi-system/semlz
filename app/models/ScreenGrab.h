@@ -18,7 +18,7 @@ class ScreenGrab : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
-    // One for each display while something is being cut out: `screen` and `source`.
+    // One for each display while something is being cut out: the number of its `screen`, and `source`.
     Q_PROPERTY(QVariantList shots READ shots NOTIFY shotsChanged)
 
 public:

@@ -30,7 +30,7 @@ Item {
             readonly property bool fills: Qt.platform.pluginName.startsWith("wayland")
 
             objectName: "cover"
-            screen: modelData.screen
+            screen: Application.screens[modelData.screen]
             x: screen.virtualX
             y: screen.virtualY
             width: screen.width

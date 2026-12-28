@@ -63,7 +63,7 @@ impl MediaCache {
             msg: bytes,
             aad: address.as_bytes(),
         };
-        let sealed = self.cipher.encrypt(XNonce::from_slice(&nonce), payload);
+        let sealed = self.cipher.encrypt(&XNonce::from(nonce), payload);
         let sealed = [HEADER, &nonce, &sealed.map_err(|_| io::ErrorKind::Other)?].concat();
         fs::create_dir_all(&self.folder)?;
         // Under another name first, so that nobody finds half a file.
@@ -112,11 +112,11 @@ impl MediaCache {
     }
 
     fn open(&self, address: &str, bytes: &[u8]) -> Option<Vec<u8>> {
-        let (nonce, msg) = bytes.strip_prefix(HEADER)?.split_at_checked(NONCE_LEN)?;
+        let (nonce, msg) = bytes
+            .strip_prefix(HEADER)?
+            .split_first_chunk::<NONCE_LEN>()?;
         let aad = address.as_bytes();
-        self.cipher
-            .decrypt(XNonce::from_slice(nonce), Payload { msg, aad })
-            .ok()
+        self.cipher.decrypt(nonce.into(), Payload { msg, aad }).ok()
     }
 
     /// Removes the oldest until a tenth is free, but never `keep`. Returns what is left.

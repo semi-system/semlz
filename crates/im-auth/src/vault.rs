@@ -81,7 +81,7 @@ impl Vault {
             aad: HEADER,
         };
         let sealed = cipher
-            .encrypt(XNonce::from_slice(&nonce), payload)
+            .encrypt(&XNonce::from(nonce), payload)
             .map_err(|_| VaultError::Damaged)?;
 
         // Written beside the old file and then swapped in, so one of the two is always whole.
@@ -105,10 +105,10 @@ impl Vault {
         };
         let sealed = bytes
             .strip_prefix(HEADER)
-            .and_then(|rest| rest.split_at_checked(NONCE_LEN));
+            .and_then(|rest| rest.split_first_chunk::<NONCE_LEN>());
         let (nonce, msg) = sealed.ok_or(VaultError::Damaged)?;
         let cipher = XChaCha20Poly1305::new(&(*self.derive(b"session")?).into());
-        let plain = cipher.decrypt(XNonce::from_slice(nonce), Payload { msg, aad: HEADER });
+        let plain = cipher.decrypt(nonce.into(), Payload { msg, aad: HEADER });
         let plain = Zeroizing::new(plain.map_err(|_| VaultError::Damaged)?);
         let stored: Stored = serde_json::from_slice(&plain).map_err(|_| VaultError::Damaged)?;
         stored.restore().map(Some)

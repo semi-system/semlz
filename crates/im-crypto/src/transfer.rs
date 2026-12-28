@@ -221,7 +221,7 @@ fn derive(salt: &[u8], secret: &[u8], purpose: &[u8]) -> Result<Zeroizing<Key>, 
 /// `sealed` begins with the nonce.
 fn unseal(key: &Key, sealed: &[u8], aad: &[u8]) -> Result<Zeroizing<Vec<u8>>, CryptoError> {
     let (nonce, msg) = sealed
-        .split_at_checked(NONCE)
+        .split_first_chunk::<NONCE>()
         .ok_or(CryptoError::Malformed)?;
     ChaCha20Poly1305::new(key.into())
         .decrypt(nonce.into(), Payload { msg, aad })
