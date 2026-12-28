@@ -31,6 +31,7 @@ pub enum MessageKind {
     /// An account at a bank. What it says is at the address.
     BankCard,
     /// Only the service can draw what it shows. In words there is only what it is.
+    /// `name` is `reminder` if it says that one is due.
     Drawn,
     /// A question to a group: `size` is the number of the poll, whose answers are asked for when it is
     /// shown.

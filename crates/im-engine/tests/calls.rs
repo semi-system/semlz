@@ -137,6 +137,91 @@ fn it_may_come_to_nothing() {
     until(&world, CallStep::Over(CallEnd::Refused));
 }
 
+/// Status, whether it was our call, and the seconds of every call that the service was told of.
+fn told(world: &World) -> Vec<(i64, bool, i64)> {
+    let requests = world.server.requests();
+    let told = requests
+        .iter()
+        .filter(|r| r.path == "/api/voicecall/logendcall");
+    told.map(|r| {
+        assert_eq!(r.body["partner_id"], ANH);
+        let number = |name: &str| r.body[name].as_i64().unwrap();
+        (
+            number("status"),
+            r.body["role"].as_bool().unwrap(),
+            number("duration"),
+        )
+    })
+    .collect()
+}
+
+#[test]
+fn the_service_learns_how_every_call_went() {
+    let world = World::new();
+    let account = world.sign_in(ME);
+    let mut expected = Vec::new();
+    let mut ends = |end: CallEnd, status: i64, by_us: bool| {
+        until(&world, CallStep::Over(end));
+        expected.push((status, by_us, 0));
+        wait("the report", || told(&world).len() == expected.len());
+        assert_eq!(told(&world), expected);
+        world.engine().dismiss_call();
+    };
+    let answered = |status: i64| {
+        call(&world, account);
+        until(&world, CallStep::Ringing);
+        world
+            .server
+            .tell_of_call(ME, "answer", &json!({"callId": OURS, "status": status}));
+    };
+    answered(3);
+    ends(CallEnd::Declined, 106, true);
+    answered(1);
+    ends(CallEnd::Declined, 105, true);
+    call(&world, account);
+    until(&world, CallStep::Ringing);
+    world.engine().hang_up_call();
+    ends(CallEnd::GivenUp, 104, true);
+
+    world.server.call(ME, ANH, 21);
+    until(&world, CallStep::Ringing);
+    world
+        .server
+        .tell_of_call(ME, "cancel", &json!({"callId": 21}));
+    ends(CallEnd::GivenUp, 158, false);
+    world.server.call(ME, ANH, 22);
+    until(&world, CallStep::Ringing);
+    world.engine().hang_up_call();
+    ends(CallEnd::Declined, 160, false);
+
+    // Whatever another device of ours has taken care of, it tells itself.
+    world.server.call(ME, ANH, 23);
+    until(&world, CallStep::Ringing);
+    world
+        .server
+        .tell_of_call(ME, "answer", &json!({"callId": 23, "status": 0}));
+    until(&world, CallStep::Over(CallEnd::Elsewhere));
+    world.engine().dismiss_call();
+
+    call(&world, account);
+    until(&world, CallStep::Ringing);
+    picked_up(&world);
+    until(&world, CallStep::Talking);
+    for (kind, silent) in [(1, true), (0, false)] {
+        world
+            .server
+            .tell_of_call(ME, "mute_audio", &json!({"callId": OURS, "type": kind}));
+        wait("their microphone", || state(&world).silent_there == silent);
+    }
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    world.engine().hang_up_call();
+    until(&world, CallStep::Over(CallEnd::HungUp));
+    wait("the last report", || told(&world).len() == 6);
+    let (status, by_us, seconds) = told(&world)[5];
+    assert_eq!((status, by_us), (50, true));
+    assert!((1..5).contains(&seconds), "{seconds}");
+}
+
 #[test]
 fn a_relay_that_lets_nobody_in_ends_it_before_it_rings() {
     let world = World::new();
@@ -230,7 +315,7 @@ fn a_call_stops_ringing_when_it_is_settled() {
     // Somebody else is told that we are busy, and the first one goes on ringing.
     world.server.call(ME, OTHER, 12);
     wait("the second one to be declined", || {
-        answers() == [(json!(12), json!(3))]
+        answers() == [(json!(12), json!(1))]
     });
     assert_eq!(
         (&*state(&world).person, state(&world).step),

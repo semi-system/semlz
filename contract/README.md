@@ -296,6 +296,7 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 | [GET /api/voicecall/cancel](http/voice_call/voicecall.cancel.json) | Gives up before anybody has picked up | no | [calls.rs](../crates/im-chat/src/calls.rs) |
 | [GET /api/voicecall/conf](http/voice_call/voicecall.conf.json) | Tells the other side whether they can see and hear us | no | [calls.rs](../crates/im-chat/src/calls.rs) |
 | [GET /api/voicecall/endcall](http/voice_call/voicecall.endcall.json) | Hangs up | 2026-12-28 | [calls.rs](../crates/im-chat/src/calls.rs) |
+| [GET /api/voicecall/logendcall](http/voice_call/voicecall.logendcall.json) | Tells the service how a call went | not yet | [calls.rs](../crates/im-chat/src/calls.rs) |
 | [GET /api/voicecall/request](http/voice_call/voicecall.request.json) | Lets the call ring | 2026-12-28 | [calls.rs](../crates/im-chat/src/calls.rs) |
 | [GET /api/voicecall/requestaudio2video](http/voice_call/voicecall.requestaudio2video.json) | Turns a call without pictures into one with them, or agrees when the other side does | no | [calls.rs](../crates/im-chat/src/calls.rs) |
 | [GET /api/voicecall/requestcall](http/voice_call/voicecall.requestcall.json) | Asks for a call, without letting it ring | 2026-12-28 | [calls.rs](../crates/im-chat/src/calls.rs) |

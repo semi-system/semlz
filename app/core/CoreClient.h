@@ -89,6 +89,7 @@ struct CallRow
     qint64 talked = 0; // in ms
     bool muted = false;
     bool deaf = false; // Nobody hears us, because there is no microphone.
+    bool silentThere = false; // The other side has turned its microphone off.
     bool weak = false;
     int level = 0; // from 0 to 255
 

@@ -596,7 +596,7 @@ QString MessageModel::textOf(const MessageRow &row) const
     case MessageKind::Video:
         return row.body;
     case MessageKind::Drawn:
-        return row.body + u'\n' + words(u"content.onThePhone"_s);
+        return row.attachment.name == u"reminder" ? row.body : row.body + u'\n' + words(u"content.onThePhone"_s);
     default:
         return contentText(row.kind, row.body);
     }
@@ -804,6 +804,12 @@ void MessageModel::saveFileOf(const MessageRow &message)
     m_actions.insert(m_core->saveFile(m_account, row->attachment.url, Preferences::instance().folder("downloads"), name), Saving);
 }
 
+// In the middle of the conversation, and not among what somebody wrote.
+static bool standsAlone(const MessageRow &message)
+{
+    return message.kind == MessageKind::Reminder || message.kind == MessageKind::Poll || message.kind == MessageKind::Notice || message.kind == MessageKind::Drawn;
+}
+
 QHash<qint64, MessageModel::Place> MessageModel::placesIn(const QList<Shown> &newestFirst)
 {
     const auto dayOf = [](const MessageRow &message) {
@@ -815,7 +821,7 @@ QHash<qint64, MessageModel::Place> MessageModel::placesIn(const QList<Shown> &ne
         const MessageRow &a = newestFirst[older];
         const MessageRow &b = newestFirst[newer];
         return a.outgoing == b.outgoing && a.senderId == b.senderId
-            && b.timestamp - a.timestamp < GroupGapMs && dayOf(a) == dayOf(b);
+            && !standsAlone(a) && !standsAlone(b) && b.timestamp - a.timestamp < GroupGapMs && dayOf(a) == dayOf(b);
     };
     QHash<qint64, Place> places;
     places.reserve(newestFirst.size());

@@ -22,6 +22,9 @@ class Preferences : public QObject
     Q_PROPERTY(QString theme MEMBER m_theme NOTIFY changed)
     Q_PROPERTY(int textSize MEMBER m_textSize NOTIFY changed)
     Q_PROPERTY(bool compactList MEMBER m_compactList NOTIFY changed)
+    // Of the list of conversations and of the panel beside one, before the window gets too narrow for it.
+    Q_PROPERTY(int listWidth MEMBER m_listWidth NOTIFY changed)
+    Q_PROPERTY(int panelWidth MEMBER m_panelWidth NOTIFY changed)
     // Frames per second at most, or 0 for what the display does.
     Q_PROPERTY(int frameRate MEMBER m_frameRate NOTIFY changed)
 
@@ -124,6 +127,8 @@ private:
     QString m_theme = QStringLiteral("system");
     int m_textSize = 15;
     bool m_compactList = false;
+    int m_listWidth = 320;
+    int m_panelWidth = 300;
     int m_frameRate = 0;
     bool m_readPictures = false;
     bool m_previewLinks = true;

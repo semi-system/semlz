@@ -354,8 +354,8 @@ fn mend(db: &Connection, conversation: i64, message: &IncomingMessage) -> Result
     }
     let row: Option<i64> = db
         .prepare_cached(
-            "SELECT id FROM messages WHERE conversation = ?1 AND ts_ms = ?2 AND kind = ?3 AND instr(body, ?4) > 0
-                 AND (server_id = ?5 OR client_id = ?6)",
+            "SELECT id FROM messages WHERE conversation = ?1 AND ts_ms = ?2 AND kind = ?3 AND (server_id = ?5 OR client_id = ?6)
+                 AND (instr(body, ?4) > 0 OR (?7 AND NOT EXISTS (SELECT 1 FROM attachments WHERE message = messages.id)))",
         )?
         .query_row(
             params![
@@ -364,7 +364,8 @@ fn mend(db: &Connection, conversation: i64, message: &IncomingMessage) -> Result
                 kind_number(message.kind),
                 OPEN,
                 message.server_id,
-                message.client_id.map(u64::cast_signed)
+                message.client_id.map(u64::cast_signed),
+                message.kind == MessageKind::Drawn && message.attachment.is_some(),
             ],
             |row| row.get(0),
         )
@@ -372,6 +373,7 @@ fn mend(db: &Connection, conversation: i64, message: &IncomingMessage) -> Result
     let Some(row) = row else {
         return Ok(false);
     };
+    save_attachment(db, row, message.attachment.as_ref())?;
     db.prepare_cached("UPDATE messages SET body = ?1 WHERE id = ?2")?
         .execute(params![message.body, row])?;
     db.execute("DELETE FROM messages_text WHERE rowid = ?1", [row])?;

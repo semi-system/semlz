@@ -39,6 +39,8 @@ ListView {
     // Whether whoever this is with can be called now.
     property bool canCall: false
     signal callChosen(bool video)
+    // What belongs to everyone here, such as reminders.
+    signal boardChosen()
 
     // Several messages are being chosen, instead of using them one by one.
     property bool choosing: false
@@ -187,7 +189,13 @@ ListView {
         readonly property real start: day ? 40 : 0
         readonly property bool hasCard: !hidden && [MessageModel.File, MessageModel.Link, MessageModel.Contact, MessageModel.Location].includes(kind)
         readonly property bool hasVoice: !hidden && kind === MessageModel.Voice && list.voices !== null
-        readonly property bool hasReminder: !hidden && kind === MessageModel.Reminder
+        // What happened to all of us stands in the middle, and nobody's picture beside it.
+        readonly property bool central: !hidden && [MessageModel.Reminder, MessageModel.Poll, MessageModel.Notice, MessageModel.Drawn].includes(kind)
+        readonly property var lines: central ? body.split("\n").filter(line => line.trim() !== "") : []
+        readonly property bool isDue: kind === MessageModel.Drawn && attachmentName === "reminder"
+        readonly property bool hasBanner: central && (kind === MessageModel.Reminder || kind === MessageModel.Drawn || kind === MessageModel.Notice && lines.length > 1)
+        // A few words alone, such as that somebody has removed a reminder.
+        readonly property bool isRemark: central && kind === MessageModel.Notice && !hasBanner
         readonly property bool hasCall: !hidden && kind === MessageModel.Call
         readonly property bool hasPoll: !hidden && kind === MessageModel.Poll
         readonly property bool hasBankCard: !hidden && kind === MessageModel.BankCard
@@ -195,7 +203,7 @@ ListView {
         // Pictures alone need no bubble around them.
         readonly property bool bare: (hasPictures || hasBankCard) && body === "" && quoteText === ""
         readonly property real side: bare ? 0 : 14
-        readonly property real edge: bare ? 0 : 9
+        readonly property real edge: bare ? 0 : isRemark ? 5 : 9
         readonly property real below: reactions.length > 0 ? 14 : 0
 
         readonly property bool chosen: list.choosing && list.chosen.some(entry => entry.row === localId)
@@ -285,7 +293,7 @@ ListView {
         }
         Text {
             id: sender
-            visible: !row.outgoing && row.firstInGroup && row.senderName !== ""
+            visible: !row.outgoing && !row.central && row.firstInGroup && row.senderName !== ""
             x: 66 + row.inset
             y: row.start + 10
             width: Math.min(implicitWidth, bubble.room)
@@ -296,7 +304,7 @@ ListView {
             font.pixelSize: 13
         }
         Avatar {
-            visible: !row.outgoing && row.lastInGroup
+            visible: !row.outgoing && !row.central && row.lastInGroup
             x: 20 + row.inset
             y: bubble.y + bubble.height - height
             width: 32
@@ -312,12 +320,12 @@ ListView {
             readonly property real room: Math.min(row.width * 0.72, 560) - 28
             readonly property bool menuFor: (menu.active && menu.message.row === row.localId) || list.sought === row.localId
 
-            x: row.outgoing ? row.width - width - 20 : 62 + row.inset
+            x: row.central ? (row.width - width) / 2 : row.outgoing ? row.width - width - 20 : 62 + row.inset
             y: sender.visible ? sender.y + sender.height + 4 : row.start + (row.firstInGroup ? 10 : 3)
             width: Math.min(Math.max(bodyText.visible ? bodyText.implicitWidth : 0, translation.item?.implicitWidth ?? 0, quote.item?.implicitWidth ?? 0, card.item?.implicitWidth ?? 0, picture.item?.implicitWidth ?? 0), room) + row.side * 2
             height: (card.active ? card.y + card.height : bodyText.visible ? bodyText.y + bodyText.height : picture.y + picture.height) + (translation.active ? translation.height + 10 : 0) + row.edge
-            radius: 16
-            color: row.hidden || row.bare ? "transparent" : row.outgoing ? Theme.outgoing : Theme.incoming
+            radius: row.isRemark ? 13 : 16
+            color: row.hidden || row.bare ? "transparent" : row.isRemark ? Theme.field : row.central ? Theme.incoming : row.outgoing ? Theme.outgoing : Theme.incoming
             border { width: (row.recalled && !row.bare) || menuFor ? 1 : 0; color: menuFor ? Theme.accent : Theme.line }
             opacity: row.messageState === MessageList.Sending && row.progress < 0 ? 0.65 : 1
 
@@ -385,19 +393,23 @@ ListView {
             }
             Loader {
                 id: card
-                active: row.hasCard || row.hasVoice || row.hasReminder || row.hasCall || row.hasBankCard || row.hasPoll
+                active: row.hasCard || row.hasVoice || row.hasBanner || row.hasCall || row.hasBankCard || row.hasPoll
                 x: row.side
                 y: row.edge + quote.height + (row.kind === MessageModel.Link ? bodyText.height + 8 : 0)
                 height: item?.implicitHeight ?? 0
-                sourceComponent: row.hasVoice ? voiceCard : row.hasBankCard ? bankCard : row.hasPoll ? pollCard : row.hasReminder ? reminderCard : row.hasCall ? callCard : fileCard
+                sourceComponent: row.hasVoice ? voiceCard : row.hasBankCard ? bankCard : row.hasPoll ? pollCard : row.hasBanner ? bannerCard : row.hasCall ? callCard : fileCard
             }
             Component {
-                id: reminderCard
-                ReminderCard {
-                    moment: row.moment
-                    title: row.attachmentName
+                id: bannerCard
+                BannerCard {
+                    readonly property bool isReminder: row.kind === MessageModel.Reminder || row.isDue
+                    emoji: isReminder ? "\u23f0" : ""
+                    icon: row.kind === MessageModel.Drawn ? "phone" : "bell"
+                    title: row.kind === MessageModel.Reminder ? Words.of("reminder.named", { title: row.attachmentName }) : row.lines[0] ?? ""
+                    detail: row.kind === MessageModel.Reminder ? row.moment.when ?? "" : row.lines.slice(1).join("\n")
+                    action: isReminder ? Words.of("message.details") : ""
                     room: bubble.room
-                    width: bubble.width - 28
+                    onActionChosen: list.boardChosen()
                 }
             }
             Component {
@@ -502,17 +514,18 @@ ListView {
             Text {
                 id: bodyText
                 objectName: "words"
-                visible: text !== ""
+                visible: text !== "" && !row.hasBanner
                 x: 14
-                y: 9 + quote.height + (picture.active ? picture.height + 8 : 0)
-                width: bubble.room
+                y: row.edge + quote.height + (picture.active ? picture.height + 8 : 0)
+                width: row.isRemark ? Math.min(implicitWidth, bubble.room) : bubble.room
                 text: row.styled || row.body
                 textFormat: row.styled ? Text.StyledText : Text.PlainText
                 linkColor: Theme.accent
                 onLinkActivated: url => url.startsWith("person:") ? list.senderChosen(url.slice(7)) : list.linkChosen(url)
                 wrapMode: Text.Wrap
-                color: row.supported && !row.hidden ? Theme.text : Theme.dim
-                font { pixelSize: Preferences.textSize; italic: !row.supported || row.hidden }
+                horizontalAlignment: row.isRemark ? Text.AlignHCenter : Text.AlignLeft
+                color: row.supported && !row.hidden && !row.isRemark ? Theme.text : Theme.dim
+                font { pixelSize: row.isRemark ? 13 : Preferences.textSize; italic: !row.supported || row.hidden }
             }
         }
         Loader {
@@ -536,7 +549,7 @@ ListView {
         }
         Loader {
             active: !list.choosing && (over.hovered || bubble.menuFor)
-            x: row.outgoing ? bubble.x - 38 : bubble.x + bubble.width + 8
+            x: row.outgoing && !row.central ? bubble.x - 38 : bubble.x + bubble.width + 8
             y: bubble.y + (bubble.height - 30) / 2
             sourceComponent: AbstractButton {
                 id: more
@@ -544,7 +557,7 @@ ListView {
                 width: 30
                 height: 30
                 text: Words.of("message.options")
-                onClicked: row.openMenu(row.outgoing ? bubble.x : bubble.x + bubble.width, bubble.y + bubble.height)
+                onClicked: row.openMenu(row.outgoing && !row.central ? bubble.x : bubble.x + bubble.width, bubble.y + bubble.height)
                 background: Rectangle {
                     radius: 15
                     color: more.hovered || more.visualFocus ? Theme.hover : "transparent"
@@ -567,8 +580,8 @@ ListView {
                 id: footText
                 objectName: "foot"
                 visible: !row.troubled
-                x: row.outgoing ? foot.width - width - 24 : 66 + row.inset
-                text: row.revealed ? row.time + "  " + Words.of("message.recalled") : row.recalled ? row.time
+                x: row.central ? (foot.width - width) / 2 : row.outgoing ? foot.width - width - 24 : 66 + row.inset
+                text: row.central && row.settled ? row.time : row.revealed ? row.time + "  " + Words.of("message.recalled") : row.recalled ? row.time
                       : row.messageState === MessageList.Sending ? row.progress >= 0 ? Words.of("message.sendingPart", { percent: Math.round(row.progress * 100) }) : Words.of("message.sending") : row.outgoing ? row.time + ["  ✓ ", "  ✓✓ ", "  ✓✓ "][row.reached] + (row.seenBy.length > 0 ? Words.of("message.seenBy", { count: row.seenBy.length }) : Words.of(["message.sent", "message.received", "message.seen"][row.reached])) : row.time
                 textFormat: Text.PlainText
                 color: Theme.dim

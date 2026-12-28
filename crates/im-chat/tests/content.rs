@@ -337,7 +337,7 @@ fn places_that_the_service_left_open_are_filled() {
     let marked = json!([{"dpn": "Họp dự án", "uid": ""}, {"dpn": "10:00"}]);
     assert_eq!(
         read("Nhắc hẹn: %1$s – %2$s\nXem trên điện thoại", marked.clone()),
-        "Nhắc hẹn: Họp dự án – 10:00\nXem trên điện thoại"
+        "Nhắc hẹn: Họp dự án\n10:00\nXem trên điện thoại"
     );
     assert_eq!(
         read("%2$s, %1$s, 100% và %x", marked),

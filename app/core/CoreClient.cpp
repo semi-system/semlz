@@ -762,6 +762,7 @@ CallRow CoreClient::call() const
             .talked = item.talked_ms,
             .muted = item.muted,
             .deaf = item.deaf,
+            .silentThere = item.silent_there,
             .weak = item.weak,
             .level = item.level};
 }

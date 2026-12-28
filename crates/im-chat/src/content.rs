@@ -302,8 +302,19 @@ fn rich(kind: &str, content: &Value, who: &str) -> Option<Content> {
             let values: Vec<_> = marked
                 .map(|one| one["dpn"].as_str().unwrap_or_default())
                 .collect();
-            return notice(&filled(what, &values)).map(|content| Content {
+            // What is to be done, and when. The words are always in this language.
+            let is_due = what.trim_start().starts_with("Nhắc hẹn:");
+            let what = if is_due {
+                what.replace("%1$s – %2$s", "%1$s\n%2$s")
+            } else {
+                what.to_owned()
+            };
+            return notice(&filled(&what, &values)).map(|content| Content {
                 kind: MessageKind::Drawn,
+                attachment: is_due.then(|| Attachment {
+                    name: "reminder".into(),
+                    ..Attachment::default()
+                }),
                 ..content
             });
         }

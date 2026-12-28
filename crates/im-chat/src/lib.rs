@@ -29,9 +29,9 @@ pub use android::{Archives, end_archive};
 pub use bank_card::{BankCard, parse_bank_card};
 pub use board::{add_option, board, close_poll, create_poll, poll, save_note, vote};
 pub use calls::{
-    CallNews, Invitation, Meeting, Reach, Relay, accept_call, ask_for_call, confirm_call,
-    decline_call, give_up_call, hang_up_call, invite, show_pictures, tell_devices, tell_of_screen,
-    tell_ringing,
+    CallNews, CallResult, Invitation, Meeting, Reach, Relay, accept_call, ask_for_call,
+    confirm_call, decline_call, give_up_call, hang_up_call, invite, report_call, show_pictures,
+    tell_devices, tell_of_screen, tell_ringing,
 };
 pub use content::{parse_stored, sticker_url};
 pub use gifs::find_gifs;

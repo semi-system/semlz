@@ -185,6 +185,17 @@ Rectangle {
             }
         }
         Text {
+            objectName: "callSilent"
+            width: parent.width
+            visible: panel.call.silentThere && panel.call.step === CallController.Talking
+            horizontalAlignment: Text.AlignHCenter
+            text: Words.of("call.silentThere")
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+            color: panel.sees ? "#e0ffffff" : Theme.dim
+            font.pixelSize: 13
+        }
+        Text {
             objectName: "callWeak"
             width: parent.width
             visible: panel.call.weak

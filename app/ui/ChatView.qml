@@ -75,6 +75,13 @@ Rectangle {
         viewer.start = viewer.pictures.findIndex(picture => picture.localId === localId);
         viewer.active = viewer.start >= 0;
     }
+    function showBoard() {
+        panel.wanted = true;
+        Qt.callLater(() => {
+            if (panel.item)
+                panel.item.page = "board";
+        });
+    }
     // One that belongs to no message.
     function showPicture(source) {
         viewer.list = null;
@@ -193,7 +200,10 @@ Rectangle {
         id: sidebar
         visible: !view.atSettings
         x: rail.width
-        width: Math.min(320, (parent.width - rail.width) * 0.42)
+        // While it is being pulled, and then as it was chosen.
+        property real pulled
+        readonly property real most: (parent.width - rail.width) * 0.42
+        width: Math.min(pulled || Preferences.listWidth, most)
         height: parent.height
         color: Theme.sidebar
 
@@ -413,7 +423,8 @@ Rectangle {
                 }
                 Text {
                     id: name
-                    anchors { left: parent.left; leftMargin: 72; right: ring.left; rightMargin: 12; verticalCenter: parent.verticalCenter; verticalCenterOffset: view.messages.typing || lifetime.visible ? -9 : 0 }
+                    objectName: "title"
+                    anchors { left: parent.left; leftMargin: 72; right: sealing.visible ? sealing.left : ringWithPicture.visible ? ringWithPicture.left : details.left; rightMargin: 12; verticalCenter: parent.verticalCenter; verticalCenterOffset: view.messages.typing || lifetime.visible ? -9 : 0 }
                     text: view.title
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
@@ -465,6 +476,7 @@ Rectangle {
                     onClicked: view.call.call(view.accounts.current, view.messages.conversationKey, true)
                 }
                 IconButton {
+                    id: sealing
                     objectName: "encrypt"
                     // One that is encrypted always says so.
                     visible: view.messages.encrypted || Preferences.encryption && ring.visible
@@ -580,6 +592,7 @@ Rectangle {
                 onWordsCopied: words => view.messages.copyWords(words)
                 onLinkChosen: url => view.openLink(url)
                 canCall: ring.visible && ring.enabled
+                onBoardChosen: view.showBoard()
                 onCallChosen: video => view.call.call(view.accounts.current, view.messages.conversationKey, video)
                 onPersonChosen: url => {
                     const [page, uid] = url.split("#uid=");
@@ -690,6 +703,43 @@ Rectangle {
         }
     }
 
+    PullEdge {
+        objectName: "listEdge"
+        visible: sidebar.visible
+        side: sidebar
+        x: sidebar.x + sidebar.width - width / 2
+        height: parent.height
+        least: 220
+        most: sidebar.most
+        onPulled: width => sidebar.pulled = width
+        onChosen: width => {
+            Preferences.listWidth = width;
+            sidebar.pulled = 0;
+        }
+        onUsualChosen: {
+            Preferences.listWidth = 320;
+            sidebar.pulled = 0;
+        }
+    }
+    PullEdge {
+        objectName: "panelEdge"
+        visible: panel.active
+        side: panel
+        before: true
+        x: panel.x - width / 2
+        height: parent.height
+        least: 260
+        most: panel.most
+        onPulled: width => panel.pulled = width
+        onChosen: width => {
+            Preferences.panelWidth = width;
+            panel.pulled = 0;
+        }
+        onUsualChosen: {
+            Preferences.panelWidth = 300;
+            panel.pulled = 0;
+        }
+    }
     Loader {
         id: panel
         // Stays open when another conversation is chosen.
@@ -697,7 +747,9 @@ Rectangle {
         readonly property bool beside: active && view.width >= 940
         active: wanted && !view.atSettings && view.chosen
         anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
-        width: 300
+        property real pulled
+        readonly property real most: Math.max(300, Math.min(560, view.width * 0.4))
+        width: Math.min(pulled || Preferences.panelWidth, most)
         sourceComponent: DetailsPanel {
             messages: view.messages
             conversations: view.conversations
