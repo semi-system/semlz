@@ -159,7 +159,7 @@ impl From<rusqlite::Error> for StoreError {
             ErrorCode::DatabaseCorrupt => Self::Corrupt,
             ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked => Self::Busy,
             ErrorCode::DiskFull => Self::Full,
-            _ => Self::Sqlite(sqlite.extended_code),
+            _ => Self::Sqlite(sqlite.extended_code.into()),
         }
     }
 }

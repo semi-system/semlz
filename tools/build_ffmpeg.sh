@@ -6,9 +6,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-version=8.1.4
+version=9.1
 # Taken after its signature was checked against the release key FCF986EA15E6E293A5644F10B4322F04D67658D8.
-sum=8155bdaf6640bfcec206d543a152832d1737a225eb64edf7d9e4f912f0f04bac
+sum=1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433
 parts=(
   --disable-everything --disable-autodetect --disable-programs --disable-doc --disable-network
   --enable-avdevice --disable-avfilter --disable-debug

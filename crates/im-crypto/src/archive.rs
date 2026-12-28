@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use std::io::{Cursor, Read};
 use std::ops::ControlFlow;
 
-use aes::cipher::{BlockDecryptMut, KeyIvInit, block_padding::NoPadding};
+use aes::cipher::{BlockModeDecrypt, KeyIvInit, block_padding::NoPadding};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use lzma_rust2::XzReader;
@@ -80,7 +80,7 @@ impl ArchiveKey {
                 cbc::Decryptor::<aes::Aes256>::new_from_slices(letters.as_bytes(), &[0; BLOCK]);
             let cipher = cipher.map_err(|_| CryptoError::Malformed)?;
             cipher
-                .decrypt_padded_mut::<NoPadding>(&mut piece[..whole])
+                .decrypt_padded::<NoPadding>(&mut piece[..whole])
                 .map_err(|_| CryptoError::Malformed)?;
         }
         Archive::read(file)
@@ -191,7 +191,7 @@ fn read_names(plain: &[u8], at: &mut usize) -> Option<Vec<(String, usize)>> {
 pub mod phone {
     use std::io::Write;
 
-    use aes::cipher::BlockEncryptMut;
+    use aes::cipher::BlockModeEncrypt;
     use lzma_rust2::{XzOptions, XzWriter};
     use rsa::pkcs8::DecodePublicKey;
 
@@ -223,7 +223,7 @@ pub mod phone {
             );
             let cipher = cipher.expect("its length");
             cipher
-                .encrypt_padded_mut::<NoPadding>(&mut piece[..whole], whole)
+                .encrypt_padded::<NoPadding>(&mut piece[..whole], whole)
                 .expect("whole blocks");
         }
         let public = BASE64.decode(public).expect("base64");

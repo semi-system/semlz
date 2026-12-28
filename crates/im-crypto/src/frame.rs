@@ -4,7 +4,6 @@ use std::io::Read;
 use aes::{Aes128, Aes256};
 use aes_gcm::AesGcm;
 use aes_gcm::aead::consts::U16;
-use aes_gcm::aead::generic_array::GenericArray;
 use aes_gcm::aead::{Aead, KeyInit, Payload};
 use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
 use flate2::read::{DeflateDecoder, GzDecoder, ZlibDecoder};
@@ -37,13 +36,14 @@ fn decrypt(key: &[u8], data: &str) -> Result<Vec<u8>, CryptoError> {
     }
     let (iv, rest) = data.split_at(IV_LEN);
     let (aad, msg) = rest.split_at(AAD_LEN);
-    let iv = GenericArray::from_slice(iv);
+    let iv = iv.try_into().map_err(|_| CryptoError::Malformed)?;
     let payload = Payload { msg, aad };
     match key.len() {
-        16 => AesGcm::<Aes128, U16>::new(GenericArray::from_slice(key)).decrypt(iv, payload),
-        32 => AesGcm::<Aes256, U16>::new(GenericArray::from_slice(key)).decrypt(iv, payload),
+        16 => AesGcm::<Aes128, U16>::new_from_slice(key).map(|key| key.decrypt(iv, payload)),
+        32 => AesGcm::<Aes256, U16>::new_from_slice(key).map(|key| key.decrypt(iv, payload)),
         _ => return Err(CryptoError::Malformed),
     }
+    .map_err(|_| CryptoError::Malformed)?
     .map_err(|_| CryptoError::Malformed)
 }
 

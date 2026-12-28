@@ -137,7 +137,7 @@ async fn a_large_file_goes_in_pieces_that_make_up_the_whole() {
         (&*done.id, done.client_id, &*done.url),
         ("55", Some(123), "")
     );
-    assert_eq!(done.checksum, format!("{:x}", md5(&content)));
+    assert_eq!(done.checksum, md5(&content));
     assert_eq!(heard, [2 << 20, 4 << 20, 5_000_000]);
 
     let pieces = fake.pieces.lock().unwrap();
@@ -153,9 +153,10 @@ async fn a_large_file_goes_in_pieces_that_make_up_the_whole() {
     );
 }
 
-fn md5(bytes: &[u8]) -> impl std::fmt::LowerHex {
+fn md5(bytes: &[u8]) -> String {
     use md5::Digest;
-    md5::Md5::digest(bytes)
+    let sum = md5::Md5::digest(bytes);
+    sum.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 #[tokio::test]

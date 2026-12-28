@@ -5,7 +5,7 @@
 //! begins its own from the first message. After that every message has a key of its own, which is used once.
 
 use aes::Aes256;
-use cbc::cipher::{BlockDecryptMut, BlockEncryptMut, KeyIvInit, block_padding::Pkcs7};
+use cbc::cipher::{BlockModeDecrypt, BlockModeEncrypt, KeyIvInit, block_padding::Pkcs7};
 use hkdf::Hkdf;
 use serde::{Deserialize, Serialize};
 use sha2::Sha256;
@@ -460,13 +460,13 @@ impl MessageKeys {
     fn seal(&self, plain: &[u8]) -> Vec<u8> {
         cbc::Encryptor::<Aes256>::new_from_slices(&self.0[..32], &self.0[64..80])
             .expect("the right sizes")
-            .encrypt_padded_vec_mut::<Pkcs7>(plain)
+            .encrypt_padded_vec::<Pkcs7>(plain)
     }
 
     fn open(&self, sealed: &[u8]) -> Result<Zeroizing<Vec<u8>>, CryptoError> {
         cbc::Decryptor::<Aes256>::new_from_slices(&self.0[..32], &self.0[64..80])
             .expect("the right sizes")
-            .decrypt_padded_vec_mut::<Pkcs7>(sealed)
+            .decrypt_padded_vec::<Pkcs7>(sealed)
             .map(Zeroizing::new)
             .map_err(|_| CryptoError::Malformed)
     }

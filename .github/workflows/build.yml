@@ -17,7 +17,8 @@ permissions:
   contents: read
 
 env:
-  QT_VERSION: 6.10.3
+  # 6.12 is the last line that runs on Windows 10.
+  QT_VERSION: 6.12.1
   QT_QPA_PLATFORM: offscreen
   CARGO_TERM_COLOR: never
   CARGO_INCREMENTAL: 0
@@ -125,7 +126,8 @@ jobs:
       - name: Download Qt
         if: steps.qt.outputs.cache-hit != 'true'
         run: |
-          pip install -q aqtinstall==3.3.0
+          # Its last release does not know where Qt 6.12 is.
+          pip install -q git+https://github.com/miurahr/aqtinstall@4c759852b1108cc801d8e24979136b895b5155d4
           python -m aqt install-qt ${{ matrix.host }} desktop $QT_VERSION ${{ matrix.arch }} -O qt --archives ${{ matrix.archives }}
 
       - name: Restore Rust builds
