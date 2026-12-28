@@ -10,6 +10,7 @@
 #include "Preferences.h"
 #include "ScreenGrab.h"
 #include "RegisterTypes.h"
+#include "Support.h"
 #include "Updater.h"
 
 #include <QClipboard>
@@ -26,6 +27,7 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QUrlQuery>
 
 using namespace Qt::StringLiterals;
 
@@ -1941,6 +1943,12 @@ private slots:
         QVERIFY(world.open());
         QVERIFY(world.click(u"section-settings"_s));
         QVERIFY(world.click(u"page about"_s));
+        // Only looked at, because pressing them opens the browser.
+        for (const QString &button : {u"openLog"_s, u"report"_s, u"openPrivacy"_s})
+            QVERIFY(world.find(button));
+        const QUrlQuery report(Support::reportPage(u"0.1.0"_s, u"Windows 11 & more"_s));
+        QCOMPARE(report.queryItemValue(u"version"_s), u"0.1.0"_s);
+        QCOMPARE(report.queryItemValue(u"system"_s, QUrl::FullyDecoded), u"Windows 11 & more"_s);
         QVERIFY(world.click(u"lookForUpdate"_s));
         QTRY_COMPARE(updater.state(), Updater::Current);
         world.core->tellFakeServer(u"publish"_s, u"0.2.0"_s);

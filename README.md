@@ -32,6 +32,8 @@ and only connects to the servers of the service, and once a day to GitHub to loo
 OpenH264 from Cisco, which makes your picture in calls; that can be switched off as well. The log holds no messages, names or user ids,
 takes 2 MB at most and forgets everything after two weeks, unless you choose otherwise.
 
+[PRIVACY.md](PRIVACY.md) tells it in full.
+
 ## Building
 
 On Ubuntu, or WSL:

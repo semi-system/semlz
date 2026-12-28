@@ -14,6 +14,7 @@
 #include "PictureProvider.h"
 #include "Preferences.h"
 #include "RegisterTypes.h"
+#include "Support.h"
 #include "Tray.h"
 #include "Updater.h"
 
@@ -121,6 +122,7 @@ int main(int argc, char *argv[])
             return showNotice(app, words(u"start.noFolder"_s, {{u"folder"_s, QDir::toNativeSeparators(folder)}}), parser.value(theme));
         settings = QDir(folder).filePath(u"interface.ini"_s);
         Preferences::instance().keepIn(settings);
+        Support::setLog(QDir(folder).filePath(u"log.txt"_s));
         Language::instance().lookIn(QDir(folder).filePath(u"languages"_s));
         lock = std::make_unique<QLockFile>(QDir(folder).filePath(u"running.lock"_s));
         lock->setStaleLockTime(0); // Only a crash leaves one behind, and then its process is gone.
