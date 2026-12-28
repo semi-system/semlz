@@ -670,9 +670,9 @@ quint64 CoreClient::loadPerson(const QString &account, const QString &id)
     return (*d->core)->load_person(Utf8(account), Utf8(id));
 }
 
-quint64 CoreClient::startCall(const QString &account, const QString &person)
+quint64 CoreClient::startCall(const QString &account, const QString &person, bool shows)
 {
-    return (*d->core)->start_call(Utf8(account), Utf8(person));
+    return (*d->core)->start_call(Utf8(account), Utf8(person), shows);
 }
 
 CallRow CoreClient::call() const
@@ -683,6 +683,11 @@ CallRow CoreClient::call() const
             .incoming = item.incoming,
             .video = item.video,
             .sight = item.width ? QSize(int(item.width), int(item.height)) : QSize(),
+            .showing = int(item.showing),
+            .ownSight = item.own_width ? QSize(int(item.own_width), int(item.own_height)) : QSize(),
+            .tapeSeconds = item.tape_s,
+            .tapeFile = toQt(item.tape_file),
+            .tapeFailed = item.tape_failed,
             .step = int(item.step),
             .talked = item.talked_ms,
             .muted = item.muted,
@@ -1240,6 +1245,26 @@ QImage CoreClient::takePicture(quint64 request)
 QImage CoreClient::takeCallPicture()
 {
     return toImage((*d->core)->take_call_picture(), QImage::Format_RGBA8888_Premultiplied);
+}
+
+QImage CoreClient::takeOwnPicture()
+{
+    return toImage((*d->core)->take_own_picture(), QImage::Format_RGBA8888_Premultiplied);
+}
+
+void CoreClient::showInCall(bool shows)
+{
+    (*d->core)->show_in_call(shows);
+}
+
+void CoreClient::allowOpenH264(bool allowed)
+{
+    (*d->core)->allow_openh264(allowed);
+}
+
+void CoreClient::tapeCall(const QString &base)
+{
+    (*d->core)->tape_call(Utf8(base));
 }
 
 QImage CoreClient::takeFilmPicture(quint64 film)

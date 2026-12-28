@@ -11,6 +11,7 @@ use crate::parse::{id, number};
 
 const CODEC: &str = r#"[{"dynamicFptime":0,"frmPtime":20,"name":"opus/16000/1","payload":112}]"#;
 const VOICE: u8 = 1;
+const VIDEO: u8 = 3;
 /// An invitation that is older was meant for somebody who was here then.
 const RINGS_FOR_MS: i64 = 60_000;
 
@@ -68,6 +69,8 @@ pub enum CallNews {
     Refused(u32),
     /// Given up, or hung up.
     Over(u32),
+    /// They want to turn a call without pictures into one with them.
+    WantsPictures(u32),
 }
 
 /// Somebody calls us.
@@ -86,9 +89,11 @@ pub async fn ask_for_call(
     session: &AuthorizedSession,
     person: &str,
     number: u32,
+    is_video: bool,
 ) -> Result<Meeting, ErrorCode> {
     let body = json!({
-        "calleeId": person, "callId": number, "codec": "[]", "typeRequest": VOICE,
+        "calleeId": person, "callId": number, "codec": "[]",
+        "typeRequest": if is_video { VIDEO } else { VOICE },
         "imei": session.identity.device_id,
     });
     let data = ask(http, session, "/api/voicecall/requestcall", &body).await?;
@@ -115,11 +120,12 @@ pub async fn invite(
     meeting: &Meeting,
     relay: Relay,
     reached: &[Reach],
+    is_video: bool,
 ) -> Result<(), ErrorCode> {
     let body = json!({
         "calleeId": person, "callId": meeting.call, "codec": CODEC, "session": meeting.session,
         "rtpAddress": relay.sound.to_string(), "rtcpAddress": relay.reports.to_string(),
-        "extendData": abilities(&meeting.relays, Some(reached), false), "subCommand": 3,
+        "extendData": abilities(&meeting.relays, Some(reached), is_video), "subCommand": 3,
         "imei": session.identity.device_id,
     });
     ask(http, session, "/api/voicecall/request", &body).await?;
@@ -201,6 +207,38 @@ pub async fn give_up_call(
         "imei": session.identity.device_id,
     });
     ask(http, session, "/api/voicecall/cancel", &body).await?;
+    Ok(())
+}
+
+/// Turns a call without pictures into one with them, or agrees when the other side does.
+pub async fn show_pictures(
+    http: &HttpClient,
+    session: &AuthorizedSession,
+    person: &str,
+    call: u32,
+) -> Result<(), ErrorCode> {
+    let body = json!({
+        "calleeId": person, "toId": person, "uidTo": person, "callId": call, "status": 1,
+        "imei": session.identity.device_id,
+    });
+    ask(http, session, "/api/voicecall/requestaudio2video", &body).await?;
+    Ok(())
+}
+
+/// Tells the other side whether they can see and hear us.
+pub async fn tell_devices(
+    http: &HttpClient,
+    session: &AuthorizedSession,
+    person: &str,
+    call: u32,
+    shows: bool,
+    muted: bool,
+) -> Result<(), ErrorCode> {
+    let body = json!({
+        "calleeId": person, "callId": call, "isOnCam": i32::from(shows),
+        "isOnMic": i32::from(muted), "data": "", "imei": session.identity.device_id,
+    });
+    ask(http, session, "/api/voicecall/conf", &body).await?;
     Ok(())
 }
 
@@ -321,6 +359,9 @@ pub(crate) fn call_news(content: &Value, own_id: &str, now_ms: i64) -> Option<Ca
             _ => Some(CallNews::Refused(call)),
         },
         "end_call" | "cancel" => Some(CallNews::Over(call)),
+        "requestaudio2video" | "req_audio2video" | "audio2video" | "switch_video" => {
+            Some(CallNews::WantsPictures(call))
+        }
         _ => None,
     }
 }

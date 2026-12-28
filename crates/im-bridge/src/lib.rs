@@ -252,6 +252,15 @@ mod ffi {
         NoDevice,
     }
 
+    /// Whether the other side can see us.
+    enum CallShowing {
+        Off,
+        Preparing,
+        On,
+        NoCamera,
+        NoCoder,
+    }
+
     /// Empty with the step `None`.
     struct CallItem {
         account: String,
@@ -262,6 +271,15 @@ mod ffi {
         /// Of the picture of the other side, or 0 if there is none.
         width: u32,
         height: u32,
+        showing: CallShowing,
+        /// Of our own picture, or 0 if there is none.
+        own_width: u32,
+        own_height: u32,
+        /// For how long the call has been kept in a file, or -1 if it is not.
+        tape_s: i64,
+        /// The last file that is whole, or empty.
+        tape_file: String,
+        tape_failed: bool,
         step: CallStep,
         talked_ms: i64,
         muted: bool,
@@ -818,10 +836,18 @@ mod ffi {
         fn remove_reminder(self: &Core, account: &str, conversation: &str, id: &str) -> u64;
         fn take_reminders(self: &Core, request: u64) -> Vec<ReminderItem>;
         /// Done as soon as it has begun. `call_state` tells how it goes on.
-        fn start_call(self: &Core, account: &str, person: &str) -> u64;
+        fn start_call(self: &Core, account: &str, person: &str, shows: bool) -> u64;
         fn call_state(self: &Core) -> CallItem;
         /// The picture of the other side to be seen now, or none if it is still the last one.
         fn take_call_picture(self: &Core) -> PictureItem;
+        /// The same of our own.
+        fn take_own_picture(self: &Core) -> PictureItem;
+        /// Switches our camera on or off. The first time, this fetches OpenH264 from Cisco.
+        fn show_in_call(self: &Core, shows: bool);
+        /// Cisco wants that the person can switch it off.
+        fn allow_openh264(self: &Core, is_allowed: bool);
+        /// Keeps the call in this file, whose name still needs an ending, or ends that if it is empty.
+        fn tape_call(self: &Core, base: &str);
         fn accept_call(self: &Core);
         /// Also gives up or declines.
         fn hang_up_call(self: &Core);
@@ -1784,8 +1810,10 @@ impl Core {
         self.board_act(account, group, BoardAct::RemoveNote(note.into()))
     }
 
-    fn start_call(&self, account: &str, person: &str) -> RequestId {
-        self.account_command(account, |engine, account| engine.call(account, person))
+    fn start_call(&self, account: &str, person: &str, shows: bool) -> RequestId {
+        self.account_command(account, |engine, account| {
+            engine.call(account, person, shows)
+        })
     }
 
     fn call_state(&self) -> ffi::CallItem {
@@ -1794,6 +1822,23 @@ impl Core {
 
     fn take_call_picture(&self) -> ffi::PictureItem {
         picture_item(guard(|| self.engine.take_call_picture()).flatten())
+    }
+
+    fn take_own_picture(&self) -> ffi::PictureItem {
+        picture_item(guard(|| self.engine.take_own_picture()).flatten())
+    }
+
+    fn show_in_call(&self, shows: bool) {
+        guard(|| self.engine.show_in_call(shows));
+    }
+
+    fn allow_openh264(&self, is_allowed: bool) {
+        guard(|| self.engine.allow_openh264(is_allowed));
+    }
+
+    fn tape_call(&self, base: &str) {
+        let base = (!base.is_empty()).then(|| base.into());
+        guard(|| self.engine.tape_call(base));
     }
 
     fn accept_call(&self) {

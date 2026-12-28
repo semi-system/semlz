@@ -4,6 +4,14 @@
 #include "Language.h"
 #include "PictureProvider.h"
 
+#include <QDateTime>
+#include <QDesktopServices>
+#include <QFile>
+#include <QFileInfo>
+#include <QRegularExpression>
+#include <QStandardPaths>
+#include <QUrl>
+
 #include <algorithm>
 
 using namespace Qt::StringLiterals;
@@ -13,7 +21,7 @@ CallController::CallController(CoreClient *core, QObject *parent) : QObject(pare
     connect(&Language::instance(), &Language::changed, this, &CallController::changed);
     m_clock.setInterval(100);
     connect(&m_clock, &QTimer::timeout, this, &CallController::refresh);
-    // How it ended can be read for a while.
+    // How it ended can be read for a while, and where a file is.
     m_end.setSingleShot(true);
     m_end.setInterval(4000);
     connect(&m_end, &QTimer::timeout, this, &CallController::dismiss);
@@ -89,13 +97,25 @@ void CallController::setDiscreet(bool discreet)
     emit changed();
 }
 
+static QString clock(qint64 seconds)
+{
+    const QString rest = u"%1:%2"_s.arg(seconds / 60 % 60, 2, 10, u'0').arg(seconds % 60, 2, 10, u'0');
+    return seconds < 3600 ? rest : u"%1:%2"_s.arg(seconds / 3600).arg(rest);
+}
+
+QString CallController::tapeTime() const
+{
+    return clock(qMax<qint64>(0, m_call.tapeSeconds));
+}
+
+QString CallController::tapeName() const
+{
+    return QFileInfo(m_call.tapeFile).fileName();
+}
+
 QString CallController::status() const
 {
-    const auto time = [this] {
-        const qint64 seconds = m_call.talked / 1000;
-        const QString rest = u"%1:%2"_s.arg(seconds / 60 % 60, 2, 10, u'0').arg(seconds % 60, 2, 10, u'0');
-        return seconds < 3600 ? rest : u"%1:%2"_s.arg(seconds / 3600).arg(rest);
-    };
+    const auto time = [this] { return clock(m_call.talked / 1000); };
     switch (step()) {
     case None:
         return {};
@@ -132,10 +152,44 @@ bool CallController::canCall(const QString &conversationKey, const QString &note
     return conversationKey.startsWith(u"d:") && conversationKey != notesKey;
 }
 
-void CallController::call(const QString &account, const QString &conversationKey)
+void CallController::call(const QString &account, const QString &conversationKey, bool shows)
 {
     if (m_core && !busy() && conversationKey.startsWith(u"d:"))
-        m_request = m_core->startCall(account, conversationKey.sliced(2));
+        m_request = m_core->startCall(account, conversationKey.sliced(2), shows);
+}
+
+void CallController::show(bool shows)
+{
+    if (m_core)
+        m_core->showInCall(shows);
+}
+
+void CallController::tape(bool on)
+{
+    if (!m_core)
+        return;
+    if (!on) {
+        m_core->tapeCall({});
+        return;
+    }
+    // The name as it was given may have what no file can.
+    static const QRegularExpression forbidden(u"[\\x00-\\x1f\\\\/:*?\"<>|]"_s);
+    const QString who = (m_name.isEmpty() ? words(u"call.title"_s) : m_name.left(60)).replace(forbidden, u"_"_s).trimmed();
+    const QString when = QDateTime::currentDateTime().toString(u"yyyy-MM-dd HH.mm"_s);
+    const QString folder = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
+    m_core->tapeCall(u"%1/%2 %3"_s.arg(folder, who, when));
+}
+
+void CallController::openTape()
+{
+    if (!m_call.tapeFile.isEmpty())
+        QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(m_call.tapeFile).absolutePath()));
+}
+
+QString CallController::codecTerms()
+{
+    QFile terms(u":/terms/BINARY_LICENSE.txt"_s);
+    return terms.open(QIODevice::ReadOnly) ? QString::fromUtf8(terms.readAll()) : QString();
 }
 
 void CallController::accept()

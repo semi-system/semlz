@@ -1,0 +1,21 @@
+{
+  "what": "Tells the other side whether they can see and hear us",
+  "seen": null,
+  "request": {
+    "method": "GET",
+    "params": {
+      "calleeId": "1000000000000000001",
+      "callId": 100000001,
+      "data": "",
+      "imei": "<text 69>",
+      "isOnCam": 1,
+      "isOnMic": 0
+    },
+    "path": "/api/voicecall/conf",
+    "service": "voice_call"
+  },
+  "response": {},
+  "notes": [
+    "`isOnMic` 1 means that the microphone is off, and `isOnCam` 1 that the camera is on (one source)."
+  ]
+}

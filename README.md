@@ -20,15 +20,16 @@ The project is under development, and nothing has been released yet.
 - Friends and groups: finding, asking, approving, roles, settings and links; polls and notes
 - Older messages from the phone, after someone agrees there; the history in one file that opens with a password
 - Search that ignores accents; labels, two boxes, pinned and silenced conversations; messages pinned for everyone
-- Calls with one person, with sound and the picture of the other side
+- Calls with one person, with sound and video; keeping a call in a file
 - Staying in the system tray; light and dark
 
-Not yet: showing oneself in calls, calls in groups, end-to-end encrypted conversations.
+Not yet: calls in groups, end-to-end encrypted conversations.
 
 ## Privacy
 
 Messages, pictures and sessions stay on your computer and are encrypted; the keys are in the system's key store. Semlz has no servers of its own, collects nothing
-and only connects to the servers of the service, and once a day to GitHub to look for a new version, which can be switched off. The log holds no messages, names or user ids.
+and only connects to the servers of the service, and once a day to GitHub to look for a new version, which can be switched off. At its first start it fetches
+OpenH264 from Cisco, which makes your picture in calls; that can be switched off as well. The log holds no messages, names or user ids.
 
 ## Building
 

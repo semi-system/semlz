@@ -62,6 +62,7 @@ pub struct World {
     pub secrets: Arc<Memory>,
     /// From the next start on.
     pub sound: im_engine::Output,
+    pub openh264: Option<im_engine::OpenH264File>,
     engine: Option<Engine>,
     done: Mutex<HashMap<RequestId, Result<(), ErrorCode>>>,
 }
@@ -78,6 +79,7 @@ impl World {
             folder: tempfile::tempdir().unwrap(),
             secrets: Arc::default(),
             sound: im_engine::Output::Nowhere,
+            openh264: None,
             engine: None,
             done: Mutex::default(),
         };
@@ -95,6 +97,7 @@ impl World {
             http: HttpClient::for_tests("TestAgent/1", Duration::from_secs(5)),
             sound: self.sound,
             updates: self.server.updates(),
+            openh264: self.openh264.clone(),
             relay: self.server.relay_address(),
         };
         self.engine = Some(Engine::new(config, Arc::new(NoWaker)).unwrap());

@@ -22,6 +22,15 @@ class CallController : public QObject
     Q_PROPERTY(bool video READ video NOTIFY changed)
     // Of the picture of the other side. Empty if there is none, or nobody may see it.
     Q_PROPERTY(QSize sight READ sight NOTIFY changed)
+    Q_PROPERTY(Showing showing READ showing NOTIFY changed)
+    // Of our own picture, or empty if there is none.
+    Q_PROPERTY(QSize ownSight READ ownSight NOTIFY changed)
+    // Whether the call is being kept in a file, and how long that is.
+    Q_PROPERTY(bool taping READ taping NOTIFY changed)
+    Q_PROPERTY(QString tapeTime READ tapeTime NOTIFY changed)
+    // The name of the last file that is whole, or empty.
+    Q_PROPERTY(QString tapeName READ tapeName NOTIFY changed)
+    Q_PROPERTY(bool tapeFailed READ tapeFailed NOTIFY changed)
     // Empty as long as nobody knows, or if nobody may see it.
     Q_PROPERTY(QString name READ name NOTIFY changed)
     Q_PROPERTY(QString avatar READ avatar NOTIFY changed)
@@ -40,6 +49,9 @@ public:
     // The same order as in the core. From HungUp on it is over.
     enum Step { None, Calling, Ringing, Connecting, Talking, HungUp, GivenUp, Declined, NoAnswer, Elsewhere, Refused, Lost, NoDevice };
     Q_ENUM(Step)
+    // The same order as in the core.
+    enum Showing { Off, Preparing, On, NoCamera, NoCoder };
+    Q_ENUM(Showing)
 
     explicit CallController(CoreClient *core = nullptr, QObject *parent = nullptr);
 
@@ -50,7 +62,16 @@ public:
     bool video() const { return m_call.video; }
     QSize sight() const { return m_discreet ? QSize() : m_call.sight; }
     // The one to be seen now, or none if it is still the last one.
-    QImage takePicture() { return m_core ? m_core->takeCallPicture() : QImage(); }
+    QImage takePicture(bool own)
+    {
+        return !m_core ? QImage() : own ? m_core->takeOwnPicture() : m_core->takeCallPicture();
+    }
+    Showing showing() const { return Showing(m_call.showing); }
+    QSize ownSight() const { return m_call.ownSight; }
+    bool taping() const { return m_call.tapeSeconds >= 0; }
+    QString tapeTime() const;
+    QString tapeName() const;
+    bool tapeFailed() const { return m_call.tapeFailed; }
     QString name() const { return m_discreet ? QString() : m_name; }
     QString avatar() const { return m_discreet ? QString() : m_avatar; }
     QString status() const;
@@ -63,7 +84,15 @@ public:
 
     // Whether this is a conversation with one other person.
     Q_INVOKABLE static bool canCall(const QString &conversationKey, const QString &notesKey);
-    Q_INVOKABLE void call(const QString &account, const QString &conversationKey);
+    // `shows` whether they are to see us.
+    Q_INVOKABLE void call(const QString &account, const QString &conversationKey, bool shows = false);
+    Q_INVOKABLE void show(bool shows);
+    // Keeps the call in a file among the downloads.
+    Q_INVOKABLE void tape(bool on);
+    // Opens the folder where the last file is.
+    Q_INVOKABLE void openTape();
+    // What Cisco wants people to be able to read about OpenH264.
+    Q_INVOKABLE static QString codecTerms();
     Q_INVOKABLE void accept();
     // Also gives up or declines.
     Q_INVOKABLE void hangUp();

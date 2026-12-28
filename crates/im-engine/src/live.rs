@@ -28,7 +28,7 @@ use url::Url;
 use zeroize::Zeroizing;
 
 use crate::account::{Account, AccountInfo, AccountStatus, Outgoing, Tools};
-use crate::calls::Calls;
+use crate::calls::{Calls, CoderSource};
 use crate::door::Door;
 use crate::eyes::{self, Eyes};
 use crate::media::{Gates, RECORDING};
@@ -207,10 +207,13 @@ impl Live {
         let entries = registry.entries().to_vec();
         let player = Player::new(config.sound);
         let recorder = Recorder::new(config.sound);
+        let coder = CoderSource::new(config.openh264.clone(), config.data_dir.join("openh264"));
+        runtime.spawn(coder.clone().prepare());
         let calls = Calls::new(
             changes.clone(),
             config.sound,
             config.relay,
+            coder,
             runtime.handle().clone(),
         );
         let shared = Arc::new(Shared {
@@ -1018,10 +1021,10 @@ impl Live {
         &self.shared.calls
     }
 
-    pub(crate) fn call(&self, request: RequestId, account: &AccountId, person: &str) {
+    pub(crate) fn call(&self, request: RequestId, account: &AccountId, person: &str, shows: bool) {
         let person = person.to_owned();
         self.with_account(request, account, async move |shared, account| {
-            shared.calls.start(&account, &person)
+            shared.calls.start(&account, &person, shows)
         });
     }
 

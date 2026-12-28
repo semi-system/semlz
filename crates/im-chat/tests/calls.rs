@@ -61,7 +61,7 @@ async fn a_call_is_asked_for_and_then_rings() {
         {"rtpaddr": "171.244.0.2:4200", "rtcpaddr": "171.244.0.2:4200"}, {"rtpaddr": ""}]});
     fake.answer(ASK, Answer::Data(answer));
     fake.answer(INVITE, Answer::Data(json!("")));
-    let asked = ask_for_call(&client(), &session, "1000002", 5).await;
+    let asked = ask_for_call(&client(), &session, "1000002", 5, false).await;
     assert_eq!(asked, Ok(meeting()));
     let sent = &fake.bodies(ASK)[0];
     assert_eq!(
@@ -71,9 +71,17 @@ async fn a_call_is_asked_for_and_then_rings() {
 
     let reached = [Reach { answers: 14, ms: 9 }, Reach::default()];
     let chosen = relay("171.244.0.1:4200");
-    invite(&client(), &session, "1000002", &meeting(), chosen, &reached)
-        .await
-        .unwrap();
+    invite(
+        &client(),
+        &session,
+        "1000002",
+        &meeting(),
+        chosen,
+        &reached,
+        false,
+    )
+    .await
+    .unwrap();
     let sent = &fake.bodies(INVITE)[0];
     assert_eq!(
         (&sent["callId"], &sent["session"], &sent["rtpAddress"]),
@@ -95,10 +103,14 @@ async fn a_call_may_be_refused_before_it_rings() {
         json!({"status": 0, "id": 77, "fromId": 11, "toId": 22, "sessId": "a", "servers": []}),
     ] {
         fake.answer(ASK, Answer::Data(answer));
-        assert!(ask_for_call(&client(), &session, "1", 5).await.is_err());
+        assert!(
+            ask_for_call(&client(), &session, "1", 5, false)
+                .await
+                .is_err()
+        );
     }
     fake.answer(ASK, Answer::Error(114));
-    let asked = ask_for_call(&client(), &session, "1", 5).await;
+    let asked = ask_for_call(&client(), &session, "1", 5, false).await;
     assert_eq!(asked, Err(ErrorCode::Rejected));
 }
 

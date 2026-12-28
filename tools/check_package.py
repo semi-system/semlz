@@ -1,20 +1,25 @@
-"""Fails when a packaged application contains an embedded browser."""
+"""Fails when a packaged application contains an embedded browser, or OpenH264.
+
+Cisco pays for the patents on H.264 only if its file reaches the computer of the person by itself, so the application fetches
+it when it is needed. See `packaging/openh264.json`.
+"""
 
 import re
 import sys
 from pathlib import Path
 
-BROWSER = re.compile(r"webengine|webkit|webview|libcef|chrome_elf|electron", re.IGNORECASE)
+FORBIDDEN = re.compile(r"webengine|webkit|webview|libcef|chrome_elf|electron|openh264", re.IGNORECASE)
 
 
-def embedded_browsers(folder):
+def unwanted(folder):
     files = [path.relative_to(folder) for path in Path(folder).rglob("*") if path.is_file()]
     if not files:
         raise ValueError(f"{folder} has no files, nothing was checked")
-    return [str(path) for path in files if BROWSER.search(str(path))]
+    # Its licence may be there, and has to.
+    return [str(path) for path in files if path.suffix != ".txt" and FORBIDDEN.search(str(path))]
 
 
 if __name__ == "__main__":
-    found = embedded_browsers(Path(sys.argv[1]))
-    print("\n".join(found) or "no embedded browser")
+    found = unwanted(Path(sys.argv[1]))
+    print("\n".join(found) or "nothing that must not be there")
     sys.exit(bool(found))

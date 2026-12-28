@@ -1,6 +1,8 @@
 //! Finds newer versions of the application and fetches them. Whoever publishes a release signs the list of
 //! its checksums; what does not fit the key in here is never handed over.
 
+mod cisco;
+
 use std::fmt::Write as _;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -14,6 +16,8 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use tokio::time::timeout;
 use url::Url;
+
+pub use cisco::OpenH264File;
 
 /// The public half of the key that signs releases, in hexadecimal digits.
 const KEY: &str = include_str!("../../../packaging/update.pub");

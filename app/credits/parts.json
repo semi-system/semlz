@@ -1,0 +1,10 @@
+[
+  {"name": "Qt", "version": "6.10", "licence": "LGPL-3.0", "url": "https://www.qt.io", "texts": ["app/credits/texts/lgpl-3.txt", "app/credits/texts/gpl-3.txt"]},
+  {"name": "FFmpeg", "version": "8.1", "licence": "LGPL-2.1-or-later", "url": "https://ffmpeg.org", "texts": ["app/credits/texts/lgpl-2.1.txt"]},
+  {"name": "OpenH264", "version": "2.7", "licence": "OpenH264 Video Codec provided by Cisco Systems, Inc.", "url": "https://www.openh264.org", "texts": ["crates/im-codec/openh264/BINARY_LICENSE.txt"]},
+  {"name": "Opus", "version": "1.6", "licence": "BSD-3-Clause", "url": "https://opus-codec.org", "texts": ["app/credits/texts/opus.txt"]},
+  {"name": "WebRTC audio processing (Sonora)", "version": "0.3", "licence": "BSD-3-Clause", "url": "https://github.com/dignifiedquire/sonora", "texts": ["app/credits/texts/webrtc.txt"]},
+  {"name": "Tesseract, Leptonica", "version": "5.5, 1.87", "licence": "Apache-2.0, BSD-2-Clause", "url": "https://github.com/tesseract-ocr/tesseract", "texts": ["app/credits/texts/ocr.txt"]},
+  {"name": "OpenSSL", "version": "4.1", "licence": "Apache-2.0", "url": "https://www.openssl.org", "texts": ["app/credits/texts/apache-2.0.txt"]},
+  {"name": "SQLCipher, SQLite", "version": "4", "licence": "BSD-3-Clause, public domain", "url": "https://www.zetetic.net/sqlcipher", "texts": ["app/credits/texts/sqlcipher.txt"]}
+]

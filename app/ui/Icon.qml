@@ -60,6 +60,9 @@ Item {
         note: "M5 4h14v10l-6 6H5zM19 14h-6v6M8.500 8.500h7M8.500 12h4",
         pencil: "M5 19l.8-4L16 4.800l3.200 3.200L9 18.200zM13.500 7.300l3.200 3.200",
         info: "M12 21a9 9 0 1 0 0-18a9 9 0 0 0 0 18zM12 11v5.500M12 7.500v.1",
+        camera: "M3.500 7h11v10h-11zM14.500 10.800l6-3.300v9l-6-3.300",
+        cameraOff: "M7 7h7.500v7.500M14.500 17h-11V7.500M14.500 10.800l6-3.300v9l-3-1.600M4 4l16 16",
+        record: "M12 18a6 6 0 1 0 0-12a6 6 0 0 0 0 12z",
         frame: "M4.500 6h15v12h-15z",
         arrow: "M5.500 18.500L18.500 5.500M9.500 5.500h9v9",
         mosaic: "M4.500 4.500h15v15h-15zM4.500 9.500h15M4.500 14.500h15M9.500 4.500v15M14.500 4.500v15",
@@ -80,7 +83,7 @@ Item {
         ShapePath {
             strokeColor: icon.color
             strokeWidth: 1.8
-            fillColor: ["send", "play", "tag"].includes(icon.name) ? icon.color : "transparent"
+            fillColor: ["send", "play", "tag", "record"].includes(icon.name) ? icon.color : "transparent"
             capStyle: ShapePath.RoundCap
             joinStyle: ShapePath.RoundJoin
             PathSvg { path: icon.paths[icon.name] ?? "" }

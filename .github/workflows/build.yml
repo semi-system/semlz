@@ -134,6 +134,16 @@ jobs:
           if command -v cl >/dev/null; then export PATH="$(dirname "$(command -v cl)"):$PATH"; fi
           OCR_BASE="$PWD/ocr" bash tools/build_ocr.sh | sed 's/^export //' >> "$GITHUB_ENV"
 
+      - name: Restore OpenH264
+        uses: actions/cache@v6
+        with:
+          path: openh264
+          key: openh264-${{ hashFiles('packaging/openh264.json') }}-${{ matrix.name }}
+
+      # Only for the tests. A package that has it is refused, see tools/check_package.py.
+      - name: OpenH264 as Cisco has built it
+        run: OPENH264_BASE="$PWD/openh264" python tools/fetch_openh264.py | sed 's/^export //' >> "$GITHUB_ENV"
+
       - name: Rust tests
         run: cargo test --workspace --locked --no-fail-fast
 
@@ -143,8 +153,10 @@ jobs:
           cargo fmt --check
           cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
           python tools/check_deps.py
+          OPENH264_BASE="$PWD/openh264" python tools/fetch_openh264.py --all
           python tools/contract.py check
           python tools/languages.py
+          python tools/credits.py check
           python -m unittest discover -s tools
           python -m unittest discover -s bench
 

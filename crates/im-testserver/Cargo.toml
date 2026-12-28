@@ -14,6 +14,7 @@ doctest = false
 [dependencies]
 axum = { workspace = true, features = ["ws"] }
 base64.workspace = true
+bzip2.workspace = true
 ed25519-dalek.workspace = true
 im-call.workspace = true
 im-crypto = { workspace = true, features = ["test-support"] }

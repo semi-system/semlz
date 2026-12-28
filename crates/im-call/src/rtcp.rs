@@ -1,5 +1,6 @@
 //! Reports about sound and pictures, as in RFC 3550. Without them the other side shows a bad connection.
 
+use crate::picture;
 use crate::rtp::Sender;
 
 const SENDER: u8 = 200;
@@ -9,6 +10,7 @@ const FEEDBACK: u8 = 205;
 const LOST: u8 = 1;
 const PICTURE_FEEDBACK: u8 = 206;
 const PICTURE_LOST: u8 = 1;
+const WHOLE: u8 = 4;
 
 /// A moment as reports write it: seconds since 1900, and the part of a second in 2⁻³² s.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -166,27 +168,33 @@ impl Lower for u64 {
 
 /// Tells how much we have sent and how well the other side reaches us. To be sent every few seconds.
 pub fn report(sender: &Sender, received: &mut Received, now: Moment) -> Vec<u8> {
+    report_of(sender.source(), sender.sent(), received, now)
+}
+
+/// The same about our pictures and theirs.
+pub fn picture_report(sender: &picture::Sender, received: &mut Received, now: Moment) -> Vec<u8> {
+    report_of(sender.source(), sender.sent(), received, now)
+}
+
+fn report_of(
+    source: u32,
+    (timestamp, packets, bytes): (u32, u32, u32),
+    received: &mut Received,
+    now: Moment,
+) -> Vec<u8> {
     let block = received.block(now);
-    let (timestamp, packets, bytes) = sender.sent();
     let mut report = head(
         u8::from(block.is_some()),
         SENDER,
         6 + 6 * usize::from(block.is_some()),
     );
-    for number in [
-        sender.source(),
-        now.seconds,
-        now.fraction,
-        timestamp,
-        packets,
-        bytes,
-    ] {
+    for number in [source, now.seconds, now.fraction, timestamp, packets, bytes] {
         report.extend(number.to_be_bytes());
     }
     report.extend(block.into_iter().flatten());
     // A name is required, and an empty one is allowed.
     report.extend(head(1, DESCRIPTION, 2));
-    report.extend(sender.source().to_be_bytes());
+    report.extend(source.to_be_bytes());
     report.extend([1, 0, 0, 0]);
     report
 }
@@ -237,6 +245,8 @@ pub struct Told {
     pub lost: Option<u8>,
     /// The numbers of packets that they want again.
     pub wanted: Vec<u16>,
+    /// They cannot read our pictures until there is a whole one.
+    pub wants_whole: bool,
 }
 
 /// Reads all reports of one packet that are about `source`, which is us. What makes no sense is left out.
@@ -271,6 +281,10 @@ pub fn read(mut packet: &[u8], source: u32) -> Told {
                     told.wanted
                         .extend(others.map(|bit| first.wrapping_add(bit + 1)));
                 }
+                None
+            }
+            PICTURE_FEEDBACK if [PICTURE_LOST, WHOLE].contains(&count) => {
+                told.wants_whole = true;
                 None
             }
             _ => None,

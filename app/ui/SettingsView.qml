@@ -10,14 +10,17 @@ Item {
     required property MessageModel messages
     required property ConversationModel conversations
     required property HistoryFile historyFile
+    required property CallController call
     property string page: "looks"
     readonly property var pages: [
         { name: "looks", icon: "palette", title: Words.of("settings.looks"), body: looks },
         { name: "news", icon: "bell", title: Words.of("settings.news"), body: news },
         { name: "messages", icon: "chat", title: Words.of("settings.messages"), body: writing },
+        { name: "calls", icon: "call", title: Words.of("settings.calls"), body: calls },
         { name: "privacy", icon: "lock", title: Words.of("settings.privacy"), body: privacy },
         { name: "data", icon: "data", title: Words.of("settings.data"), body: data },
-        { name: "about", icon: "info", title: Words.of("settings.about"), body: about }
+        { name: "about", icon: "info", title: Words.of("settings.about"), body: about },
+        { name: "credits", icon: "note", title: Words.of("settings.credits"), body: credits }
     ]
 
     Rectangle {
@@ -281,6 +284,46 @@ Item {
         }
     }
     Component {
+        id: calls
+
+        Column {
+            spacing: 10
+
+            SettingRow {
+                title: Words.of("settings.openH264")
+                // Cisco wants its sentence to stand here, word for word.
+                detail: Words.of("settings.openH264.detail") + "\nOpenH264 Video Codec provided by Cisco Systems, Inc."
+                Row {
+                    spacing: 12
+                    ActionButton {
+                        objectName: "codecTerms"
+                        implicitHeight: 34
+                        text: Words.of("settings.openH264.terms")
+                        onClicked: terms.active = true
+                    }
+                    ToggleSwitch {
+                        objectName: "openH264"
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: Words.of("settings.openH264")
+                        checked: Preferences.openH264
+                        onToggled: Preferences.openH264 = checked
+                    }
+                }
+            }
+            Loader {
+                id: terms
+                visible: false
+                active: false
+                sourceComponent: LicenceText {
+                    title: Words.of("settings.openH264")
+                    text: settings.call.codecTerms()
+                    visible: true
+                    onClosed: terms.active = false
+                }
+            }
+        }
+    }
+    Component {
         id: privacy
 
         Column {
@@ -412,6 +455,89 @@ Item {
                 title: Words.of("settings.encrypted")
                 detail: settings.accounts.keysInFile ? Words.of("settings.encrypted.file")
                                                      : Words.of("settings.encrypted.store")
+            }
+        }
+    }
+    Component {
+        id: credits
+
+        Column {
+            spacing: 10
+
+            Text {
+                width: parent.width
+                text: Words.of("settings.credits.detail", { app: Application.displayName })
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+                lineHeight: 1.2
+                color: Theme.dim
+                font.pixelSize: 14
+            }
+            // Several hundred, of which only those that are seen exist.
+            ListView {
+                id: libraries
+                objectName: "credits"
+                width: parent.width
+                height: settings.height - 180
+                clip: true
+                spacing: 2
+                reuseItems: true
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.vertical: ScrollBar {}
+                model: Credits { id: made }
+
+                delegate: AbstractButton {
+                    id: library
+                    required property int index
+                    required property string name
+                    required property string version
+                    required property string licence
+
+                    objectName: "credit " + name
+                    width: ListView.view.width - 14
+                    height: 52
+                    text: name
+                    onClicked: {
+                        full.row = index;
+                        full.name = name + " " + version;
+                        full.active = true;
+                    }
+                    background: Rectangle {
+                        radius: 9
+                        color: library.hovered || library.visualFocus ? Theme.hover : "transparent"
+                    }
+                    contentItem: Item {
+                        Text {
+                            anchors { left: parent.left; leftMargin: 12; right: parent.right; rightMargin: 12; top: parent.top; topMargin: 7 }
+                            text: library.name + "  " + library.version
+                            textFormat: Text.PlainText
+                            elide: Text.ElideRight
+                            color: Theme.text
+                            font.pixelSize: 14
+                        }
+                        Text {
+                            anchors { left: parent.left; leftMargin: 12; right: parent.right; rightMargin: 12; bottom: parent.bottom; bottomMargin: 7 }
+                            text: library.licence
+                            textFormat: Text.PlainText
+                            elide: Text.ElideRight
+                            color: Theme.dim
+                            font.pixelSize: 12
+                        }
+                    }
+                }
+            }
+            Loader {
+                id: full
+                property int row
+                property string name
+                visible: false
+                active: false
+                sourceComponent: LicenceText {
+                    title: full.name
+                    text: made.text(full.row)
+                    visible: true
+                    onClosed: full.active = false
+                }
             }
         }
     }

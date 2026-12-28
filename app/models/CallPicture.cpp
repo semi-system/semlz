@@ -26,7 +26,7 @@ void CallPicture::setCall(CallController *call)
     if (call) {
         // The first look. After that, each asks for the next.
         connect(call, &CallController::changed, this, [this] {
-            if (window() && !m_call->sight().isEmpty())
+            if (window() && isThere())
                 window()->update();
         });
     }
@@ -46,11 +46,16 @@ void CallPicture::itemChange(ItemChange change, const ItemChangeData &data)
     QQuickItem::itemChange(change, data);
 }
 
+bool CallPicture::isThere() const
+{
+    return m_call && !(m_own ? m_call->ownSight() : m_call->sight()).isEmpty();
+}
+
 void CallPicture::look()
 {
-    if (!m_call || !isVisible() || m_call->sight().isEmpty())
+    if (!isVisible() || !isThere())
         return;
-    const QImage picture = m_call->takePicture();
+    const QImage picture = m_call->takePicture(m_own);
     if (!picture.isNull()) {
         m_picture = picture;
         m_isNew = true;
@@ -78,6 +83,7 @@ QSGNode *CallPicture::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
         node->setTexture(window()->createTextureFromImage(m_picture, QQuickWindow::TextureIsOpaque));
         m_isNew = false;
     }
+    node->setTextureCoordinatesTransform(m_own ? QSGSimpleTextureNode::MirrorHorizontally : QSGSimpleTextureNode::NoTransform);
     node->setRect(boundingRect());
     return node;
 }

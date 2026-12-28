@@ -310,6 +310,7 @@ Rectangle {
             messages: view.messages
             conversations: view.conversations
             historyFile: view.historyFile
+            call: view.call
         }
     }
     Item {
@@ -417,6 +418,16 @@ Rectangle {
                     drawing: "call"
                     text: Words.of("call.start")
                     onClicked: view.call.call(view.accounts.current, view.messages.conversationKey)
+                }
+                IconButton {
+                    id: ringWithPicture
+                    objectName: "startVideoCall"
+                    visible: ring.visible
+                    enabled: ring.enabled
+                    anchors { right: ring.left; rightMargin: 4; verticalCenter: parent.verticalCenter }
+                    drawing: "camera"
+                    text: Words.of("call.startVideo")
+                    onClicked: view.call.call(view.accounts.current, view.messages.conversationKey, true)
                 }
                 IconButton {
                     id: details

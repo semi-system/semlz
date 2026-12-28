@@ -48,6 +48,8 @@ pub(crate) fn start(waker: Arc<dyn Waker>, data_dir: &Path) -> Result<Core, Erro
             Some(_) => im_engine::Output::Deaf,
         },
         updates: server.updates(),
+        // Only the tests of the interface that need it have it.
+        openh264: std::env::var_os("SEMLZ_TEST_OPENH264").map(|_| server.openh264()),
         relay: server.relay_address(),
         ..config
     };

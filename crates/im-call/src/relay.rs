@@ -23,7 +23,12 @@ const WITH_ADDRESS: u8 = 2;
 const ECHO_FROM: u32 = 0x003E_9765;
 const ECHO_TOKEN: u32 = 0x012F_833C;
 
+/// Our camera was switched on or off.
+const CAMERA_ON: u8 = 7;
+const CAMERA_OFF: u8 = 8;
+
 const SOUND_OUT: u8 = 0x03;
+const PICTURE_OUT: u8 = 0x0D;
 const REPORT_OUT: u8 = 0x05;
 const PICTURE_REPORT_OUT: u8 = 0x0F;
 
@@ -88,6 +93,20 @@ pub fn hang_up(who: &Parties<'_>) -> Vec<u8> {
     packet.extend(length.to_le_bytes());
     packet.extend(who.session.as_bytes());
     packet
+}
+
+/// Tells the other side whether there is a picture of us. `number` counts these.
+pub fn camera(who: &Parties<'_>, token: u32, number: u32, is_on: bool) -> Vec<u8> {
+    let part = if is_on { CAMERA_ON } else { CAMERA_OFF };
+    let mut packet = request(PLAIN, number, who.us, token, DURING_CALL, part);
+    // The length of the reason, and no reason.
+    packet.extend(4_u32.to_le_bytes());
+    packet.extend(0_u32.to_le_bytes());
+    packet
+}
+
+pub fn picture(token: u32, rtp: &[u8]) -> Vec<u8> {
+    wrap(PICTURE_OUT, token, rtp)
 }
 
 pub fn sound(token: u32, rtp: &[u8]) -> Vec<u8> {

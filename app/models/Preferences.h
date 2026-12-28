@@ -27,6 +27,10 @@ class Preferences : public QObject
     // Whether the text in a picture is read as soon as it is opened, or only when asked for.
     Q_PROPERTY(bool readPictures MEMBER m_readPictures NOTIFY changed)
 
+    // Whether our picture in calls may be made with OpenH264, which comes from Cisco.
+    Q_PROPERTY(bool openH264 MEMBER m_openH264 READ openH264 NOTIFY changed)
+    // Whether somebody has read that the other side is not told of a recording.
+    Q_PROPERTY(bool knowsTaping MEMBER m_knowsTaping NOTIFY changed)
     Q_PROPERTY(bool startWithSystem MEMBER m_startWithSystem NOTIFY changed)
     // Whether closing the window only puts the application away.
     Q_PROPERTY(bool stayInTray MEMBER m_stayInTray NOTIFY changed)
@@ -64,6 +68,7 @@ public:
     QString language() const { return m_language; }
     QString theme() const { return m_theme; }
     int frameRate() const { return m_frameRate; }
+    bool openH264() const { return m_openH264; }
     bool startWithSystem() const { return m_startWithSystem; }
     bool stayInTray() const { return m_stayInTray; }
     bool lookForUpdates() const { return m_lookForUpdates; }
@@ -84,6 +89,8 @@ private:
     bool m_compactList = false;
     int m_frameRate = 0;
     bool m_readPictures = true;
+    bool m_openH264 = true;
+    bool m_knowsTaping = false;
     bool m_startWithSystem = false;
     bool m_stayInTray = true;
     bool m_lookForUpdates = true;

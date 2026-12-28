@@ -1,8 +1,8 @@
 # Calls
 
 Written after the notes of other projects about version 26 of the official client. **[live, 2026-12-28]** A phone has called us, once with sound and once with its picture as well, and both worked as it is written here:
-registering at the relay, sound in both directions of the packets, reports, answering, pictures with payload types 97 and 98, and asking for a whole picture. Calls that we make were followed until the other side had
-picked up. Not seen by us yet: HEVC, packets asked for again, and what our own sound is like at the other end, because there was no microphone.
+registering at the relay, sound in both directions of the packets, reports, answering, pictures with payload types 97 and 98, and asking for a whole picture. A phone that we have called picked up and was heard as well, and asked for some of our packets again.
+Not seen by us yet: HEVC, our own picture, and what our own sound is like at the other end, because there was neither a camera nor a microphone.
 
 ## Packets to and from the relay
 
@@ -44,6 +44,10 @@ up, and two bytes stand before each piece: `1C 80` the first, `1C 00` those betw
 ## Reports
 
 The other side expects a sender report every few seconds; without one it shows a bad connection. It asks for lost packets with type 205, format 1.
+
+Five times a second we tell it by type 205, format 15 (transport-wide congestion control), which numbers of the extension have come and when, in the reports about the sound. A phone only sends its picture with a higher
+rate once it knows how fast the way is: without this, one sent 8 or 9 pictures a second over a way that lost nothing, and with it 24. **[live, 2026-12-28]** To find out, it also sends packets of payload type 100, which have the numbers
+of pictures and nothing to see.
 
 `srtpMode` is 0 in everything that was seen: the sound is not encrypted on its way to the relay or there.
 

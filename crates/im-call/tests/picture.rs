@@ -140,6 +140,34 @@ fn a_number_far_ahead_does_not_stop_everything() {
 }
 
 #[test]
+fn packets_that_only_measure_the_way_are_no_loss() {
+    let mut camera = Camera::new(9);
+    let mut to = Assembler::default();
+    let (first, packets) = camera.take(10, true);
+    put(&mut to, &packets, 0);
+    assert_eq!(to.next(0), Some(first));
+    // One stands before a picture, and one in the middle of it.
+    let (second, packets) = camera.take(2500, false);
+    let moved = |packet: &Vec<u8>, by: u8| {
+        let mut packet = packet.clone();
+        packet[3] += by;
+        packet
+    };
+    let mut measure = packets[0].clone();
+    measure[1] = 100;
+    let all = [
+        measure.clone(),
+        moved(&packets[0], 1),
+        moved(&measure, 2),
+        moved(&packets[1], 2),
+        moved(&packets[2], 2),
+    ];
+    put(&mut to, &all, 10);
+    assert_eq!(to.next(10), Some(second));
+    assert!(to.missing().is_empty() && !to.needs_whole());
+}
+
+#[test]
 fn hevc_brings_what_is_needed_to_read_it_by_itself() {
     let packet = |kind: u8, sequence: u8, payload: &[u8]| {
         let mut packet = vec![0x80, kind, 0, sequence, 0, 0, 0, 9, 0, 0, 0, 1];

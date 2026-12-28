@@ -28,6 +28,9 @@ pub enum Codec {
     Hevc,
 }
 
+/// Only measures how much the way can carry. It has a number like a picture, but nothing to see.
+const MEASURES: u8 = 100;
+
 /// What a kind of packet has: pictures of which codec, and whether they are whole ones or what is needed
 /// to read them. `None` if it is something else.
 fn known(kind: u8) -> Option<(Codec, bool)> {
@@ -120,6 +123,8 @@ struct Part {
     is_whole: bool,
     timestamp: u32,
     arrived_ms: u64,
+    /// It came only to be counted.
+    is_empty: bool,
     payload: Vec<u8>,
 }
 
@@ -145,7 +150,13 @@ pub struct Assembler {
 impl Assembler {
     /// Whether it belongs to a picture at all.
     pub fn put(&mut self, packet: &Packet<'_>, now_ms: u64) -> bool {
-        let Some((codec, is_whole)) = known(packet.kind) else {
+        let is_empty = packet.kind == MEASURES;
+        if is_empty && self.highest.is_none() {
+            return true;
+        }
+        let Some((codec, is_whole)) =
+            known(packet.kind).or(is_empty.then_some((Codec::H264, false)))
+        else {
             return false;
         };
         let number = match self.highest {
@@ -168,7 +179,12 @@ impl Assembler {
             is_whole,
             timestamp: packet.timestamp,
             arrived_ms: now_ms,
-            payload: packet.payload.to_vec(),
+            is_empty,
+            payload: if is_empty {
+                Vec::new()
+            } else {
+                packet.payload.to_vec()
+            },
         });
         if self.parts.len() > KEPT {
             self.parts.clear();
@@ -181,6 +197,10 @@ impl Assembler {
     /// The next picture that can be read, if all of it is here.
     pub fn next(&mut self, now_ms: u64) -> Option<Picture> {
         loop {
+            while self.parts.get(&self.next).is_some_and(|part| part.is_empty) {
+                self.parts.remove(&self.next);
+                self.next += 1;
+            }
             if !self.follows {
                 self.find_whole();
             }
@@ -250,6 +270,9 @@ impl Assembler {
             let Some(next) = self.parts.get(&number) else {
                 return End::Unknown;
             };
+            if next.is_empty {
+                continue;
+            }
             if !next.is_after_first() || next.timestamp != part.timestamp {
                 return End::Never;
             }
@@ -280,7 +303,7 @@ impl Assembler {
             timestamp: 0,
             bytes: Vec::with_capacity(parts.values().map(|part| part.payload.len()).sum()),
         };
-        for part in parts.values() {
+        for part in parts.values().filter(|part| !part.is_empty) {
             picture.codec = part.codec;
             picture.is_whole = part.is_whole;
             picture.timestamp = part.timestamp;

@@ -1,7 +1,7 @@
 //! Plays the place where newer versions of the application are.
 
 use ed25519_dalek::{Signer, SigningKey};
-use im_update::Updates;
+use im_update::{OpenH264File, Updates};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
@@ -12,6 +12,25 @@ fn key() -> SigningKey {
 }
 
 impl TestServer {
+    /// Gives Cisco's own file, as `tools/fetch_openh264.py` has fetched it, to whoever asks this server for it.
+    ///
+    /// # Panics
+    /// If it has not been fetched.
+    pub fn openh264(&self) -> OpenH264File {
+        let system = format!("{}_{}", std::env::consts::ARCH, std::env::consts::OS);
+        let name = format!("OPENH264_{}", system.to_uppercase());
+        let file = std::env::var_os(&name).unwrap_or_else(|| {
+            panic!("{name} is not set: eval \"$(python3 tools/fetch_openh264.py)\"")
+        });
+        let content = std::fs::read(file).expect("the file that was fetched");
+        let mut packed = Vec::new();
+        let mut packer = bzip2::read::BzEncoder::new(&content[..], bzip2::Compression::fast());
+        std::io::Read::read_to_end(&mut packer, &mut packed).expect("room in memory");
+        let url = self.put_file("openh264.bz2", packed);
+        // Without an ending Windows would look for another file.
+        OpenH264File::for_tests(url.parse().expect("an address"), "openh264.dll", &content)
+    }
+
     /// Looks for newer versions here instead of where the real ones are.
     pub fn updates(&self) -> Updates {
         let latest = self.url().join("files/latest").expect("an address");

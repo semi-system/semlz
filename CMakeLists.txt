@@ -81,7 +81,7 @@ corrosion_import_crate(MANIFEST_PATH Cargo.toml CRATES im-bridge LOCKED FEATURES
 corrosion_set_env_vars(im_bridge "${ffmpeg_variable}=${FFMPEG_DIR}" "${voice_variable}=${VOICE_DIR}" "${ocr_variable}=${OCR_DIR}")
 target_link_directories(im_bridge-static INTERFACE "${FFMPEG_DIR}/lib" "${FFMPEG_DIR}/bin")
 # What the libraries of the core need beyond themselves. Corrosion only knows the standard ones.
-target_link_libraries(im_bridge-static INTERFACE avformat avcodec swresample swscale avutil)
+target_link_libraries(im_bridge-static INTERFACE avdevice avformat avcodec swresample swscale avutil)
 if(APPLE)
   target_link_libraries(im_bridge-static INTERFACE "-framework CoreAudio" "-framework AudioToolbox" "-framework AudioUnit")
 elseif(NOT WIN32)
@@ -129,6 +129,7 @@ qt_add_library(app_models STATIC
   app/models/Board.cpp app/models/Board.h
   app/models/CallController.cpp app/models/CallController.h
   app/models/CallPicture.cpp app/models/CallPicture.h
+  app/models/Credits.cpp app/models/Credits.h
   app/models/ContactModel.cpp app/models/ContactModel.h
   app/models/ContentText.cpp app/models/ContentText.h
   app/models/ConversationModel.cpp app/models/ConversationModel.h
@@ -176,7 +177,7 @@ target_link_libraries(app_models PUBLIC app_core Qt6::Gui Qt6::Qml Qt6::Quick)
 
 set_source_files_properties(app/ui/Theme.qml app/ui/Words.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set(qml_files)
-foreach(file ActionButton Avatar Badge BankCard BlockedList CallPanel CallWindow ChatView Composer ContactList CutTools CutView ConversationList ConversationMenu FileCard FilePasswordDialog FilmViewer FormatBar DetailsPanel HiddenDoor HiddenPinDialog HistoryCard HistoryFileCard Icon LabelsDialog LanguageButton LaterDialog LaterStrip ListTabs LockScreen OwnProfileDialog PasscodeDialog NoteDialog PersonCard PollCard PollDialog IconButton Login Main MentionList MenuList
+foreach(file ActionButton Avatar Badge BankCard BlockedList CallPanel CallWindow LicenceText ChatView Composer ContactList CutTools CutView ConversationList ConversationMenu FileCard FilePasswordDialog FilmViewer FormatBar DetailsPanel HiddenDoor HiddenPinDialog HistoryCard HistoryFileCard Icon LabelsDialog LanguageButton LaterDialog LaterStrip ListTabs LockScreen OwnProfileDialog PasscodeDialog NoteDialog PersonCard PollCard PollDialog IconButton Login Main MentionList MenuList
              MessageList MessageMenu MovingSticker Notice PictureGrid PictureViewer PinStrip PopupMenu Question QuickDialog QuickList Rail RecipientDialog ReactionPill ReminderCard ReminderDialog ReminderStrip RequestList Root ScreenCutter SearchResults SeenList Segmented SendDialog SendingRing SettingRow SettingsView Skeleton StatusBanner SureButton StickerPanel TextInputField
              RecordingBar OverlayButton Theme TickBox Toast ToggleSwitch UpdateCard VoiceCard Words)
   set_source_files_properties(app/ui/${file}.qml PROPERTIES QT_RESOURCE_ALIAS ${file}.qml)
@@ -187,6 +188,9 @@ list(APPEND qml_files app/ui/Emoji.js)
 
 qt_add_qml_module(app_models URI App NO_PLUGIN OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/App"
   QML_FILES ${qml_files})
+# What Cisco wants people to be able to read.
+qt_add_resources(app_models terms PREFIX /terms BASE crates/im-codec/openh264 FILES crates/im-codec/openh264/BINARY_LICENSE.txt)
+qt_add_resources(app_models credits PREFIX /credits BASE app/credits FILES app/credits/credits.json)
 qt_add_resources(app_models languages PREFIX /languages BASE app/languages
   FILES app/languages/en.json app/languages/vi.json)
 target_link_libraries(app_models PUBLIC Qt6::Quick Qt6::QuickControls2)
