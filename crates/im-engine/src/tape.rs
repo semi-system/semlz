@@ -190,6 +190,10 @@ impl Film {
 
     fn begin(&mut self) -> Option<(Tape, Option<Pictures>, u64)> {
         self.parts += 1;
+        // A fresh system has no folder for downloads. If it cannot be made, opening the file tells.
+        if let Some(folder) = self.base.parent() {
+            let _ = std::fs::create_dir_all(folder);
+        }
         let (base, part) = (self.base.to_string_lossy().into_owned(), self.parts);
         let name = |ending: &str| free(&base, part, ending);
         // It is loaded in a moment, and a file with nothing but the sound of that moment is of no use.
