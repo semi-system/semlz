@@ -20,7 +20,7 @@ pub use groups::{
     GroupAct, accept as accept_invitation, act as group_act, create as create_group,
     decline as decline_invitation, invitations, join, load_group, look_at_link,
 };
-pub use own::{OwnChange, change_me, me};
+pub use own::{OwnChange, OwnPicture, change_me, me, my_pictures};
 pub use people::{
     FriendAct, act as befriend, find_by_phone, groups_with, large_avatar, profile,
     requests as friend_requests, strangers,

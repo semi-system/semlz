@@ -637,7 +637,13 @@ public:
     quint64 changeWhoIAm(const QString &account, const QString &name, const QString &birthday, Person::Gender gender);
     quint64 changeAboutMe(const QString &account, const QString &words);
     quint64 changeMyPicture(const QString &account, const QByteArray &jpeg, int side);
+    // Takes one again that we had before, or deletes it for good.
+    quint64 useMyPicture(const QString &account, const QString &id);
+    quint64 forgetMyPicture(const QString &account, const QString &id);
     Person takePerson(quint64 request);
+    // Ids and addresses of those that others see or have seen, the present one first.
+    quint64 loadMyPictures(const QString &account);
+    QList<QPair<QString, QString>> takeMyPictures(quint64 request);
     // Those that we got, then those that we sent.
     // Friends whose messages we have refused. Collected with `takeMembers`.
     quint64 loadBlocked(const QString &account);

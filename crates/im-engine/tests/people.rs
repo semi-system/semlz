@@ -186,6 +186,23 @@ fn our_own_profile_is_read_and_changed() {
     assert!(me.avatar.ends_with("own-picture"), "{}", me.avatar);
     assert_eq!(world.info(account).avatar, me.avatar);
 
+    // One from before is taken again, and the other one deleted.
+    world.server.add_own_picture(ME, "5", "https://x/5.jpg");
+    let pictures = |world: &World| {
+        let request = world.engine().load_my_pictures(&account);
+        world.answer(request).unwrap();
+        let pictures = world.engine().take_my_pictures(request).unwrap();
+        pictures.into_iter().map(|one| one.id).collect::<Vec<_>>()
+    };
+    assert_eq!(pictures(&world), ["5", "new"]);
+    let again = OwnChange::PictureAgain("new".into());
+    let me = answer(&world, world.engine().change_me(&account, again)).unwrap();
+    assert!(me.avatar.ends_with("own-picture"), "{}", me.avatar);
+    assert_eq!(pictures(&world), ["new", "5"]);
+    let forget = OwnChange::ForgetPicture("5".into());
+    answer(&world, world.engine().change_me(&account, forget)).unwrap();
+    assert_eq!(pictures(&world), ["new"]);
+
     world.server.refuse_messages(ME, Some(1));
     let words = OwnChange::About("Không".into());
     let refused = answer(&world, world.engine().change_me(&account, words));

@@ -121,6 +121,8 @@ struct User {
     strangers: Vec<(String, String, String)>,
     /// When friends were here last, in ms.
     seen: HashMap<String, i64>,
+    /// Ids and addresses of the pictures that the user has shown, the present one first.
+    own_pictures: Vec<(String, String)>,
     /// Says that the words about ourselves were taken, and drops them.
     drops_words: bool,
     /// Requests by others and by us: id and words.
@@ -372,6 +374,14 @@ impl TestServer {
         let mut inner = self.shared.lock();
         let user = inner.users.get_mut(uid).unwrap();
         user.seen.insert(friend.into(), ms);
+    }
+
+    /// The user takes one more picture of themselves, on another device.
+    pub fn add_own_picture(&self, uid: &str, id: &str, url: &str) {
+        let mut inner = self.shared.lock();
+        let user = inner.users.get_mut(uid).unwrap();
+        user.own_pictures.insert(0, (id.into(), url.into()));
+        user.own.3 = url.into();
     }
 
     pub fn drop_words(&self, uid: &str) {
@@ -1331,6 +1341,25 @@ fn arrange(user: &mut User, path: &str, body: &Value) -> Option<Value> {
             user.own.1 = profile["gender"].as_i64().unwrap();
             json!("")
         }
+        "/api/social/avatar-list" => {
+            let photo = |(id, url): &(String, String)| json!({"photoId": id, "bkUrl": url});
+            let photos: Vec<_> = user.own_pictures.iter().map(photo).collect();
+            json!({"albumId": "0", "hasMore": 0, "photos": photos})
+        }
+        "/api/social/reuse-avatar" => {
+            let known = &mut user.own_pictures;
+            let place = known.iter().position(|(id, _)| body["photoId"] == *id)?;
+            let again = known.remove(place);
+            user.own.3.clone_from(&again.1);
+            known.insert(0, again);
+            Value::Null
+        }
+        "/api/social/del-avatars" => {
+            let which: Value = serde_json::from_str(body["delPhotos"].as_str()?).ok()?;
+            let id = which[0]["photoId"].clone();
+            user.own_pictures.retain(|(known, _)| id != *known);
+            json!({"delPhotoIds": [id], "errMap": {}})
+        }
         "/api/social/profile/status" => {
             if !user.drops_words {
                 user.own.2 = body["status"].as_str().unwrap().into();
@@ -2044,6 +2073,7 @@ async fn service(
                         let user = state.users.get_mut(&uid).unwrap();
                         if name == "own-picture" {
                             user.own.3.clone_from(&url);
+                            user.own_pictures.insert(0, ("new".into(), url.clone()));
                         }
                         let group = user.groups.iter_mut();
                         for group in group.filter(|group| body["grid"] == group.id) {

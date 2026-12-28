@@ -45,7 +45,7 @@ pub use im_codec::{
     DeviceKind, DeviceName, Film, FilmPicture, FilmState, Output, PlayerState, RecorderState,
     ScreenPlace, choose_device,
 };
-pub use im_contacts::{FriendAct, GroupAct, LabelChange, OwnChange};
+pub use im_contacts::{FriendAct, GroupAct, LabelChange, OwnChange, OwnPicture};
 pub use im_media::{Frame, Picture};
 pub use im_model::{
     BoardItem, FriendRequest, FriendRequests, GroupInfo, GroupSetting, Invitation, Later, Member,
@@ -593,6 +593,18 @@ impl Engine {
     }
 
     /// What others see of us, to be collected with [`Self::take_person`].
+    /// Those that we show or have shown others, the present one first. Collect them with [`Self::take_my_pictures`].
+    pub fn load_my_pictures(&self, account: &AccountId) -> RequestId {
+        self.command(|live, request| live.load_my_pictures(request, account))
+    }
+
+    pub fn take_my_pictures(&self, request: RequestId) -> Option<Vec<OwnPicture>> {
+        match self.live()?.take_result(request)? {
+            Fetched::OwnPictures(pictures) => Some(pictures),
+            _ => None,
+        }
+    }
+
     pub fn load_me(&self, account: &AccountId) -> RequestId {
         self.command(|live, request| live.load_me(request, account))
     }

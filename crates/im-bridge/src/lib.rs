@@ -380,6 +380,12 @@ mod ffi {
         missed: bool,
     }
 
+    /// A picture of us that others see or have seen.
+    struct OwnPictureItem {
+        id: String,
+        url: String,
+    }
+
     struct PresenceItem {
         id: String,
         seen_ms: i64,
@@ -782,6 +788,12 @@ mod ffi {
         fn change_about_me(self: &Core, account: &str, words: &str) -> u64;
         /// A square JPEG with sides of so many pixels.
         fn change_my_picture(self: &Core, account: &str, jpeg: &[u8], side: u32) -> u64;
+        /// Takes one again that we had before, or deletes it for good.
+        fn use_my_picture(self: &Core, account: &str, id: &str) -> u64;
+        fn forget_my_picture(self: &Core, account: &str, id: &str) -> u64;
+        fn load_my_pictures(self: &Core, account: &str) -> u64;
+        /// The present one first.
+        fn take_my_pictures(self: &Core, request: u64) -> Vec<OwnPictureItem>;
         fn take_person(self: &Core, request: u64) -> PersonItem;
         fn load_friend_requests(self: &Core, account: &str) -> u64;
         /// Friends whose messages we have refused. Collected with `take_members`.
@@ -1457,6 +1469,31 @@ impl Core {
     fn change_my_picture(&self, account: &str, jpeg: &[u8], side: u32) -> RequestId {
         let change = OwnChange::Picture(jpeg.to_vec(), side);
         self.account_command(account, |engine, account| engine.change_me(account, change))
+    }
+
+    fn use_my_picture(&self, account: &str, id: &str) -> RequestId {
+        let change = OwnChange::PictureAgain(id.into());
+        self.account_command(account, |engine, account| engine.change_me(account, change))
+    }
+
+    fn forget_my_picture(&self, account: &str, id: &str) -> RequestId {
+        let change = OwnChange::ForgetPicture(id.into());
+        self.account_command(account, |engine, account| engine.change_me(account, change))
+    }
+
+    fn load_my_pictures(&self, account: &str) -> RequestId {
+        self.account_command(account, Engine::load_my_pictures)
+    }
+
+    fn take_my_pictures(&self, request: RequestId) -> Vec<ffi::OwnPictureItem> {
+        let pictures = guard(|| self.engine.take_my_pictures(request)).flatten();
+        let pictures = pictures.unwrap_or_default().into_iter();
+        pictures
+            .map(|one| ffi::OwnPictureItem {
+                id: one.id,
+                url: one.url,
+            })
+            .collect()
     }
 
     fn take_person(&self, request: RequestId) -> ffi::PersonItem {

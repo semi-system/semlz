@@ -92,6 +92,74 @@ Question {
             }
         }
         Entry {
+            id: earlier
+            // The present one stands above.
+            readonly property var pictures: profile.pictures.slice(1)
+            property string chosen
+            readonly property bool any: pictures.some(picture => picture.id === chosen)
+            visible: pictures.length > 0
+            label: Words.of("own.earlier")
+
+            ListView {
+                objectName: "earlierPictures"
+                width: parent.width
+                height: 56
+                orientation: ListView.Horizontal
+                boundsBehavior: Flickable.StopAtBounds
+                spacing: 8
+                clip: true
+                model: earlier.pictures
+                delegate: Rectangle {
+                    id: one
+                    required property var modelData
+                    readonly property bool isChosen: modelData.id === earlier.chosen
+                    objectName: "earlier " + modelData.id
+                    width: 56
+                    height: 56
+                    radius: 28
+                    color: "transparent"
+                    border { width: isChosen ? 2 : 0; color: Theme.accent }
+                    Accessible.role: Accessible.Button
+                    Accessible.name: Words.of("own.earlier")
+                    Avatar {
+                        anchors.centerIn: parent
+                        width: 48
+                        height: 48
+                        name: profile.name
+                        source: one.modelData.source
+                    }
+                    HoverHandler { cursorShape: Qt.PointingHandCursor }
+                    TapHandler {
+                        gesturePolicy: TapHandler.ReleaseWithinBounds
+                        onTapped: earlier.chosen = one.isChosen ? "" : one.modelData.id
+                    }
+                }
+            }
+            Row {
+                visible: earlier.any
+                spacing: 8
+                ActionButton {
+                    objectName: "useEarlier"
+                    implicitHeight: 34
+                    text: Words.of("own.useAgain")
+                    enabled: !profile.busy
+                    onClicked: {
+                        dialog.problem = "";
+                        profile.usePicture(earlier.chosen);
+                    }
+                }
+                SureButton {
+                    objectName: "forgetEarlier"
+                    text: Words.of("own.forgetPicture")
+                    enabled: !profile.busy
+                    onConfirmed: {
+                        dialog.problem = "";
+                        profile.forgetPicture(earlier.chosen);
+                    }
+                }
+            }
+        }
+        Entry {
             label: Words.of("person.ownName")
             TextInputField {
                 id: name

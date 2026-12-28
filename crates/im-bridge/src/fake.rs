@@ -187,6 +187,13 @@ pub(crate) fn tell(server: &TestServer, action: &str, argument: &str) {
             }
         }
         // `<path of a file>`: from the next sign-in on, all friends have this picture.
+        // `<id>:<file>`
+        "own picture" => {
+            let (id, file) = argument.split_once(':').expect("an id");
+            let bytes = std::fs::read(file).expect("a file");
+            let url = server.put_file(&format!("own-{id}"), bytes);
+            server.add_own_picture(ME, id, &url);
+        }
         // `<id of a friend>:<minutes ago>`
         "last seen" => {
             let (id, minutes) = argument.split_once(':').expect("an id");

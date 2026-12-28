@@ -1380,6 +1380,32 @@ private slots:
         QTRY_COMPARE(field(u"ownBirthday"_s), u"03/04/1991"_s);
         QCOMPARE(field(u"ownWords"_s), u"Đi vắng"_s);
 
+        // What was shown before can be shown again, or be deleted.
+        world.press(Qt::Key_Escape);
+        QTRY_VERIFY(!world.find(u"saveOwn"_s));
+        for (int n = 1; n <= 3; ++n) {
+            QImage square(64, 64, QImage::Format_RGB32);
+            square.fill(QColor::fromHsv(n * 90, 160, 200));
+            const QString file = world.ownFolder.filePath(u"own-%1.jpg"_s.arg(n));
+            QVERIFY(square.save(file));
+            world.core->tellFakeServer(u"own picture"_s, u"%1:%2"_s.arg(QString::number(n), file));
+        }
+        QVERIFY(world.click(u"me"_s));
+        QVERIFY(world.click(u"editOwn"_s));
+        QTRY_VERIFY(world.find(u"earlier 1"_s) && world.find(u"earlier 2"_s) && !world.find(u"earlier 3"_s));
+        QVERIFY(!world.find(u"useEarlier"_s));
+        QVERIFY(world.click(u"earlier 1"_s));
+        QTest::qWait(150);
+        world.picture(u"own-earlier"_s);
+        QVERIFY(world.click(u"useEarlier"_s));
+        QTRY_VERIFY(world.find(u"earlier 3"_s) && !world.find(u"earlier 1"_s));
+        QVERIFY(world.click(u"earlier 2"_s));
+        QVERIFY(world.click(u"sure forgetEarlier"_s));
+        QVERIFY(world.click(u"yes forgetEarlier"_s));
+        QTRY_VERIFY(!world.find(u"earlier 2"_s) && world.find(u"earlier 3"_s));
+        // Nothing of that has closed the window.
+        QVERIFY(world.find(u"saveOwn"_s));
+
         // The service may say yes and keep the old words. Then nobody is told that all is well.
         world.core->tellFakeServer(u"drop words"_s);
         world.find(u"ownWords"_s)->setProperty("text", u"Đã về"_s);

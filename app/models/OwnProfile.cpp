@@ -17,6 +17,17 @@ void OwnProfile::setMessages(MessageModel *messages)
     if (!core())
         return;
     connect(core(), &CoreClient::commandDone, this, [this](quint64 request, int errorCode) {
+        if (request == m_picturesRequest) {
+            m_picturesRequest = 0;
+            // One can do without them.
+            if (errorCode)
+                return;
+            m_pictures.clear();
+            for (const auto &[id, url] : core()->takeMyPictures(request))
+                m_pictures.append(QVariantMap{{u"id"_s, id}, {u"source"_s, PictureProvider::source(m_messages->account(), url)}});
+            emit picturesChanged();
+            return;
+        }
         const bool loaded = request == m_loading;
         if (!loaded && !m_requests.remove(request))
             return;
@@ -34,6 +45,7 @@ void OwnProfile::setMessages(MessageModel *messages)
         }
         if (busy())
             return;
+        m_picturesRequest = core()->loadMyPictures(m_messages->account());
         emit busyChanged();
         const bool closes = std::exchange(m_closes, false);
         const auto wanted = std::exchange(m_words, {});
@@ -45,6 +57,7 @@ void OwnProfile::setMessages(MessageModel *messages)
             emit saved();
     });
     m_loading = core()->loadMe(messages->account());
+    m_picturesRequest = core()->loadMyPictures(messages->account());
 }
 
 QString OwnProfile::phone() const
@@ -96,6 +109,23 @@ void OwnProfile::setPicture(const QUrl &file)
         emit badPicture();
         return;
     }
-    m_requests.insert(core()->changeMyPicture(m_messages->account(), jpeg, SquareSide));
+    start(core()->changeMyPicture(m_messages->account(), jpeg, SquareSide));
+}
+
+void OwnProfile::start(quint64 request)
+{
+    m_requests.insert(request);
     emit busyChanged();
+}
+
+void OwnProfile::usePicture(const QString &id)
+{
+    if (core() && !busy())
+        start(core()->useMyPicture(m_messages->account(), id));
+}
+
+void OwnProfile::forgetPicture(const QString &id)
+{
+    if (core() && !busy())
+        start(core()->forgetMyPicture(m_messages->account(), id));
 }

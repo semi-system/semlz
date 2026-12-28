@@ -9,7 +9,7 @@ use im_auth::{
 };
 use im_chat::BankCard;
 use im_codec::{DeviceKind, DeviceName, Film, FilmFacts, Output, Player, Recorder, Sound};
-use im_contacts::{FriendAct, GroupAct, LabelChange, OwnChange};
+use im_contacts::{FriendAct, GroupAct, LabelChange, OwnChange, OwnPicture};
 use im_media::{Frame, LocalFile, Picture};
 use im_model::{
     AccountId, Attachment, BoardItem, Contact, Content, ConversationId, ConversationKind,
@@ -112,6 +112,7 @@ pub(crate) enum Fetched {
     Stickers(Vec<StickerId>),
     Members(Vec<Contact>),
     Presence(Vec<(String, i64)>),
+    OwnPictures(Vec<OwnPicture>),
     Hits(Vec<(ConversationId, MessageRow)>),
     Shared(Vec<MessageRow>),
     Size(u64),
@@ -578,6 +579,14 @@ impl Live {
                 .await;
             account.set_avatar(&me.avatar).await;
             Ok(Fetched::Person(Some(me)))
+        });
+    }
+
+    pub(crate) fn load_my_pictures(&self, request: RequestId, account: &AccountId) {
+        self.start_job(request, account, async |_, account| {
+            let session = account.session()?;
+            let pictures = im_contacts::my_pictures(&account.http, &session).await?;
+            Ok(Fetched::OwnPictures(pictures))
         });
     }
 

@@ -840,6 +840,29 @@ quint64 CoreClient::changeMyPicture(const QString &account, const QByteArray &jp
     return (*d->core)->change_my_picture(Utf8(account), bytes, uint32_t(side));
 }
 
+quint64 CoreClient::useMyPicture(const QString &account, const QString &id)
+{
+    return (*d->core)->use_my_picture(Utf8(account), Utf8(id));
+}
+
+quint64 CoreClient::forgetMyPicture(const QString &account, const QString &id)
+{
+    return (*d->core)->forget_my_picture(Utf8(account), Utf8(id));
+}
+
+quint64 CoreClient::loadMyPictures(const QString &account)
+{
+    return (*d->core)->load_my_pictures(Utf8(account));
+}
+
+QList<QPair<QString, QString>> CoreClient::takeMyPictures(quint64 request)
+{
+    QList<QPair<QString, QString>> pictures;
+    for (const ffi::OwnPictureItem &item : (*d->core)->take_my_pictures(request))
+        pictures.append({toQt(item.id), toQt(item.url)});
+    return pictures;
+}
+
 Person CoreClient::takePerson(quint64 request)
 {
     return personFrom((*d->core)->take_person(request));

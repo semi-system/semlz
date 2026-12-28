@@ -274,8 +274,8 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 |---|---|---|---|
 | [GET /api/gid/decrypt](http/profile/gid.decrypt.json) | Turns ids that the phone uses back into the usual ones | 2026-12-27 | [transfer.rs](../crates/im-chat/src/transfer.rs) |
 | [GET /api/gid/encrypt](http/profile/gid.encrypt.json) | Turns the usual ids into those that the phone uses | 2026-12-28 | [phone_backup.rs](../crates/im-chat/src/phone_backup.rs) |
-| [GET /api/social/avatar-list](http/profile/social.avatar-list.json) | Our own pictures, the present one first | 2026-12-28 | not used yet |
-| [GET /api/social/del-avatars](http/profile/social.del-avatars.json) | Deletes some of our pictures for good | 2026-12-28 | not used yet |
+| [GET /api/social/avatar-list](http/profile/social.avatar-list.json) | Our own pictures, the present one first | 2026-12-28 | [own.rs](../crates/im-contacts/src/own.rs) |
+| [GET /api/social/del-avatars](http/profile/social.del-avatars.json) | Deletes some of our pictures for good | 2026-12-28 | [own.rs](../crates/im-contacts/src/own.rs) |
 | [POST /api/social/friend/get-bizacc](http/profile/social.friend.get-bizacc.json) | What business account somebody has | 2026-12-28 | not used yet |
 | [GET /api/social/friend/getfriends](http/profile/social.friend.getfriends.json) | The list of friends | 2026-12-27 | [lib.rs](../crates/im-contacts/src/lib.rs) |
 | [POST /api/social/friend/getminiprofiles](http/profile/social.friend.getminiprofiles.json) | Names, pictures and kinds of several people at once | 2026-12-28 | not used yet |
@@ -297,7 +297,7 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 | [POST /api/social/profile/status](http/profile/social.profile.status.json) | Changes the few words about us | 2026-12-27 | [own.rs](../crates/im-contacts/src/own.rs) |
 | [POST /api/social/profile/update](http/profile/social.profile.update.json) | Changes our name, birthday and gender | 2026-12-27 | [own.rs](../crates/im-contacts/src/own.rs) |
 | [GET /api/social/profile/verification/status](http/profile/social.profile.verification.status.json) | Whether our account was verified | 2026-12-28 | not used yet |
-| [GET /api/social/reuse-avatar](http/profile/social.reuse-avatar.json) | Takes one of our earlier pictures again | 2026-12-28 | not used yet |
+| [GET /api/social/reuse-avatar](http/profile/social.reuse-avatar.json) | Takes one of our earlier pictures again | 2026-12-28 | [own.rs](../crates/im-contacts/src/own.rs) |
 
 ### HTTP, service `quick_message`
 

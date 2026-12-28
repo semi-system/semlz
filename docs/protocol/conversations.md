@@ -43,3 +43,16 @@ the phone: see [transfer.md](transfer.md).
 1. `getmg-v2` for that group returns `gridInfoMap[id].memVerList`: an array of `"<user id>_<version>"`. **[agreed]**
 2. `POST {profile}/api/social/group/members` with `{"friend_pversion_map": ["<user id>_0", …]}`, at most 50 people at a time, returns
    `profiles`: user id → `displayName, zaloName, avatar`. **[one source: zalux-r]**
+
+## When friends were here
+
+`getfriends` gives `lastActionTime` in ms for every friend, whatever our own `show_online_status` is. Semlz only reads it, and never
+sends `/api/social/profile/ping` or `deactive`, which tell others about us. **[live, 2026-12-28]**
+
+## What is gone
+
+These are known from older descriptions and answer with HTTP status 404 **[live, 2026-12-28]**:
+
+- `/api/social/friend/onlines`, `/api/social/friend/active-pcweb`
+- `/api/social/friend/getclosedfriends`, `/api/friend/closefr/update`: there are no close friends any more
+- `/api/group/analyse`, `/api/suggestconvers/list`, `/api/message/get_backupmsginfo`
