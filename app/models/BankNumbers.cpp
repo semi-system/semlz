@@ -182,7 +182,7 @@ struct Candidate
 QList<Candidate> numbersIn(const QString &plain)
 {
     static const QRegularExpression number(uR"((?<![\d/@+=&?#._])(?:\d{6,19}|\d{2,4}(?:([ .\-])\d{2,4})(?:\1\d{2,4}){1,5})(?![\d\w/@=]))"_s);
-    static const QRegularExpression money(uR"(^\s*(?:d|dong|vnd|vnđ|k|tr|trieu|nghin|ngan|ty|usd|%)(?![a-z]))"_s);
+    static const QRegularExpression money(uR"(^\s*(?:d|dong|vnd|k|tr|trieu|nghin|ngan|ty|usd|%)(?![a-z]))"_s);
     QList<Candidate> numbers;
     for (auto found = number.globalMatch(plain); found.hasNext();) {
         const QRegularExpressionMatch match = found.next();

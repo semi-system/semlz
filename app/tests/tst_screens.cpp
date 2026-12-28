@@ -700,8 +700,10 @@ private slots:
         const QQuickItem *list = world.find(u"messageList"_s);
         QVERIFY(qAbs(title->mapToItem(list, QPointF(title->width() / 2, 0)).x() - list->width() / 2) < 2);
         // Whoever wrote before is not said to have written this.
-        QVERIFY(world.messages.index(2).data(MessageModel::LastInGroupRole).toBool());
         QVERIFY(world.messages.index(3).data(MessageModel::LastInGroupRole).toBool());
+        // The time of what happened together is told once.
+        QVERIFY(!world.messages.index(2).data(MessageModel::LastInGroupRole).toBool());
+        QVERIFY(world.messages.index(0).data(MessageModel::LastInGroupRole).toBool());
         // The remark is within its frame.
         world.core->tellFakeServer(u"send other"_s, u"chat.ecard:{\"title\":\"An đã xóa một nhắc hẹn\"}"_s);
         QTRY_COMPARE(world.messages.rowCount(), 5);
