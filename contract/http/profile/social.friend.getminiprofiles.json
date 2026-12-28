@@ -1,0 +1,48 @@
+{
+  "what": "Names, pictures and kinds of several people at once",
+  "seen": "2026-12-28",
+  "request": {
+    "method": "POST",
+    "params": {
+      "avatar_size": 120,
+      "friend_ids": [
+        "100000000000000068"
+      ],
+      "incInvalid": 1,
+      "srcReq": -1
+    },
+    "path": "/api/social/friend/getminiprofiles",
+    "service": "profile"
+  },
+  "response": {
+    "100000000000000068": {
+      "avatar": "https://x.zadn.vn/x.jpg",
+      "bizPkg": {
+        "label": null,
+        "pkgId": 0
+      },
+      "globalId": "<text 32>",
+      "oaInfo": null,
+      "type": 0,
+      "userId": "100000000000000068",
+      "zaloName": "<text 22>"
+    },
+    "1000000000000000068": {
+      "avatar": "https://x.zadn.vn/x.jpg",
+      "bizPkg": {
+        "label": null,
+        "pkgId": 0
+      },
+      "globalId": "<text 32>",
+      "oaInfo": {
+        "group_msg": 1
+      },
+      "type": 5,
+      "userId": "1000000000000000068",
+      "zaloName": "<text 7>"
+    }
+  },
+  "notes": [
+    "`type` is 1 or more for official accounts, which have an `oaInfo` as well."
+  ]
+}

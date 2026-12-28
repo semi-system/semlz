@@ -24,6 +24,8 @@ class OwnProfile : public QObject
     Q_PROPERTY(QString avatar READ avatar NOTIFY changed)
     // The same one, for looking at it.
     Q_PROPERTY(QString largeAvatar READ largeAvatar NOTIFY changed)
+    // Those that others see or have seen, the present one first: `id` and `source`, for an Avatar.
+    Q_PROPERTY(QVariantList pictures READ pictures NOTIFY picturesChanged)
 
 public:
     enum Gender { Unknown, Male, Female };
@@ -42,16 +44,21 @@ public:
     QString phone() const;
     QString avatar() const;
     QString largeAvatar() const;
+    QVariantList pictures() const { return m_pictures; }
 
     // Whether there is such a day, written like 01/02/1990, and it is over.
     Q_INVOKABLE static bool isBirthday(const QString &text);
     // Only asks for what is different. Ends with `saved`, `failed` or `wordsDropped`.
     Q_INVOKABLE void save(const QString &name, const QString &birthday, Gender gender, const QString &about);
     Q_INVOKABLE void setPicture(const QUrl &file);
+    // One of `pictures`. The second deletes it for good.
+    Q_INVOKABLE void usePicture(const QString &id);
+    Q_INVOKABLE void forgetPicture(const QString &id);
 
 signals:
     void messagesChanged();
     void changed();
+    void picturesChanged();
     void busyChanged();
     void saved();
     void failed();
@@ -64,7 +71,11 @@ private:
     CoreClient *core() const { return m_messages ? m_messages->core() : nullptr; }
 
     QPointer<MessageModel> m_messages;
+    void start(quint64 request);
+
     Person m_me;
+    QVariantList m_pictures;
+    quint64 m_picturesRequest = 0;
     quint64 m_loading = 0;
     QSet<quint64> m_requests;
     bool m_closes = false; // Something typed was saved, and not only a picture.

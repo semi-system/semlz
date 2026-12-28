@@ -1007,6 +1007,8 @@ private slots:
         QVERIFY(world.click(u"nextReminder"_s));
         QVERIFY(world.click(u"reminderYes"_s));
         QTRY_COMPARE(world.find(u"reminderYes"_s)->property("text").toString(), u"Tham gia · 1"_s);
+        // And who it is.
+        QTRY_VERIFY(world.find(u"reminderWho"_s) && world.text(u"reminderWho"_s).startsWith(u"Tham gia: "_s));
         world.picture(u"reminder-answers"_s);
         QCOMPARE(world.warnings, QStringList());
     }
@@ -1377,6 +1379,32 @@ private slots:
         QTRY_VERIFY(world.find(u"ownBirthday"_s));
         QTRY_COMPARE(field(u"ownBirthday"_s), u"03/04/1991"_s);
         QCOMPARE(field(u"ownWords"_s), u"Đi vắng"_s);
+
+        // What was shown before can be shown again, or be deleted.
+        world.press(Qt::Key_Escape);
+        QTRY_VERIFY(!world.find(u"saveOwn"_s));
+        for (int n = 1; n <= 3; ++n) {
+            QImage square(64, 64, QImage::Format_RGB32);
+            square.fill(QColor::fromHsv(n * 90, 160, 200));
+            const QString file = world.ownFolder.filePath(u"own-%1.jpg"_s.arg(n));
+            QVERIFY(square.save(file));
+            world.core->tellFakeServer(u"own picture"_s, u"%1:%2"_s.arg(QString::number(n), file));
+        }
+        QVERIFY(world.click(u"me"_s));
+        QVERIFY(world.click(u"editOwn"_s));
+        QTRY_VERIFY(world.find(u"earlier 1"_s) && world.find(u"earlier 2"_s) && !world.find(u"earlier 3"_s));
+        QVERIFY(!world.find(u"useEarlier"_s));
+        QVERIFY(world.click(u"earlier 1"_s));
+        QTest::qWait(150);
+        world.picture(u"own-earlier"_s);
+        QVERIFY(world.click(u"useEarlier"_s));
+        QTRY_VERIFY(world.find(u"earlier 3"_s) && !world.find(u"earlier 1"_s));
+        QVERIFY(world.click(u"earlier 2"_s));
+        QVERIFY(world.click(u"sure forgetEarlier"_s));
+        QVERIFY(world.click(u"yes forgetEarlier"_s));
+        QTRY_VERIFY(!world.find(u"earlier 2"_s) && world.find(u"earlier 3"_s));
+        // Nothing of that has closed the window.
+        QVERIFY(world.find(u"saveOwn"_s));
 
         // The service may say yes and keep the old words. Then nobody is told that all is well.
         world.core->tellFakeServer(u"drop words"_s);
@@ -2421,8 +2449,31 @@ private slots:
             QVERIFY(world.click(u"board "_s + part));
             QTRY_COMPARE(count(), 1);
             QTRY_VERIFY2(world.find(expected), qPrintable(expected));
+            // A poll is shown in the conversation again, and its card there does not offer that.
+            if (part == u"polls"_s) {
+                const int before = world.messages.rowCount();
+                world.picture(u"board-polls"_s);
+                QVERIFY(world.click(u"sharePoll"_s));
+                QTRY_COMPARE(world.messages.rowCount(), before + 1);
+            }
         }
         world.picture(u"board-notes"_s);
+        // Notes can be pinned as well, and put before what was there.
+        QVERIFY(world.click(u"pinNote"_s));
+        QVERIFY(world.click(u"board pins"_s));
+        QTRY_COMPARE(count(), 2);
+        const QString before = world.text(u"firstPin"_s);
+        QVERIFY(world.click(u"boardFirst"_s));
+        QTRY_VERIFY(world.text(u"firstPin"_s) != before);
+        QTest::qWait(150);
+        world.picture(u"board-pins"_s);
+        QVERIFY(world.click(u"boardFirst"_s));
+        QTRY_COMPARE(world.text(u"firstPin"_s), before);
+        QVERIFY(world.click(u"sure boardRelease"_s));
+        QVERIFY(world.click(u"yes boardRelease"_s));
+        QTRY_COMPARE(count(), 1);
+        QVERIFY(world.click(u"board notes"_s));
+        QTRY_COMPARE(count(), 1);
 
         QVERIFY(world.click(u"editNote"_s));
         QTRY_VERIFY(world.view.focusObject() == world.find(u"noteText"_s));
@@ -2441,7 +2492,7 @@ private slots:
     {
         World world;
         Updater &updater = Updater::instance();
-        updater.start(world.core.get(), u"0.1.0"_s, u"-test-setup"_s, world.ownFolder.filePath(u"update"_s));
+        updater.start(world.core.get(), u"0.1.0"_s, u"-test-setup"_s, world.ownFolder.filePath(u"update"_s), QDir(world.ownFolder.filePath(u"in stalled"_s)));
         QSignalSpy ready(&updater, &Updater::ready);
         QVERIFY(world.open());
         QVERIFY(world.click(u"section-settings"_s));
@@ -2483,17 +2534,30 @@ private slots:
         QVERIFY(world.click(u"section-chats"_s));
         QTRY_VERIFY(world.find(u"updateCard"_s));
         world.picture(u"update"_s);
+        QVERIFY(world.find(u"getUpdate"_s));
         QVERIFY(world.click(u"laterUpdate"_s));
         QTRY_VERIFY(!world.find(u"updateCard"_s));
 
-        updater.start(world.core.get(), u"0.1.0"_s, u"-test-setup"_s, world.ownFolder.filePath(u"update"_s));
+        updater.start(world.core.get(), u"0.1.0"_s, u"-test-setup"_s, world.ownFolder.filePath(u"update"_s), QDir(world.ownFolder.filePath(u"in stalled"_s)));
         world.core->tellFakeServer(u"publish"_s, u"0.3.0"_s);
-        updater.look();
-        QVERIFY(world.click(u"getUpdate"_s));
+        // It is installed from the page that tells of it, too.
+        QVERIFY(world.click(u"section-settings"_s));
+        QVERIFY(world.click(u"versionBelow"_s));
+        QVERIFY(world.click(u"lookForUpdate"_s));
+        QTRY_VERIFY(world.find(u"getUpdateHere"_s) && !world.find(u"lookForUpdate"_s));
+        world.picture(u"update-here"_s);
+        QVERIFY(world.click(u"getUpdateHere"_s));
         QTRY_COMPARE(ready.size(), 1);
         QFile installer(ready[0][0].toString());
         QVERIFY(installer.open(QIODevice::ReadOnly));
         QCOMPARE(installer.readAll(), QByteArray("an installer"));
+        // It is told where the application is now, last and without marks around it.
+        const QString place = QDir::toNativeSeparators(world.ownFolder.filePath(u"in stalled"_s));
+        QCOMPARE(ready[0][1].toStringList(), QStringList({u"/S"_s, u"/UPDATE"_s, u"/D="_s + place}));
+        // If the system does not let it start, one can try again.
+        updater.refused();
+        QTRY_VERIFY(world.find(u"getUpdateHere"_s));
+        QCOMPARE(world.text(u"getUpdateHere"_s), words(u"app.retry"_s));
         QCOMPARE(world.warnings, QStringList());
     }
 
@@ -2675,6 +2739,27 @@ private slots:
         QCOMPARE(world.find(u"viewed"_s)->property("status").toInt(), 1);
         world.press(Qt::Key_Escape);
         world.warnings.removeIf([](const QString &warning) { return warning.contains(u"no picture"_s); });
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void friendsWhoAreHereAreSeen()
+    {
+        World world;
+        world.core->tellFakeServer(u"last seen"_s, u"1000002:1"_s);
+        world.core->tellFakeServer(u"last seen"_s, u"1000003:75"_s);
+        QVERIFY(world.open());
+        QTRY_COMPARE(world.text(u"presence"_s), u"Đang hoạt động"_s);
+        QVERIFY(world.find(u"here d:1000002"_s) && !world.find(u"here d:1000003"_s));
+        world.picture(u"presence"_s);
+        world.messages.setConversationKey(u"d:1000003"_s);
+        QTRY_COMPARE(world.text(u"presence"_s), u"Hoạt động 1 giờ trước"_s);
+        world.messages.setConversationKey(u"g:9000001"_s);
+        QTRY_VERIFY(!world.find(u"presence"_s));
+        // Not for those who do not want to know.
+        Preferences::instance().setProperty("showPresence", false);
+        QTRY_VERIFY(!world.find(u"here d:1000002"_s));
+        Preferences::instance().setProperty("showPresence", true);
+        QTRY_VERIFY(world.find(u"here d:1000002"_s));
         QCOMPARE(world.warnings, QStringList());
     }
 
@@ -2940,6 +3025,7 @@ private slots:
         QTRY_COMPARE(kept(u"display_seen_status"_s), 0);
         QVERIFY(!world.find(u"setting display_seen_status"_s)->property("checked").toBool());
         world.picture(u"settings-account"_s);
+        world.find(u"settingsScroll"_s)->setProperty("contentY", 240);
         QVERIFY(world.click(u"setting accept_stranger_call"_s));
         QVERIFY(world.click(u"menu accept_stranger_call 4"_s));
         QTRY_COMPARE(kept(u"accept_stranger_call"_s), 4);

@@ -173,6 +173,24 @@ pub async fn answer_reminder(
     Ok(())
 }
 
+/// The ids of those in a group who come, and of those who do not.
+pub async fn reminder_answers(
+    http: &HttpClient,
+    session: &AuthorizedSession,
+    reminder: &str,
+) -> Result<(Vec<String>, Vec<String>), ErrorCode> {
+    let body = json!({"eventId": reminder});
+    let path = "/api/board/topic/listResponseEvent";
+    let data = http
+        .call(session, Service::Board, Method::Get, path, Some(&body))
+        .await?;
+    let people = |name: &str| {
+        let list = data[name].as_array().into_iter().flatten();
+        list.filter_map(id).collect()
+    };
+    Ok((people("acceptMember"), people("rejectMember")))
+}
+
 pub async fn remove_reminder(
     http: &HttpClient,
     session: &AuthorizedSession,

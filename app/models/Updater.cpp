@@ -3,6 +3,7 @@
 #include "Preferences.h"
 
 #include <QDesktopServices>
+#include <QProcess>
 #include <QQmlEngine>
 #include <QUrl>
 
@@ -23,7 +24,19 @@ Updater *Updater::create(QQmlEngine *, QJSEngine *)
     return &instance();
 }
 
-void Updater::start(CoreClient *core, const QString &current, const QString &ending, const QString &folder)
+bool Updater::run(const QString &installer, const QStringList &arguments)
+{
+    QProcess process;
+    process.setProgram(installer);
+#if defined(Q_OS_WIN)
+    process.setNativeArguments(arguments.join(u' '));
+#else
+    process.setArguments(arguments);
+#endif
+    return process.startDetached();
+}
+
+void Updater::start(CoreClient *core, const QString &current, const QString &ending, const QString &folder, const QDir &place)
 {
     if (m_core)
         disconnect(m_core, nullptr, this, nullptr);
@@ -31,6 +44,7 @@ void Updater::start(CoreClient *core, const QString &current, const QString &end
     m_current = current;
     m_ending = ending;
     m_folder = folder;
+    m_place = place;
     m_release = {};
     m_request = 0;
     set(Idle);
@@ -49,7 +63,7 @@ void Updater::start(CoreClient *core, const QString &current, const QString &end
         if (m_state == Fetching) {
             const QString installer = m_core->takePath(request);
             set(Ready);
-            emit ready(installer);
+            emit ready(installer, {u"/S"_s, u"/UPDATE"_s, u"/D="_s + QDir::toNativeSeparators(m_place.absolutePath())});
             return;
         }
         m_release = m_core->takeRelease(request);
@@ -93,6 +107,11 @@ void Updater::get()
         return openPage();
     m_request = m_core->fetchUpdate(m_ending, m_folder);
     set(Fetching);
+}
+
+void Updater::refused()
+{
+    set(Failed);
 }
 
 void Updater::openPage() const

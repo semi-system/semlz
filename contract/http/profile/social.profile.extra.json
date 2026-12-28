@@ -1,0 +1,25 @@
+{
+  "what": "What we share with somebody: groups and pictures",
+  "seen": "2026-12-28",
+  "request": {
+    "method": "GET",
+    "params": {
+      "imei": "<text 69>",
+      "profile_id": "100000000000000068"
+    },
+    "path": "/api/social/profile/extra",
+    "service": "profile"
+  },
+  "response": {
+    "bkPhotos": [],
+    "groupIds": [
+      "1000000000000000069"
+    ],
+    "photoMetas": [],
+    "photos": [],
+    "totalPhotos": 2
+  },
+  "notes": [
+    "`groupIds` are the groups that both are in."
+  ]
+}

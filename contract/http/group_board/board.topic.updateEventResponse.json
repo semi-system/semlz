@@ -1,6 +1,6 @@
 {
   "what": "Says whether we come to what a group is reminded of",
-  "seen": null,
+  "seen": "2026-12-28",
   "request": {
     "service": "group_board",
     "method": "POST",
@@ -12,6 +12,7 @@
       "imei": "<text 69>"
     }
   },
+  "response": null,
   "notes": [
     "`type` 1 is yes and 2 is no.",
     "A reminder of a group then has `responseMem`: `{acceptMember, rejectMember, myResp}`, two counts and our own answer, 0 for none."

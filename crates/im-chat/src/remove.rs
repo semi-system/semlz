@@ -32,6 +32,46 @@ pub async fn recall(
     Ok(())
 }
 
+/// One of several messages that are taken back together.
+pub struct Recalled<'a> {
+    /// A new number for the request.
+    pub request_id: u64,
+    pub server_id: &'a str,
+    pub client_id: u64,
+}
+
+/// Takes back several of our own messages of one conversation. Says for each whether it is gone.
+pub async fn recall_all(
+    http: &HttpClient,
+    session: &AuthorizedSession,
+    to: &ConversationId,
+    messages: &[Recalled<'_>],
+) -> Result<Vec<bool>, ErrorCode> {
+    let list = messages.iter().map(|one| {
+        json!({
+            "cliMsgId": one.request_id, "cliMsgIdUndo": one.client_id, "globalMsgId": wire_id(one.server_id),
+        })
+    });
+    let mut body = json!({"msgs": list.collect::<Vec<_>>()});
+    let (service, path) = match to.kind {
+        ConversationKind::Direct => {
+            body["toid"] = json!(to.remote_id);
+            (Service::Chat, "/api/message/multi_undo")
+        }
+        ConversationKind::Group => {
+            body["grid"] = json!(to.remote_id);
+            (Service::Group, "/api/group/multi_undomsg")
+        }
+    };
+    let answer = http
+        .call(session, service, Method::Post, path, Some(&body))
+        .await?;
+    // Those that were taken back have the number of the notice behind our own.
+    let notices = &answer["data"];
+    let gone = |one: &Recalled| !notices[one.request_id.to_string()].is_null();
+    Ok(messages.iter().map(gone).collect())
+}
+
 /// Removes a message from all of our own devices. Others keep it.
 pub async fn hide(
     http: &HttpClient,

@@ -344,6 +344,8 @@ struct PictureWord
 struct PinRow
 {
     QString id;
+    bool isNote = false; // Neither is a message.
+    bool isPoll = false;
     Quote message;
     QString creator;
     qint64 created = 0;
@@ -635,10 +637,19 @@ public:
     quint64 changeWhoIAm(const QString &account, const QString &name, const QString &birthday, Person::Gender gender);
     quint64 changeAboutMe(const QString &account, const QString &words);
     quint64 changeMyPicture(const QString &account, const QByteArray &jpeg, int side);
+    // Takes one again that we had before, or deletes it for good.
+    quint64 useMyPicture(const QString &account, const QString &id);
+    quint64 forgetMyPicture(const QString &account, const QString &id);
     Person takePerson(quint64 request);
+    // Ids and addresses of those that others see or have seen, the present one first.
+    quint64 loadMyPictures(const QString &account);
+    QList<QPair<QString, QString>> takeMyPictures(quint64 request);
     // Those that we got, then those that we sent.
     // Friends whose messages we have refused. Collected with `takeMembers`.
     quint64 loadBlocked(const QString &account);
+    // When friends were here last, by id and in ms.
+    quint64 loadPresence(const QString &account);
+    QHash<QString, qint64> takePresence(quint64 request);
     quint64 loadInvitations(const QString &account);
     QList<Invitation> takeInvitations(quint64 request);
     quint64 answerInvitation(const QString &account, const QString &group, bool yes);
@@ -726,6 +737,8 @@ public:
     quint64 vote(const QString &account, const QString &group, qint64 poll, const QList<qint64> &options);
     quint64 addPollOption(const QString &account, const QString &group, qint64 poll, const QString &text, const QList<qint64> &chosen);
     quint64 closePoll(const QString &account, const QString &group, qint64 poll);
+    // Shows it at the end of the conversation again.
+    quint64 sharePoll(const QString &account, const QString &group, qint64 poll);
     // A new one if `note` is empty.
     quint64 saveNote(const QString &account, const QString &group, const QString &note, const QString &text);
     quint64 removeNote(const QString &account, const QString &group, const QString &note);
@@ -735,6 +748,9 @@ public:
     quint64 answerReminder(const QString &account, const QString &conversationKey, const QString &id, bool comes);
     quint64 removeReminder(const QString &account, const QString &conversationKey, const QString &id);
     QList<ReminderRow> takeReminders(quint64 request);
+    // The ids of those of a group who come, and of those who do not.
+    quint64 loadReminderAnswers(const QString &account, const QString &id);
+    QPair<QStringList, QStringList> takeReminderAnswers(quint64 request);
     // Texts that wait for their time.
     quint64 loadLater(const QString &account, const QString &conversationKey);
     QList<LaterRow> takeLater(quint64 request);
@@ -748,6 +764,10 @@ public:
     // Messages that everyone in the conversation keeps in sight. All three end with a new list.
     quint64 loadPins(const QString &account, const QString &conversationKey);
     quint64 pinMessage(const QString &account, const QString &conversationKey, qint64 localId, const QString &words);
+    // A note or a poll of a group, by its id on the board.
+    quint64 pinItem(const QString &account, const QString &conversationKey, bool isPoll, const QString &item);
+    // Before all others.
+    quint64 pinFirst(const QString &account, const QString &conversationKey, const QString &id);
     quint64 releasePin(const QString &account, const QString &conversationKey, const QString &id);
     QList<PinRow> takePins(quint64 request);
     // Where the message is that is quoted or pinned.

@@ -119,6 +119,10 @@ struct User {
     labels: String,
     /// People who are no friends: id, name and phone number.
     strangers: Vec<(String, String, String)>,
+    /// When friends were here last, in ms.
+    seen: HashMap<String, i64>,
+    /// Ids and addresses of the pictures that the user has shown, the present one first.
+    own_pictures: Vec<(String, String)>,
     /// Says that the words about ourselves were taken, and drops them.
     drops_words: bool,
     /// Requests by others and by us: id and words.
@@ -366,6 +370,20 @@ impl TestServer {
 
     /// Gives all friends of the user this picture.
     /// The same picture as large as there is.
+    pub fn see_last(&self, uid: &str, friend: &str, ms: i64) {
+        let mut inner = self.shared.lock();
+        let user = inner.users.get_mut(uid).unwrap();
+        user.seen.insert(friend.into(), ms);
+    }
+
+    /// The user takes one more picture of themselves, on another device.
+    pub fn add_own_picture(&self, uid: &str, id: &str, url: &str) {
+        let mut inner = self.shared.lock();
+        let user = inner.users.get_mut(uid).unwrap();
+        user.own_pictures.insert(0, (id.into(), url.into()));
+        user.own.3 = url.into();
+    }
+
     pub fn drop_words(&self, uid: &str) {
         self.shared.lock().users.get_mut(uid).unwrap().drops_words = true;
     }
@@ -840,6 +858,17 @@ impl Inner {
                 self.deliver(uid, "0", &to, entry("chat.undo", target));
                 return Some(json!({}));
             }
+            "/api/message/multi_undo" | "/api/group/multi_undomsg" => {
+                let mut notices = serde_json::Map::new();
+                for one in body["msgs"].as_array()? {
+                    let target =
+                        json!({"globalMsgId": one["globalMsgId"], "cliMsgId": one["cliMsgIdUndo"]});
+                    let entry = json!({"cliMsgId": one["cliMsgId"], "msgType": "chat.undo", "content": target});
+                    let notice = self.deliver(uid, "0", &to, entry);
+                    notices.insert(one["cliMsgId"].to_string(), json!(notice));
+                }
+                return Some(json!({"status": 0, "data": notices}));
+            }
             "/api/message/reaction" => {
                 let content = body["react_list"][0]["message"].as_str()?.to_owned();
                 self.deliver_reaction(uid, "0", &to, &content);
@@ -1117,6 +1146,32 @@ fn keep_in_sight(user: &mut User, uid: &str, path: &str, body: &Value) -> Option
             let pin = json!({"id": id, "type": 2, "creatorId": uid, "params": topic["params"]});
             user.in_sight.insert(0, (of, pin));
         }
+        "/api/board/pinv2" => {
+            if user.refuse.is_some() || known.count() == 3 {
+                return Some(json!({"error_code": 1}));
+            }
+            let item = &body["topicId"];
+            let pin = json!({"id": item, "type": body["type"], "creatorId": uid,
+                "params": json!({"title": format!("#{}", item.as_str()?)}).to_string()});
+            user.in_sight.insert(0, (of, pin));
+        }
+        "/api/board/pin/update" => {
+            if user.refuse.is_some() || body[version] != state {
+                return Some(json!({"error_code": 183}));
+            }
+            let order = body["topics"].as_array()?;
+            let place = |(_, pin): &(String, Value)| {
+                order.iter().position(|topic| topic["topicId"] == pin["id"])
+            };
+            user.in_sight.sort_by_key(place);
+        }
+        "/api/board/unpinv2" => {
+            if user.refuse.is_some() || body[version] != state {
+                return Some(json!({"error_code": 183}));
+            }
+            user.in_sight
+                .retain(|(_, pin)| pin["id"] != body["topic"]["topicId"]);
+        }
         "/api/friendboard/multi_unpin" | "/api/board/multi_unpin" => {
             // The change has to be made to the list as it is.
             if user.refuse.is_some() || body[version] != state {
@@ -1286,6 +1341,25 @@ fn arrange(user: &mut User, path: &str, body: &Value) -> Option<Value> {
             user.own.1 = profile["gender"].as_i64().unwrap();
             json!("")
         }
+        "/api/social/avatar-list" => {
+            let photo = |(id, url): &(String, String)| json!({"photoId": id, "bkUrl": url});
+            let photos: Vec<_> = user.own_pictures.iter().map(photo).collect();
+            json!({"albumId": "0", "hasMore": 0, "photos": photos})
+        }
+        "/api/social/reuse-avatar" => {
+            let known = &mut user.own_pictures;
+            let place = known.iter().position(|(id, _)| body["photoId"] == *id)?;
+            let again = known.remove(place);
+            user.own.3.clone_from(&again.1);
+            known.insert(0, again);
+            Value::Null
+        }
+        "/api/social/del-avatars" => {
+            let which: Value = serde_json::from_str(body["delPhotos"].as_str()?).ok()?;
+            let id = which[0]["photoId"].clone();
+            user.own_pictures.retain(|(known, _)| id != *known);
+            json!({"delPhotoIds": [id], "errMap": {}})
+        }
         "/api/social/profile/status" => {
             if !user.drops_words {
                 user.own.2 = body["status"].as_str().unwrap().into();
@@ -1454,6 +1528,7 @@ impl Inner {
                     poll["options"].as_array_mut()?.push(option);
                 }
                 "end" => poll["closed"] = json!(true),
+                "share" => {}
                 _ => return None,
             }
             let words = format!("{name} đã thay đổi bình chọn");
@@ -1462,6 +1537,14 @@ impl Inner {
             let answer = json!({"options": poll["options"]});
             self.push_poll(uid, &group, &content);
             return sent(answer);
+        }
+        // Asked for without its group.
+        if path == "/api/board/topic/listResponseEvent" {
+            let mut items = user.groups.iter().flat_map(|group| &group.board);
+            let one = items.find(|item| item["data"]["id"] == body["eventId"])?;
+            let said = &one["data"]["responseMem"]["myResp"];
+            let us = |kind: i64| if *said == kind { vec![uid] } else { Vec::new() };
+            return sent(json!({"acceptMember": us(1), "rejectMember": us(2)}));
         }
         let asked: Value = body["objectData"]
             .as_str()
@@ -1909,6 +1992,7 @@ async fn service(
                     json!(
                         friends
                             .map(|(uid, name)| json!({"userId": uid, "displayName": name, "avatar": user.avatar,
+                                "lastActionTime": user.seen.get(uid).copied().unwrap_or(0),
                                 "isBlocked": i32::from(user.blocked.contains(uid))}))
                             .collect::<Vec<_>>()
                     )
@@ -1989,6 +2073,7 @@ async fn service(
                         let user = state.users.get_mut(&uid).unwrap();
                         if name == "own-picture" {
                             user.own.3.clone_from(&url);
+                            user.own_pictures.insert(0, ("new".into(), url.clone()));
                         }
                         let group = user.groups.iter_mut();
                         for group in group.filter(|group| body["grid"] == group.id) {

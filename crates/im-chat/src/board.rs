@@ -193,6 +193,19 @@ pub async fn close_poll(
     Ok(())
 }
 
+/// Shows a poll at the end of its conversation again.
+pub async fn share_poll(
+    http: &HttpClient,
+    session: &AuthorizedSession,
+    poll: i64,
+) -> Result<(), ErrorCode> {
+    let body = json!({"poll_id": poll, "imei": session.identity.device_id});
+    let path = "/api/poll/share";
+    http.call(session, Service::Group, Method::Post, path, Some(&body))
+        .await?;
+    Ok(())
+}
+
 /// Writes a new note, or changes the one with that id. [`crate::remove_reminder`] removes notes too.
 pub async fn save_note(
     http: &HttpClient,

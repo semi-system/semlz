@@ -1,0 +1,22 @@
+{
+  "what": "Deletes some of our pictures for good",
+  "seen": "2026-12-28",
+  "request": {
+    "method": "GET",
+    "params": {
+      "delPhotos": "[{\"photoId\":\"10000000068\"}]",
+      "imei": "<text 69>"
+    },
+    "path": "/api/social/del-avatars",
+    "service": "profile"
+  },
+  "response": {
+    "delPhotoIds": [
+      "10000000068"
+    ],
+    "errMap": {}
+  },
+  "notes": [
+    "`delPhotoIds` are those that are gone, `errMap` those that are not."
+  ]
+}

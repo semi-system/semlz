@@ -20,6 +20,43 @@ pub enum OwnChange {
     About(String),
     /// A square JPEG with sides of this many pixels.
     Picture(Vec<u8>, u32),
+    /// One that we had before, by its id.
+    PictureAgain(String),
+    /// Deletes one that we had before, for good.
+    ForgetPicture(String),
+}
+
+/// As many of our pictures as are asked for.
+const PICTURES: u32 = 50;
+
+/// A picture that we show or have shown others.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OwnPicture {
+    pub id: String,
+    pub url: String,
+}
+
+/// The present one first.
+pub async fn my_pictures(
+    http: &HttpClient,
+    session: &AuthorizedSession,
+) -> Result<Vec<OwnPicture>, ErrorCode> {
+    let body =
+        json!({"page": 1, "count": PICTURES, "albumId": "0", "imei": session.identity.device_id});
+    let path = "/api/social/avatar-list";
+    let data = http
+        .call(session, Service::Profile, Method::Get, path, Some(&body))
+        .await?;
+    let photos = data["photos"].as_array().into_iter().flatten();
+    let read = |photo: &Value| {
+        // The others are of a kind that few programs can show.
+        let url = photo["bkUrl"].as_str().filter(|url| !url.is_empty());
+        Some(OwnPicture {
+            id: photo["photoId"].as_str()?.to_owned(),
+            url: url.or_else(|| photo["url"].as_str())?.to_owned(),
+        })
+    };
+    Ok(photos.filter_map(read).collect())
 }
 
 async fn read_me(http: &HttpClient, session: &AuthorizedSession) -> Result<Value, ServiceError> {
@@ -83,6 +120,25 @@ pub async fn change_me(
             let picture = picture.clone().into();
             http.upload(session, path, None, &params, "blob", picture)
                 .await?;
+        }
+        OwnChange::PictureAgain(id) => {
+            let body =
+                json!({"photoId": id, "isPostSocial": 0, "imei": session.identity.device_id});
+            let path = "/api/social/reuse-avatar";
+            http.call(session, Service::Profile, Method::Get, path, Some(&body))
+                .await?;
+        }
+        OwnChange::ForgetPicture(id) => {
+            let which = json!([{"photoId": id}]).to_string();
+            let body = json!({"delPhotos": which, "imei": session.identity.device_id});
+            let path = "/api/social/del-avatars";
+            let answer = http
+                .call(session, Service::Profile, Method::Get, path, Some(&body))
+                .await?;
+            let mut gone = answer["delPhotoIds"].as_array().into_iter().flatten();
+            if !gone.any(|gone| gone == id.as_str()) {
+                return Err(ErrorCode::Rejected);
+            }
         }
     }
     Ok(())

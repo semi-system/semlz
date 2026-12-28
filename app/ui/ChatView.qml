@@ -150,6 +150,11 @@ Rectangle {
             view.messages.conversationKey = key;
         }
     }
+    readonly property Presence presence: Presence {
+        messages: view.messages
+        // Only while somebody can see it.
+        active: Preferences.showPresence && !view.ended && view.Window.visibility !== Window.Hidden && view.Window.visibility !== Window.Minimized
+    }
     // Goes on while something else is looked at.
     readonly property HistoryFile historyFile: HistoryFile { messages: view.messages }
     readonly property HistoryFile phoneBackup: HistoryFile { messages: view.messages }
@@ -279,6 +284,7 @@ Rectangle {
             anchors { left: parent.left; right: parent.right; top: tabs.bottom; bottom: update.top }
             model: view.conversations
             conversations: view.conversations
+            presence: view.presence
             currentKey: view.messages.conversationKey
             reading: view.messages.reading
             onChosen: key => view.messages.conversationKey = key
@@ -428,7 +434,7 @@ Rectangle {
                 Text {
                     id: name
                     objectName: "title"
-                    anchors { left: parent.left; leftMargin: 72; right: sealing.visible ? sealing.left : ringWithPicture.visible ? ringWithPicture.left : details.left; rightMargin: 12; verticalCenter: parent.verticalCenter; verticalCenterOffset: view.messages.typing || lifetime.visible ? -9 : 0 }
+                    anchors { left: parent.left; leftMargin: 72; right: sealing.visible ? sealing.left : ringWithPicture.visible ? ringWithPicture.left : details.left; rightMargin: 12; verticalCenter: parent.verticalCenter; verticalCenterOffset: view.messages.typing || lifetime.visible || here.visible ? -9 : 0 }
                     text: view.title
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
@@ -451,8 +457,17 @@ Rectangle {
                         return view.conversations.lifetimeOf(view.messages.conversationKey);
                     }
                     visible: days > 0 && !view.messages.typing
-                    anchors { left: name.left; top: name.bottom }
+                    anchors { left: here.visible ? here.right : name.left; leftMargin: here.visible ? 8 : 0; top: name.bottom }
                     text: Words.of("chat.lifetime", { count: days })
+                    color: Theme.dim
+                    font.pixelSize: 13
+                }
+                Text {
+                    id: here
+                    objectName: "presence"
+                    text: view.presence.revision >= 0 ? view.presence.text(view.messages.conversationKey) : ""
+                    visible: text !== "" && !view.messages.typing
+                    anchors { left: name.left; top: name.bottom }
                     color: Theme.dim
                     font.pixelSize: 13
                 }
@@ -526,12 +541,14 @@ Rectangle {
             ReminderModel {
                 id: board
                 messages: view.messages
+                contacts: view.contacts
                 onFailed: view.reminderRefused()
             }
             PinModel {
                 id: pinBoard
                 messages: view.messages
                 onFailed: view.pinRefused()
+                onBoardWanted: view.showBoard()
             }
             PinStrip {
                 id: pinStrip

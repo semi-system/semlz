@@ -1,0 +1,18 @@
+{
+  "what": "Takes one of our earlier pictures again",
+  "seen": "2026-12-28",
+  "request": {
+    "method": "GET",
+    "params": {
+      "imei": "<text 69>",
+      "isPostSocial": 0,
+      "photoId": "10000000068"
+    },
+    "path": "/api/social/reuse-avatar",
+    "service": "profile"
+  },
+  "response": null,
+  "notes": [
+    "It is the first one in `avatar-list` afterwards."
+  ]
+}

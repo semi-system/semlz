@@ -77,6 +77,8 @@ class Preferences : public QObject
     // What others learn of us. What we see of them never depends on it.
     Q_PROPERTY(bool tellSeen MEMBER m_tellSeen NOTIFY changed)
     Q_PROPERTY(bool tellTyping MEMBER m_tellTyping NOTIFY changed)
+    // Whether it is shown when friends were here last.
+    Q_PROPERTY(bool showPresence MEMBER m_showPresence NOTIFY changed)
     // Messages that were taken back: "ask" keeps them covered until asked, "show" always shows what
     // they said, "hide" leaves them out.
     Q_PROPERTY(QString recalled MEMBER m_recalled NOTIFY changed)
@@ -156,6 +158,7 @@ private:
     int m_lockAfter = 15;
     bool m_tellSeen = true;
     bool m_tellTyping = true;
+    bool m_showPresence = true;
     QString m_recalled = QStringLiteral("ask");
     bool m_showRemoved = false;
 

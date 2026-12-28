@@ -147,7 +147,7 @@ qt_add_library(app_models STATIC
   app/models/Language.cpp app/models/Language.h
   app/models/LoginController.cpp app/models/LoginController.h
   app/models/LaterModel.cpp app/models/LaterModel.h
-  app/models/LinkLook.cpp app/models/LinkLook.h
+  app/models/LinkLook.cpp app/models/LinkLook.h app/models/Presence.cpp app/models/Presence.h
   app/models/Looks.cpp app/models/Looks.h
   app/models/MessageModel.cpp app/models/MessageModel.h
   app/models/Names.cpp app/models/Names.h

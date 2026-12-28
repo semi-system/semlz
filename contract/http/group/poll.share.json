@@ -1,0 +1,14 @@
+{
+  "what": "Shows a poll in its group again",
+  "seen": "2026-12-28",
+  "request": {
+    "method": "POST",
+    "params": {
+      "imei": "<text 69>",
+      "poll_id": 1000000081
+    },
+    "path": "/api/poll/share",
+    "service": "group"
+  },
+  "response": ""
+}

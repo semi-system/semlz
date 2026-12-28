@@ -5,7 +5,8 @@ use std::sync::Arc;
 
 use common::{Answer, client, session, start};
 use im_chat::{
-    ClientIds, Outgoing, SendOutcome, hide, parse_reactions, preload, recall, send, send_reaction,
+    ClientIds, Outgoing, Recalled, SendOutcome, hide, parse_reactions, preload, recall, recall_all,
+    send, send_reaction,
 };
 use im_model::{
     Attachment, Content, ConversationId, ConversationKind, ErrorCode, MessageKind, MessageRow,
@@ -381,6 +382,33 @@ async fn reactions_name_the_message_and_the_icon() {
     );
     let unknown = send_reaction(&client(), &session, &direct, 7, "6001", 6000, "lạ").await;
     assert_eq!(unknown, Err(ErrorCode::Rejected));
+}
+
+#[tokio::test]
+async fn several_are_recalled_with_one_request() {
+    let (fake, session) = start().await;
+    let (direct, group) = (to(ConversationKind::Direct), to(ConversationKind::Group));
+    let list =
+        [(5, "6001", 6000), (6, "6003", 6002)].map(|(request_id, server_id, client_id)| Recalled {
+            request_id,
+            server_id,
+            client_id,
+        });
+    // The second one is not among those that are gone.
+    let answer = json!({"status": 0, "data": {"5": "7001"}});
+    for (place, path, whose) in [
+        (&direct, "/api/message/multi_undo", "toid"),
+        (&group, "/api/group/multi_undomsg", "grid"),
+    ] {
+        fake.answer(path, Answer::Data(answer.clone()));
+        let gone = recall_all(&client(), &session, place, &list).await;
+        assert_eq!(gone.unwrap(), [true, false]);
+        let msgs = json!([
+            {"cliMsgId": 5, "cliMsgIdUndo": 6000, "globalMsgId": 6001},
+            {"cliMsgId": 6, "cliMsgIdUndo": 6002, "globalMsgId": 6003},
+        ]);
+        assert_eq!(fake.bodies(path), [json!({whose: "7", "msgs": msgs})]);
+    }
 }
 
 #[tokio::test]

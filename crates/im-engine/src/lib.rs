@@ -28,8 +28,8 @@ use im_auth::{SecretStore, best_secret_store};
 pub use im_chat::sticker_url;
 use im_model::{
     AccountId, Attachment, Contact, Content, ConversationId, ConversationSummary, ErrorCode, Gif,
-    Label, LinkPreview, Mention, MessageKind, MessageRow, QuickMessage, StickerId, StickerPack,
-    Style,
+    Label, LinkPreview, Mention, MessageKind, MessageRow, PinKind, QuickMessage, StickerId,
+    StickerPack, Style,
 };
 use im_transport::{HttpClient, SessionProfile};
 use url::Url;
@@ -45,7 +45,7 @@ pub use im_codec::{
     DeviceKind, DeviceName, Film, FilmPicture, FilmState, Output, PlayerState, RecorderState,
     ScreenPlace, choose_device,
 };
-pub use im_contacts::{FriendAct, GroupAct, LabelChange, OwnChange};
+pub use im_contacts::{FriendAct, GroupAct, LabelChange, OwnChange, OwnPicture};
 pub use im_media::{Frame, Picture};
 pub use im_model::{
     BoardItem, FriendRequest, FriendRequests, GroupInfo, GroupSetting, Invitation, Later, Member,
@@ -593,6 +593,18 @@ impl Engine {
     }
 
     /// What others see of us, to be collected with [`Self::take_person`].
+    /// Those that we show or have shown others, the present one first. Collect them with [`Self::take_my_pictures`].
+    pub fn load_my_pictures(&self, account: &AccountId) -> RequestId {
+        self.command(|live, request| live.load_my_pictures(request, account))
+    }
+
+    pub fn take_my_pictures(&self, request: RequestId) -> Option<Vec<OwnPicture>> {
+        match self.live()?.take_result(request)? {
+            Fetched::OwnPictures(pictures) => Some(pictures),
+            _ => None,
+        }
+    }
+
     pub fn load_me(&self, account: &AccountId) -> RequestId {
         self.command(|live, request| live.load_me(request, account))
     }
@@ -816,6 +828,19 @@ impl Engine {
         self.command(|live, request| live.load_members(request, account, group))
     }
 
+    /// When friends were here last, by their ids and in ms. Collect it with [`Self::take_presence`]. The service is not
+    /// told anything about us by that.
+    pub fn load_presence(&self, account: &AccountId) -> RequestId {
+        self.command(|live, request| live.load_presence(request, account))
+    }
+
+    pub fn take_presence(&self, request: RequestId) -> Option<Vec<(String, i64)>> {
+        match self.live()?.take_result(request)? {
+            Fetched::Presence(seen) => Some(seen),
+            _ => None,
+        }
+    }
+
     pub fn take_members(&self, request: RequestId) -> Option<Vec<Contact>> {
         match self.live()?.take_result(request)? {
             Fetched::Members(members) => Some(members),
@@ -844,6 +869,19 @@ impl Engine {
     }
 
     /// What everyone in the conversation is reminded of. Collect them with [`Self::take_reminders`].
+    /// Who of a group comes to what it is reminded of, and who does not, by their ids. Collect it with
+    /// [`Self::take_reminder_answers`].
+    pub fn load_reminder_answers(&self, account: &AccountId, id: &str) -> RequestId {
+        self.command(|live, request| live.load_reminder_answers(request, account, id))
+    }
+
+    pub fn take_reminder_answers(&self, request: RequestId) -> Option<(Vec<String>, Vec<String>)> {
+        match self.live()?.take_result(request)? {
+            Fetched::Answers(come, stay_away) => Some((come, stay_away)),
+            _ => None,
+        }
+    }
+
     pub fn load_reminders(&self, account: &AccountId, of: &ConversationId) -> RequestId {
         self.command(|live, request| live.reminders(request, account, of, Reminding::Look))
     }
@@ -917,6 +955,24 @@ impl Engine {
         words: &str,
     ) -> RequestId {
         let what = Pinning::Pin(local_id, words.into());
+        self.command(|live, request| live.pins(request, account, of, what))
+    }
+
+    /// The same for a note or a poll of a group, by its id on the board.
+    pub fn pin_item(
+        &self,
+        account: &AccountId,
+        of: &ConversationId,
+        kind: PinKind,
+        item: &str,
+    ) -> RequestId {
+        let what = Pinning::Item(kind, item.into());
+        self.command(|live, request| live.pins(request, account, of, what))
+    }
+
+    /// Puts a pin of a group before all others.
+    pub fn pin_first(&self, account: &AccountId, of: &ConversationId, pin: &str) -> RequestId {
+        let what = Pinning::First(pin.into());
         self.command(|live, request| live.pins(request, account, of, what))
     }
 

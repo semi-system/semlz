@@ -1,0 +1,39 @@
+{
+  "what": "Finds several people by their phone numbers at once",
+  "seen": "2026-12-28",
+  "request": {
+    "method": "GET",
+    "params": {
+      "avatar_size": 240,
+      "language": "vi",
+      "phones": [
+        "10000000072",
+        "10000000009"
+      ]
+    },
+    "path": "/api/friend/profile/multiget",
+    "service": "friend"
+  },
+  "response": {
+    "10000000009": {
+      "avatar": "https://x.zadn.vn/x.jpg",
+      "bizPkg": {
+        "pkgId": 0
+      },
+      "cover": "https://x.zadn.vn/x",
+      "display_name": "<text 13>",
+      "dob": 0,
+      "gender": 0,
+      "globalId": "<text 32>",
+      "isEnterpriseAccount": 0,
+      "sdob": "",
+      "status": "<text 19>",
+      "uid": "100000000000000067",
+      "zalo_name": "<text 13>"
+    }
+  },
+  "notes": [
+    "The numbers with the country and without a plus. The answer has them as keys; those that nobody can be found by are missing.",
+    "As with a single number, asking often is limited."
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "what": "Passes a message on to several groups at once",
+  "seen": "2026-12-28",
+  "request": {
+    "method": "POST",
+    "params": {
+      "grids": [
+        {
+          "clientId": "1700000000078",
+          "grid": "1000000000000000068",
+          "ttl": 0
+        }
+      ],
+      "msgInfo": "{\"message\":\"<text 21>\"}",
+      "msgType": "1",
+      "totalIds": 1,
+      "ttl": 0
+    },
+    "path": "/api/group/mforward",
+    "service": "file"
+  },
+  "response": {
+    "failed": [],
+    "success": [
+      {
+        "clientId": "1700000000078",
+        "msgId": "1000000000079"
+      }
+    ]
+  },
+  "notes": [
+    "`msgType` 1 is text. `msgInfo` is JSON as text.",
+    "Not used: see [message.mforward](message.mforward.json)."
+  ]
+}

@@ -9,13 +9,13 @@ use im_auth::{
 };
 use im_chat::BankCard;
 use im_codec::{DeviceKind, DeviceName, Film, FilmFacts, Output, Player, Recorder, Sound};
-use im_contacts::{FriendAct, GroupAct, LabelChange, OwnChange};
+use im_contacts::{FriendAct, GroupAct, LabelChange, OwnChange, OwnPicture};
 use im_media::{Frame, LocalFile, Picture};
 use im_model::{
     AccountId, Attachment, BoardItem, Contact, Content, ConversationId, ConversationKind,
     ConversationSummary, ErrorCode, FriendRequests, Gif, GroupInfo, Invitation, Label, Later,
-    LinkPreview, MessageKind, MessageRow, Person, Pin, Poll, PollRules, QuickMessage, Reminder,
-    Repeat, StickerId, StickerPack,
+    LinkPreview, MessageKind, MessageRow, Person, Pin, PinKind, Poll, PollRules, QuickMessage,
+    Reminder, Repeat, StickerId, StickerPack,
 };
 use im_ocr::Word;
 use im_transport::AuthorizedSession;
@@ -111,11 +111,15 @@ pub(crate) enum Fetched {
     Packs(Vec<StickerPack>),
     Stickers(Vec<StickerId>),
     Members(Vec<Contact>),
+    Presence(Vec<(String, i64)>),
+    OwnPictures(Vec<OwnPicture>),
     Hits(Vec<(ConversationId, MessageRow)>),
     Shared(Vec<MessageRow>),
     Size(u64),
     Settings(AccountSettings),
     Reminders(Vec<Reminder>),
+    /// The ids of those who come, and of those who do not.
+    Answers(Vec<String>, Vec<String>),
     Pins(Vec<Pin>),
     Later(Vec<Later>),
     Words(Vec<Word>),
@@ -178,6 +182,8 @@ pub enum BoardAct {
         chosen: Vec<i64>,
     },
     ClosePoll(i64),
+    /// Shows it at the end of the conversation again.
+    SharePoll(i64),
     /// A new one without an id.
     SaveNote {
         id: Option<String>,
@@ -200,6 +206,10 @@ pub(crate) enum Pinning {
     Look,
     /// The local id of a message, and what is to be read above the conversation.
     Pin(i64, String),
+    /// A note or a poll, by its id on the board.
+    Item(PinKind, String),
+    /// Before all others.
+    First(String),
     Release(String),
 }
 
@@ -462,11 +472,7 @@ impl Live {
 
     pub(crate) fn recall(&self, request: RequestId, account: &AccountId, local_ids: Vec<i64>) {
         self.with_account(request, account, async move |_, account| {
-            let mut result = Ok(());
-            for local_id in local_ids {
-                result = result.and(account.recall(local_id).await);
-            }
-            result
+            account.recall(&local_ids).await
         });
     }
 
@@ -576,6 +582,14 @@ impl Live {
         });
     }
 
+    pub(crate) fn load_my_pictures(&self, request: RequestId, account: &AccountId) {
+        self.start_job(request, account, async |_, account| {
+            let session = account.session()?;
+            let pictures = im_contacts::my_pictures(&account.http, &session).await?;
+            Ok(Fetched::OwnPictures(pictures))
+        });
+    }
+
     pub(crate) fn change_me(&self, request: RequestId, account: &AccountId, change: OwnChange) {
         self.start_job(request, account, async move |shared, account| {
             let session = account.session()?;
@@ -619,6 +633,23 @@ impl Live {
             let session = account.session()?;
             let requests = im_contacts::friend_requests(&account.http, &session).await?;
             Ok(Fetched::Requests(requests))
+        });
+    }
+
+    pub(crate) fn load_reminder_answers(&self, request: RequestId, account: &AccountId, id: &str) {
+        let id = id.to_owned();
+        self.start_job(request, account, async move |_, account| {
+            let session = account.session()?;
+            let (come, stay_away) = im_chat::reminder_answers(&account.http, &session, &id).await?;
+            Ok(Fetched::Answers(come, stay_away))
+        });
+    }
+
+    pub(crate) fn load_presence(&self, request: RequestId, account: &AccountId) {
+        self.start_job(request, account, async |_, account| {
+            let session = account.session()?;
+            let seen = im_contacts::last_seen(&account.http, &session).await?;
+            Ok(Fetched::Presence(seen))
         });
     }
 
@@ -1055,6 +1086,10 @@ impl Live {
                     message.text = words;
                     im_chat::pin(http, &session, &of, &message).await?;
                 }
+                Pinning::Item(kind, item) => {
+                    im_chat::pin_item(http, &session, &of.remote_id, kind, &item).await?;
+                }
+                Pinning::First(id) => im_chat::pin_order(http, &session, &of, &id).await?,
                 Pinning::Release(id) => im_chat::unpin(http, &session, &of, &id).await?,
             }
             let pins = im_chat::pins(http, &session, &of).await?;
@@ -1283,6 +1318,7 @@ impl Live {
                     im_chat::add_option(http, &session, poll, &text, &chosen).await?;
                 }
                 BoardAct::ClosePoll(poll) => im_chat::close_poll(http, &session, poll).await?,
+                BoardAct::SharePoll(poll) => im_chat::share_poll(http, &session, poll).await?,
                 BoardAct::SaveNote { id, text } => {
                     im_chat::save_note(http, &session, &group, id.as_deref(), &text).await?;
                 }

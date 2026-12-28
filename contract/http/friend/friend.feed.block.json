@@ -1,0 +1,18 @@
+{
+  "what": "Hides what we post from somebody, or no longer",
+  "seen": "2026-12-28",
+  "request": {
+    "method": "POST",
+    "params": {
+      "fid": "100000000000000068",
+      "imei": "<text 69>",
+      "isBlockFeed": 1
+    },
+    "path": "/api/friend/feed/block",
+    "service": "friend"
+  },
+  "response": "",
+  "notes": [
+    "`isBlockFeed` is 1 or 0."
+  ]
+}

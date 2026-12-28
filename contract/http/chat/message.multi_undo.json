@@ -1,0 +1,28 @@
+{
+  "what": "Recalls several messages at once",
+  "seen": "2026-12-28",
+  "request": {
+    "method": "POST",
+    "params": {
+      "msgs": [
+        {
+          "cliMsgId": 1700000000085,
+          "cliMsgIdUndo": 1700000000086,
+          "globalMsgId": 1000000000087
+        }
+      ],
+      "toid": "1000000000000000012"
+    },
+    "path": "/api/message/multi_undo",
+    "service": "chat"
+  },
+  "response": {
+    "data": {
+      "1700000000085": "1000000000088"
+    },
+    "status": 0
+  },
+  "notes": [
+    "As for groups."
+  ]
+}

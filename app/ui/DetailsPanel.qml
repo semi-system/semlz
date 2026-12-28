@@ -24,6 +24,9 @@ Rectangle {
     property bool renaming
     // What the board shows: "all", "pins", "notes" or "polls".
     property string part: "all"
+    function isPinned(what, item) {
+        return pins.pins.some(pin => pin.what === what && pin.id === String(item));
+    }
     function startRenaming() {
         page = "";
         scroll.contentY = 0;
@@ -913,7 +916,7 @@ Rectangle {
                         }
                         Column {
                             id: said
-                            anchors { left: parent.left; leftMargin: 28; right: release.left; rightMargin: 6 }
+                            anchors { left: parent.left; leftMargin: 28; right: first.visible ? first.left : release.left; rightMargin: 6 }
                             spacing: 4
                             Text {
                                 width: parent.width
@@ -938,10 +941,23 @@ Rectangle {
                                 font.pixelSize: 12
                             }
                             Text {
+                                visible: entry.modelData.pin.what === "message"
                                 text: Words.of("pin.original")
                                 color: Theme.accent
                                 font { pixelSize: 13; weight: Font.DemiBold }
                             }
+                        }
+                        IconButton {
+                            id: first
+                            objectName: "boardFirst"
+                            // Two people have no order of their own.
+                            visible: panel.isGroup && entry.modelData.place > 0
+                            anchors.right: release.left
+                            enabled: !panel.pins.busy
+                            drawing: "up"
+                            drawingSize: 16
+                            text: Words.of("pin.first")
+                            onClicked: panel.pins.putFirst(entry.modelData.pin.id)
                         }
                         SureButton {
                             id: release
@@ -960,7 +976,20 @@ Rectangle {
                     PollCard {
                         board: panel.board
                         poll: entry.modelData.poll
-                        room: entry.width - 56
+                        onBoard: true
+                        room: entry.width - 56 - (pinPoll.visible ? 30 : 0)
+
+                        IconButton {
+                            id: pinPoll
+                            objectName: "pinPoll"
+                            visible: !panel.isPinned("poll", entry.modelData.poll)
+                            anchors { left: parent.right; top: parent.top; topMargin: -6 }
+                            enabled: !panel.pins.busy
+                            drawing: "pin"
+                            drawingSize: 16
+                            text: Words.of("message.pin")
+                            onClicked: panel.pins.pinItem(true, entry.modelData.poll)
+                        }
                     }
                 }
                 Component {
@@ -990,6 +1019,15 @@ Rectangle {
                                 id: tools
                                 visible: entry.modelData.ours || (panel.group.manages ?? false)
                                 anchors.right: parent.right
+                                IconButton {
+                                    objectName: "pinNote"
+                                    visible: !panel.isPinned("note", entry.modelData.note)
+                                    enabled: !panel.pins.busy
+                                    drawing: "pin"
+                                    drawingSize: 16
+                                    text: Words.of("message.pin")
+                                    onClicked: panel.pins.pinItem(false, entry.modelData.note)
+                                }
                                 IconButton {
                                     objectName: "editNote"
                                     drawing: "pencil"

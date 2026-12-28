@@ -840,6 +840,29 @@ quint64 CoreClient::changeMyPicture(const QString &account, const QByteArray &jp
     return (*d->core)->change_my_picture(Utf8(account), bytes, uint32_t(side));
 }
 
+quint64 CoreClient::useMyPicture(const QString &account, const QString &id)
+{
+    return (*d->core)->use_my_picture(Utf8(account), Utf8(id));
+}
+
+quint64 CoreClient::forgetMyPicture(const QString &account, const QString &id)
+{
+    return (*d->core)->forget_my_picture(Utf8(account), Utf8(id));
+}
+
+quint64 CoreClient::loadMyPictures(const QString &account)
+{
+    return (*d->core)->load_my_pictures(Utf8(account));
+}
+
+QList<QPair<QString, QString>> CoreClient::takeMyPictures(quint64 request)
+{
+    QList<QPair<QString, QString>> pictures;
+    for (const ffi::OwnPictureItem &item : (*d->core)->take_my_pictures(request))
+        pictures.append({toQt(item.id), toQt(item.url)});
+    return pictures;
+}
+
 Person CoreClient::takePerson(quint64 request)
 {
     return personFrom((*d->core)->take_person(request));
@@ -848,6 +871,19 @@ Person CoreClient::takePerson(quint64 request)
 quint64 CoreClient::loadBlocked(const QString &account)
 {
     return (*d->core)->load_blocked(Utf8(account));
+}
+
+quint64 CoreClient::loadPresence(const QString &account)
+{
+    return (*d->core)->load_presence(Utf8(account));
+}
+
+QHash<QString, qint64> CoreClient::takePresence(quint64 request)
+{
+    QHash<QString, qint64> seen;
+    for (const ffi::PresenceItem &item : (*d->core)->take_presence(request))
+        seen.insert(toQt(item.id), item.seen_ms);
+    return seen;
 }
 
 quint64 CoreClient::loadInvitations(const QString &account)
@@ -1171,6 +1207,11 @@ quint64 CoreClient::closePoll(const QString &account, const QString &group, qint
     return (*d->core)->close_poll(Utf8(account), Utf8(group), poll);
 }
 
+quint64 CoreClient::sharePoll(const QString &account, const QString &group, qint64 poll)
+{
+    return (*d->core)->share_poll(Utf8(account), Utf8(group), poll);
+}
+
 quint64 CoreClient::saveNote(const QString &account, const QString &group, const QString &note, const QString &text)
 {
     return (*d->core)->save_note(Utf8(account), Utf8(group), Utf8(note), Utf8(text));
@@ -1213,6 +1254,23 @@ QList<ReminderRow> CoreClient::takeReminders(quint64 request)
         rows.append({.id = toQt(item.id), .title = toQt(item.title), .start = item.start_ms, .repeat = item.repeat, .ours = item.ours,
                      .yes = int(item.yes), .no = int(item.no), .answer = item.answer});
     return rows;
+}
+
+quint64 CoreClient::loadReminderAnswers(const QString &account, const QString &id)
+{
+    return (*d->core)->load_reminder_answers(Utf8(account), Utf8(id));
+}
+
+QPair<QStringList, QStringList> CoreClient::takeReminderAnswers(quint64 request)
+{
+    const ffi::ReminderAnswers said = (*d->core)->take_reminder_answers(request);
+    const auto ids = [](const rust::Vec<rust::String> &from) {
+        QStringList ids;
+        for (const rust::String &id : from)
+            ids.append(toQt(id));
+        return ids;
+    };
+    return {ids(said.yes), ids(said.no)};
 }
 
 quint64 CoreClient::loadWords(const QString &account, const QString &url)
@@ -1266,6 +1324,16 @@ quint64 CoreClient::pinMessage(const QString &account, const QString &conversati
     return (*d->core)->pin_message(Utf8(account), Utf8(conversationKey), localId, Utf8(words));
 }
 
+quint64 CoreClient::pinItem(const QString &account, const QString &conversationKey, bool isPoll, const QString &item)
+{
+    return (*d->core)->pin_item(Utf8(account), Utf8(conversationKey), isPoll, Utf8(item));
+}
+
+quint64 CoreClient::pinFirst(const QString &account, const QString &conversationKey, const QString &id)
+{
+    return (*d->core)->pin_first(Utf8(account), Utf8(conversationKey), Utf8(id));
+}
+
 quint64 CoreClient::releasePin(const QString &account, const QString &conversationKey, const QString &id)
 {
     return (*d->core)->release_pin(Utf8(account), Utf8(conversationKey), Utf8(id));
@@ -1275,7 +1343,7 @@ QList<PinRow> CoreClient::takePins(quint64 request)
 {
     QList<PinRow> rows;
     for (const ffi::PinItem &item : (*d->core)->take_pins(request))
-        rows.append({.id = toQt(item.id), .message = toQt(item.message), .creator = toQt(item.creator), .created = item.created_ms});
+        rows.append({.id = toQt(item.id), .isNote = item.is_note, .isPoll = item.is_poll, .message = toQt(item.message), .creator = toQt(item.creator), .created = item.created_ms});
     return rows;
 }
 

@@ -10,6 +10,8 @@ Item {
     // Until the answers are there.
     property string question
     property bool ready: true
+    // Among all polls of the group, and not in the conversation.
+    property bool onBoard
     property real room: 340
     readonly property var details: board.polls[poll]
     readonly property bool known: details !== undefined
@@ -134,13 +136,26 @@ Item {
         }
         Item {
             width: parent.width
-            height: 34
+            // Two buttons leave no room for words beside them.
+            height: share.visible ? 58 : 34
             visible: card.known
             Text {
-                anchors.verticalCenter: parent.verticalCenter
+                y: share.visible ? 2 : (parent.height - height) / 2
                 text: card.details?.hidden ? Words.of("poll.hidden") : Words.of("poll.voters", { count: card.details?.voters ?? 0 })
                 color: Theme.dim
                 font.pixelSize: 13
+            }
+            ActionButton {
+                id: share
+                objectName: "sharePoll"
+                // Whoever has it before their eyes in the conversation needs it no second time.
+                visible: card.open && card.onBoard && !close.asking
+                anchors { right: close.visible ? close.left : parent.right; rightMargin: close.visible ? 6 : 0; bottom: parent.bottom }
+                implicitHeight: 30
+                kind: "link"
+                enabled: !card.board.busy
+                text: Words.of("poll.share")
+                onClicked: card.board.sharePoll(card.poll)
             }
             ActionButton {
                 id: close
@@ -148,7 +163,7 @@ Item {
                 // What cannot be taken back takes a second press.
                 property bool asking
                 visible: card.open && card.details.ours
-                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                anchors { right: parent.right; bottom: parent.bottom; bottomMargin: share.visible ? 0 : 2 }
                 implicitHeight: 30
                 kind: asking ? "danger" : "link"
                 enabled: !card.board.busy

@@ -21,6 +21,7 @@ void ReminderModel::setMessages(MessageModel *messages)
     if (!core)
         return;
     connect(messages, &MessageModel::conversationKeyChanged, this, &ReminderModel::load);
+    connect(messages, &MessageModel::membersChanged, this, &ReminderModel::answersChanged);
     connect(core, &CoreClient::remindersChanged, this, [this](const QString &account) {
         if (m_messages && account == m_messages->account())
             load();
@@ -31,6 +32,10 @@ void ReminderModel::setMessages(MessageModel *messages)
             load();
     });
     connect(core, &CoreClient::commandDone, this, [this, core](quint64 request, int errorCode) {
+        if (const QString reminder = m_asked.take(request); !reminder.isEmpty() && !errorCode) {
+            m_answers.insert(reminder, core->takeReminderAnswers(request));
+            emit answersChanged();
+        }
         if (request == m_request || request == m_change) {
             if (!errorCode)
                 show(core->takeReminders(request));
@@ -50,8 +55,12 @@ void ReminderModel::load()
 {
     if (!m_messages)
         return;
-    if (sender() == m_messages)
+    if (sender() == m_messages) {
+        m_asked.clear();
+        m_answers.clear();
         show({});
+        emit answersChanged();
+    }
     const QString key = m_messages->conversationKey();
     m_request = key.isEmpty() ? 0 : m_messages->core()->loadReminders(m_messages->account(), key);
 }
@@ -78,6 +87,42 @@ void ReminderModel::show(const QList<ReminderRow> &reminders)
         return;
     m_coming = coming;
     emit comingChanged();
+}
+
+void ReminderModel::askAnswers(const QString &id)
+{
+    if (!m_messages || m_asked.values().contains(id))
+        return;
+    m_messages->loadMembers();
+    m_asked.insert(m_messages->core()->loadReminderAnswers(m_messages->account(), id), id);
+}
+
+QVariantMap ReminderModel::answers() const
+{
+    if (!m_messages)
+        return {};
+    const QVariantList members = m_messages->members();
+    const auto names = [&](const QStringList &ids) {
+        QStringList names;
+        int others = 0;
+        for (const QString &id : ids) {
+            QString name = m_contacts ? m_contacts->nameOf(u"d:"_s + id) : QString();
+            const auto member = std::ranges::find_if(members, [&](const QVariant &one) { return one.toMap()[u"id"_s] == id; });
+            if (name.isEmpty() && member != members.end())
+                name = member->toMap()[u"name"_s].toString();
+            if (name.isEmpty())
+                ++others;
+            else
+                names.append(name);
+        }
+        if (others && !names.isEmpty())
+            names.append(words(u"poll.others"_s, {{u"count"_s, others}}));
+        return names.join(u", "_s);
+    };
+    QVariantMap answers;
+    for (const auto &[reminder, said] : m_answers.asKeyValueRange())
+        answers.insert(reminder, QVariantMap{{u"yes"_s, names(said.first)}, {u"no"_s, names(said.second)}});
+    return answers;
 }
 
 qint64 ReminderModel::timeOf(const QString &day, const QString &time)

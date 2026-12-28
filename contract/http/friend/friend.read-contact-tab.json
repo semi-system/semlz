@@ -1,0 +1,16 @@
+{
+  "what": "Says that we have looked at them",
+  "seen": "2026-12-28",
+  "request": {
+    "method": "POST",
+    "params": {
+      "ts": 1700000005
+    },
+    "path": "/api/friend/read-contact-tab",
+    "service": "friend"
+  },
+  "response": "",
+  "notes": [
+    "`ts` in seconds was accepted."
+  ]
+}

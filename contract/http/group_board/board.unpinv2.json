@@ -1,0 +1,19 @@
+{
+  "what": "Releases one thing that is pinned",
+  "seen": "2026-12-28",
+  "request": {
+    "method": "GET",
+    "params": {
+      "boardVersion": 1700000000073,
+      "grid": "1000000000000000069",
+      "imei": "<text 69>",
+      "topic": {
+        "topicId": "1000000070",
+        "topicType": 0
+      }
+    },
+    "path": "/api/board/unpinv2",
+    "service": "group_board"
+  },
+  "response": ""
+}

@@ -2,6 +2,7 @@
 
 #include "CoreClient.h"
 
+#include <QDir>
 #include <QPointer>
 #include <QTimer>
 #include <QtQmlIntegration/qqmlintegration.h>
@@ -31,9 +32,13 @@ public:
     // There is one, and it exists before QML asks for it.
     static Updater &instance();
     static Updater *create(QQmlEngine *, QJSEngine *);
+    // Starts the installer, which goes on when we have ended. The last argument may have spaces, but it wants that without
+    // marks around it.
+    static bool run(const QString &installer, const QStringList &arguments);
 
     // `ending` is that of the installer for this system, or empty if there is none that can be run from here.
-    void start(CoreClient *core, const QString &current, const QString &ending, const QString &folder);
+    // It is fetched into `folder`, and installs into `place`, where the application is now.
+    void start(CoreClient *core, const QString &current, const QString &ending, const QString &folder, const QDir &place);
     // Looks now and every day, as long as the person wants that.
     void keepLooking();
 
@@ -46,13 +51,15 @@ public:
     // Installs the newer version, or opens its page.
     Q_INVOKABLE void get();
     Q_INVOKABLE void openPage() const;
+    // The installer could not be started.
+    void refused();
     // Not a word about this version until the next start.
     Q_INVOKABLE void dismiss();
 
 signals:
     void changed();
     // The installer is there and was checked. Whoever runs it has to end the application.
-    void ready(const QString &installer);
+    void ready(const QString &installer, const QStringList &arguments);
 
 private:
     Updater() = default;
@@ -63,6 +70,7 @@ private:
     QString m_current;
     QString m_ending;
     QString m_folder;
+    QDir m_place;
     QString m_dismissed;
     NewVersion m_release;
     State m_state = Idle;

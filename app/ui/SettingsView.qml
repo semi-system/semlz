@@ -541,6 +541,16 @@ Item {
                 }
             }
             SettingRow {
+                title: Words.of("settings.showPresence")
+                detail: Words.of("settings.showPresence.detail")
+                ToggleSwitch {
+                    objectName: "showPresence"
+                    text: Words.of("settings.showPresence")
+                    checked: Preferences.showPresence
+                    onToggled: Preferences.showPresence = checked
+                }
+            }
+            SettingRow {
                 title: Words.of("lock.setting")
                 detail: Words.of(settings.appLock.enabled ? "lock.setting.on" : "lock.setting.off")
                 Row {
@@ -800,10 +810,20 @@ Item {
                 detail: Updater.state === Updater.Looking ? Words.of("update.looking")
                         : Updater.state === Updater.Current ? Words.of("update.current")
                         : Updater.state === Updater.Failed ? Words.of("update.failed")
+                        : Updater.state === Updater.Fetching ? Words.of("update.fetching", { percent: Math.round(Updater.progress * 100) })
+                        : Updater.state === Updater.Ready ? Words.of("update.installing")
                         : Updater.version !== "" ? Words.of("update.available", { app: Application.displayName, version: Updater.version }) : ""
                 ActionButton {
+                    objectName: "getUpdateHere"
+                    visible: Updater.state === Updater.Available || Updater.state === Updater.Failed && Updater.version !== ""
+                    kind: "main"
+                    text: Words.of(Updater.state === Updater.Failed ? "app.retry" : Updater.installs ? "update.install" : "update.open")
+                    onClicked: Updater.get()
+                }
+                ActionButton {
                     objectName: "lookForUpdate"
-                    enabled: ![Updater.Looking, Updater.Fetching, Updater.Ready].includes(Updater.state)
+                    visible: Updater.version === ""
+                    enabled: Updater.state !== Updater.Looking
                     text: Words.of("update.look")
                     onClicked: Updater.look()
                 }

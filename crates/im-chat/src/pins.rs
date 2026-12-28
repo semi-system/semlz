@@ -1,15 +1,17 @@
 //! Messages that everyone in a conversation keeps in sight. See `contract/http/group_board` and
 //! `contract/http/friend_board`.
 
-use im_model::{ConversationId, ConversationKind, ErrorCode, Pin, Quote};
+use im_model::{ConversationId, ConversationKind, ErrorCode, Pin, PinKind, Quote};
 use im_transport::{AuthorizedSession, HttpClient, Method, Service, ServiceError};
 use serde_json::{Value, json};
 
 use crate::content::{kind_from, kind_number, small, unfold};
 use crate::parse::{id, number};
 
-/// What stands on a board: a message, and not a note or a poll.
+/// What stands on a board.
+const NOTE: i64 = 0;
 const MESSAGE: i64 = 2;
+const POLL: i64 = 3;
 /// What a group says that has never had any.
 const NONE: i64 = 265;
 /// How they look on phones.
@@ -56,13 +58,64 @@ fn read(entry: &Value) -> Option<Pin> {
         sender_name: words("senderName"),
         text: words("title"),
     };
-    let found = !message.server_id.is_empty() && number(&entry["type"]) == Some(MESSAGE);
-    found.then_some(Pin {
+    let kind = match number(&entry["type"])? {
+        MESSAGE if !message.server_id.is_empty() => PinKind::Message,
+        NOTE => PinKind::Note,
+        POLL => PinKind::Poll,
+        _ => return None,
+    };
+    Some(Pin {
         id: id(&entry["id"])?,
+        kind,
         message,
         creator: id(&entry["creatorId"]).unwrap_or_default(),
         created_ms: number(&entry["createTime"]).unwrap_or(0),
     })
+}
+
+fn type_of(kind: PinKind) -> i64 {
+    match kind {
+        PinKind::Message => MESSAGE,
+        PinKind::Note => NOTE,
+        PinKind::Poll => POLL,
+    }
+}
+
+/// Pins a note or a poll of a group. `item` is its id on the board.
+pub async fn pin_item(
+    http: &HttpClient,
+    session: &AuthorizedSession,
+    group: &str,
+    kind: PinKind,
+    item: &str,
+) -> Result<(), ErrorCode> {
+    let body = json!({"grid": group, "topicId": item, "type": type_of(kind)});
+    let path = "/api/board/pinv2";
+    let call = http.call(session, Service::Board, Method::Get, path, Some(&body));
+    call.await?;
+    Ok(())
+}
+
+/// Puts one of the pins of a group before all others.
+pub async fn pin_order(
+    http: &HttpClient,
+    session: &AuthorizedSession,
+    group: &ConversationId,
+    first: &str,
+) -> Result<(), ErrorCode> {
+    let (mut pins, version) = list(http, session, group).await?;
+    let place = pins.iter().position(|pin| pin.id == first);
+    let first = pins.remove(place.ok_or(ErrorCode::NotFound)?);
+    pins.insert(0, first);
+    // All of them have to be named.
+    let topics = pins.iter();
+    let topics = topics.map(|pin| json!({"topicId": pin.id, "topicType": type_of(pin.kind)}));
+    let topics = Value::from_iter(topics);
+    let body = json!({"groupId": group.remote_id, "topics": topics, "boardVersion": version});
+    let path = "/api/board/pin/update";
+    let call = http.call(session, Service::Board, Method::Post, path, Some(&body));
+    call.await?;
+    Ok(())
 }
 
 pub async fn pins(
@@ -126,9 +179,21 @@ pub async fn unpin(
     of: &ConversationId,
     pin: &str,
 ) -> Result<(), ErrorCode> {
-    let version = list(http, session, of).await?.1;
+    let (known, version) = list(http, session, of).await?;
     let device = &session.identity.device_id;
-    let topics = json!([{"topicId": pin, "topicType": MESSAGE}]);
+    let kind = known.iter().find(|known| known.id == pin);
+    let kind = type_of(kind.map(|known| known.kind).unwrap_or_default());
+    let topic = json!({"topicId": pin, "topicType": kind});
+    if kind != MESSAGE {
+        let body = json!({
+            "grid": of.remote_id, "topic": topic, "boardVersion": version, "imei": device,
+        });
+        let path = "/api/board/unpinv2";
+        http.call(session, Service::Board, Method::Get, path, Some(&body))
+            .await?;
+        return Ok(());
+    }
+    let topics = json!([topic]);
     let (service, path, body) = if of.kind == ConversationKind::Direct {
         let body = json!({
             "conversationId": of.remote_id, "topics": topics, "version": version, "lang": "vi",

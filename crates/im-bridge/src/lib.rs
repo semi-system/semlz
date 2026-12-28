@@ -15,8 +15,8 @@ use im_engine::{
     Shared, StickerChoice, TransferStep, Waker, keep_log, sticker_url,
 };
 use im_model::{
-    AccountId, ConversationId, ErrorCode, Gender, Gif, Label, LinkPreview, Mention, QuickMessage,
-    StickerId, Style,
+    AccountId, ConversationId, ErrorCode, Gender, Gif, Label, LinkPreview, Mention, PinKind,
+    QuickMessage, StickerId, Style,
 };
 
 use convert::{
@@ -353,6 +353,13 @@ mod ffi {
         answer: u8,
     }
 
+    /// Who of a group said what about a reminder, by their ids.
+    #[derive(Default)]
+    struct ReminderAnswers {
+        yes: Vec<String>,
+        no: Vec<String>,
+    }
+
     /// Something that is written in a picture. Places are parts of its width and height.
     struct WordItem {
         text: String,
@@ -373,9 +380,23 @@ mod ffi {
         missed: bool,
     }
 
+    /// A picture of us that others see or have seen.
+    struct OwnPictureItem {
+        id: String,
+        url: String,
+    }
+
+    struct PresenceItem {
+        id: String,
+        seen_ms: i64,
+    }
+
     /// A message that everyone in a conversation keeps in sight.
     struct PinItem {
         id: String,
+        /// Neither is a message.
+        is_note: bool,
+        is_poll: bool,
         message: QuoteItem,
         /// Who pinned it, and when.
         creator: String,
@@ -767,10 +788,19 @@ mod ffi {
         fn change_about_me(self: &Core, account: &str, words: &str) -> u64;
         /// A square JPEG with sides of so many pixels.
         fn change_my_picture(self: &Core, account: &str, jpeg: &[u8], side: u32) -> u64;
+        /// Takes one again that we had before, or deletes it for good.
+        fn use_my_picture(self: &Core, account: &str, id: &str) -> u64;
+        fn forget_my_picture(self: &Core, account: &str, id: &str) -> u64;
+        fn load_my_pictures(self: &Core, account: &str) -> u64;
+        /// The present one first.
+        fn take_my_pictures(self: &Core, request: u64) -> Vec<OwnPictureItem>;
         fn take_person(self: &Core, request: u64) -> PersonItem;
         fn load_friend_requests(self: &Core, account: &str) -> u64;
         /// Friends whose messages we have refused. Collected with `take_members`.
         fn load_blocked(self: &Core, account: &str) -> u64;
+        /// When friends were here last.
+        fn load_presence(self: &Core, account: &str) -> u64;
+        fn take_presence(self: &Core, request: u64) -> Vec<PresenceItem>;
         fn take_friend_requests(self: &Core, request: u64) -> Vec<PersonItem>;
         /// `words` go with `Ask`, and are the name for `Rename`, where none takes it away.
         fn befriend(self: &Core, account: &str, id: &str, deed: FriendDeed, words: &str) -> u64;
@@ -930,6 +960,7 @@ mod ffi {
             chosen: Vec<i64>,
         ) -> u64;
         fn close_poll(self: &Core, account: &str, group: &str, poll: i64) -> u64;
+        fn share_poll(self: &Core, account: &str, group: &str, poll: i64) -> u64;
         /// A new one if `note` is empty.
         fn save_note(self: &Core, account: &str, group: &str, note: &str, text: &str) -> u64;
         fn remove_note(self: &Core, account: &str, group: &str, note: &str) -> u64;
@@ -960,6 +991,8 @@ mod ffi {
         ) -> u64;
         fn remove_reminder(self: &Core, account: &str, conversation: &str, id: &str) -> u64;
         fn take_reminders(self: &Core, request: u64) -> Vec<ReminderItem>;
+        fn load_reminder_answers(self: &Core, account: &str, id: &str) -> u64;
+        fn take_reminder_answers(self: &Core, request: u64) -> ReminderAnswers;
         /// Done as soon as it has begun. `call_state` tells how it goes on.
         fn start_call(self: &Core, account: &str, person: &str, shows: bool) -> u64;
         fn call_state(self: &Core) -> CallItem;
@@ -1002,6 +1035,15 @@ mod ffi {
             local_id: i64,
             words: &str,
         ) -> u64;
+        /// A note, or else a poll, by its id on the board.
+        fn pin_item(
+            self: &Core,
+            account: &str,
+            conversation: &str,
+            is_poll: bool,
+            item: &str,
+        ) -> u64;
+        fn pin_first(self: &Core, account: &str, conversation: &str, pin: &str) -> u64;
         fn release_pin(self: &Core, account: &str, conversation: &str, pin: &str) -> u64;
         fn take_pins(self: &Core, request: u64) -> Vec<PinItem>;
         /// Where the message is that is quoted or pinned. Collected with `take_place`.
@@ -1429,11 +1471,47 @@ impl Core {
         self.account_command(account, |engine, account| engine.change_me(account, change))
     }
 
+    fn use_my_picture(&self, account: &str, id: &str) -> RequestId {
+        let change = OwnChange::PictureAgain(id.into());
+        self.account_command(account, |engine, account| engine.change_me(account, change))
+    }
+
+    fn forget_my_picture(&self, account: &str, id: &str) -> RequestId {
+        let change = OwnChange::ForgetPicture(id.into());
+        self.account_command(account, |engine, account| engine.change_me(account, change))
+    }
+
+    fn load_my_pictures(&self, account: &str) -> RequestId {
+        self.account_command(account, Engine::load_my_pictures)
+    }
+
+    fn take_my_pictures(&self, request: RequestId) -> Vec<ffi::OwnPictureItem> {
+        let pictures = guard(|| self.engine.take_my_pictures(request)).flatten();
+        let pictures = pictures.unwrap_or_default().into_iter();
+        pictures
+            .map(|one| ffi::OwnPictureItem {
+                id: one.id,
+                url: one.url,
+            })
+            .collect()
+    }
+
     fn take_person(&self, request: RequestId) -> ffi::PersonItem {
         let person = guard(|| self.engine.take_person(request))
             .flatten()
             .flatten();
         person_item(&person.unwrap_or_default(), "", false)
+    }
+
+    fn load_presence(&self, account: &str) -> RequestId {
+        self.account_command(account, Engine::load_presence)
+    }
+
+    fn take_presence(&self, request: RequestId) -> Vec<ffi::PresenceItem> {
+        let seen = guard(|| self.engine.take_presence(request)).flatten();
+        let seen = seen.unwrap_or_default().into_iter();
+        seen.map(|(id, seen_ms)| ffi::PresenceItem { id, seen_ms })
+            .collect()
     }
 
     fn load_blocked(&self, account: &str) -> RequestId {
@@ -2067,6 +2145,10 @@ impl Core {
         self.board_act(account, group, BoardAct::ClosePoll(poll))
     }
 
+    fn share_poll(&self, account: &str, group: &str, poll: i64) -> RequestId {
+        self.board_act(account, group, BoardAct::SharePoll(poll))
+    }
+
     fn save_note(&self, account: &str, group: &str, note: &str, text: &str) -> RequestId {
         let id = (!note.is_empty()).then(|| note.into());
         let text = text.into();
@@ -2208,6 +2290,18 @@ impl Core {
         items.collect()
     }
 
+    fn load_reminder_answers(&self, account: &str, id: &str) -> RequestId {
+        self.account_command(account, |engine, account| {
+            engine.load_reminder_answers(account, id)
+        })
+    }
+
+    fn take_reminder_answers(&self, request: RequestId) -> ffi::ReminderAnswers {
+        let said = guard(|| self.engine.take_reminder_answers(request)).flatten();
+        let (yes, no) = said.unwrap_or_default();
+        ffi::ReminderAnswers { yes, no }
+    }
+
     fn load_reminders(&self, account: &str, conversation: &str) -> RequestId {
         self.command(account, conversation, Engine::load_reminders)
     }
@@ -2300,6 +2394,23 @@ impl Core {
         })
     }
 
+    fn pin_item(&self, account: &str, conversation: &str, is_poll: bool, item: &str) -> RequestId {
+        let kind = if is_poll {
+            PinKind::Poll
+        } else {
+            PinKind::Note
+        };
+        self.command(account, conversation, |engine, account, of| {
+            engine.pin_item(account, of, kind, item)
+        })
+    }
+
+    fn pin_first(&self, account: &str, conversation: &str, pin: &str) -> RequestId {
+        self.command(account, conversation, |engine, account, of| {
+            engine.pin_first(account, of, pin)
+        })
+    }
+
     fn release_pin(&self, account: &str, conversation: &str, pin: &str) -> RequestId {
         self.command(account, conversation, |engine, account, of| {
             engine.release_pin(account, of, pin)
@@ -2311,6 +2422,8 @@ impl Core {
         let items = pins.unwrap_or_default().into_iter();
         let items = items.map(|pin| ffi::PinItem {
             id: pin.id,
+            is_note: pin.kind == PinKind::Note,
+            is_poll: pin.kind == PinKind::Poll,
             message: convert::quote_item(Some(&pin.message)),
             creator: pin.creator,
             created_ms: pin.created_ms,

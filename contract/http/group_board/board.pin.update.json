@@ -1,0 +1,23 @@
+{
+  "what": "Puts what is pinned in a group into another order",
+  "seen": "2026-12-28",
+  "request": {
+    "method": "POST",
+    "params": {
+      "boardVersion": 1700000000068,
+      "groupId": "1000000000000000069",
+      "topics": [
+        {
+          "topicId": "1000000070",
+          "topicType": 0
+        }
+      ]
+    },
+    "path": "/api/board/pin/update",
+    "service": "group_board"
+  },
+  "response": "",
+  "notes": [
+    "All of them have to be named, with the `boardVersion` of `pin/list`. `topicType` is 0 for a note, 2 for a message and 3 for a poll."
+  ]
+}
