@@ -188,6 +188,7 @@ int main(int argc, char *argv[])
         core->chooseDevice(DeviceRow::Loudspeaker, choices.loudspeaker());
         core->chooseDevice(DeviceRow::Camera, choices.camera());
         core->allowOpenH264(choices.openH264());
+        core->limitPictures(choices.pictureRoom());
         core->limitLog(choices.logDays(), choices.logSize());
     };
     QObject::connect(&choices, &Preferences::changed, &app, tellCore);

@@ -2262,6 +2262,8 @@ private slots:
         QVERIFY(world.click(u"page data"_s));
         QCOMPARE(choice("logDays").toInt(), 14);
         world.find(u"settingsScroll"_s)->setProperty("contentY", 440);
+        QVERIFY(world.click(u"option 2048"_s));
+        QCOMPARE(choice("pictureRoom").toInt(), 2048);
         QVERIFY(world.click(u"option 30"_s));
         QVERIFY(world.click(u"option 50"_s));
         QCOMPARE(choice("logDays").toInt(), 30);

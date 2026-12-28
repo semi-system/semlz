@@ -521,6 +521,8 @@ public:
     void showInCall(bool shows);
     // Shows a screen instead, counted from 0 and at this place in its own pixels.
     void showScreenInCall(int index, const QRect &place);
+    // How much room the pictures of each account may take.
+    void limitPictures(int megabytes);
     // Whether calls to us ring here, or only on the phone.
     void takeCalls(bool taken);
     // What is plugged in. Collect the answer with the same request number.

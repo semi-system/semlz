@@ -48,6 +48,8 @@ class Preferences : public QObject
     // Where files go that are saved, and calls that are kept. Empty is where the system wants downloads, and films.
     Q_PROPERTY(QString downloads MEMBER m_downloads NOTIFY changed)
     Q_PROPERTY(QString recordings MEMBER m_recordings NOTIFY changed)
+    // How much room the pictures of each account may take, in megabytes.
+    Q_PROPERTY(int pictureRoom MEMBER m_pictureRoom READ pictureRoom NOTIFY changed)
     // How much of the log is kept: so many days, and so many megabytes.
     Q_PROPERTY(int logDays MEMBER m_logDays READ logDays NOTIFY changed)
     Q_PROPERTY(int logSize MEMBER m_logSize READ logSize NOTIFY changed)
@@ -96,6 +98,7 @@ public:
     bool startWithSystem() const { return m_startWithSystem; }
     bool stayInTray() const { return m_stayInTray; }
     bool lookForUpdates() const { return m_lookForUpdates; }
+    int pictureRoom() const { return m_pictureRoom; }
     int logDays() const { return m_logDays; }
     int logSize() const { return m_logSize; }
     bool notify() const { return m_notify; }
@@ -126,6 +129,7 @@ private:
     bool m_lookForUpdates = true;
     QString m_downloads;
     QString m_recordings;
+    int m_pictureRoom = 500;
     int m_logDays = 14;
     int m_logSize = 2;
     bool m_notify = true;

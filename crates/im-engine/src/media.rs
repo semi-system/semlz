@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::fs::File;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 
 use im_media::{Frame, MediaCache, Picture, decode, free_path};
@@ -11,6 +12,7 @@ use tokio::sync::Semaphore;
 use tokio::task::spawn_blocking;
 use url::Url;
 
+/// How many bytes of pictures each account may keep, unless somebody chooses otherwise.
 const CACHE_LIMIT: u64 = 500 << 20;
 /// Pictures are held in memory as a whole, so there has to be an end.
 const PICTURE_LIMIT: usize = 40 << 20;
@@ -26,6 +28,7 @@ pub(crate) const RECORDING: &str = "recording";
 pub(crate) struct Gates {
     fetching: Semaphore,
     decoding: Semaphore,
+    room: Arc<AtomicU64>,
 }
 
 impl Default for Gates {
@@ -33,7 +36,15 @@ impl Default for Gates {
         Self {
             fetching: Semaphore::new(4),
             decoding: Semaphore::new(2),
+            room: Arc::new(AtomicU64::new(CACHE_LIMIT)),
         }
+    }
+}
+
+impl Gates {
+    /// Tells whether that is less than before. Then accounts that are open need [`Media::trim`].
+    pub(crate) fn limit(&self, bytes: u64) -> bool {
+        self.room.swap(bytes, Relaxed) > bytes
     }
 }
 
@@ -49,7 +60,7 @@ pub(crate) struct Media {
 impl Media {
     pub(crate) fn new(folder: &Path, key: &[u8; 32], http: HttpClient, gates: Arc<Gates>) -> Self {
         Self {
-            cache: MediaCache::new(&folder.join("media"), key, CACHE_LIMIT),
+            cache: MediaCache::new(&folder.join("media"), key, gates.room.clone()),
             http,
             gates,
             busy: Mutex::default(),
@@ -147,6 +158,10 @@ impl Media {
     pub(crate) async fn size(self: Arc<Self>) -> u64 {
         let size = spawn_blocking(move || self.cache.size()).await;
         size.unwrap_or(0)
+    }
+
+    pub(crate) async fn trim(self: Arc<Self>) {
+        let _ = spawn_blocking(move || self.cache.trim()).await;
     }
 
     /// Everything can be fetched again.
