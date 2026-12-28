@@ -1,0 +1,28 @@
+{
+  "what": "Sends a moving picture by its address",
+  "seen": null,
+  "request": {
+    "service": "file",
+    "method": "POST",
+    "path": "/api/message/gif",
+    "params": {
+      "clientId": "1700000000068",
+      "height": 498,
+      "href": "https://x.zdn.vn/x.gif",
+      "imei": "<text 69>",
+      "msg": "",
+      "thumb": "https://x.zdn.vn/x.png",
+      "ttl": 0,
+      "type": 0,
+      "width": 461,
+      "toid": "1000000000000000001"
+    }
+  },
+  "response": {
+    "msgId": "1000000000001"
+  },
+  "notes": [
+    "The names are those of the official client for computers, which also sends `src`, where it was chosen. Not tried by us yet.",
+    "`type` 1 is one that is uploaded in the same request."
+  ]
+}

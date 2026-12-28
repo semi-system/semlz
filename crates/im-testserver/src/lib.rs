@@ -752,6 +752,13 @@ impl Inner {
                         "href": body["href"], "thumb": body["thumb"], "params": params.to_string()}),
                 )
             }
+            "/api/message/gif" | "/api/group/gif" => {
+                let params = json!({"width": body["width"], "height": body["height"]});
+                entry(
+                    "chat.gif",
+                    json!({"href": body["href"], "thumb": body["thumb"], "params": params.to_string()}),
+                )
+            }
             "/api/message/sticker" => entry(
                 "chat.sticker",
                 json!({"id": body["stickerId"], "catId": body["cateId"], "type": body["type"]}),
@@ -1092,11 +1099,25 @@ fn keep_in_sight(user: &mut User, uid: &str, path: &str, body: &Value) -> Option
     Some(json!({"error_code": 0, "data": {}}))
 }
 
-/// What is behind a link. The picture is there if a test has put it.
-fn look_behind(path: &str, body: &Value, picture: &str) -> Option<Value> {
+/// What is behind a link, and moving pictures. The files are there if a test has put them.
+fn look_behind(path: &str, body: &Value, files: &str) -> Option<Value> {
+    if path.starts_with("/api/message/giphy/") {
+        let size =
+            |name: String| json!({"url": format!("{files}{name}"), "width": 64, "height": 48});
+        let from = body["offset"].as_u64()?;
+        let any = body["keyword"] != "nothing";
+        let list = (from..from + 3).filter(|_| any).map(|n| {
+            json!({"id": n.to_string(), "normal": size(format!("gif{n}")), "preview": size(format!("still{n}"))})
+        });
+        let list: Vec<_> = list.collect();
+        return Some(
+            json!({"error_code": 0, "data": {"data_list": list, "has_more": u8::from(from == 0 && any)}}),
+        );
+    }
     if path != "/api/message/parselink" {
         return None;
     }
+    let picture = format!("{files}preview");
     let link = body["link"].as_str()?;
     let found = if link.ends_with("nothing") {
         json!({"href": link})
@@ -1750,7 +1771,7 @@ async fn service(
             .or_else(|| hand_over(user, &path, &body, &shared.at("files"), &mut packed))
             .or_else(|| remind(user, &path, &body))
             .or_else(|| prepare(user, &path, &body))
-            .or_else(|| look_behind(&path, &body, shared.at("files/preview").as_ref()))
+            .or_else(|| look_behind(&path, &body, shared.at("files/").as_ref()))
             .or_else(|| calls::answer(user, &path, &body))
             .or_else(|| acquaint(user, &path, &body))
             .or_else(|| gather(user, &uid, &path, &body))

@@ -15,7 +15,7 @@ use im_engine::{
     Shared, StickerChoice, TransferStep, Waker, keep_log, sticker_url,
 };
 use im_model::{
-    AccountId, ConversationId, ErrorCode, Gender, Label, LinkPreview, Mention, QuickMessage,
+    AccountId, ConversationId, ErrorCode, Gender, Gif, Label, LinkPreview, Mention, QuickMessage,
     StickerId, Style,
 };
 
@@ -584,6 +584,20 @@ mod ffi {
         icon: String,
     }
 
+    struct GifItem {
+        url: String,
+        /// One that stands still.
+        preview: String,
+        width: u32,
+        height: u32,
+    }
+
+    #[derive(Default)]
+    struct GifPage {
+        gifs: Vec<GifItem>,
+        more: bool,
+    }
+
     struct StickerItem {
         id: u32,
         category: u32,
@@ -703,6 +717,10 @@ mod ffi {
             category: u32,
             style: u32,
         ) -> u64;
+        /// The popular ones without words. Collected with `take_gifs`.
+        fn load_gifs(self: &Core, account: &str, words: &str, from: u32) -> u64;
+        fn take_gifs(self: &Core, request: u64) -> GifPage;
+        fn send_gif(self: &Core, account: &str, conversation: &str, gif: GifItem) -> u64;
         /// `phone` has to be a whole number. The answer is collected with `take_person`.
         fn find_person(self: &Core, account: &str, phone: &str) -> u64;
         fn load_person(self: &Core, account: &str, id: &str) -> u64;
@@ -1269,6 +1287,39 @@ impl Core {
         };
         self.command(account, conversation, |engine, account, to| {
             engine.send_sticker(account, to, sticker)
+        })
+    }
+
+    fn load_gifs(&self, account: &str, words: &str, from: u32) -> RequestId {
+        self.account_command(account, |engine, account| {
+            engine.load_gifs(account, words, from as usize)
+        })
+    }
+
+    fn take_gifs(&self, request: RequestId) -> ffi::GifPage {
+        let found = guard(|| self.engine.take_gifs(request)).flatten();
+        let (gifs, more) = found.unwrap_or_default();
+        let gifs = gifs.into_iter().map(|gif| ffi::GifItem {
+            url: gif.url,
+            preview: gif.preview,
+            width: gif.width,
+            height: gif.height,
+        });
+        ffi::GifPage {
+            gifs: gifs.collect(),
+            more,
+        }
+    }
+
+    fn send_gif(&self, account: &str, conversation: &str, gif: ffi::GifItem) -> RequestId {
+        let gif = Gif {
+            url: gif.url,
+            preview: gif.preview,
+            width: gif.width,
+            height: gif.height,
+        };
+        self.command(account, conversation, |engine, account, to| {
+            engine.send_gif(account, to, gif)
         })
     }
 

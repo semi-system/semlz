@@ -536,6 +536,26 @@ QList<StickerRef> CoreClient::takeStickers(quint64 request)
     return stickers;
 }
 
+quint64 CoreClient::loadGifs(const QString &account, const QString &words, quint32 from)
+{
+    return (*d->core)->load_gifs(Utf8(account), Utf8(words), from);
+}
+
+GifPage CoreClient::takeGifs(quint64 request)
+{
+    const ffi::GifPage found = (*d->core)->take_gifs(request);
+    GifPage page{.more = found.more};
+    for (const ffi::GifItem &gif : found.gifs)
+        page.gifs.append({.url = toQt(gif.url), .preview = toQt(gif.preview), .width = gif.width, .height = gif.height});
+    return page;
+}
+
+quint64 CoreClient::sendGif(const QString &account, const QString &conversationKey, const GifRef &gif)
+{
+    return (*d->core)->send_gif(Utf8(account), Utf8(conversationKey),
+                                {.url = gif.url.toStdString(), .preview = gif.preview.toStdString(), .width = gif.width, .height = gif.height});
+}
+
 quint64 CoreClient::react(const QString &account, qint64 localId, const QString &icon)
 {
     return (*d->core)->react(Utf8(account), localId, Utf8(icon));

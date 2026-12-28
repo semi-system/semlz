@@ -2,12 +2,12 @@ import QtQuick
 import QtQuick.Controls.Basic
 import "Emoji.js" as Emoji
 
-// Stickers and emoji, above the field for text.
+// Stickers, moving pictures and emoji, above the field for text.
 Popup {
     id: panel
 
     required property MessageModel messages
-    // "stickers" or "emoji".
+    // "stickers", "gifs" or "emoji".
     property string section: "stickers"
     signal emojiChosen(string emoji)
 
@@ -51,13 +51,17 @@ Popup {
                 text: Words.of("stickers.title")
             }
             Tab {
+                target: "gifs"
+                text: Words.of("gifs.title")
+            }
+            Tab {
                 target: "emoji"
                 text: Words.of("composer.emoji")
             }
         }
         Loader {
             anchors { left: parent.left; right: parent.right; top: tabs.bottom; bottom: parent.bottom }
-            sourceComponent: panel.section === "emoji" ? emoji : stickers
+            sourceComponent: ({ emoji: emoji, gifs: gifs })[panel.section] ?? stickers
         }
     }
 
@@ -202,6 +206,14 @@ Popup {
                     onWheel: event => packs.contentX = Math.max(packs.originX, Math.min(packs.originX + packs.contentWidth - packs.width, packs.contentX - event.angleDelta.y))
                 }
             }
+        }
+    }
+    Component {
+        id: gifs
+
+        GifPage {
+            messages: panel.messages
+            onSent: panel.close()
         }
     }
     Component {

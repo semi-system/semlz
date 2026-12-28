@@ -13,7 +13,7 @@ use im_contacts::{FriendAct, GroupAct, LabelChange, OwnChange};
 use im_media::{Frame, LocalFile, Picture};
 use im_model::{
     AccountId, Attachment, BoardItem, Contact, Content, ConversationId, ConversationKind,
-    ConversationSummary, ErrorCode, FriendRequests, GroupInfo, Label, Later, LinkPreview,
+    ConversationSummary, ErrorCode, FriendRequests, Gif, GroupInfo, Label, Later, LinkPreview,
     MessageKind, MessageRow, Person, Pin, Poll, PollRules, QuickMessage, Reminder, Repeat,
     StickerId, StickerPack,
 };
@@ -124,6 +124,8 @@ pub(crate) enum Fetched {
     Quick(Vec<QuickMessage>),
     /// Nothing, if the page says nothing about itself.
     Page(Option<LinkPreview>),
+    /// And whether there are more.
+    Gifs(Vec<Gif>, bool),
     Board(Vec<BoardItem>),
     Poll(Box<Poll>),
     /// How loud a recording is from beginning to end.
@@ -1027,6 +1029,20 @@ impl Live {
             }
             let messages = im_chat::quick_messages(http, &session).await?;
             Ok(Fetched::Quick(messages))
+        });
+    }
+
+    pub(crate) fn load_gifs(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        words: String,
+        from: usize,
+    ) {
+        self.start_job(request, account, async move |_, account| {
+            let session = account.session()?;
+            let (gifs, more) = im_chat::find_gifs(&account.http, &session, &words, from).await?;
+            Ok(Fetched::Gifs(gifs, more))
         });
     }
 

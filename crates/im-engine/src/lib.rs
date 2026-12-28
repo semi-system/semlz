@@ -27,8 +27,9 @@ use std::time::Duration;
 use im_auth::{SecretStore, best_secret_store};
 pub use im_chat::sticker_url;
 use im_model::{
-    AccountId, Attachment, Contact, Content, ConversationId, ConversationSummary, ErrorCode, Label,
-    LinkPreview, Mention, MessageKind, MessageRow, QuickMessage, StickerId, StickerPack, Style,
+    AccountId, Attachment, Contact, Content, ConversationId, ConversationSummary, ErrorCode, Gif,
+    Label, LinkPreview, Mention, MessageKind, MessageRow, QuickMessage, StickerId, StickerPack,
+    Style,
 };
 use im_transport::{HttpClient, SessionProfile};
 use url::Url;
@@ -460,6 +461,36 @@ impl Engine {
             attachment: Some(Attachment {
                 url: sticker_url(sticker.id),
                 sticker: Some(sticker),
+                ..Attachment::default()
+            }),
+            ..Content::default()
+        };
+        self.command(|live, request| live.send(request, account, to, content, None))
+    }
+
+    /// Moving pictures for these words, or the popular ones if there are none, after the first `from`.
+    /// Collect them with [`Self::take_gifs`].
+    pub fn load_gifs(&self, account: &AccountId, words: &str, from: usize) -> RequestId {
+        self.command(|live, request| live.load_gifs(request, account, words.to_owned(), from))
+    }
+
+    /// And whether there are more.
+    pub fn take_gifs(&self, request: RequestId) -> Option<(Vec<Gif>, bool)> {
+        match self.live()?.take_result(request)? {
+            Fetched::Gifs(gifs, more) => Some((gifs, more)),
+            _ => None,
+        }
+    }
+
+    /// Answers like [`Self::send_text`].
+    pub fn send_gif(&self, account: &AccountId, to: &ConversationId, gif: Gif) -> RequestId {
+        let content = Content {
+            kind: MessageKind::Gif,
+            attachment: Some(Attachment {
+                url: gif.url,
+                thumb: gif.preview,
+                width: gif.width,
+                height: gif.height,
                 ..Attachment::default()
             }),
             ..Content::default()

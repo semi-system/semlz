@@ -2613,6 +2613,40 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void movingPicturesAreFoundAndSent()
+    {
+        World world;
+        QVERIFY(world.open());
+        QTemporaryDir folder;
+        for (int n = 0; n < 6; ++n) {
+            QImage still(64, 48, QImage::Format_RGB32);
+            still.fill(QColor::fromHsv(n * 55, 150, 200));
+            const QString file = folder.filePath(QString::number(n) + u".png"_s);
+            QVERIFY(still.save(file));
+            world.core->tellFakeServer(u"offer file"_s, u"still%1:%2"_s.arg(n).arg(file));
+            world.core->tellFakeServer(u"offer file"_s, u"gif%1:%2"_s.arg(n).arg(QStringLiteral(TEST_DATA "/moving.gif")));
+        }
+        QVERIFY(world.click(u"chooseSticker"_s));
+        QVERIFY(world.click(u"tab-gifs"_s));
+        // The next ones come by themselves, because there is room.
+        QTRY_COMPARE(world.find(u"gifs"_s)->property("count").toInt(), 6);
+        QTest::qWait(300);
+        world.picture(u"gifs"_s);
+        world.find(u"gifSearch"_s)->forceActiveFocus();
+        world.insert(u"nothing"_s);
+        QMetaObject::invokeMethod(world.find(u"gifSearch"_s), "textEdited");
+        QTRY_COMPARE(world.find(u"gifs"_s)->property("count").toInt(), 0);
+        world.find(u"gifSearch"_s)->setProperty("text", QString());
+        QMetaObject::invokeMethod(world.find(u"gifSearch"_s), "textEdited");
+        QTRY_VERIFY(world.find(u"gif 0"_s));
+        QVERIFY(world.click(u"gif 1"_s));
+        QTRY_COMPARE(world.messages.rowCount(), 2);
+        QTRY_COMPARE(world.newestState(), int(MessageRow::Sent));
+        QCOMPARE(world.messages.index(0).data(MessageModel::KindRole).toInt(), int(MessageKind::Gif));
+        QTRY_VERIFY(!world.find(u"stickerPanel"_s));
+        QCOMPARE(world.warnings, QStringList());
+    }
+
     void severalMessagesAreChosen()
     {
         World world;

@@ -122,6 +122,7 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 | [POST /api/group/asyncfile/msg](http/file/group.asyncfile.msg.json) | Sends an uploaded file to a group | 2026-12-27 | [send.rs](../crates/im-chat/src/send.rs) |
 | [POST /api/group/asyncfile/upload](http/file/group.asyncfile.upload.json) | Uploads a file for a group | 2026-12-27 | not used yet |
 | [POST /api/group/forward](http/file/group.forward.json) | Sends a recording to a group, or passes one on | 2026-12-27 | [send.rs](../crates/im-chat/src/send.rs) |
+| [POST /api/group/gif](http/file/group.gif.json) | Sends a moving picture by its address to a group | no | [send.rs](../crates/im-chat/src/send.rs) |
 | [POST /api/group/photo_original/send](http/file/group.photo_original.send.json) | Sends an uploaded picture to a group | 2026-12-27 | [send.rs](../crates/im-chat/src/send.rs) |
 | [POST /api/group/photo_original/upload](http/file/group.photo_original.upload.json) | Uploads a picture for a group | 2026-12-27 | not used yet |
 | [POST /api/group/upavatar](http/file/group.upavatar.json) | Gives a group another picture | no | [groups.rs](../crates/im-contacts/src/groups.rs) |
@@ -131,6 +132,7 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 | [GET /api/message/cancel_pull_mobile_msg](http/file/message.cancel_pull_mobile_msg.json) | Gives up asking a phone with Android | no | [android.rs](../crates/im-chat/src/android.rs) |
 | [GET /api/message/delete_snapshot_mobile_msg](http/file/message.delete_snapshot_mobile_msg.json) | Says that the archive of the phone is not needed any more | no | [android.rs](../crates/im-chat/src/android.rs) |
 | [POST /api/message/forward](http/file/message.forward.json) | Sends a recording, a video or a contact card by its address | 2026-12-27 | [send.rs](../crates/im-chat/src/send.rs) |
+| [POST /api/message/gif](http/file/message.gif.json) | Sends a moving picture by its address | no | [send.rs](../crates/im-chat/src/send.rs) |
 | [POST /api/message/mforward](http/file/message.mforward.json) | Sends text to several people at once | 2026-12-27 | not used yet |
 | [GET /api/message/parselink](http/file/message.parselink.json) | Tells what is behind a link | 2026-12-28 | [links.rs](../crates/im-chat/src/links.rs) |
 | [POST /api/message/photo_original/send](http/file/message.photo_original.send.json) | Sends an uploaded picture | 2026-12-27 | [send.rs](../crates/im-chat/src/send.rs) |
@@ -269,6 +271,8 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 
 | Sample | What for | Seen for real | Code |
 |---|---|---|---|
+| [GET /api/message/giphy/search](http/sticker/message.giphy.search.json) | Finds moving pictures by words | 2026-12-28 | [gifs.rs](../crates/im-chat/src/gifs.rs) |
+| [GET /api/message/giphy/trending](http/sticker/message.giphy.trending.json) | The moving pictures that are popular | 2026-12-28 | [gifs.rs](../crates/im-chat/src/gifs.rs) |
 | [GET /api/message/sticker/category/list/v2](http/sticker/message.sticker.category.list.v2.json) | Sticker packs | 2026-12-27 | [stickers.rs](../crates/im-chat/src/stickers.rs) |
 | [GET /api/message/sticker/category/sticker_detail](http/sticker/message.sticker.category.sticker_detail.json) | Details of stickers | 2026-12-27 | [stickers.rs](../crates/im-chat/src/stickers.rs) |
 | [GET /api/message/sticker/personalized/list](http/sticker/message.sticker.personalized.list.json) | Sticker packs of the account | 2026-12-27 | [stickers.rs](../crates/im-chat/src/stickers.rs) |

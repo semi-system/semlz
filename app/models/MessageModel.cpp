@@ -357,6 +357,12 @@ void MessageModel::sendSticker(const StickerRef &sticker)
         m_core->sendSticker(m_account, m_conversationKey, sticker);
 }
 
+void MessageModel::sendGif(const GifRef &gif)
+{
+    if (m_core && !m_conversationKey.isEmpty())
+        m_core->sendGif(m_account, m_conversationKey, gif);
+}
+
 void MessageModel::sendFiles(const QStringList &paths, const QString &words)
 {
     if (m_core && !m_conversationKey.isEmpty() && !paths.isEmpty())
@@ -859,7 +865,7 @@ QVariant MessageModel::data(const QModelIndex &index, int role) const
         return row->answerable;
     case ForwardableRole: {
         static const QList<MessageKind> kinds{MessageKind::Text, MessageKind::Photo, MessageKind::Sticker, MessageKind::File,
-                                              MessageKind::Voice, MessageKind::Video, MessageKind::Link, MessageKind::Contact};
+                                              MessageKind::Voice, MessageKind::Video, MessageKind::Link, MessageKind::Contact, MessageKind::Gif};
         return row->onServer && !row->recalled && kinds.contains(row->kind);
     }
     case SeenByRole:

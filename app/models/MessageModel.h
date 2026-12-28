@@ -71,6 +71,7 @@ public:
     Q_INVOKABLE void send(const QString &text, qint64 replyTo = 0, const QVariantList &people = {}, const QVariantList &styles = {}, qint64 due = 0,
                           const QVariantMap &page = {});
     void sendSticker(const StickerRef &sticker);
+    void sendGif(const GifRef &gif);
     Q_INVOKABLE void sendFiles(const QStringList &paths, const QString &words);
     // Files to choose from, by address: `path`, `name`, `detail`, `picture` and `source`. What is not a file
     // on this machine is left out.

@@ -4,6 +4,7 @@ mod account;
 mod board;
 mod conversation;
 mod error;
+mod gif;
 mod group;
 mod later;
 mod link;
@@ -21,6 +22,7 @@ pub use conversation::{
     Label,
 };
 pub use error::ErrorCode;
+pub use gif::Gif;
 pub use group::{GroupInfo, GroupSetting, Member, Role};
 pub use later::Later;
 pub use link::LinkPreview;

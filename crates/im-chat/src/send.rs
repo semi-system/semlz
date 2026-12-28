@@ -149,6 +149,18 @@ fn request(
             }
             ["/api/message/link", "/api/group/sendlink"]
         }
+        (MessageKind::Gif, _) => {
+            let gif = content.attachment.as_ref()?;
+            let fields = json!({
+                "clientId": message.client_id.to_string(), "href": gif.url, "thumb": gif.thumb, "width": gif.width,
+                "height": gif.height, "msg": "", "type": 0, "ttl": 0,
+            });
+            add(&mut body, fields);
+            if !direct {
+                body["visibility"] = json!(0);
+            }
+            ["/api/message/gif", "/api/group/gif"]
+        }
         (MessageKind::Sticker, _) => {
             let sticker = content.attachment.as_ref()?.sticker?;
             body["stickerId"] = json!(sticker.id);
@@ -204,6 +216,7 @@ fn request(
     }
     let service = match (upload, direct) {
         (Some(_), _) => Service::File,
+        _ if content.kind == MessageKind::Gif => Service::File,
         (None, true) => Service::Chat,
         (None, false) => Service::Group,
     };

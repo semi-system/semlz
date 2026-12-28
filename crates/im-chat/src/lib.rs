@@ -6,6 +6,7 @@ mod board;
 mod calls;
 mod content;
 pub mod encrypted;
+mod gifs;
 mod history;
 mod links;
 mod parse;
@@ -32,6 +33,7 @@ pub use calls::{
     tell_ringing,
 };
 pub use content::{parse_stored, sticker_url};
+pub use gifs::find_gifs;
 pub use history::preload;
 pub use links::look_at_link;
 pub use parse::parse_messages;

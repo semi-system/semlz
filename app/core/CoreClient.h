@@ -407,6 +407,21 @@ struct StickerPack
     QString icon; // the address of a picture, or empty
 };
 
+// A moving picture that the service offers. `preview` stands still.
+struct GifRef
+{
+    QString url;
+    QString preview;
+    quint32 width = 0;
+    quint32 height = 0;
+};
+
+struct GifPage
+{
+    QList<GifRef> gifs;
+    bool more = false;
+};
+
 struct StickerRef
 {
     quint32 id = 0;
@@ -491,6 +506,10 @@ public:
     quint64 loadStickers(const QString &account, quint32 pack);
     quint64 searchStickers(const QString &account, const QString &words);
     QList<StickerRef> takeStickers(quint64 request);
+    // The popular ones without words. After the first `from`.
+    quint64 loadGifs(const QString &account, const QString &words, quint32 from);
+    GifPage takeGifs(quint64 request);
+    quint64 sendGif(const QString &account, const QString &conversationKey, const GifRef &gif);
     // An empty icon takes back all of our reactions to the message.
     quint64 react(const QString &account, qint64 localId, const QString &icon);
     quint64 recall(const QString &account, const QList<qint64> &localIds);

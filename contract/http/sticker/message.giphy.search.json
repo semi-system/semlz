@@ -1,0 +1,46 @@
+{
+  "what": "Finds moving pictures by words",
+  "seen": "2026-12-28",
+  "request": {
+    "service": "sticker",
+    "method": "GET",
+    "path": "/api/message/giphy/search",
+    "params": {
+      "keyword": "<text 5>",
+      "limit": 10,
+      "offset": 0
+    }
+  },
+  "response": {
+    "data_list": [
+      {
+        "hd": {
+          "height": 498,
+          "url": "https://x.zdn.vn/x.gif",
+          "width": 461
+        },
+        "id": "10000000000000000068",
+        "normal": {
+          "height": 498,
+          "url": "https://x.zdn.vn/x.gif",
+          "width": 461
+        },
+        "original": {
+          "height": 498,
+          "url": "https://x.zdn.vn/x.gif",
+          "width": 461
+        },
+        "preview": {
+          "height": 498,
+          "url": "https://x.zdn.vn/x.png",
+          "width": 461
+        }
+      }
+    ],
+    "has_more": 0
+  },
+  "notes": [
+    "20 came at once, although `limit` was 10. `offset` counts from 0.",
+    "`preview` stands still. All of them are on hosts of the service."
+  ]
+}

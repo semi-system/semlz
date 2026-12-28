@@ -1231,6 +1231,7 @@ impl Account {
             | MessageKind::File
             | MessageKind::Voice
             | MessageKind::Sticker
+            | MessageKind::Gif
             | MessageKind::Contact
                 if is_served =>
             {
