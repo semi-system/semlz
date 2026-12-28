@@ -70,6 +70,12 @@ Item {
                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
                 implicitHeight: 38
                 text: card.action
+                background: Rectangle {
+                    radius: 9
+                    color: Theme.selected
+                    border { width: parent.visualFocus ? 2 : 0; color: Theme.accent }
+                    opacity: parent.down ? 0.75 : parent.hovered ? 0.9 : 1
+                }
                 onClicked: card.actionChosen()
             }
         }

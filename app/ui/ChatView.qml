@@ -423,7 +423,8 @@ Rectangle {
                 }
                 Text {
                     id: name
-                    anchors { left: parent.left; leftMargin: 72; right: ring.left; rightMargin: 12; verticalCenter: parent.verticalCenter; verticalCenterOffset: view.messages.typing || lifetime.visible ? -9 : 0 }
+                    objectName: "title"
+                    anchors { left: parent.left; leftMargin: 72; right: sealing.visible ? sealing.left : ringWithPicture.visible ? ringWithPicture.left : details.left; rightMargin: 12; verticalCenter: parent.verticalCenter; verticalCenterOffset: view.messages.typing || lifetime.visible ? -9 : 0 }
                     text: view.title
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
@@ -475,6 +476,7 @@ Rectangle {
                     onClicked: view.call.call(view.accounts.current, view.messages.conversationKey, true)
                 }
                 IconButton {
+                    id: sealing
                     objectName: "encrypt"
                     // One that is encrypted always says so.
                     visible: view.messages.encrypted || Preferences.encryption && ring.visible

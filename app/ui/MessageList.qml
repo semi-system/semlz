@@ -517,7 +517,7 @@ ListView {
                 visible: text !== "" && !row.hasBanner
                 x: 14
                 y: row.edge + quote.height + (picture.active ? picture.height + 8 : 0)
-                width: bubble.room
+                width: row.isRemark ? Math.min(implicitWidth, bubble.room) : bubble.room
                 text: row.styled || row.body
                 textFormat: row.styled ? Text.StyledText : Text.PlainText
                 linkColor: Theme.accent

@@ -617,6 +617,20 @@ private slots:
         // Whoever wrote before is not said to have written this.
         QVERIFY(world.messages.index(2).data(MessageModel::LastInGroupRole).toBool());
         QVERIFY(world.messages.index(3).data(MessageModel::LastInGroupRole).toBool());
+        // The remark is within its frame.
+        world.core->tellFakeServer(u"send other"_s, u"chat.ecard:{\"title\":\"An đã xóa một nhắc hẹn\"}"_s);
+        QTRY_COMPARE(world.messages.rowCount(), 5);
+        QTest::qWait(100);
+        const QQuickItem *remark = nullptr;
+        QList<QQuickItem *> items{world.view.contentItem()};
+        while (!items.isEmpty() && !remark) {
+            const QQuickItem *item = items.takeLast();
+            if (item->isVisible() && item->objectName() == u"words" && item->property("text").toString().startsWith(u"An đã"_s))
+                remark = item;
+            items.append(item->childItems());
+        }
+        QVERIFY(remark && remark->x() >= 0 && remark->x() + remark->width() <= remark->parentItem()->width());
+        world.picture(u"banners"_s);
         QVERIFY(world.click(u"bannerAction"_s));
         QTRY_VERIFY(world.find(u"board"_s));
         QCOMPARE(world.warnings, QStringList());
@@ -650,6 +664,8 @@ private slots:
         pull(u"panelEdge"_s, -80);
         QCOMPARE(width(u"panelWidth"_s), 380);
         QTest::qWait(60);
+        const QQuickItem *title = world.find(u"title"_s);
+        QVERIFY(title->mapToScene({title->width(), 0}).x() <= world.find(u"startVideoCall"_s)->mapToScene({}).x());
         world.picture(u"wide-panel"_s);
         Preferences::instance().reset();
         Preferences::instance().setProperty("language", u"vi"_s);
