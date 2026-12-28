@@ -1,0 +1,34 @@
+# What happens with your data
+
+Semlz has no servers of its own. It collects nothing, counts nothing and shows no advertisements. Nobody who works on it can see anything of yours.
+
+## What it connects to
+
+| Where | When | What it learns |
+|---|---|---|
+| The servers of Zalo | While you are signed in | The same as from the official application: your messages, whom you call, and whatever else you do in it. Their terms hold for that. |
+| GitHub | Once a day, and when you look for a new version | That a computer with your internet address asks for the newest version. Can be switched off under About. |
+| Cisco | Once, at the first start | That a computer with your internet address fetches OpenH264, which makes your picture in calls. Can be switched off under Calls. |
+
+Links, places and files open in your browser or another program, which then have rules of their own. Calls go through relays of Zalo, not directly from one person
+to the other.
+
+## What stays on your computer
+
+- **Messages, pictures and sessions** are encrypted. The keys are in the key store of the system. Where there is none, they are in a file beside them, and the
+  settings say so.
+- **The log** tells what went wrong. It holds no messages, names, phone numbers or user ids. It is never sent anywhere; you decide whether you attach it to a report.
+- **Files that you save and calls that you record** are ordinary files in the folders that you have chosen, and are not encrypted. The other side is not told that a
+  call is recorded. In many countries you have to ask first.
+- **The text in pictures** is read on your computer. Turning a voice message into text is done by Zalo, and only when you ask for it.
+
+## What others learn
+
+Under Privacy you can choose whether others are told that you have read or are writing something. What you see of them does not depend on it.
+
+Semlz can show what a message said that has been recalled, if it had reached this computer before. Others can do the same with yours.
+
+## Deleting it
+
+Signing out can delete everything that is kept of an account. Removing the application on Windows asks whether to delete all of it. Neither changes anything on your phone or
+at Zalo.

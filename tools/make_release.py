@@ -42,7 +42,12 @@ def notes():
 | Other Linux systems | `{name}-{number}-linux-x86_64.tar.gz` |
 | macOS 12 or later, Apple silicon | `{name}-{number}-macos-arm64.dmg` |
 
-The programs are signed with a certificate of our own, so Windows and macOS warn about an unknown publisher. `SHA256SUMS.sig` is an Ed25519 signature of the
+The programs are signed with a certificate of our own, so the systems warn about an unknown publisher the first time:
+
+- Windows: **More info**, then **Run anyway**. It installs for you alone and needs no administrator.
+- macOS: open it once, then **Open Anyway** in the system settings under **Privacy & Security**.
+
+`SHA256SUMS.sig` is an Ed25519 signature of the
 checksums with the key in [packaging/update.pub]({PAGE}/blob/v{number}/packaging/update.pub); the application checks it before it installs an update.
 
 {name} uses FFmpeg {ffmpeg()[0]} under the LGPL 2.1, built without changes by `tools/build_ffmpeg.sh` from the sources attached here, and Qt under the LGPL 3.0,

@@ -736,6 +736,13 @@
     "settings.log.size": "At most",
     "settings.log.size.detail": "Whichever is reached first counts, and the oldest goes.",
     "settings.log.megabytes": "{size} MB",
+    "settings.report": "Report a problem",
+    "settings.report.detail": "Opens a form on GitHub, which everybody can read. The log helps to find the cause.",
+    "settings.report.log": "Open the log",
+    "settings.report.open": "Report",
+    "settings.privacyPage": "What happens with my data",
+    "settings.privacyPage.detail": "The application has no servers of its own and collects nothing.",
+    "settings.privacyPage.open": "Read",
     "settings.licence": "Licence",
     "settings.licence.detail": "Apache 2.0. Uses Qt under the LGPL 3.0 and FFmpeg under the LGPL 2.1."
   }

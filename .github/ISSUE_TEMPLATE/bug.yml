@@ -1,0 +1,42 @@
+name: Something does not work
+description: Tell what happened. Vietnamese and English are both welcome.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Everybody can read this.** Please leave out names, phone numbers, messages and pictures of other people.
+
+        **Ai cũng đọc được trang này.** Đừng ghi tên, số điện thoại, tin nhắn hay ảnh của người khác.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect? / Chuyện gì xảy ra, và bạn mong đợi điều gì?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can it be seen again? / Làm sao để gặp lại lỗi?
+      placeholder: |
+        1.
+        2.
+  - type: input
+    id: version
+    attributes:
+      label: Version / Phiên bản
+      description: Settings, About
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System / Hệ điều hành
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log / Nhật ký
+      description: Settings, About, Open the log. It holds no messages, names or phone numbers. The last lines are enough.
+      render: text

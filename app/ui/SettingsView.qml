@@ -740,6 +740,35 @@ Item {
                 }
             }
             SettingRow {
+                title: Words.of("settings.report")
+                detail: Words.of("settings.report.detail")
+                Row {
+                    spacing: 8
+                    ActionButton {
+                        objectName: "openLog"
+                        implicitHeight: 34
+                        text: Words.of("settings.report.log")
+                        onClicked: Support.openLog()
+                    }
+                    ActionButton {
+                        objectName: "report"
+                        implicitHeight: 34
+                        text: Words.of("settings.report.open")
+                        onClicked: Support.report()
+                    }
+                }
+            }
+            SettingRow {
+                title: Words.of("settings.privacyPage")
+                detail: Words.of("settings.privacyPage.detail")
+                ActionButton {
+                    objectName: "openPrivacy"
+                    implicitHeight: 34
+                    text: Words.of("settings.privacyPage.open")
+                    onClicked: Support.openPrivacy()
+                }
+            }
+            SettingRow {
                 title: Words.of("settings.licence")
                 detail: Words.of("settings.licence.detail")
             }

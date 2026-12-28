@@ -13,7 +13,7 @@ from pathlib import Path
 from package_windows import branding
 
 ROOT = Path(__file__).resolve().parent.parent
-PAGE = "https://github.com/semi-system/semlz"
+PAGE = branding("APP_PAGE")
 
 
 def version():

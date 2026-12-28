@@ -736,6 +736,13 @@
     "settings.log.size": "Dung lượng tối đa",
     "settings.log.size.detail": "Chạm mức nào trước thì áp dụng mức đó, phần cũ nhất bị xóa.",
     "settings.log.megabytes": "{size} MB",
+    "settings.report": "Báo lỗi",
+    "settings.report.detail": "Mở mẫu báo lỗi trên GitHub, ai cũng đọc được. Nhật ký giúp tìm ra nguyên nhân.",
+    "settings.report.log": "Mở nhật ký",
+    "settings.report.open": "Báo lỗi",
+    "settings.privacyPage": "Dữ liệu của tôi đi đâu",
+    "settings.privacyPage.detail": "Ứng dụng không có máy chủ riêng và không thu thập gì.",
+    "settings.privacyPage.open": "Đọc",
     "settings.licence": "Giấy phép",
     "settings.licence.detail": "Apache 2.0. Dùng Qt theo giấy phép LGPL 3.0 và FFmpeg theo giấy phép LGPL 2.1."
   }

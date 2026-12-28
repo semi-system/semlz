@@ -162,6 +162,7 @@ qt_add_library(app_models STATIC
   app/models/VoiceRecorder.cpp app/models/VoiceRecorder.h
   app/models/SharedModel.cpp app/models/SharedModel.h
   app/models/SquareJpeg.cpp app/models/SquareJpeg.h
+  app/models/Support.cpp app/models/Support.h
   app/models/Updater.cpp app/models/Updater.h
   app/models/TimeText.cpp app/models/TimeText.h
   app/models/RowModel.h app/models/RowSync.h)
@@ -173,6 +174,7 @@ if(UNIX AND NOT APPLE)
   target_compile_definitions(app_models PRIVATE HAS_PORTAL)
 endif()
 target_include_directories(app_models PUBLIC app/models)
+target_compile_definitions(app_models PRIVATE APP_PAGE="${APP_PAGE}")
 target_link_libraries(app_models PUBLIC app_core Qt6::Gui Qt6::Qml Qt6::Quick)
 
 set_source_files_properties(app/ui/Theme.qml app/ui/Words.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
