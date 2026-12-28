@@ -13,6 +13,7 @@
     "isSafe": true
   },
   "notes": [
-    "Only `isSafe` true was seen. The service learns the address."
+    "Only `isSafe` true was seen. The service learns the address.",
+    "It also says so of the pages that Google has for trying out such warnings (malware, phishing, unwanted programs), so Semlz does not rely on it. What is no address gets code 114."
   ]
 }

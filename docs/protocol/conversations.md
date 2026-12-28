@@ -56,3 +56,6 @@ These are known from older descriptions and answer with HTTP status 404 **[live,
 - `/api/social/friend/onlines`, `/api/social/friend/active-pcweb`
 - `/api/social/friend/getclosedfriends`, `/api/friend/closefr/update`: there are no close friends any more
 - `/api/group/analyse`, `/api/suggestconvers/list`, `/api/message/get_backupmsginfo`
+
+Tasks for people (`/api/board/personal/…` of the service `boards`) are switched off as a whole: that server answers with code -69
+to everything, also to addresses that never existed. **[live, 2026-12-28]**

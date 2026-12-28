@@ -155,6 +155,8 @@ mod ffi {
         Block,
         Unblock,
         Rename,
+        BlockOfficial,
+        UnblockOfficial,
     }
 
     struct FilmItem {
@@ -1561,6 +1563,8 @@ impl Core {
             ffi::FriendDeed::Block => FriendAct::Block,
             ffi::FriendDeed::Unblock => FriendAct::Unblock,
             ffi::FriendDeed::Rename => FriendAct::Rename(words.into()),
+            ffi::FriendDeed::BlockOfficial => FriendAct::BlockOfficial,
+            ffi::FriendDeed::UnblockOfficial => FriendAct::UnblockOfficial,
             _ => return guard(|| self.engine.reject(ErrorCode::Rejected)).unwrap_or_default(),
         };
         self.account_command(account, |engine, account| engine.befriend(account, id, act))

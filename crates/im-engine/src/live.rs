@@ -611,7 +611,8 @@ impl Live {
         let id = id.to_owned();
         self.start_job(request, account, async move |_, account| {
             let session = account.session()?;
-            let person = im_contacts::profile(&account.http, &session, &id).await?;
+            let mut person = im_contacts::profile(&account.http, &session, &id).await?;
+            person.is_blocked |= account.refused_officials().await.contains(&id);
             Ok(Fetched::Person(Some(person)))
         });
     }
@@ -628,6 +629,7 @@ impl Live {
             let mut person = profile?;
             person.large_avatar = large;
             person.groups = groups;
+            person.is_blocked |= account.refused_officials().await.contains(&id);
             // The list knows the name we gave them.
             let known = account.contacts();
             let ours = known.iter().find(|contact| {

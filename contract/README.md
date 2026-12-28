@@ -282,8 +282,8 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 | [POST /api/social/friend/getprofiles/v2](http/profile/social.friend.getprofiles.v2.json) | Profiles of some people | 2026-12-27 | [people.rs](../crates/im-contacts/src/people.rs) |
 | [GET /api/social/friend/phonebook/v2](http/profile/social.friend.phonebook.v2.json) | Friends out of the phone's contacts | 2026-12-28 | not used yet |
 | [POST /api/social/group/members](http/profile/social.group.members.json) | Names and pictures of members of a group | 2026-12-27 | [lib.rs](../crates/im-contacts/src/lib.rs) |
-| [POST /api/social/oa/block](http/profile/social.oa.block.json) | No longer wants messages of an official account | 2026-12-28 | not used yet |
-| [POST /api/social/oa/unblock](http/profile/social.oa.unblock.json) | Wants them again | 2026-12-28 | not used yet |
+| [POST /api/social/oa/block](http/profile/social.oa.block.json) | No longer wants messages of an official account | 2026-12-28 | [people.rs](../crates/im-contacts/src/people.rs) |
+| [POST /api/social/oa/unblock](http/profile/social.oa.unblock.json) | Wants them again | 2026-12-28 | [people.rs](../crates/im-contacts/src/people.rs) |
 | [POST /api/social/profile/avatar-url](http/profile/social.profile.avatar-url.json) | The pictures of several people at once | 2026-12-28 | not used yet |
 | [GET /api/social/profile/avatar](http/profile/social.profile.avatar.json) | The large picture of a person | no | [people.rs](../crates/im-contacts/src/people.rs) |
 | [GET /api/social/profile/deactive](http/profile/social.profile.deactive.json) | Says that we are gone | 2026-12-28 | not used yet |

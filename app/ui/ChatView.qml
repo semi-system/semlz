@@ -105,10 +105,15 @@ Rectangle {
         pdfViewer.active = true;
     }
     function openLink(url) {
-        if (groups.isLink(url))
+        if (groups.isLink(url)) {
             groups.look(url);
-        else
+        } else if (messages.doubtAbout(url) !== "") {
+            linkQuestion.url = url;
+            linkQuestion.active = true;
+            linkQuestion.item.open();
+        } else {
             Qt.openUrlExternally(url);
+        }
     }
     function chooseFiles(picturesOnly) {
         chooser.picturesOnly = picturesOnly;
@@ -642,7 +647,7 @@ Rectangle {
                     if (uid)
                         view.finder.show(uid);
                     else
-                        Qt.openUrlExternally(page);
+                        view.openLink(page);
                 }
                 onSenderChosen: id => view.finder.show(id)
                 onPictureChosen: localId => view.openPicture(view.messages, localId)
@@ -840,6 +845,45 @@ Rectangle {
                 view.messages.copyWords(text);
                 view.toldOf("group.linkCopied");
             }
+        }
+    }
+    Loader {
+        id: linkQuestion
+        property string url
+        active: false
+        sourceComponent: Question {
+            id: doubt
+            objectName: "linkQuestion"
+            title: Words.of("link.doubt")
+            message: Words.of("link.doubt." + view.messages.doubtAbout(linkQuestion.url), { server: view.messages.serverOf(linkQuestion.url) })
+            onClosed: linkQuestion.active = false
+            Text {
+                width: parent.width
+                text: linkQuestion.url
+                textFormat: Text.PlainText
+                wrapMode: Text.WrapAnywhere
+                maximumLineCount: 4
+                elide: Text.ElideRight
+                color: Theme.dim
+                font.pixelSize: 13
+            }
+            buttons: [
+                ActionButton {
+                    objectName: "openAnyway"
+                    text: Words.of("link.doubt.open")
+                    onClicked: {
+                        const url = linkQuestion.url;
+                        doubt.close();
+                        Qt.openUrlExternally(url);
+                    }
+                },
+                ActionButton {
+                    objectName: "leaveLink"
+                    kind: "main"
+                    text: Words.of("link.doubt.leave")
+                    onClicked: doubt.close()
+                }
+            ]
         }
     }
     Loader {
