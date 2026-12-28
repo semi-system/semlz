@@ -234,7 +234,13 @@ fn a_call_goes_on_and_ends() {
     let relay = Some("171.244.0.2:4200".parse().unwrap());
     assert_eq!(picked_up, Some(CallNews::Accepted { call: 77, relay }));
     let declined = news("answer", &json!({"callId": 77, "status": 3}));
-    assert_eq!(declined, Some(CallNews::Refused(77)));
+    assert_eq!(
+        declined,
+        Some(CallNews::Refused {
+            call: 77,
+            busy: false
+        })
+    );
 }
 
 #[test]

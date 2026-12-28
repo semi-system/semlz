@@ -66,3 +66,21 @@ Calls that we make on another device are told to us as well, as `request` with o
 
 **An invitation is written by whoever calls, relays included.** Talking to a relay before the person has picked up would tell any stranger where the person is, so nothing is sent there until then, and
 never to an address that is not on the internet.
+
+## The report
+
+When it is over, each side sends `GET /api/voicecall/logendcall`: `{call_id, partner_id, status, logdata, duration, role, imei}`. `role` is true for whoever called, `duration` is in seconds, and
+`logdata` describes the connection as JSON, which may be empty. The service writes a message into the conversation of whoever has sent it: see "Calls in a conversation" in [media.md](media.md).
+**[one source]**, and not tried yet. An account that did not send it got no such message (**[live]**, 2026-12-28).
+
+| `status` | Who called | It was |
+|---|---|---|
+| 50 and others up to 51 | either | a call that took place: ten times how good the connection was, from 0 to 5, and 1 more in some cases |
+| 101, 102, 108, 110 | we | not allowed by the service |
+| 103, 104 | we | given up or not answered, before and after it rang |
+| 105, 106, 107 | we | busy, declined, or the other side could not begin |
+| 158, 159 | they | given up, or not answered |
+| 160 | they | declined by us |
+| 161, 162, 163 | they | picked up, but it came to nothing |
+
+A device sends nothing if another one of the same account has picked up.

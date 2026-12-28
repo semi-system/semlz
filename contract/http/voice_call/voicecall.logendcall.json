@@ -1,0 +1,23 @@
+{
+  "what": "Tells the service how a call went",
+  "seen": "not yet",
+  "request": {
+    "service": "voice_call",
+    "method": "GET",
+    "path": "/api/voicecall/logendcall",
+    "params": {
+      "call_id": 100000002,
+      "partner_id": "1000000000000000012",
+      "status": 50,
+      "logdata": "{}",
+      "duration": 15,
+      "role": true,
+      "imei": "<text 69>"
+    }
+  },
+  "response": "",
+  "notes": [
+    "Whoever sends it gets a message about the call in the conversation. The status is explained in docs/protocol/calls.md.",
+    "`logdata` is a report about the connection as JSON. Ours is empty."
+  ]
+}

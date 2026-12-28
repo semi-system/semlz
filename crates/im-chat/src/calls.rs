@@ -19,6 +19,7 @@ const ACCEPTED: i64 = 0;
 const DECLINED: i64 = 3;
 /// Comes to whoever is called right at the beginning and means nothing.
 const NOT_YET: i64 = 5;
+const BUSY: i64 = 1;
 
 /// A computer that passes the sound on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -66,7 +67,10 @@ pub enum CallNews {
         relay: Option<SocketAddr>,
     },
     /// Declined, busy, or nobody there.
-    Refused(u32),
+    Refused {
+        call: u32,
+        busy: bool,
+    },
     /// Given up, or hung up.
     Over(u32),
     /// They want to turn a call without pictures into one with them.
@@ -268,6 +272,67 @@ pub async fn hang_up_call(
     Ok(())
 }
 
+/// How a call went, for whoever reads the conversation later.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CallResult {
+    /// So many seconds long.
+    Talked(u32),
+    /// We called, and it never rang.
+    Unreached,
+    /// We called, and nobody picked up before one of us gave up.
+    Unanswered,
+    /// We called, and the other side was in another call.
+    Busy,
+    /// We called, and the other side did not want to.
+    Declined,
+    /// They called, and gave up.
+    GivenUp,
+    /// They called, and nobody picked up.
+    Missed,
+    /// They called, and we did not want to.
+    DeclinedHere,
+    /// They called and we picked up, but nothing came of it.
+    Failed,
+}
+
+impl CallResult {
+    /// See "The report" in docs/protocol/calls.md.
+    fn status(self) -> u32 {
+        match self {
+            Self::Talked(_) => 50,
+            Self::Unreached => 103,
+            Self::Unanswered => 104,
+            Self::Busy => 105,
+            Self::Declined => 106,
+            Self::GivenUp => 158,
+            Self::Missed => 159,
+            Self::DeclinedHere => 160,
+            Self::Failed => 162,
+        }
+    }
+}
+
+/// Without it the call does not stand in our conversation: the service writes that message for whoever has told it.
+pub async fn report_call(
+    http: &HttpClient,
+    session: &AuthorizedSession,
+    person: &str,
+    call: u32,
+    by_us: bool,
+    result: CallResult,
+) -> Result<(), ErrorCode> {
+    let seconds = match result {
+        CallResult::Talked(seconds) => seconds,
+        _ => 0,
+    };
+    let body = json!({
+        "call_id": call, "partner_id": person, "status": result.status(), "logdata": "{}", "duration": seconds,
+        "role": by_us, "imei": session.identity.device_id,
+    });
+    ask(http, session, "/api/voicecall/logendcall", &body).await?;
+    Ok(())
+}
+
 async fn ask(
     http: &HttpClient,
     session: &AuthorizedSession,
@@ -369,7 +434,10 @@ pub(crate) fn call_news(content: &Value, own_id: &str, now_ms: i64) -> Option<Ca
                 Some(CallNews::Accepted { call, relay })
             }
             NOT_YET => None,
-            _ => Some(CallNews::Refused(call)),
+            status => Some(CallNews::Refused {
+                call,
+                busy: status == BUSY,
+            }),
         },
         "end_call" | "cancel" => Some(CallNews::Over(call)),
         "requestaudio2video" | "req_audio2video" | "audio2video" | "switch_video" => {

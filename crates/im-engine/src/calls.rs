@@ -11,7 +11,7 @@ use im_call::feedback::Arrivals;
 use im_call::order::{Next, Order as Queue};
 use im_call::relay::{self, FromRelay, Parties};
 use im_call::{picture, rtcp, rtp};
-use im_chat::{CallNews, Invitation, Meeting, Reach, Relay};
+use im_chat::{CallNews, CallResult, Invitation, Meeting, Reach, Relay};
 use im_codec::{
     CodedPicture, FilmPicture, Found, OpenH264, Output, SPEECH_FRAME, Speech, SpeechDecoder,
     SpeechEncoder, Talk, View, has_microphone,
@@ -449,7 +449,7 @@ fn call_of(news: &CallNews) -> u32 {
     match news {
         CallNews::Invited(invitation) => invitation.meeting.call,
         CallNews::Rings(call)
-        | CallNews::Refused(call)
+        | CallNews::Refused { call, .. }
         | CallNews::Over(call)
         | CallNews::WantsPictures(call) => *call,
         CallNews::Accepted { call, .. } => *call,
@@ -469,6 +469,8 @@ struct Course {
     shows: Option<View>,
     /// The other side believes that it sees a screen.
     told_of_screen: bool,
+    /// The other side was in another call.
+    busy_there: bool,
 }
 
 impl Course {
@@ -489,22 +491,56 @@ impl Course {
             orders,
             shows: None,
             told_of_screen: false,
+            busy_there: false,
         }
     }
 
     async fn run(mut self, invitation: Option<Box<Invitation>>) {
-        let end = match invitation {
+        let end = match &invitation {
             None => self.call().await,
-            Some(invitation) => self.be_called(&invitation).await,
+            Some(invitation) => self.be_called(invitation).await,
         };
         log::info!("a call has ended: {end:?}");
+        let mut report = None;
         self.change(|active| {
             if let Some(since) = active.since {
                 active.state.talked = since.elapsed();
             }
+            report = active.call.zip(self.result(active, end));
             active.state.sight = None;
             active.state.step = CallStep::Over(end);
         });
+        if let Some((call, result)) = report {
+            let by_us = invitation.is_none();
+            let (http, session) = (&self.http, &self.session);
+            let told = im_chat::report_call(http, session, &self.person, call, by_us, result).await;
+            if let Err(error) = told {
+                log::info!("the service did not take the report of a call: {error:?}");
+            }
+        }
+    }
+
+    /// What the service is told of it. `None` if there was nothing to speak of, or another device does it.
+    fn result(&self, active: &Active, end: CallEnd) -> Option<CallResult> {
+        if active.since.is_some() {
+            let seconds = active.state.talked.as_secs();
+            return Some(CallResult::Talked(
+                u32::try_from(seconds).unwrap_or(u32::MAX),
+            ));
+        }
+        let has_rung = active.state.step != CallStep::Calling;
+        Some(match (active.state.incoming, end) {
+            (_, CallEnd::Elsewhere | CallEnd::Refused) => return None,
+            (false, CallEnd::Lost | CallEnd::NoDevice) if !has_rung => return None,
+            (false, CallEnd::Declined) if self.busy_there => CallResult::Busy,
+            (false, CallEnd::Declined) => CallResult::Declined,
+            (false, _) if has_rung => CallResult::Unanswered,
+            (false, _) => CallResult::Unreached,
+            (true, CallEnd::Declined) => CallResult::DeclinedHere,
+            (true, CallEnd::GivenUp) => CallResult::GivenUp,
+            (true, CallEnd::NoAnswer) => CallResult::Missed,
+            (true, _) => CallResult::Failed,
+        })
     }
 
     fn change(&self, change: impl FnOnce(&mut Active)) {
@@ -576,7 +612,11 @@ impl Course {
                         let is_video = self.shows.is_some();
                         return self.talk(speech, way, call, is_video).await;
                     }
-                    Some(Order::News(CallNews::Refused(_) | CallNews::Over(_))) => return CallEnd::Declined,
+                    Some(Order::News(CallNews::Refused { busy, .. })) => {
+                        self.busy_there = busy;
+                        return CallEnd::Declined;
+                    }
+                    Some(Order::News(CallNews::Over(_))) => return CallEnd::Declined,
                     Some(_) => {}
                 },
                 () = sleep_until(deadline) => break CallEnd::NoAnswer,
@@ -604,7 +644,7 @@ impl Course {
                     Some(Order::Show(shows)) => self.wish(shows),
                     Some(Order::Tape(_)) => {}
                     Some(Order::News(CallNews::Over(_))) => return CallEnd::GivenUp,
-                    Some(Order::News(CallNews::Accepted { .. } | CallNews::Refused(_))) => return CallEnd::Elsewhere,
+                    Some(Order::News(CallNews::Accepted { .. } | CallNews::Refused { .. })) => return CallEnd::Elsewhere,
                     Some(Order::News(_)) => {}
                 },
                 () = sleep_until(deadline) => return CallEnd::NoAnswer,
