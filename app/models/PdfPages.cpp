@@ -50,6 +50,9 @@ PdfPages::PdfPages(QObject *parent)
 PdfPages::~PdfPages()
 {
     end(Closed);
+    // Those that were ended just now. They are gone at once, and nobody may be left behind.
+    for (QProcess *reader : findChildren<QProcess *>())
+        reader->waitForFinished(1000);
 }
 
 double PdfPages::shape(int page) const
@@ -71,7 +74,6 @@ void PdfPages::end(State state)
     m_patience.stop();
     if (QProcess *reader = std::exchange(m_reader, nullptr)) {
         reader->disconnect(this);
-        reader->setParent(nullptr);
         if (reader->state() == QProcess::NotRunning) {
             reader->deleteLater();
         } else {
