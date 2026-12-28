@@ -165,7 +165,7 @@ async fn every_act_goes_to_its_address() {
     fake.answer("/api/group/kickout", Answer::Error(165));
     let done = group_act(&client(), &session, "9", &GroupAct::Block("7".into())).await;
     assert_eq!(done, Ok(()));
-    assert_eq!(fake.bodies(block), [person.clone()]);
+    assert_eq!(fake.bodies(block), std::slice::from_ref(&person));
     assert_eq!(fake.bodies("/api/group/kickout").len(), 2);
     let unblock = "/api/group/blockedmems/remove";
     fake.answer(unblock, Answer::Data(json!("")));
