@@ -80,6 +80,7 @@ struct CallRow
     bool video = false; // Whoever calls wants to be seen as well.
     QSize sight; // of the picture of the other side, or empty if there is none
     int showing = 0; // whether they see us, in the order of the core
+    bool showsScreen = false; // It is a screen, and not we ourselves.
     QSize ownSight; // of our own picture, or empty if there is none
     qint64 tapeSeconds = -1; // for how long it has been kept in a file, or -1 if it is not
     QString tapeFile; // the last one that is whole
@@ -518,6 +519,8 @@ public:
     QImage takeOwnPicture();
     // Switches our camera on or off. The first time, this fetches OpenH264 from Cisco.
     void showInCall(bool shows);
+    // Shows a screen instead, counted from 0 and at this place in its own pixels.
+    void showScreenInCall(int index, const QRect &place);
     // Whether calls to us ring here, or only on the phone.
     void takeCalls(bool taken);
     // What is plugged in. Collect the answer with the same request number.

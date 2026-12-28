@@ -9,15 +9,31 @@
 #include <QDesktopServices>
 #include <QFile>
 #include <QFileInfo>
+#include <QGuiApplication>
 #include <QRegularExpression>
+#include <QScreen>
 #include <QUrl>
 
 #include <algorithm>
 
 using namespace Qt::StringLiterals;
 
+namespace {
+
+// In the pixels of the screens themselves. Where a screen begins is never enlarged, unlike its size.
+QRect placeOf(const QScreen *screen)
+{
+    const QRect place = screen->geometry();
+    return {place.topLeft(), (QSizeF(place.size()) * screen->devicePixelRatio()).toSize()};
+}
+
+} // namespace
+
 CallController::CallController(CoreClient *core, QObject *parent) : QObject(parent), m_core(core)
 {
+    connect(qGuiApp, &QGuiApplication::screenAdded, this, &CallController::screensChanged);
+    connect(qGuiApp, &QGuiApplication::screenRemoved, this, &CallController::screensChanged);
+    connect(&Language::instance(), &Language::changed, this, &CallController::screensChanged);
     connect(&Language::instance(), &Language::changed, this, &CallController::changed);
     m_clock.setInterval(100);
     connect(&m_clock, &QTimer::timeout, this, &CallController::refresh);
@@ -174,6 +190,25 @@ void CallController::show(bool shows)
 {
     if (m_core)
         m_core->showInCall(shows);
+}
+
+QStringList CallController::screens() const
+{
+    // There, only the portal of the desktop could do it.
+    if (QGuiApplication::platformName().startsWith(u"wayland"_s))
+        return {};
+    QStringList names;
+    for (const QScreen *screen : QGuiApplication::screens()) {
+        const QSize size = placeOf(screen).size();
+        names.append(words(u"call.screen.name"_s, {{u"number"_s, names.size() + 1}, {u"width"_s, size.width()}, {u"height"_s, size.height()}}));
+    }
+    return names;
+}
+
+void CallController::showScreen(int index)
+{
+    if (const QScreen *screen = QGuiApplication::screens().value(index); m_core && screen)
+        m_core->showScreenInCall(index, placeOf(screen));
 }
 
 void CallController::tape(bool on)

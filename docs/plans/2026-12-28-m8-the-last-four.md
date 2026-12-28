@@ -7,9 +7,10 @@ Each part is a branch and a pull request of its own, in this order: from what is
 
 ## 1. Showing the screen in a call with one person
 
+- Done in Semlz, tried with a stand-in for the service only.
 - `GET /api/voicecall/requestsharescreen` with `uidTo`, `callId` and `status` tells the other side that it begins or ends.
 - The pictures themselves are made by a program of its own, so whether they go the same way as those of a camera is open. Our first try sends them that way.
-- Where the pictures come from: Qt can take one of every screen on Windows, macOS and X11. On Wayland the portal gives a stream through PipeWire, which would be
+- Where the pictures come from: FFmpeg, on a thread of its own (GDI on Windows, XCB on X11, AVFoundation on macOS). On Wayland the portal gives a stream through PipeWire, which would be
   another library; there, the button says that it is not possible yet.
 
 ## 2. A backup that the phone restores

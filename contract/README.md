@@ -270,6 +270,7 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 | [GET /api/voicecall/request](http/voice_call/voicecall.request.json) | Lets the call ring | 2026-12-28 | [calls.rs](../crates/im-chat/src/calls.rs) |
 | [GET /api/voicecall/requestaudio2video](http/voice_call/voicecall.requestaudio2video.json) | Turns a call without pictures into one with them, or agrees when the other side does | no | [calls.rs](../crates/im-chat/src/calls.rs) |
 | [GET /api/voicecall/requestcall](http/voice_call/voicecall.requestcall.json) | Asks for a call, without letting it ring | 2026-12-28 | [calls.rs](../crates/im-chat/src/calls.rs) |
+| [GET /api/voicecall/requestsharescreen](http/voice_call/voicecall.requestsharescreen.json) | Tells the other side that a screen begins to be shown, or ends | no | [calls.rs](../crates/im-chat/src/calls.rs) |
 | [GET /api/voicecall/ringring](http/voice_call/voicecall.ringring.json) | Tells the caller that it rings | 2026-12-28 | [calls.rs](../crates/im-chat/src/calls.rs) |
 
 ### HTTP, service `zwid`

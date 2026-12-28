@@ -242,6 +242,19 @@ pub async fn tell_devices(
     Ok(())
 }
 
+/// Tells the other side that what they see now is a screen, or no longer.
+pub async fn tell_of_screen(
+    http: &HttpClient,
+    session: &AuthorizedSession,
+    person: &str,
+    call: u32,
+    is_screen: bool,
+) -> Result<(), ErrorCode> {
+    let body = json!({"uidTo": person, "callId": call, "status": i32::from(is_screen)});
+    ask(http, session, "/api/voicecall/requestsharescreen", &body).await?;
+    Ok(())
+}
+
 pub async fn hang_up_call(
     http: &HttpClient,
     session: &AuthorizedSession,

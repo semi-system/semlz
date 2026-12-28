@@ -23,6 +23,10 @@ class CallController : public QObject
     // Of the picture of the other side. Empty if there is none, or nobody may see it.
     Q_PROPERTY(QSize sight READ sight NOTIFY changed)
     Q_PROPERTY(Showing showing READ showing NOTIFY changed)
+    // It is a screen that they see, and not us.
+    Q_PROPERTY(bool showsScreen READ showsScreen NOTIFY changed)
+    // The names of the screens that can be shown. None where programs may not look at them by themselves.
+    Q_PROPERTY(QStringList screens READ screens NOTIFY screensChanged)
     // Of our own picture, or empty if there is none.
     Q_PROPERTY(QSize ownSight READ ownSight NOTIFY changed)
     // Whether the call is being kept in a file, and how long that is.
@@ -52,7 +56,7 @@ public:
     enum Step { None, Calling, Ringing, Connecting, Talking, HungUp, GivenUp, Declined, NoAnswer, Elsewhere, Refused, Lost, NoDevice };
     Q_ENUM(Step)
     // The same order as in the core.
-    enum Showing { Off, Preparing, On, NoCamera, NoCoder };
+    enum Showing { Off, Preparing, On, NoCamera, NoCoder, NoScreen };
     Q_ENUM(Showing)
 
     explicit CallController(CoreClient *core = nullptr, QObject *parent = nullptr);
@@ -69,6 +73,8 @@ public:
         return !m_core ? QImage() : own ? m_core->takeOwnPicture() : m_core->takeCallPicture();
     }
     Showing showing() const { return Showing(m_call.showing); }
+    bool showsScreen() const { return m_call.showsScreen; }
+    QStringList screens() const;
     QSize ownSight() const { return m_call.ownSight; }
     bool taping() const { return m_call.tapeSeconds >= 0; }
     QString tapeTime() const;
@@ -89,6 +95,8 @@ public:
     // `shows` whether they are to see us.
     Q_INVOKABLE void call(const QString &account, const QString &conversationKey, bool shows = false);
     Q_INVOKABLE void show(bool shows);
+    // Counted as in `screens`.
+    Q_INVOKABLE void showScreen(int index);
     // Keeps the call in a file, in the folder that was chosen for it.
     Q_INVOKABLE void tape(bool on);
     // Opens the folder where the last file is.
@@ -109,6 +117,7 @@ signals:
     void changed();
     void levelChanged();
     void devicesChanged();
+    void screensChanged();
     // It never began, for example because there is no connection.
     void failed();
 

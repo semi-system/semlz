@@ -689,6 +689,7 @@ CallRow CoreClient::call() const
             .video = item.video,
             .sight = item.width ? QSize(int(item.width), int(item.height)) : QSize(),
             .showing = int(item.showing),
+            .showsScreen = item.shows_screen,
             .ownSight = item.own_width ? QSize(int(item.own_width), int(item.own_height)) : QSize(),
             .tapeSeconds = item.tape_s,
             .tapeFile = toQt(item.tape_file),
@@ -1263,6 +1264,11 @@ QImage CoreClient::takeOwnPicture()
 void CoreClient::showInCall(bool shows)
 {
     (*d->core)->show_in_call(shows);
+}
+
+void CoreClient::showScreenInCall(int index, const QRect &place)
+{
+    (*d->core)->show_screen_in_call(index, place.x(), place.y(), place.width(), place.height());
 }
 
 void CoreClient::takeCalls(bool taken)

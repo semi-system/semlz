@@ -6,7 +6,7 @@ use std::sync::atomic::Ordering::SeqCst;
 
 use common::{ANH, World, wait};
 use im_engine::{
-    CallEnd, CallState, CallStep, DeviceKind, NotShown, Output, Showing, choose_device,
+    CallEnd, CallState, CallStep, DeviceKind, NotShown, Output, ScreenPlace, Showing, choose_device,
 };
 use im_model::{AccountId, ErrorCode};
 use serde_json::json;
@@ -387,6 +387,78 @@ fn we_are_seen_when_we_want_to_be() {
     assert_eq!(world.server.file_reads("openh264.bz2"), 1);
     world.engine().hang_up_call();
     until(&world, CallStep::Over(CallEnd::HungUp));
+}
+
+const SCREEN: ScreenPlace = ScreenPlace {
+    index: 0,
+    x: 0,
+    y: 0,
+    width: 1920,
+    height: 1080,
+};
+
+#[test]
+fn a_screen_takes_the_place_of_the_camera_and_gives_it_back() {
+    let world = with_openh264();
+    let account = world.sign_in(ME);
+    call(&world, account);
+    until(&world, CallStep::Ringing);
+    picked_up(&world);
+    until(&world, CallStep::Talking);
+    let sees = |world: &World, size, is_screen| {
+        wait("the other picture", || {
+            let state = state(world);
+            state.own_sight == Some(size) && state.shows_screen == is_screen
+        });
+        assert_eq!(state(world).showing, Showing::On);
+    };
+    let told = |world: &World, times| {
+        wait("them to be told", || {
+            asked(world, "requestsharescreen") == times
+        });
+    };
+    world.engine().show_in_call(true);
+    sees(&world, (320, 240), false);
+    world.engine().show_screen_in_call(SCREEN);
+    sees(&world, (640, 360), true);
+    told(&world, 1);
+    world.engine().show_in_call(true);
+    sees(&world, (320, 240), false);
+    told(&world, 2);
+    world.engine().show_screen_in_call(SCREEN);
+    sees(&world, (640, 360), true);
+    world.engine().show_in_call(false);
+    wait("nothing to be seen", || {
+        let state = state(&world);
+        state.showing == Showing::Off && !state.shows_screen && state.own_sight.is_none()
+    });
+    told(&world, 4);
+    let relay = world.server.relay();
+    wait("them to know", || !relay.camera_is_on.load(SeqCst));
+}
+
+#[test]
+fn a_screen_can_be_shown_without_a_camera() {
+    let mut world = with_openh264();
+    let account = world.sign_in(ME);
+    world.sound = Output::Deaf;
+    world.restart();
+    world.wait_status(account, im_engine::AccountStatus::Online);
+    call(&world, account);
+    until(&world, CallStep::Ringing);
+    picked_up(&world);
+    until(&world, CallStep::Talking);
+    world.engine().show_screen_in_call(SCREEN);
+    wait("the screen", || state(&world).own_sight == Some((640, 360)));
+    // The screen does not stay when somebody wants to show themselves and cannot.
+    world.engine().show_in_call(true);
+    wait("the reason", || {
+        let state = state(&world);
+        state.showing == Showing::Failed(NotShown::NoCamera)
+            && !state.shows_screen
+            && state.own_sight.is_none()
+    });
+    assert_eq!(state(&world).step, CallStep::Talking);
 }
 
 #[test]

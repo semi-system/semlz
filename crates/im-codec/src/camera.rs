@@ -1,4 +1,4 @@
-//! What a camera sees, for a call.
+//! What a camera sees, or what is on a screen, for a call.
 
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::time::{Duration, Instant};
@@ -8,7 +8,12 @@ use crate::{FilmPicture, Output, i420_size};
 
 /// Pictures are made at most so large. More would only be blurred on its way.
 const MOST: (u32, u32) = (640, 480);
+/// What is written on a screen has to be read.
+const MOST_OF_SCREEN: (u32, u32) = (1280, 720);
+/// What is on a screen rarely moves, and every picture of it costs more.
+const SCREENS_PER_SECOND: i32 = 12;
 const TEST_SIZE: (u32, u32) = (320, 240);
+const TEST_SCREEN: (u32, u32) = (640, 360);
 const TEST_EVERY: Duration = Duration::from_millis(33);
 
 #[repr(C)]
@@ -24,12 +29,46 @@ struct RawTaken {
     rgba: *const u8,
 }
 
+#[repr(C)]
+struct RawScreen {
+    index: i32,
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+    pictures_per_second: i32,
+}
+
+/// One of the screens, in its own pixels, whatever the system enlarges.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ScreenPlace {
+    /// Counted from 0.
+    pub index: i32,
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+}
+
+/// What is shown.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum View {
+    #[default]
+    Camera,
+    Screen(ScreenPlace),
+}
+
 unsafe extern "C" {
     fn im_camera_list(
         found: unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char),
         with: *mut c_void,
     );
     fn im_camera_open(id: *const c_char, most_width: i32, most_height: i32) -> *mut RawCamera;
+    fn im_screen_open(
+        screen: *const RawScreen,
+        most_width: i32,
+        most_height: i32,
+    ) -> *mut RawCamera;
     fn im_camera_take(camera: *mut RawCamera, taken: *mut RawTaken) -> i32;
     fn im_camera_close(camera: *mut RawCamera);
 }
@@ -74,17 +113,59 @@ pub(crate) fn cameras(output: Output) -> Vec<DeviceName> {
 
 pub struct Camera(Kind);
 
+#[derive(Clone, Copy)]
+struct Looks {
+    size: (u32, u32),
+    is_dark: bool,
+}
+
 enum Kind {
     Device(*mut RawCamera),
     /// A slope that wanders. How many pictures there were since then, and whether it is the second one, whose
     /// pictures are darker.
-    Test(Instant, u32, bool),
+    Test(Instant, u32, Looks),
 }
 
 // SAFETY: nothing in it belongs to a thread, and it is only used by one at a time.
 unsafe impl Send for Camera {}
 
 impl Camera {
+    pub fn open_view(output: Output, view: View) -> Result<Self, NoCamera> {
+        match view {
+            View::Camera => Self::open_wanted(output),
+            View::Screen(place) => Self::open_screen(output, place),
+        }
+    }
+
+    /// Takes a moment, and may make the system ask the person. There is none where programs may not look at the
+    /// screen by themselves.
+    fn open_screen(output: Output, place: ScreenPlace) -> Result<Self, NoCamera> {
+        if output != Output::Loudspeaker {
+            let looks = Looks {
+                size: TEST_SCREEN,
+                is_dark: false,
+            };
+            return Ok(Self(Kind::Test(Instant::now(), 0, looks)));
+        }
+        let screen = RawScreen {
+            index: place.index,
+            x: place.x,
+            y: place.y,
+            // The coder wants even ones.
+            width: place.width & !1,
+            height: place.height & !1,
+            pictures_per_second: SCREENS_PER_SECOND,
+        };
+        let (width, height) = MOST_OF_SCREEN;
+        // SAFETY: the place is only read during the call.
+        let camera =
+            unsafe { im_screen_open(&raw const screen, width.cast_signed(), height.cast_signed()) };
+        if camera.is_null() {
+            return Err(NoCamera);
+        }
+        Ok(Self(Kind::Device(camera)))
+    }
+
     /// The chosen one, or else the first that can be used. Takes a moment, and may make the system ask the person.
     pub fn open_wanted(output: Output) -> Result<Self, NoCamera> {
         let mut list = cameras(output);
@@ -99,7 +180,13 @@ impl Camera {
     pub fn open(output: Output, id: &str) -> Result<Self, NoCamera> {
         match output {
             Output::Loudspeaker => {}
-            Output::Nowhere => return Ok(Self(Kind::Test(Instant::now(), 0, id == "test-2"))),
+            Output::Nowhere => {
+                let looks = Looks {
+                    size: TEST_SIZE,
+                    is_dark: id == "test-2",
+                };
+                return Ok(Self(Kind::Test(Instant::now(), 0, looks)));
+            }
             Output::Deaf => return Err(NoCamera),
         }
         let id = CString::new(id).map_err(|_| NoCamera)?;
@@ -112,16 +199,16 @@ impl Camera {
         Ok(Self(Kind::Device(camera)))
     }
 
-    /// The latest picture, or `None` if there is no new one. Never waits.
+    /// The latest picture, or `None` if there is no new one. Waits at most for the next picture of a screen.
     pub fn take(&mut self) -> Result<Option<Taken>, NoCamera> {
         match &mut self.0 {
             Kind::Device(camera) => take(*camera),
-            Kind::Test(since, count, is_dark) => {
+            Kind::Test(since, count, looks) => {
                 if since.elapsed() < TEST_EVERY * *count {
                     return Ok(None);
                 }
                 *count += 1;
-                Ok(Some(test_picture(*count, *is_dark)))
+                Ok(Some(test_picture(*count, *looks)))
             }
         }
     }
@@ -159,14 +246,14 @@ fn take(camera: *mut RawCamera) -> Result<Option<Taken>, NoCamera> {
     }
 }
 
-fn test_picture(turn: u32, is_dark: bool) -> Taken {
-    let (width, height) = TEST_SIZE;
+fn test_picture(turn: u32, looks: Looks) -> Taken {
+    let (width, height) = looks.size;
     let mut i420 = vec![128; i420_size(width, height)];
     let mut pixels = Vec::with_capacity(width as usize * height as usize * 4);
     for y in 0..height {
         for x in 0..width {
-            let bright =
-                ((x + 4 * turn) % 256 / 2 + y * 100 / height) as u8 / if is_dark { 4 } else { 1 };
+            let bright = ((x + 4 * turn) % 256 / 2 + y * 100 / height) as u8
+                / if looks.is_dark { 4 } else { 1 };
             i420[(y * width + x) as usize] = bright;
             pixels.extend([bright, bright, bright, 255]);
         }

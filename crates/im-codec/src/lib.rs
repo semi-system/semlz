@@ -14,7 +14,7 @@ mod speech;
 mod talk;
 mod tape;
 
-pub use camera::{Camera, NoCamera, Taken};
+pub use camera::{Camera, NoCamera, ScreenPlace, Taken, View};
 pub use coder::{CodedPicture, NotCoded, OpenH264, Pace, PictureCoder, i420_size};
 pub use devices::{DeviceKind, DeviceName, choose_device, chosen_device, devices, is_chosen};
 pub use film::{Film, FilmFacts, FilmPicture, FilmState};
