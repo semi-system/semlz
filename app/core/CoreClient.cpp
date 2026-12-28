@@ -1279,6 +1279,16 @@ quint64 CoreClient::pinMessage(const QString &account, const QString &conversati
     return (*d->core)->pin_message(Utf8(account), Utf8(conversationKey), localId, Utf8(words));
 }
 
+quint64 CoreClient::pinItem(const QString &account, const QString &conversationKey, bool isPoll, const QString &item)
+{
+    return (*d->core)->pin_item(Utf8(account), Utf8(conversationKey), isPoll, Utf8(item));
+}
+
+quint64 CoreClient::pinFirst(const QString &account, const QString &conversationKey, const QString &id)
+{
+    return (*d->core)->pin_first(Utf8(account), Utf8(conversationKey), Utf8(id));
+}
+
 quint64 CoreClient::releasePin(const QString &account, const QString &conversationKey, const QString &id)
 {
     return (*d->core)->release_pin(Utf8(account), Utf8(conversationKey), Utf8(id));
@@ -1288,7 +1298,7 @@ QList<PinRow> CoreClient::takePins(quint64 request)
 {
     QList<PinRow> rows;
     for (const ffi::PinItem &item : (*d->core)->take_pins(request))
-        rows.append({.id = toQt(item.id), .message = toQt(item.message), .creator = toQt(item.creator), .created = item.created_ms});
+        rows.append({.id = toQt(item.id), .isNote = item.is_note, .isPoll = item.is_poll, .message = toQt(item.message), .creator = toQt(item.creator), .created = item.created_ms});
     return rows;
 }
 

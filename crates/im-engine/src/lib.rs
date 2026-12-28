@@ -28,8 +28,8 @@ use im_auth::{SecretStore, best_secret_store};
 pub use im_chat::sticker_url;
 use im_model::{
     AccountId, Attachment, Contact, Content, ConversationId, ConversationSummary, ErrorCode, Gif,
-    Label, LinkPreview, Mention, MessageKind, MessageRow, QuickMessage, StickerId, StickerPack,
-    Style,
+    Label, LinkPreview, Mention, MessageKind, MessageRow, PinKind, QuickMessage, StickerId,
+    StickerPack, Style,
 };
 use im_transport::{HttpClient, SessionProfile};
 use url::Url;
@@ -930,6 +930,24 @@ impl Engine {
         words: &str,
     ) -> RequestId {
         let what = Pinning::Pin(local_id, words.into());
+        self.command(|live, request| live.pins(request, account, of, what))
+    }
+
+    /// The same for a note or a poll of a group, by its id on the board.
+    pub fn pin_item(
+        &self,
+        account: &AccountId,
+        of: &ConversationId,
+        kind: PinKind,
+        item: &str,
+    ) -> RequestId {
+        let what = Pinning::Item(kind, item.into());
+        self.command(|live, request| live.pins(request, account, of, what))
+    }
+
+    /// Puts a pin of a group before all others.
+    pub fn pin_first(&self, account: &AccountId, of: &ConversationId, pin: &str) -> RequestId {
+        let what = Pinning::First(pin.into());
         self.command(|live, request| live.pins(request, account, of, what))
     }
 

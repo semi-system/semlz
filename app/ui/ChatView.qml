@@ -547,6 +547,7 @@ Rectangle {
                 id: pinBoard
                 messages: view.messages
                 onFailed: view.pinRefused()
+                onBoardWanted: view.showBoard()
             }
             PinStrip {
                 id: pinStrip

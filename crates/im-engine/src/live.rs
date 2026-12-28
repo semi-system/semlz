@@ -14,8 +14,8 @@ use im_media::{Frame, LocalFile, Picture};
 use im_model::{
     AccountId, Attachment, BoardItem, Contact, Content, ConversationId, ConversationKind,
     ConversationSummary, ErrorCode, FriendRequests, Gif, GroupInfo, Invitation, Label, Later,
-    LinkPreview, MessageKind, MessageRow, Person, Pin, Poll, PollRules, QuickMessage, Reminder,
-    Repeat, StickerId, StickerPack,
+    LinkPreview, MessageKind, MessageRow, Person, Pin, PinKind, Poll, PollRules, QuickMessage,
+    Reminder, Repeat, StickerId, StickerPack,
 };
 use im_ocr::Word;
 use im_transport::AuthorizedSession;
@@ -201,6 +201,10 @@ pub(crate) enum Pinning {
     Look,
     /// The local id of a message, and what is to be read above the conversation.
     Pin(i64, String),
+    /// A note or a poll, by its id on the board.
+    Item(PinKind, String),
+    /// Before all others.
+    First(String),
     Release(String),
 }
 
@@ -1064,6 +1068,10 @@ impl Live {
                     message.text = words;
                     im_chat::pin(http, &session, &of, &message).await?;
                 }
+                Pinning::Item(kind, item) => {
+                    im_chat::pin_item(http, &session, &of.remote_id, kind, &item).await?;
+                }
+                Pinning::First(id) => im_chat::pin_order(http, &session, &of, &id).await?,
                 Pinning::Release(id) => im_chat::unpin(http, &session, &of, &id).await?,
             }
             let pins = im_chat::pins(http, &session, &of).await?;

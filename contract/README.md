@@ -243,15 +243,15 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 | [POST /api/board/oneone/remove](http/group_board/board.oneone.remove.json) | Removes a reminder of two people | 2026-12-27 | [reminders.rs](../crates/im-chat/src/reminders.rs) |
 | [POST /api/board/oneone/update](http/group_board/board.oneone.update.json) | Changes a reminder between two people | no | [reminders.rs](../crates/im-chat/src/reminders.rs) |
 | [GET /api/board/pin/list](http/group_board/board.pin.list.json) | Pinned messages of a group | 2026-12-27 | [pins.rs](../crates/im-chat/src/pins.rs) |
-| [POST /api/board/pin/update](http/group_board/board.pin.update.json) | Puts what is pinned in a group into another order | 2026-12-28 | not used yet |
-| [GET /api/board/pinv2](http/group_board/board.pinv2.json) | Pins a note or a poll of a group | 2026-12-28 | not used yet |
+| [POST /api/board/pin/update](http/group_board/board.pin.update.json) | Puts what is pinned in a group into another order | 2026-12-28 | [pins.rs](../crates/im-chat/src/pins.rs) |
+| [GET /api/board/pinv2](http/group_board/board.pinv2.json) | Pins a note or a poll of a group | 2026-12-28 | [pins.rs](../crates/im-chat/src/pins.rs) |
 | [POST /api/board/topic/createv2](http/group_board/board.topic.createv2.json) | Writes a note for a group, or a reminder, or pins a message | 2026-12-27 | [board.rs](../crates/im-chat/src/board.rs), [pins.rs](../crates/im-chat/src/pins.rs), [reminders.rs](../crates/im-chat/src/reminders.rs) |
 | [GET /api/board/topic/getReminder](http/group_board/board.topic.getReminder.json) | One reminder of a group | 2026-12-28 | not used yet |
 | [GET /api/board/topic/listResponseEvent](http/group_board/board.topic.listResponseEvent.json) | Who comes to what a group is reminded of, and who does not | 2026-12-28 | not used yet |
 | [POST /api/board/topic/remove](http/group_board/board.topic.remove.json) | Removes a note or a reminder of a group | 2026-12-27 | [reminders.rs](../crates/im-chat/src/reminders.rs) |
 | [POST /api/board/topic/updateEventResponse](http/group_board/board.topic.updateEventResponse.json) | Says whether we come to what a group is reminded of | 2026-12-28 | [reminders.rs](../crates/im-chat/src/reminders.rs) |
 | [POST /api/board/topic/updatev2](http/group_board/board.topic.updatev2.json) | Changes a note of a group | 2026-12-27 | [board.rs](../crates/im-chat/src/board.rs), [reminders.rs](../crates/im-chat/src/reminders.rs) |
-| [GET /api/board/unpinv2](http/group_board/board.unpinv2.json) | Releases one thing that is pinned | 2026-12-28 | not used yet |
+| [GET /api/board/unpinv2](http/group_board/board.unpinv2.json) | Releases one thing that is pinned | 2026-12-28 | [pins.rs](../crates/im-chat/src/pins.rs) |
 
 ### HTTP, service `group_cloud_message`
 

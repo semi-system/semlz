@@ -39,7 +39,7 @@ Rectangle {
         }
         Text {
             width: parent.width
-            text: strip.first?.name || Words.of("pin.pinned")
+            text: strip.first?.name || Words.of(strip.first?.what === "note" ? "pin.note" : strip.first?.what === "poll" ? "pin.poll" : "pin.pinned")
             textFormat: Text.PlainText
             elide: Text.ElideRight
             color: Theme.dim

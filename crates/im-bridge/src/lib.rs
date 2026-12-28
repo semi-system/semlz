@@ -15,8 +15,8 @@ use im_engine::{
     Shared, StickerChoice, TransferStep, Waker, keep_log, sticker_url,
 };
 use im_model::{
-    AccountId, ConversationId, ErrorCode, Gender, Gif, Label, LinkPreview, Mention, QuickMessage,
-    StickerId, Style,
+    AccountId, ConversationId, ErrorCode, Gender, Gif, Label, LinkPreview, Mention, PinKind,
+    QuickMessage, StickerId, Style,
 };
 
 use convert::{
@@ -381,6 +381,9 @@ mod ffi {
     /// A message that everyone in a conversation keeps in sight.
     struct PinItem {
         id: String,
+        /// Neither is a message.
+        is_note: bool,
+        is_poll: bool,
         message: QuoteItem,
         /// Who pinned it, and when.
         creator: String,
@@ -1010,6 +1013,15 @@ mod ffi {
             local_id: i64,
             words: &str,
         ) -> u64;
+        /// A note, or else a poll, by its id on the board.
+        fn pin_item(
+            self: &Core,
+            account: &str,
+            conversation: &str,
+            is_poll: bool,
+            item: &str,
+        ) -> u64;
+        fn pin_first(self: &Core, account: &str, conversation: &str, pin: &str) -> u64;
         fn release_pin(self: &Core, account: &str, conversation: &str, pin: &str) -> u64;
         fn take_pins(self: &Core, request: u64) -> Vec<PinItem>;
         /// Where the message is that is quoted or pinned. Collected with `take_place`.
@@ -2319,6 +2331,23 @@ impl Core {
         })
     }
 
+    fn pin_item(&self, account: &str, conversation: &str, is_poll: bool, item: &str) -> RequestId {
+        let kind = if is_poll {
+            PinKind::Poll
+        } else {
+            PinKind::Note
+        };
+        self.command(account, conversation, |engine, account, of| {
+            engine.pin_item(account, of, kind, item)
+        })
+    }
+
+    fn pin_first(&self, account: &str, conversation: &str, pin: &str) -> RequestId {
+        self.command(account, conversation, |engine, account, of| {
+            engine.pin_first(account, of, pin)
+        })
+    }
+
     fn release_pin(&self, account: &str, conversation: &str, pin: &str) -> RequestId {
         self.command(account, conversation, |engine, account, of| {
             engine.release_pin(account, of, pin)
@@ -2330,6 +2359,8 @@ impl Core {
         let items = pins.unwrap_or_default().into_iter();
         let items = items.map(|pin| ffi::PinItem {
             id: pin.id,
+            is_note: pin.kind == PinKind::Note,
+            is_poll: pin.kind == PinKind::Poll,
             message: convert::quote_item(Some(&pin.message)),
             creator: pin.creator,
             created_ms: pin.created_ms,

@@ -344,6 +344,8 @@ struct PictureWord
 struct PinRow
 {
     QString id;
+    bool isNote = false; // Neither is a message.
+    bool isPoll = false;
     Quote message;
     QString creator;
     qint64 created = 0;
@@ -751,6 +753,10 @@ public:
     // Messages that everyone in the conversation keeps in sight. All three end with a new list.
     quint64 loadPins(const QString &account, const QString &conversationKey);
     quint64 pinMessage(const QString &account, const QString &conversationKey, qint64 localId, const QString &words);
+    // A note or a poll of a group, by its id on the board.
+    quint64 pinItem(const QString &account, const QString &conversationKey, bool isPoll, const QString &item);
+    // Before all others.
+    quint64 pinFirst(const QString &account, const QString &conversationKey, const QString &id);
     quint64 releasePin(const QString &account, const QString &conversationKey, const QString &id);
     QList<PinRow> takePins(quint64 request);
     // Where the message is that is quoted or pinned.

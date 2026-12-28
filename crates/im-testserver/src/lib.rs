@@ -1125,6 +1125,32 @@ fn keep_in_sight(user: &mut User, uid: &str, path: &str, body: &Value) -> Option
             let pin = json!({"id": id, "type": 2, "creatorId": uid, "params": topic["params"]});
             user.in_sight.insert(0, (of, pin));
         }
+        "/api/board/pinv2" => {
+            if user.refuse.is_some() || known.count() == 3 {
+                return Some(json!({"error_code": 1}));
+            }
+            let item = &body["topicId"];
+            let pin = json!({"id": item, "type": body["type"], "creatorId": uid,
+                "params": json!({"title": format!("#{}", item.as_str()?)}).to_string()});
+            user.in_sight.insert(0, (of, pin));
+        }
+        "/api/board/pin/update" => {
+            if user.refuse.is_some() || body[version] != state {
+                return Some(json!({"error_code": 183}));
+            }
+            let order = body["topics"].as_array()?;
+            let place = |(_, pin): &(String, Value)| {
+                order.iter().position(|topic| topic["topicId"] == pin["id"])
+            };
+            user.in_sight.sort_by_key(place);
+        }
+        "/api/board/unpinv2" => {
+            if user.refuse.is_some() || body[version] != state {
+                return Some(json!({"error_code": 183}));
+            }
+            user.in_sight
+                .retain(|(_, pin)| pin["id"] != body["topic"]["topicId"]);
+        }
         "/api/friendboard/multi_unpin" | "/api/board/multi_unpin" => {
             // The change has to be made to the list as it is.
             if user.refuse.is_some() || body[version] != state {

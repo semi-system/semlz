@@ -1,8 +1,8 @@
 mod common;
 
 use common::{Answer, client, start};
-use im_chat::{pin, pins, unpin};
-use im_model::{ConversationId, ConversationKind, ErrorCode, MessageKind, Quote};
+use im_chat::{pin, pin_item, pin_order, pins, unpin};
+use im_model::{ConversationId, ConversationKind, ErrorCode, MessageKind, PinKind, Quote};
 use serde_json::{Value, json};
 
 fn place(kind: ConversationKind) -> ConversationId {
@@ -21,8 +21,8 @@ fn a_pin(id: &str, kind: i64, message: &str) -> Value {
 #[tokio::test]
 async fn pins_of_groups_and_of_two_people_are_read() {
     let (fake, session) = start().await;
-    // A group can also pin a note, and what was pinned can lack its message.
-    let list = json!([a_pin("70", 2, "5"), a_pin("71", 0, "6"), a_pin("72", 2, "")]);
+    // What was pinned can lack its message, and links are not known.
+    let list = json!([a_pin("70", 2, "5"), a_pin("71", 1, "6"), a_pin("72", 2, "")]);
     for (kind, path, answer) in [
         (
             ConversationKind::Group,
@@ -54,6 +54,60 @@ async fn pins_of_groups_and_of_two_people_are_read() {
     fake.answer("/api/board/pin/list", Answer::Error(265));
     let none = pins(&client(), &session, &place(ConversationKind::Group)).await;
     assert_eq!(none, Ok(vec![]));
+}
+
+#[tokio::test]
+async fn notes_and_polls_are_pinned_as_well() {
+    let (fake, session) = start().await;
+    let group = place(ConversationKind::Group);
+    let list = json!({"boardVersion": 8, "items": [
+        a_pin("70", 2, "5"),
+        {"id": "71", "type": 0, "creatorId": "1000003", "params": "{\"title\":\"Mang áo ấm\"}"},
+        {"id": "72", "type": 3, "creatorId": "1000003", "params": "{\"pollId\":72,\"title\":\"Đi đâu?\"}"},
+    ]});
+    fake.answer("/api/board/pin/list", Answer::Data(list));
+    let known = pins(&client(), &session, &group).await.unwrap();
+    let known: Vec<_> = known
+        .iter()
+        .map(|pin| (pin.kind, &*pin.message.text))
+        .collect();
+    assert_eq!(
+        known,
+        [
+            (PinKind::Message, "Ảnh"),
+            (PinKind::Note, "Mang áo ấm"),
+            (PinKind::Poll, "Đi đâu?"),
+        ]
+    );
+    for path in [
+        "/api/board/pinv2",
+        "/api/board/pin/update",
+        "/api/board/unpinv2",
+    ] {
+        fake.answer(path, Answer::Data(json!("")));
+    }
+    let http = client();
+    pin_item(&http, &session, "9", PinKind::Poll, "72")
+        .await
+        .unwrap();
+    assert_eq!(
+        fake.bodies("/api/board/pinv2"),
+        [json!({"grid": "9", "topicId": "72", "type": 3})]
+    );
+    pin_order(&http, &session, &group, "72").await.unwrap();
+    let topic = |id: &str, kind: i64| json!({"topicId": id, "topicType": kind});
+    assert_eq!(
+        fake.bodies("/api/board/pin/update"),
+        [json!({"groupId": "9", "boardVersion": 8,
+            "topics": [topic("72", 3), topic("70", 2), topic("71", 0)]})]
+    );
+    let gone = pin_order(&http, &session, &group, "99").await;
+    assert_eq!(gone, Err(ErrorCode::NotFound));
+    unpin(&http, &session, &group, "71").await.unwrap();
+    assert_eq!(
+        fake.bodies("/api/board/unpinv2"),
+        [json!({"grid": "9", "topic": topic("71", 0), "boardVersion": 8, "imei": "device-0001"})]
+    );
 }
 
 #[tokio::test]

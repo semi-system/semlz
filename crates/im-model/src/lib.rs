@@ -32,6 +32,6 @@ pub use message::{
 };
 pub use name::{OWN_NOTES, clean_name};
 pub use person::{FriendRequest, FriendRequests, Gender, Person};
-pub use pin::Pin;
+pub use pin::{Pin, PinKind};
 pub use quick::QuickMessage;
 pub use reminder::{Reminder, Repeat};

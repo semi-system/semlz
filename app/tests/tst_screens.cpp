@@ -2423,6 +2423,22 @@ private slots:
             QTRY_VERIFY2(world.find(expected), qPrintable(expected));
         }
         world.picture(u"board-notes"_s);
+        // Notes can be pinned as well, and put before what was there.
+        QVERIFY(world.click(u"pinNote"_s));
+        QVERIFY(world.click(u"board pins"_s));
+        QTRY_COMPARE(count(), 2);
+        const QString before = world.text(u"firstPin"_s);
+        QVERIFY(world.click(u"boardFirst"_s));
+        QTRY_VERIFY(world.text(u"firstPin"_s) != before);
+        QTest::qWait(150);
+        world.picture(u"board-pins"_s);
+        QVERIFY(world.click(u"boardFirst"_s));
+        QTRY_COMPARE(world.text(u"firstPin"_s), before);
+        QVERIFY(world.click(u"sure boardRelease"_s));
+        QVERIFY(world.click(u"yes boardRelease"_s));
+        QTRY_COMPARE(count(), 1);
+        QVERIFY(world.click(u"board notes"_s));
+        QTRY_COMPARE(count(), 1);
 
         QVERIFY(world.click(u"editNote"_s));
         QTRY_VERIFY(world.view.focusObject() == world.find(u"noteText"_s));

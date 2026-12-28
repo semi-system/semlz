@@ -64,14 +64,18 @@ void PinModel::show(const QList<PinRow> &pins)
     m_pins = pins;
     m_shown.clear();
     for (const PinRow &pin : pins)
-        m_shown.append(QVariantMap{{u"id"_s, pin.id}, {u"name"_s, pin.message.senderName}, {u"text"_s, withFaces(pin.message.text.simplified())},
+        m_shown.append(QVariantMap{{u"id"_s, pin.id}, {u"what"_s, pin.isNote ? u"note"_s : pin.isPoll ? u"poll"_s : u"message"_s}, {u"name"_s, pin.message.senderName}, {u"text"_s, withFaces(pin.message.text.simplified())},
                                    {u"creator"_s, pin.creator}, {u"time"_s, pin.created ? listTime(pin.created, QDateTime::currentDateTime()) : QString()}});
     emit pinsChanged();
 }
 
 void PinModel::open(int place)
 {
-    if (m_messages && place >= 0 && place < m_pins.size())
+    if (!m_messages || place < 0 || place >= m_pins.size())
+        return;
+    if (m_pins[place].isNote || m_pins[place].isPoll)
+        emit boardWanted();
+    else
         m_messages->openOriginal(m_pins[place].message);
 }
 
@@ -88,6 +92,18 @@ void PinModel::pin(qint64 localId)
         return;
     const QString text = m_messages->quoted(localId)[u"text"_s].toString();
     change(m_messages->core()->pinMessage(m_messages->account(), m_messages->conversationKey(), localId, text));
+}
+
+void PinModel::pinItem(bool isPoll, const QString &item)
+{
+    if (m_messages && !m_change)
+        change(m_messages->core()->pinItem(m_messages->account(), m_messages->conversationKey(), isPoll, item));
+}
+
+void PinModel::putFirst(const QString &id)
+{
+    if (m_messages && !m_change)
+        change(m_messages->core()->pinFirst(m_messages->account(), m_messages->conversationKey(), id));
 }
 
 void PinModel::release(const QString &id)
