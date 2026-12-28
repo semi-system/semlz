@@ -3,14 +3,17 @@
 pub mod archive;
 pub mod backup;
 mod cbc_mode;
+mod curve;
 mod frame;
 mod password;
 mod request;
 mod session;
+pub mod signal;
 pub mod transfer;
 
 use std::fmt;
 
+pub use curve::KeyPair;
 pub use frame::{MAX_INFLATED, open_frame};
 pub use password::{random_salt, seal_password};
 pub use request::{RequestCipher, sign};
