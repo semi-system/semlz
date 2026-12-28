@@ -42,6 +42,13 @@ pub enum LoginState {
     WaitingConfirm {
         name: String,
     },
+    /// Before it goes on, the server wants a person to read the letters in this picture.
+    Letters {
+        picture: Vec<u8>,
+        expires_at_ms: i64,
+        /// Those of the last picture were not right.
+        again: bool,
+    },
     Authorized,
     /// The code ran out or was declined on the phone. A new one can be requested.
     Expired,

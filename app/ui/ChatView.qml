@@ -508,7 +508,7 @@ Rectangle {
                     drawing: "lock"
                     ink: view.messages.encrypted ? Theme.accent : Theme.dim
                     text: Words.of(view.messages.encrypted ? "encryption.on" : "encryption.start")
-                    onClicked: if (!view.messages.encrypted) encryptQuestion.active = true
+                    onClicked: view.messages.encrypted ? safetyDialog.active = true : encryptQuestion.active = true
                 }
                 IconButton {
                     id: details
@@ -555,9 +555,17 @@ Rectangle {
                 onFailed: view.pinRefused()
                 onBoardWanted: view.showBoard()
             }
+            DoubtStrip {
+                id: doubts
+                anchors { left: parent.left; right: parent.right; top: header.bottom }
+                z: 2
+                messages: view.messages
+                name: view.title
+                onCompareChosen: safetyDialog.active = true
+            }
             PinStrip {
                 id: pinStrip
-                anchors { left: parent.left; right: parent.right; top: header.bottom }
+                anchors { left: parent.left; right: parent.right; top: doubts.bottom }
                 z: 2
                 pins: pinBoard
             }
@@ -1193,6 +1201,16 @@ Rectangle {
             conversations: view.conversations
             visible: true
             onClosed: labelsDialog.active = false
+        }
+    }
+    Loader {
+        id: safetyDialog
+        active: false
+        sourceComponent: SafetyDialog {
+            messages: view.messages
+            name: view.title
+            visible: true
+            onClosed: safetyDialog.active = false
         }
     }
     Loader {

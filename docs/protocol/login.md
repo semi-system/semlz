@@ -82,12 +82,12 @@ It worked if `error_code` is 0 and there is a cookie `zpw_sek`, or `data.zpw_sek
 | 18040 | No password was set |
 | 18007, 18014 | Locked, not active |
 | 18012, 18028, 18037 | Too often |
-| 18023, 18027, 18029 | A captcha is wrong, too old, or wanted |
+| 18023, 18027, 18029 | A captcha is wrong, too old, or wanted **[live for 18029, 2026-12-28]**: `getCaptcha` gives a picture, and a person reads it |
 | 18036, 18070, 18071 | A question or a confirmation is wanted |
 | 18077 | Only a QR code will do |
 | 18025, 18072 | Wrong parameters, too old a client |
 
-The application cannot show captchas or ask for confirmations, so it offers the QR code then. Any other number is shown as it is.
+The application shows captchas, but cannot ask for confirmations yet, so it offers the QR code then. Any other number is shown as it is.
 
 The phone number is sent in its national form, starting with 0. **[unclear]** Only Vietnamese numbers are supported.
 

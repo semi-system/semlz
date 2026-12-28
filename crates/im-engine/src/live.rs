@@ -22,6 +22,7 @@ use im_transport::AuthorizedSession;
 use im_update::Release;
 use sha2::{Digest, Sha256};
 use tokio::runtime::{Builder, Runtime};
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::sync::watch;
 use tokio::task::spawn_blocking;
 use tokio_util::sync::CancellationToken;
@@ -95,6 +96,8 @@ struct Login {
     state: LoginState,
     account: Option<AccountId>,
     cancel: CancellationToken,
+    /// What a person has read in a picture.
+    answers: UnboundedSender<String>,
 }
 
 /// As many as the interface draws.
@@ -121,6 +124,7 @@ pub(crate) enum Fetched {
     Settings(AccountSettings),
     Reminders(Vec<Reminder>),
     Bytes(Vec<u8>),
+    Code(String),
     /// The ids of those who come, and of those who do not.
     Answers(Vec<String>, Vec<String>),
     Pins(Vec<Pin>),
@@ -985,17 +989,25 @@ impl Live {
 
     pub(crate) fn start_login(&self, id: LoginId, method: Method, renew: Option<AccountId>) {
         let cancel = CancellationToken::new();
+        let (sender, answers) = unbounded_channel();
         let login = Login {
             state: LoginState::Requesting,
             account: None,
             cancel: cancel.clone(),
+            answers: sender,
         };
         lock(&self.shared.logins).insert(id, login);
         let shared = self.shared.clone();
         self.spawn(async move {
             // Ends by itself when cancelled, so that nothing is left half done.
-            shared.log_in(id, method, renew, cancel).await;
+            shared.log_in(id, method, renew, answers, cancel).await;
         });
+    }
+
+    pub(crate) fn answer_login(&self, id: LoginId, letters: String) {
+        if let Some(login) = lock(&self.shared.logins).get(&id) {
+            let _ = login.answers.send(letters);
+        }
     }
 
     pub(crate) fn login_state(&self, id: LoginId) -> Option<LoginState> {
@@ -1263,6 +1275,25 @@ impl Live {
         let id = id.clone();
         self.with_account(request, account, async move |_, account| {
             account.seal(&id).await
+        });
+    }
+
+    pub(crate) fn load_safety_code(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        id: &ConversationId,
+    ) {
+        let id = id.clone();
+        self.start_job(request, account, async move |_, account| {
+            Ok(Fetched::Code(account.safety_code(&id).await?))
+        });
+    }
+
+    pub(crate) fn trust(&self, request: RequestId, account: &AccountId, id: &ConversationId) {
+        let id = id.clone();
+        self.with_account(request, account, async move |_, account| {
+            account.trust(&id).await
         });
     }
 
@@ -1977,6 +2008,7 @@ impl Shared {
         id: LoginId,
         method: Method,
         renew: Option<AccountId>,
+        answers: UnboundedReceiver<String>,
         cancel: CancellationToken,
     ) {
         let profile = self.config.profile.clone();
@@ -2000,7 +2032,8 @@ impl Shared {
                 }
                 Method::Password(who) => {
                     let auth = config.auth_url.clone();
-                    login_with_password(http, auth, profile, identity, who, sender, stop).await
+                    login_with_password(http, auth, profile, identity, who, sender, answers, stop)
+                        .await
                 }
             }
         };

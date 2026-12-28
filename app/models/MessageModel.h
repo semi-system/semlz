@@ -27,6 +27,10 @@ class MessageModel : public RowModel
     Q_PROPERTY(bool typing READ typing NOTIFY typingChanged)
     // Whether only the devices of both people can read what is written here.
     Q_PROPERTY(bool encrypted READ encrypted NOTIFY encryptedChanged)
+    // The keys of the other person are not what they were, and nobody has said yet that it is fine.
+    Q_PROPERTY(bool doubted READ doubted NOTIFY encryptedChanged)
+    // Sixty digits, or empty until `loadSafetyCode` has brought them.
+    Q_PROPERTY(QString safetyCode READ safetyCode NOTIFY safetyCodeChanged)
     // Whether others learn what we have seen, and when we are writing. What we learn of them does not
     // depend on it.
     Q_PROPERTY(bool tellSeen MEMBER m_tellSeen NOTIFY sharingChanged)
@@ -63,6 +67,10 @@ public:
     void setConversationKey(const QString &key);
 
     bool encrypted() const { return m_encrypted; }
+    bool doubted() const { return m_doubted; }
+    QString safetyCode() const { return m_safetyCode; }
+    Q_INVOKABLE void loadSafetyCode();
+    Q_INVOKABLE void trust();
     Q_INVOKABLE void encrypt();
 
     bool reading() const { return m_reading; }
@@ -188,6 +196,7 @@ signals:
     void loadingChanged();
     void typingChanged();
     void encryptedChanged();
+    void safetyCodeChanged();
     void sharingChanged();
     void membersChanged();
     void recalledStyleChanged();
@@ -266,6 +275,9 @@ private:
     void showTranslation(qint64 localId, const QString &text);
     QList<qint64> oldestFirst(const QVariantList &localIds) const;
     bool m_encrypted = false;
+    bool m_doubted = false;
+    QString m_safetyCode;
+    quint64 m_codeRequest = 0;
     bool m_reading = false;
     bool m_tellSeen = true;
     QString m_recalledStyle = QStringLiteral("ask");

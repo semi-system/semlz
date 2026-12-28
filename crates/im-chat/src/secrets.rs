@@ -3,6 +3,7 @@
 //! Every step of a session is stored before anybody sees what came of it, so that no key is ever used twice and nothing
 //! that was opened gets lost.
 
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -11,8 +12,9 @@ use im_crypto::KeyPair;
 use im_crypto::signal::{Identity, Kind, Opened, PreKey, PreKeys, Session, sign_pre_key};
 use im_model::{ConversationKind, END_TO_END, ErrorCode};
 use im_store::{IncomingMessage, SecretKey, SecretStep, Store};
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
+use sha2::{Digest, Sha256, Sha512};
 use tokio::sync::{Mutex, MutexGuard};
 use zeroize::Zeroizing;
 
@@ -26,6 +28,10 @@ use crate::realtime::Outbox;
 
 /// What is kept of ourselves in the store, under this name.
 const IDENTITY: &str = "secret identity";
+/// Who is known by which keys, under this name.
+const MET: &str = "secret people";
+/// A device that joins so soon after the first one belongs to the beginning.
+const TOGETHER_MS: i64 = 10 * 60 * 1000;
 const PATIENCE: Duration = Duration::from_secs(20);
 /// One-time keys at the service, and when there have to be more.
 const ONCE: u32 = 20;
@@ -53,6 +59,54 @@ struct Ourselves {
     is_known: bool,
 }
 
+/// The devices of one person, as we have met them.
+#[derive(Default, Serialize, Deserialize)]
+struct Met {
+    /// What each is known by, in base64.
+    devices: BTreeMap<u32, String>,
+    since_ms: i64,
+    /// That is not what it was, and nobody has said yet that it is fine.
+    doubted: bool,
+}
+
+impl Met {
+    /// Tells whether anything is new.
+    fn meet(&mut self, device: u32, key: &[u8; 33], now_ms: i64) -> bool {
+        let key = BASE64.encode(key);
+        let before = self.devices.insert(device, key.clone());
+        if before.as_ref() == Some(&key) {
+            return false;
+        }
+        if self.since_ms == 0 {
+            self.since_ms = now_ms;
+        }
+        self.doubted |= before.is_some() || now_ms - self.since_ms > TOGETHER_MS;
+        true
+    }
+}
+
+/// Thirty digits for the keys of all devices of one person. As with Signal, making it takes long enough that nobody finds
+/// other keys with the same digits.
+fn digits_of(keys: &BTreeSet<Vec<u8>>) -> String {
+    const ROUNDS: usize = 5200;
+    let keys: Vec<u8> = keys.iter().flatten().copied().collect();
+    let mut sum = keys.clone();
+    for _ in 0..ROUNDS {
+        sum = Sha512::new()
+            .chain_update(&sum)
+            .chain_update(&keys)
+            .finalize()
+            .to_vec();
+    }
+    let groups = sum.chunks(5).take(6).map(|bytes| {
+        let number = bytes
+            .iter()
+            .fold(0_u64, |all, byte| all << 8 | u64::from(*byte));
+        format!("{:05}", number % 100_000)
+    });
+    groups.collect()
+}
+
 /// All keys that lie at the service.
 struct Keys(Vec<SecretKey>);
 
@@ -71,6 +125,11 @@ impl PreKeys for Keys {
     fn once(&self, id: u32) -> Option<KeyPair> {
         self.find(id, true)
     }
+}
+
+fn now_ms() -> i64 {
+    let now = std::time::UNIX_EPOCH.elapsed().unwrap_or_default();
+    i64::try_from(now.as_millis()).unwrap_or(i64::MAX)
 }
 
 fn internal<E>(_: E) -> ErrorCode {
@@ -185,6 +244,82 @@ impl Secrets {
         Ok(())
     }
 
+    async fn met(&self) -> BTreeMap<String, Met> {
+        let kept = self.0.store.kept(MET).await.ok().flatten();
+        kept.and_then(|kept| serde_json::from_str(&kept).ok())
+            .unwrap_or_default()
+    }
+
+    async fn keep_met(&self, met: &BTreeMap<String, Met>) -> Result<(), ErrorCode> {
+        let kept = serde_json::to_string(met).map_err(internal)?;
+        self.0.store.keep(MET, &kept).await.map_err(internal)
+    }
+
+    /// To be called within a step.
+    async fn meet(&self, person: &str, devices: &[(u32, [u8; 33])]) -> Result<(), ErrorCode> {
+        let mut all = self.met().await;
+        let one = all.entry(person.to_owned()).or_default();
+        let now = now_ms();
+        let news = devices
+            .iter()
+            .filter(|(device, key)| one.meet(*device, key, now))
+            .count();
+        if one.doubted && news > 0 {
+            log::warn!("the keys of somebody are not what they were");
+        }
+        if news > 0 {
+            self.keep_met(&all).await?;
+        }
+        Ok(())
+    }
+
+    /// The ids of those whose keys are not what they were.
+    pub async fn doubted(&self) -> HashSet<String> {
+        let met = self.met().await;
+        let doubted = met.into_iter().filter(|(_, one)| one.doubted);
+        doubted.map(|(person, _)| person).collect()
+    }
+
+    /// It is fine that these keys are others now.
+    pub async fn trust(&self, person: &str) -> Result<(), ErrorCode> {
+        let _step = self.stepping().await;
+        let mut all = self.met().await;
+        if let Some(one) = all.get_mut(person) {
+            one.doubted = false;
+            self.keep_met(&all).await?;
+        }
+        Ok(())
+    }
+
+    /// Sixty digits for the keys of both sides. If the other person sees the same ones, nobody is between the two.
+    pub async fn code_with(&self, person: &str) -> Result<String, ErrorCode> {
+        let _step = self.stepping().await;
+        let ourselves = self.ourselves().await?.ok_or(ErrorCode::NotFound)?;
+        let mut sides = Vec::new();
+        for whom in [&*self.0.own, person] {
+            let mut keys = BTreeSet::new();
+            let devices = self.0.store.secret_devices(whom).await.map_err(internal)?;
+            for device in devices {
+                if let Some(session) = self.session(whom, device).await? {
+                    keys.insert(session.identity().to_vec());
+                }
+            }
+            if whom == self.0.own {
+                keys.insert(ourselves.us.keys.public().to_vec());
+            }
+            if keys.is_empty() {
+                return Err(ErrorCode::NotFound);
+            }
+            sides.push(keys);
+        }
+        let digits = tokio::task::spawn_blocking(move || {
+            let mut digits: Vec<_> = sides.iter().map(digits_of).collect();
+            digits.sort();
+            digits.concat()
+        });
+        digits.await.map_err(internal)
+    }
+
     /// Whether what we write to this person is sealed.
     pub async fn are_with(&self, person: &str) -> bool {
         let devices = self.0.store.secret_devices(person).await;
@@ -238,6 +373,11 @@ impl Secrets {
                     });
                 }
                 self.0.store.step_secrets(steps).await.map_err(internal)?;
+                let devices: Vec<_> = bundles
+                    .iter()
+                    .map(|(device, bundle)| (*device, bundle.identity))
+                    .collect();
+                self.meet(whom, &devices).await?;
                 sealed
             };
             let told = begin(whom, &sealed);
@@ -362,6 +502,9 @@ impl Secrets {
             .step_secrets(vec![step])
             .await
             .map_err(internal)?;
+        if sealed.kind == Kind::First {
+            self.meet(person, &[(device, session.identity())]).await?;
+        }
         if opened.used.is_some() {
             self.refill(&ourselves).await?;
         }

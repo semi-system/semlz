@@ -77,6 +77,39 @@ fn two_people_write_and_the_service_cannot_read_it() {
     });
 }
 
+fn code(world: &World, account: AccountId, who: &str) -> String {
+    let request = world.engine().load_safety_code(&account, &with(who));
+    world.answer(request).unwrap();
+    world.engine().take_safety_code(request).unwrap()
+}
+
+#[test]
+fn both_see_the_same_code_until_keys_change() {
+    let (world, me, other) = two();
+    let first = code(&world, me, OTHER);
+    assert!(first.len() == 60 && first.bytes().all(|digit| digit.is_ascii_digit()));
+    assert_eq!(code(&world, other, ME), first);
+    assert!(!world.engine().is_doubted(&me, &with(OTHER)));
+    let none = world.engine().load_safety_code(&me, &with(ANH));
+    assert_eq!(world.answer(none), Err(ErrorCode::NotFound));
+
+    // The other one begins again on a new computer, and so with other keys.
+    world.answer(world.engine().delete_data(&other)).unwrap();
+    let other = world.sign_in(OTHER);
+    let begun = world.engine().encrypt(&other, &with(ME));
+    world.answer(begun).unwrap();
+    wait("the change to be noticed", || {
+        world.engine().is_doubted(&me, &with(OTHER))
+    });
+    let second = code(&world, me, OTHER);
+    assert_ne!(second, first);
+    assert_eq!(code(&world, other, ME), second);
+    world
+        .answer(world.engine().trust(&me, &with(OTHER)))
+        .unwrap();
+    assert!(!world.engine().is_doubted(&me, &with(OTHER)));
+}
+
 #[test]
 fn an_answer_and_how_it_looks_are_sealed_as_well() {
     let (world, me, other) = two();

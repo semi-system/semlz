@@ -117,6 +117,11 @@ MessageModel::MessageModel(CoreClient *core, QObject *parent) : RowModel(parent)
             else
                 showTranslation(localId, m_core->takeTranslation(request));
         }
+        if (request == m_codeRequest) {
+            m_codeRequest = 0;
+            m_safetyCode = errorCode ? QString() : m_core->takeSafetyCode(request);
+            emit safetyCodeChanged();
+        }
         if (request == m_membersRequest) {
             m_membersRequest = 0;
             for (const ContactRow &member : m_core->takeMembers(request))
@@ -247,10 +252,26 @@ void MessageModel::encrypt()
         m_actions.insert(m_core->encrypt(m_account, m_conversationKey), Encrypting);
 }
 
+void MessageModel::loadSafetyCode()
+{
+    m_safetyCode.clear();
+    emit safetyCodeChanged();
+    if (m_core && m_encrypted)
+        m_codeRequest = m_core->loadSafetyCode(m_account, m_conversationKey);
+}
+
+void MessageModel::trust()
+{
+    if (m_core && m_doubted)
+        m_core->trust(m_account, m_conversationKey);
+}
+
 void MessageModel::lookWhetherEncrypted()
 {
     const bool encrypted = m_core && !m_conversationKey.isEmpty() && m_core->isEncrypted(m_account, m_conversationKey);
-    if (std::exchange(m_encrypted, encrypted) != encrypted)
+    const bool doubted = encrypted && m_core->isDoubted(m_account, m_conversationKey);
+    const bool other = std::exchange(m_encrypted, encrypted) != encrypted;
+    if (std::exchange(m_doubted, doubted) != doubted || other)
         emit encryptedChanged();
 }
 

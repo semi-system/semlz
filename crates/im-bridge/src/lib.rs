@@ -573,6 +573,8 @@ mod ffi {
         Limited,
         Refused,
         Failed,
+        /// The letters in the picture are to be read, and given to `answer_login`.
+        Letters,
     }
 
     /// Fields that do not apply to `step` are empty. `code` is the server's reason for
@@ -584,7 +586,7 @@ mod ffi {
         name: String,
         retry_after_s: u32,
         code: i64,
-        /// The code has changed and has to be scanned once more.
+        /// The code has changed and has to be scanned once more, or the last letters were wrong.
         again: bool,
         /// Who signed in, once `step` is `Authorized`.
         account: String,
@@ -721,6 +723,8 @@ mod ffi {
         fn start_login(self: &Core, renew: &str) -> u64;
         fn start_password_login(self: &Core, phone: &str, password: &str, renew: &str) -> u64;
         fn login(self: &Core, id: u64) -> LoginItem;
+        /// Without letters, there is another picture.
+        fn answer_login(self: &Core, id: u64, letters: &str);
         fn cancel_login(self: &Core, id: u64);
         /// `reply_to` is the local id of the message that is answered, or 0.
         /// At `due_ms`, or at once if that is 0. Then `reply_to` counts as well.
@@ -941,6 +945,12 @@ mod ffi {
         /// From then on, only the devices of both people can read what is written there.
         fn encrypt(self: &Core, account: &str, conversation: &str) -> u64;
         fn is_encrypted(self: &Core, account: &str, conversation: &str) -> bool;
+        /// Whether the keys of the other person are not what they were. `trust` says that it is fine.
+        fn is_doubted(self: &Core, account: &str, conversation: &str) -> bool;
+        fn trust(self: &Core, account: &str, conversation: &str) -> u64;
+        /// Sixty digits that both people can compare.
+        fn load_safety_code(self: &Core, account: &str, conversation: &str) -> u64;
+        fn take_safety_code(self: &Core, request: u64) -> String;
         /// Hands the messages that are here to the phone, where somebody has to agree in the end.
         fn back_up_for_phone(self: &Core, account: &str) -> u64;
         fn take_in(self: &Core, account: &str, from: &str, password: &str) -> u64;
@@ -1243,6 +1253,10 @@ impl Core {
             self.engine.start_password_login(who, renew.as_ref())
         })
         .unwrap_or_default()
+    }
+
+    fn answer_login(&self, id: LoginId, letters: &str) {
+        guard(|| self.engine.answer_login(id, letters.to_owned()));
     }
 
     fn login(&self, id: LoginId) -> ffi::LoginItem {
@@ -2064,6 +2078,28 @@ impl Core {
 
     fn encrypt(&self, account: &str, conversation: &str) -> RequestId {
         self.command(account, conversation, Engine::encrypt)
+    }
+
+    fn is_doubted(&self, account: &str, conversation: &str) -> bool {
+        let found = guard(|| {
+            let account = account.parse().ok()?;
+            let id = parse_key(conversation)?;
+            Some(self.engine.is_doubted(&account, &id))
+        });
+        found.flatten().unwrap_or(false)
+    }
+
+    fn trust(&self, account: &str, conversation: &str) -> RequestId {
+        self.command(account, conversation, Engine::trust)
+    }
+
+    fn load_safety_code(&self, account: &str, conversation: &str) -> RequestId {
+        self.command(account, conversation, Engine::load_safety_code)
+    }
+
+    fn take_safety_code(&self, request: RequestId) -> String {
+        let code = guard(|| self.engine.take_safety_code(request)).flatten();
+        code.unwrap_or_default()
     }
 
     fn is_encrypted(&self, account: &str, conversation: &str) -> bool {

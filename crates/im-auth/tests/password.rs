@@ -13,7 +13,7 @@ use im_model::ErrorCode;
 use im_transport::{AuthorizedSession, HttpClient, SessionProfile};
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
-use tokio::sync::watch;
+use tokio::sync::{mpsc, watch};
 use tokio_util::sync::CancellationToken;
 use url::Url;
 
@@ -24,6 +24,9 @@ struct Server {
     answer: Value,
     cookie: Option<&'static str>,
     delay: Duration,
+    /// Letters that have to be read, each time from a new picture.
+    letters: Option<&'static str>,
+    pictures: Mutex<Vec<Value>>,
     asked: Mutex<Vec<Value>>,
     info_cookies: Mutex<Vec<String>>,
 }
@@ -34,6 +37,8 @@ impl Default for Server {
             answer: json!({"error_code": 0, "data": {}}),
             cookie: Some("zpw_sek=secret; Path=/; Secure"),
             delay: Duration::ZERO,
+            letters: None,
+            pictures: Mutex::default(),
             asked: Mutex::default(),
             info_cookies: Mutex::default(),
         }
@@ -54,14 +59,33 @@ fn sealed(cipher: &RequestCipher, inner: &Value) -> Response {
 
 async fn by_password(State(s): State<Arc<Server>>, Form(params): Form<Params>) -> Response {
     let (cipher, body) = open("loginbypasswv2", params);
-    s.asked.lock().unwrap().push(body);
+    s.asked.lock().unwrap().push(body.clone());
     tokio::time::sleep(s.delay).await;
+    if let Some(letters) = s.letters {
+        let newest = format!("T{}", s.pictures.lock().unwrap().len());
+        let code = match (&body["cptch_token"], &body["cptch_answer"]) {
+            (_, answer) if answer == "" => 18029,
+            (token, answer) if *token == newest && answer == letters => 0,
+            _ => 18023,
+        };
+        if code != 0 {
+            return sealed(&cipher, &json!({"error_code": code}));
+        }
+    }
     let mut response = sealed(&cipher, &s.answer);
     if let Some(cookie) = s.cookie {
         let cookie = cookie.parse().unwrap();
         response.headers_mut().insert(header::SET_COOKIE, cookie);
     }
     response
+}
+
+async fn picture(State(s): State<Arc<Server>>, Query(params): Query<Params>) -> Response {
+    let (cipher, body) = open("getcaptcha", params);
+    let mut pictures = s.pictures.lock().unwrap();
+    pictures.push(body);
+    let data = json!({"captcha_img": "/9j/4A==", "token": format!("T{}", pictures.len()), "expiration_time": 300});
+    sealed(&cipher, &json!({"error_code": 0, "data": data}))
 }
 
 async fn login_info(
@@ -83,6 +107,7 @@ async fn start(server: Server) -> (Arc<Server>, Url) {
     let app = Router::new()
         .route("/api/login/loginByPasswv2", post(by_password))
         .route("/api/login/getLoginInfo", get(login_info))
+        .route("/api/login/getCaptcha", get(picture))
         .with_state(server.clone());
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     (server, url)
@@ -98,7 +123,13 @@ async fn login(
     let identity = new_identity(&profile.user_agent);
     let http = HttpClient::for_tests("TestAgent/1", Duration::from_secs(5));
     let who = PhoneLogin::new(phone, "Mật khẩu 9!".to_owned());
-    let result = login_with_password(&http, url, profile, identity, &who, sender, cancel).await;
+    // Somebody who reads the letters wrong, wants another picture, and then reads them right.
+    let (answer, answers) = mpsc::unbounded_channel();
+    for typed in ["wrong", "", " AB12 "] {
+        answer.send(typed.to_owned()).unwrap();
+    }
+    let result =
+        login_with_password(&http, url, profile, identity, &who, sender, answers, cancel).await;
     (receiver.borrow().clone(), result)
 }
 
@@ -127,6 +158,31 @@ async fn a_correct_password_gives_a_session() {
         asked["password"],
         seal_password("0900000001", device, salt, "Mật khẩu 9!")
     );
+}
+
+#[tokio::test]
+async fn letters_in_a_picture_are_read_by_a_person() {
+    let (server, url) = start(Server {
+        letters: Some("AB12"),
+        ..Server::default()
+    })
+    .await;
+    let (state, session) = login(url, "0900000001", CancellationToken::new()).await;
+    let device = session.unwrap().identity.device_id;
+    assert_eq!(state, LoginState::Authorized);
+    let asked = server.asked.lock().unwrap();
+    let answers: Vec<_> = asked
+        .iter()
+        .map(|body| (&body["cptch_token"], &body["cptch_answer"]))
+        .collect();
+    let of = |token: &str, answer: &str| (json!(token), json!(answer));
+    let expected = [of("", ""), of("T1", "wrong"), of("T3", "AB12")];
+    let expected: Vec<_> = expected.iter().map(|(a, b)| (a, b)).collect();
+    assert_eq!(answers, expected);
+    // The picture belongs to the computer that asks.
+    let pictures = server.pictures.lock().unwrap();
+    assert_eq!(pictures.len(), 3);
+    assert!(pictures.iter().all(|body| body["imei"] == *device));
 }
 
 #[tokio::test]

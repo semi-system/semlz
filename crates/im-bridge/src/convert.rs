@@ -217,6 +217,16 @@ pub(crate) fn login_item(state: Option<LoginState>) -> ffi::LoginItem {
             item.name = name;
             ffi::LoginStep::WaitingConfirm
         }
+        Some(LoginState::Letters {
+            picture,
+            expires_at_ms,
+            again,
+        }) => {
+            item.png = picture;
+            item.again = again;
+            item.expires_at_ms = expires_at_ms;
+            ffi::LoginStep::Letters
+        }
         Some(LoginState::Authorized) => ffi::LoginStep::Authorized,
         Some(LoginState::Expired) => ffi::LoginStep::Expired,
         Some(LoginState::Limited { retry_after_s }) => {
