@@ -627,13 +627,14 @@ Rectangle {
                 z: 2
                 sourceComponent: ChoosingBar {
                     chosen: list.chosen
+                    recallable: list.recallableIds.length
                     onCopyChosen: {
                         view.messages.copy(list.chosenIds);
                         list.stopChoosing();
                     }
                     onForwardChosen: forwardDialog.choose(list.chosenIds)
                     onRecallChosen: {
-                        view.messages.recall(list.chosenIds);
+                        view.messages.recall(list.recallableIds);
                         list.stopChoosing();
                     }
                     onHideChosen: hideQuestion.ask(list.chosenIds)

@@ -2790,13 +2790,14 @@ private slots:
         tap(1);
         QTRY_COMPARE(world.text(u"chosenCount"_s), u"Đã chọn 2 tin"_s);
         QVERIFY(world.find(u"sure recallAll"_s)->isEnabled());
-        // What somebody else wrote cannot be taken back.
+        // What somebody else wrote cannot be taken back. The others can.
         tap(3);
         QTRY_COMPARE(world.text(u"chosenCount"_s), u"Đã chọn 3 tin"_s);
-        QTRY_VERIFY(!world.find(u"sure recallAll"_s)->isEnabled());
+        QVERIFY(world.click(u"sure recallAll"_s));
+        QTRY_COMPARE(world.text(u"yes recallAll"_s), u"Thu hồi 2 tin"_s);
         world.picture(u"choosing"_s);
         tap(3);
-        QTRY_VERIFY(world.find(u"sure recallAll"_s)->isEnabled());
+        QTRY_COMPARE(world.text(u"chosenCount"_s), u"Đã chọn 2 tin"_s);
         QVERIFY(world.click(u"copyAll"_s));
         QTRY_VERIFY(!world.find(u"choosingBar"_s));
         QCOMPARE(QGuiApplication::clipboard()->text(), u"hai\nba"_s);
@@ -2810,9 +2811,24 @@ private slots:
         QTRY_VERIFY(world.messages.index(0).data(MessageModel::RecalledRole).toBool() && world.messages.index(1).data(MessageModel::RecalledRole).toBool());
         QVERIFY(!world.messages.index(2).data(MessageModel::RecalledRole).toBool());
 
+        // The menu of a single message has no place here: it would act on that one alone.
+        world.clickOn(row(2), Qt::RightButton);
+        QVERIFY(world.click(u"menu several"_s));
+        QTRY_COMPARE(world.text(u"chosenCount"_s), u"Đã chọn 1 tin"_s);
+        world.clickOn(row(0), Qt::RightButton);
+        QTRY_COMPARE(world.text(u"chosenCount"_s), u"Đã chọn 2 tin"_s);
+        QVERIFY(!world.find(u"menu recall"_s) && !world.find(u"menu several"_s));
+        // One of them is recalled already. That keeps nobody from recalling the other.
+        QVERIFY(world.click(u"sure recallAll"_s));
+        QTRY_COMPARE(world.text(u"yes recallAll"_s), u"Thu hồi 1 tin"_s);
+        QVERIFY(world.click(u"yes recallAll"_s));
+        QTRY_VERIFY(world.messages.index(2).data(MessageModel::RecalledRole).toBool());
+        QTRY_VERIFY(!world.find(u"choosingBar"_s));
+
         world.clickOn(row(2), Qt::RightButton);
         QVERIFY(world.click(u"menu several"_s));
         tap(0);
+        QTRY_VERIFY(!world.find(u"sure recallAll"_s)->isEnabled());
         QVERIFY(world.click(u"hideAll"_s));
         QVERIFY(world.click(u"confirmHide"_s));
         QTRY_COMPARE(world.messages.rowCount(), before + 1);

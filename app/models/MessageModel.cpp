@@ -485,6 +485,17 @@ QList<qint64> MessageModel::oldestFirst(const QVariantList &localIds) const
     return ids;
 }
 
+QVariantList MessageModel::recallable(const QVariantList &localIds) const
+{
+    QVariantList ids;
+    for (const QVariant &id : localIds) {
+        const MessageRow *row = find(id.toLongLong());
+        if (row && row->outgoing && row->onServer && row->answerable && !row->recalled)
+            ids.append(id);
+    }
+    return ids;
+}
+
 void MessageModel::recall(const QVariantList &localIds)
 {
     if (m_core && !localIds.isEmpty())

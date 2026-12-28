@@ -39,8 +39,14 @@ ListView {
 
     // Several messages are being chosen, instead of using them one by one.
     property bool choosing: false
-    // Each with `row`, the `ids` in it, and what can be done: `words`, `forwardable`, `recallable`, `hideable`.
+    // Each with `row`, the `ids` in it, and what can be done: `words`, `forwardable`, `hideable`.
     property var chosen: []
+    // Those that can be taken back. One of them may have been recalled since it was chosen.
+    property int changes: 0
+    readonly property var recallableIds: {
+        changes; // Whatever is new in the rows counts.
+        return choosing ? model.recallable(chosenIds) : [];
+    }
     readonly property var chosenIds: chosen.reduce((ids, entry) => ids.concat(entry.ids), [])
     function choose(entry) {
         const others = chosen.filter(known => known.row !== entry.row);
@@ -119,6 +125,8 @@ ListView {
             list.anchorY = item ? item.y - list.contentY : 0;
         }
         function onUpdated() {
+            if (list.choosing)
+                ++list.changes;
             list.jumping = false;
             // At once: done later, it would undo a move the person makes in between.
             list.forceLayout();
@@ -194,7 +202,7 @@ ListView {
             const parts = pictures.map(picture => picture.localId).filter(id => id !== undefined);
             list.choose({
                 row: localId, ids: parts.length > 0 ? parts : [localId], words: body !== "" && !hidden && supported, forwardable: forwardable,
-                recallable: outgoing && onServer && answerable && !recalled, hideable: messageState !== MessageList.Sending
+                hideable: messageState !== MessageList.Sending
             });
         }
         function openMenu(x, y, part) {
@@ -221,6 +229,8 @@ ListView {
             z: 3
             sourceComponent: MouseArea {
                 objectName: "choose"
+                // The menu of one message would act on that one alone.
+                acceptedButtons: Qt.LeftButton | Qt.RightButton
                 enabled: row.messageState !== MessageList.Sending
                 cursorShape: Qt.PointingHandCursor
                 onClicked: row.choose()
@@ -503,6 +513,7 @@ ListView {
         }
         TapHandler {
             acceptedButtons: Qt.RightButton
+            enabled: !list.choosing
             onTapped: point => row.openMenu(point.position.x, point.position.y)
         }
         Loader {

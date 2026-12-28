@@ -84,6 +84,8 @@ public:
     Q_INVOKABLE void retry(qint64 localId);
     // Adds our reaction with this icon, or takes back all of ours if it is one of them.
     Q_INVOKABLE void react(qint64 localId, const QString &icon);
+    // Those of these messages that we can take back as they are now.
+    Q_INVOKABLE QVariantList recallable(const QVariantList &localIds) const;
     // These four take one or several messages, whatever their order.
     Q_INVOKABLE void recall(const QVariantList &localIds);
     Q_INVOKABLE void hide(const QVariantList &localIds);

@@ -6,6 +6,8 @@ Rectangle {
 
     // Entries of `chosen` in MessageList.
     property var chosen: []
+    // How many of them can be taken back.
+    property int recallable: 0
     signal copyChosen()
     signal forwardChosen()
     signal recallChosen()
@@ -67,8 +69,8 @@ Rectangle {
                 objectName: "recallAll"
                 drawing: "undo"
                 text: Words.of("message.recall")
-                sureText: Words.of("choosing.recall")
-                enabled: bar.all("recallable")
+                sureText: Words.of("choosing.recall", { count: bar.recallable })
+                enabled: bar.recallable > 0
                 onConfirmed: bar.recallChosen()
             }
             IconButton {
