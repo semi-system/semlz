@@ -17,7 +17,8 @@ Item {
     // `people` are those whose names were chosen after an @.
     // `styles` say how parts of the text look.
     // `due` is a time in ms, or 0 for now.
-    signal submitted(string text, var people, var styles, double due, var page)
+    // `paths` are the files that go along.
+    signal submitted(string text, var people, var styles, double due, var page, var paths)
     signal laterWanted()
     signal picturesWanted()
     signal filesWanted()
@@ -35,14 +36,27 @@ Item {
 
     property string shown
 
+    // What goes along with the text, as from MessageModel.describeFiles.
+    property var files: []
+    // The files of conversations that are not shown now.
+    property var laidAside: ({})
+    readonly property real filesHeight: files.length > 0 ? 116 : 0
+    function attach(more) {
+        files = files.concat(more.filter(file => !files.some(known => known.path === file.path)));
+        focusInput();
+    }
+
     readonly property bool recording: recorder.active
     readonly property real fieldHeight: recording ? 44 : Math.max(44, Math.min(160, input.implicitHeight))
-    implicitHeight: fieldHeight + 24 + (answering || preview.active ? 60 : 0) + (tools.visible ? 40 : 0) + (formatting ? 38 : 0)
+    implicitHeight: fieldHeight + filesHeight + 24 + (answering || preview.active ? 60 : 0) + (tools.visible ? 40 : 0) + (formatting ? 38 : 0)
     property bool formatting
 
     onConversationChanged: {
         answering = null;
         drafts.keepDraft(shown, input.text);
+        // What was chosen for one conversation must not go to another.
+        laidAside[shown] = files;
+        files = laidAside[conversation] ?? [];
         shown = conversation;
         input.text = drafts.draft(shown);
         input.cursorPosition = input.length;
@@ -90,13 +104,15 @@ Item {
         Qt.inputMethod.commit();
         const at = input.cursorPosition;
         const text = input.text.slice(0, at) + input.preeditText + input.text.slice(at);
-        if (text.trim() === "")
+        const paths = files.map(file => file.path);
+        if (text.trim() === "" && paths.length === 0)
             return;
         const styles = input.preeditText === "" ? formatter.styles() : [];
         const page = look.page;
         Qt.inputMethod.reset();
         input.clear();
-        submitted(text, input.people, styles, due, page);
+        files = [];
+        submitted(text, input.people, styles, due, page, paths);
         input.people = [];
         formatter.reset();
         answering = null;
@@ -131,7 +147,7 @@ Item {
     readonly property LinkLook look: LinkLook {
         messages: composer.drafts
         text: input.text
-        active: Preferences.previewLinks && composer.ready && !composer.sealed && !composer.answering
+        active: Preferences.previewLinks && composer.ready && !composer.sealed && !composer.answering && composer.files.length === 0
     }
     readonly property QuickMessages quick: QuickMessages { messages: composer.drafts }
     Loader {
@@ -369,7 +385,7 @@ Item {
     Rectangle {
         id: field
         visible: !composer.recording
-        anchors { left: parent.left; right: sendButton.left; bottom: parent.bottom; bottomMargin: 12; leftMargin: 16; rightMargin: 10 }
+        anchors { left: parent.left; right: sendButton.left; bottom: parent.bottom; bottomMargin: 12 + composer.filesHeight; leftMargin: 16; rightMargin: 10 }
         height: composer.fieldHeight
         radius: 22
         color: Theme.field
@@ -388,7 +404,7 @@ Item {
             id: laterButton
             objectName: "sendLater"
             anchors { right: faceButton.left; bottom: parent.bottom; bottomMargin: 5 }
-            visible: composer.ready && input.text.trim() !== ""
+            visible: composer.ready && input.text.trim() !== "" && composer.files.length === 0 // Only texts can wait.
             drawing: "later"
             text: Words.of("later.title")
             onClicked: composer.laterWanted()
@@ -473,15 +489,31 @@ Item {
             }
         }
     }
+    Loader {
+        active: composer.files.length > 0
+        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 16; rightMargin: 16; bottomMargin: 12 }
+        sourceComponent: Attached {
+            files: composer.files
+            onRemoved: path => {
+                composer.files = composer.files.filter(file => file.path !== path);
+                composer.focusInput();
+            }
+            onCleared: {
+                composer.files = [];
+                composer.focusInput();
+            }
+            onMoreChosen: composer.filesWanted()
+        }
+    }
     AbstractButton {
         id: sendButton
         objectName: "send"
-        anchors { right: parent.right; rightMargin: 16; bottom: parent.bottom; bottomMargin: 12 }
+        anchors { right: parent.right; rightMargin: 16; bottom: parent.bottom; bottomMargin: 12 + composer.filesHeight }
         width: 44
         height: 44
         text: Words.of("app.send")
         focusPolicy: Qt.TabFocus
-        enabled: composer.ready && (composer.recording || input.text.trim() !== "" || input.preeditText !== "")
+        enabled: composer.ready && (composer.recording || composer.files.length > 0 || input.text.trim() !== "" || input.preeditText !== "")
         onClicked: composer.submit()
         background: Rectangle {
             radius: 22

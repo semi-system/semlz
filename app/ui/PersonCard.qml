@@ -150,17 +150,24 @@ Popup {
                     source: card.person.cover ? card.person.cover + "?fill&radius=" + Math.round(16 * sharp) : ""
                     sourceSize: Qt.size(Math.round(width * sharp), Math.round(height * sharp))
                     HoverHandler { enabled: !!card.person.cover; cursorShape: Qt.PointingHandCursor }
-                    TapHandler { enabled: !!card.person.cover; onTapped: card.pictureChosen(card.person.cover, "") }
+                    TapHandler {
+                        enabled: !!card.person.cover
+                        // The picture of the person lies over it, and is meant wherever its circle is. An area above
+                        // does not keep this from hearing of it.
+                        onTapped: point => {
+                            if (Math.hypot(point.position.x - round.x - 46, point.position.y - round.y - 46) > 46)
+                                card.pictureChosen(card.person.cover, "");
+                        }
+                    }
                 }
                 Rectangle {
+                    id: round
                     x: 16
                     y: 86
                     width: 92
                     height: 92
                     radius: 46
                     color: Theme.card
-                    // The cover lies under it, and is not meant.
-                    MouseArea { anchors.fill: parent }
                     Avatar {
                         objectName: "personPicture"
                         anchors.centerIn: parent
@@ -169,7 +176,13 @@ Popup {
                         name: card.person.name ?? ""
                         source: card.person.avatar ?? ""
                         HoverHandler { enabled: !!card.person.largeAvatar; cursorShape: Qt.PointingHandCursor }
-                        TapHandler { enabled: !!card.person.largeAvatar; onTapped: card.pictureChosen(card.person.largeAvatar, card.person.avatar) }
+                        TapHandler {
+                            enabled: !!card.person.largeAvatar
+                            onTapped: point => {
+                                if (Math.hypot(point.position.x - 42, point.position.y - 42) <= 46)
+                                    card.pictureChosen(card.person.largeAvatar, card.person.avatar);
+                            }
+                        }
                     }
                 }
                 Row {

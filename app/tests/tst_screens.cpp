@@ -505,6 +505,67 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void aFileIsSavedAndFoundAgainFromItsMenu()
+    {
+        const QTemporaryDir folder;
+        Preferences::instance().setFolder(u"downloads"_s, QUrl::fromLocalFile(folder.path()));
+        QStringList shown;
+        MessageModel::setFolderOpener([&](const QString &path) { shown.append(QFileInfo(path).fileName()); });
+        World world;
+        QVERIFY(world.open());
+        const auto openMenu = [&] {
+            const QQuickItem *list = world.find(u"messageList"_s);
+            QTest::mouseClick(&world.view, Qt::RightButton, {}, list->mapToScene({130, list->height() - 60}).toPoint());
+            return QTest::qWaitFor([&] { return world.find(u"menu reply"_s) != nullptr; });
+        };
+        QVERIFY(openMenu());
+        QVERIFY(!world.find(u"menu save"_s) && !world.find(u"menu showInFolder"_s));
+        world.press(Qt::Key_Escape);
+        QTRY_VERIFY(!world.find(u"messageMenu"_s));
+
+        // One that was saved on another day is known by its name and size.
+        QFile old(QDir(folder.path()).filePath(u"Báo cáo.docx"_s));
+        QVERIFY(old.open(QFile::WriteOnly) && old.write(QByteArray(4000, 'x')) == 4000);
+        old.close();
+        world.core->tellFakeServer(u"send other"_s, u"share.file:{\"title\":\"Báo cáo.docx\",\"href\":\"https://f.zdn.vn/1\",\"params\":{\"fileSize\":4000}}"_s);
+        QTRY_COMPARE(world.messages.rowCount(), 2);
+        QTest::qWait(200);
+        QVERIFY(openMenu());
+        QVERIFY(world.find(u"menu save"_s) && world.find(u"menu open"_s) && world.find(u"menu keep"_s));
+        world.picture(u"file-menu"_s);
+        QVERIFY(world.click(u"menu showInFolder"_s));
+        QTRY_COMPARE(shown, QStringList{u"Báo cáo.docx"_s});
+
+        // What is not here yet is fetched first, and only once.
+        QImage picture(600, 900, QImage::Format_RGB32);
+        picture.fill(Qt::darkCyan);
+        const QString kept = world.ownFolder.filePath(u"cao.png"_s);
+        QVERIFY(picture.save(kept));
+        world.core->tellFakeServer(u"offer file"_s, u"cao.png:"_s + kept);
+        world.core->tellFakeServer(u"send pictures"_s, u"cao.png@600x900"_s);
+        QTRY_COMPARE(world.messages.rowCount(), 3);
+        QTest::qWait(300);
+        QVERIFY(openMenu());
+        QVERIFY(!world.find(u"menu open"_s));
+        QVERIFY(world.click(u"menu showInFolder"_s));
+        QTRY_COMPARE(shown.size(), 2);
+        QTRY_VERIFY(!world.find(u"messageMenu"_s));
+        QVERIFY(openMenu());
+        QVERIFY(world.click(u"menu showInFolder"_s));
+        QTRY_COMPARE(shown.size(), 3);
+        QCOMPARE(shown[2], shown[1]);
+        QCOMPARE(QDir(folder.path()).entryList(QDir::Files).size(), 2);
+
+        QSignalSpy forwarded(&world.messages, &MessageModel::forwarded);
+        QTRY_VERIFY(!world.find(u"messageMenu"_s));
+        QVERIFY(openMenu());
+        QVERIFY(world.click(u"menu keep"_s));
+        QTRY_COMPARE(forwarded.size(), 1);
+        MessageModel::setFolderOpener({});
+        Preferences::instance().setProperty("downloads", QString());
+        QCOMPARE(world.warnings, QStringList());
+    }
+
     void aMessageCanBeAnsweredReactedToAndRemoved()
     {
         World world;
@@ -1821,24 +1882,50 @@ private slots:
             }
             urls.append(QUrl::fromLocalFile(path));
         }
+        // One after the other, as somebody does who takes several shots of the screen.
+        for (int n = 0; n < 2; ++n) {
+            QImage shot(40 + n, 30, QImage::Format_RGB32);
+            shot.fill(Qt::darkYellow);
+            QGuiApplication::clipboard()->setImage(shot);
+            world.press(Qt::Key_V, Qt::ControlModifier);
+            QTRY_COMPARE(world.text(u"attachedCount"_s), u"%1 ảnh"_s.arg(n + 1));
+        }
+        QVERIFY(world.click(u"removeAll"_s));
+        QTRY_VERIFY(!world.find(u"attachedCount"_s));
+        QTRY_COMPARE(world.view.focusObject(), world.find(u"input"_s));
+
         auto *copied = new QMimeData;
         copied->setUrls(urls + QList<QUrl>{QUrl(u"https://example.com/x.png"_s)});
         QGuiApplication::clipboard()->setMimeData(copied);
         world.press(Qt::Key_V, Qt::ControlModifier);
-        QTRY_COMPARE(world.text(u"sendTitle"_s), u"Gửi 2 ảnh và 1 tệp tới Đỗ Ngọc Ánh"_s);
-        QTRY_COMPARE(world.view.focusObject(), world.find(u"sendWords"_s));
+        QTRY_COMPARE(world.text(u"attachedCount"_s), u"2 ảnh và 1 tệp"_s);
+        // The words are written where all others are, and nothing covers the messages.
+        QTRY_COMPARE(world.view.focusObject(), world.find(u"input"_s));
+        QVERIFY(world.find(u"send"_s)->isEnabled());
+        QVERIFY(world.find(u"attached"_s)->mapToScene({0, 0}).y() > world.find(u"input"_s)->mapToScene({0, 0}).y());
+        // The same ones again are still the same ones.
+        world.press(Qt::Key_V, Qt::ControlModifier);
         QTest::qWait(300);
-        world.picture(u"send-dialog"_s);
+        QCOMPARE(world.text(u"attachedCount"_s), u"2 ảnh và 1 tệp"_s);
+        world.picture(u"attached"_s);
         // One picture is taken out.
         QVERIFY(world.click(u"removePicture"_s));
-        QTRY_COMPARE(world.text(u"sendTitle"_s), u"Gửi 1 ảnh và 1 tệp tới Đỗ Ngọc Ánh"_s);
+        QTRY_COMPARE(world.text(u"attachedCount"_s), u"1 ảnh và 1 tệp"_s);
+
+        // They stay with their conversation.
+        const QString key = world.messages.conversationKey();
+        world.messages.setConversationKey(u"d:1000003"_s);
+        QTRY_VERIFY(!world.find(u"attachedCount"_s));
+        world.messages.setConversationKey(key);
+        QTRY_COMPARE(world.text(u"attachedCount"_s), u"1 ảnh và 1 tệp"_s);
 
         world.core->tellFakeServer(u"hold files"_s, u"yes"_s);
-        world.find(u"sendWords"_s)->forceActiveFocus();
+        QTRY_COMPARE(world.view.focusObject(), world.find(u"input"_s));
         world.insert(u"Gửi bạn nhé"_s);
-        QVERIFY(world.click(u"sendFiles"_s));
+        world.press(Qt::Key_Return);
         QTRY_COMPARE(world.messages.rowCount(), 4);
-        QTRY_VERIFY(!world.find(u"sendDialog"_s) && !world.find(u"sendTitle"_s));
+        QTRY_VERIFY(!world.find(u"attachedCount"_s));
+        QCOMPARE(world.text(u"input"_s), QString());
         const auto row = [&](MessageModel::Kind kind) {
             for (int n = 0; n < world.messages.rowCount(); ++n) {
                 if (world.messages.index(n).data(MessageModel::KindRole).toInt() == kind)
@@ -1858,6 +1945,47 @@ private slots:
         QVERIFY(world.click(u"repair"_s));
         for (int n = 0; n < 3; ++n)
             QTRY_COMPARE(world.messages.index(n).data(MessageModel::StateRole).toInt(), int(MessageRow::Sent));
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void anAnswerWithAPictureStaysAnAnswer()
+    {
+        World world;
+        QVERIFY(world.open());
+        const QString path = world.ownFolder.filePath(u"núi.png"_s);
+        QImage image(90, 60, QImage::Format_RGB32);
+        image.fill(Qt::darkGreen);
+        QVERIFY(image.save(path));
+        const auto attach = [&] {
+            QMetaObject::invokeMethod(world.find(u"composer"_s), "attach",
+                                      Q_ARG(QVariant, world.messages.describeFiles({QUrl::fromLocalFile(path)})));
+            return QTest::qWaitFor([&] { return world.find(u"attachedCount"_s); });
+        };
+        const int before = world.messages.rowCount();
+        QVERIFY(attach());
+        QVERIFY(world.click(u"removeAll"_s));
+        QTRY_VERIFY(!world.find(u"attachedCount"_s) && !world.find(u"send"_s)->isEnabled());
+
+        // A picture needs no words.
+        QVERIFY(attach());
+        QVERIFY(world.click(u"send"_s));
+        QTRY_COMPARE(world.messages.rowCount(), before + 1);
+
+        const auto old = world.messages.index(before).data(MessageModel::LocalIdRole);
+        world.find(u"composer"_s)->setProperty("answering", world.messages.quoted(old.toLongLong()));
+        QVERIFY(attach());
+        world.insert(u"Đây nhé"_s);
+        QVERIFY(world.click(u"send"_s));
+        QTRY_COMPARE(world.messages.rowCount(), before + 3);
+        int answers = 0;
+        for (int n = 0; n < 2; ++n) {
+            const QModelIndex row = world.messages.index(n);
+            const bool isAnswer = row.data(MessageModel::BodyRole).toString() == u"Đây nhé";
+            QCOMPARE(row.data(MessageModel::QuoteTextRole).toString().isEmpty(), !isAnswer);
+            answers += isAnswer;
+        }
+        QCOMPARE(answers, 1);
+        QVERIFY(!world.find(u"attachedCount"_s) && !world.find(u"answering"_s));
         QCOMPARE(world.warnings, QStringList());
     }
 
@@ -2188,6 +2316,29 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void aGroupIsShownAtAGlance()
+    {
+        World world;
+        QVERIFY(world.open());
+        world.messages.setConversationKey(u"g:9000001"_s);
+        QVERIFY(world.click(u"headerFace"_s));
+        QTRY_COMPARE(world.text(u"groupCardName"_s), u"Nhóm Dự án"_s);
+        QTRY_VERIFY(world.find(u"groupCardManage"_s));
+        QTest::qWait(250);
+        world.picture(u"group-card"_s);
+        // What there is to do is done in the panel.
+        QVERIFY(world.click(u"groupCardMembers"_s));
+        QTRY_VERIFY(world.find(u"members"_s) && !world.find(u"groupCardName"_s));
+        QVERIFY(world.click(u"headerFace"_s));
+        QVERIFY(world.click(u"groupCardRename"_s));
+        QTRY_VERIFY(world.find(u"groupNewName"_s));
+        world.press(Qt::Key_Escape);
+        QVERIFY(world.click(u"headerFace"_s));
+        QVERIFY(world.click(u"groupCardLeave"_s));
+        QTRY_VERIFY(world.find(u"confirmLeave"_s));
+        QCOMPARE(world.warnings, QStringList());
+    }
+
     void notesStayOnTheBoard()
     {
         World world;
@@ -2209,9 +2360,25 @@ private slots:
         world.type(u"8"_s);
         QVERIFY(world.click(u"pollSeveral"_s));
         QVERIFY(world.click(u"createPoll"_s));
-        QTRY_COMPARE(world.find(u"board"_s)->property("count").toInt(), 2);
+        const auto count = [&] { return world.find(u"board"_s)->property("count").toInt(); };
+        QTRY_COMPARE(count(), 2);
+        // What is pinned stands there too, and each kind has a page of its own.
+        world.messages.send(u"Mai 7 giờ có mặt"_s);
+        QTRY_COMPARE(world.newestState(), int(MessageRow::Sent));
+        const QQuickItem *list = world.find(u"messageList"_s);
+        QTest::mouseClick(&world.view, Qt::RightButton, {}, list->mapToScene({list->width() - 60, list->height() - 50}).toPoint());
+        QTRY_VERIFY(world.find(u"menu pin"_s));
+        QVERIFY(world.click(u"menu pin"_s));
+        QTRY_COMPARE(count(), 3);
+        QVERIFY(world.find(u"board pin 0"_s));
         QTest::qWait(250);
         world.picture(u"board"_s);
+        for (const auto &[part, expected] : {std::pair{u"pins"_s, u"board pin 0"_s}, {u"polls"_s, u"choose 7"_s}, {u"notes"_s, u"editNote"_s}}) {
+            QVERIFY(world.click(u"board "_s + part));
+            QTRY_COMPARE(count(), 1);
+            QTRY_VERIFY2(world.find(expected), qPrintable(expected));
+        }
+        world.picture(u"board-notes"_s);
 
         QVERIFY(world.click(u"editNote"_s));
         QTRY_VERIFY(world.view.focusObject() == world.find(u"noteText"_s));
@@ -2220,7 +2387,9 @@ private slots:
         QTRY_VERIFY(!world.find(u"noteText"_s));
         QVERIFY(world.click(u"sure removeNote"_s));
         QVERIFY(world.click(u"yes removeNote"_s));
-        QTRY_COMPARE(world.find(u"board"_s)->property("count").toInt(), 1);
+        QTRY_COMPARE(count(), 0);
+        QVERIFY(world.click(u"board all"_s));
+        QTRY_COMPARE(count(), 2);
         QCOMPARE(world.warnings, QStringList());
     }
 
@@ -2235,8 +2404,29 @@ private slots:
         QVERIFY(world.click(u"versionBelow"_s));
         QTRY_VERIFY(world.text(u"version"_s).startsWith(u"Phiên bản "_s));
         // Only looked at, because pressing them opens the browser.
-        for (const QString &button : {u"openLog"_s, u"report"_s, u"openPrivacy"_s})
+        for (const QString &button : {u"saveLog"_s, u"report"_s, u"openPrivacy"_s})
             QVERIFY(world.find(button));
+        // Where the log goes is chosen in a window of the system, so only what comes after it is tried.
+        const auto write = [&](const QString &name, const QByteArray &text) {
+            QFile file(world.ownFolder.filePath(name));
+            return file.open(QFile::WriteOnly) && file.write(text) == text.size();
+        };
+        QVERIFY(write(u"log.old.txt"_s, "first\n") && write(u"log.txt"_s, "second\n"));
+        const QString log = world.ownFolder.filePath(u"log.txt"_s);
+        Support::setLog(log);
+        auto *support = world.view.engine()->singletonInstance<Support *>("App", "Support");
+        QVERIFY(support->placeForLog().fileName().endsWith(u".txt"_s));
+        const QString copy = world.ownFolder.filePath(u"copy.txt"_s);
+        support->saveLog(QUrl::fromLocalFile(copy));
+        QTRY_VERIFY(world.text(u"toast"_s).contains(u"copy.txt"_s));
+        QFile copied(copy);
+        QVERIFY(copied.open(QFile::ReadOnly));
+        QCOMPARE(copied.readAll(), QByteArray("first\nsecond\n"));
+        // The log itself is still being written.
+        support->saveLog(QUrl::fromLocalFile(log));
+        QTRY_COMPARE(world.text(u"toast"_s), words(u"settings.report.notSaved"_s));
+        QCOMPARE(QFileInfo(log).size(), 7);
+        Support::setLog({});
         const QUrlQuery report(Support::reportPage(u"0.1.0"_s, u"Windows 11 & more"_s));
         QCOMPARE(report.queryItemValue(u"version"_s), u"0.1.0"_s);
         QCOMPARE(report.queryItemValue(u"system"_s, QUrl::FullyDecoded), u"Windows 11 & more"_s);
@@ -2398,6 +2588,9 @@ private slots:
         world.picture(u"faces"_s);
         const QImage window = world.view.grabWindow();
         QCOMPARE(window.pixelColor((QPointF(64 + 18 + 22, 64 + 34 + 34) * window.devicePixelRatio()).toPoint()), QColor(200, 120, 60));
+        const QString usual = PictureProvider::parts(world.conversations.avatarOf(u"d:1000002"_s)).second;
+        world.core->tellFakeServer(u"offer file"_s, u"large.png:"_s + path);
+        world.core->tellFakeServer(u"large avatar"_s, usual.section(u'/', 0, -2) + u"/large.png"_s);
         // Both pictures of a person can be looked at.
         QVERIFY(world.click(u"headerFace"_s));
         QTRY_VERIFY(world.find(u"personPicture"_s) && !world.text(u"personName"_s).isEmpty());
@@ -2413,6 +2606,16 @@ private slots:
             world.press(Qt::Key_Escape);
             QTRY_VERIFY(!world.find(u"viewed"_s));
             QVERIFY2(world.find(u"personName"_s), "only the picture is closed");
+        }
+        // Where the two lie over each other, the upper one is meant. Beside its circle it is the cover again.
+        for (const auto &[place, isFace] : {std::pair{QPointF(42, 12), true}, {QPointF(20, 25), true}, {QPointF(2, 2), false}}) {
+            QTest::mouseClick(&world.view, Qt::LeftButton, {}, world.find(u"personPicture"_s)->mapToScene(place).toPoint());
+            QTRY_VERIFY(world.find(u"viewed"_s));
+            QTest::qWait(100);
+            const QString source = world.find(u"viewed"_s)->property("source").toString();
+            QCOMPARE(PictureProvider::parts(source).second.endsWith(u"/large.png"_s), isFace);
+            world.press(Qt::Key_Escape);
+            QTRY_VERIFY(!world.find(u"viewed"_s));
         }
         // If the large one cannot be had, the usual one has to do.
         world.press(Qt::Key_Escape);
@@ -2845,7 +3048,7 @@ private slots:
         QTRY_VERIFY(cover() || !refused.isEmpty());
         grab->forget();
         QTRY_VERIFY(!cover());
-        QVERIFY(!world.find(u"sendTitle"_s));
+        QVERIFY(!world.find(u"attachedCount"_s));
 
         grab->show({screen}, {QGuiApplication::primaryScreen()});
         QTRY_VERIFY(cover());
@@ -2863,10 +3066,9 @@ private slots:
         if (!target.isEmpty())
             window->grabWindow().save(QDir(target).filePath(u"cutting.png"_s));
         QTest::keyClick(window, Qt::Key_Return);
-        QTRY_VERIFY(world.find(u"sendTitle"_s));
+        QTRY_VERIFY(world.find(u"attachedCount"_s));
         QTRY_VERIFY(!cover());
-        const auto files = world.view.rootObject()->findChild<QObject *>(u"sendDialog"_s);
-        QVERIFY(files);
+        const QQuickItem *files = world.find(u"composer"_s);
         const QString path = files->property("files").toList().value(0).toMap()[u"path"_s].toString();
         const QImage kept(path);
         QVERIFY(qAbs(kept.width() - 400) <= 3 && qAbs(kept.height() - 300) <= 3);
@@ -2953,9 +3155,8 @@ private slots:
         if (!target.isEmpty())
             window->grabWindow().save(QDir(target).filePath(u"drawing.png"_s));
         click(u"acceptCut"_s);
-        QTRY_VERIFY(world.find(u"sendTitle"_s));
-        const auto dialog = world.view.rootObject()->findChild<QObject *>(u"sendDialog"_s);
-        const QString path = dialog->property("files").toList().value(0).toMap()[u"path"_s].toString();
+        QTRY_VERIFY(world.find(u"attachedCount"_s));
+        const QString path = world.find(u"composer"_s)->property("files").toList().value(0).toMap()[u"path"_s].toString();
         const QImage kept(path);
         QFile::remove(path);
         QVERIFY(qAbs(kept.width() - 800) <= 3 && qAbs(kept.height() - 600) <= 3);

@@ -11,6 +11,8 @@
 #include <QUrl>
 #include <QtQmlIntegration/qqmlintegration.h>
 
+#include <functional>
+
 // The loaded part of one conversation, newest first: row 0 is the bottom of the screen.
 class MessageModel : public RowModel
 {
@@ -106,11 +108,16 @@ public:
     // `url` and `name` of a file that can be looked at here, or nothing.
     Q_INVOKABLE QVariantMap readable(qint64 localId) const;
     static QVariantMap readableOf(const MessageRow &message);
-    // Saves the picture or file of a message where downloads go.
     Q_INVOKABLE void copyWords(const QString &words);
     // Has `BankCardRole` filled.
     Q_INVOKABLE void loadBankCard(const QString &url);
+    // Saves the picture or file of a message where downloads go.
     Q_INVOKABLE void saveFile(qint64 localId);
+    // Those that are not saved yet are saved before.
+    Q_INVOKABLE void openSaved(qint64 localId) { fetchFor(localId, Opening); }
+    Q_INVOKABLE void showInFolder(qint64 localId) { fetchFor(localId, Showing); }
+    // For tests: is called instead of showing a folder.
+    static void setFolderOpener(std::function<void(const QString &)> opener);
     // One that is in no message, by its source.
     Q_INVOKABLE void savePicture(const QString &source);
     // The same for a message that may not be loaded.
@@ -201,6 +208,13 @@ private:
     QList<Shown> joined(const QList<MessageRow> &oldestFirst) const;
     QVariantMap picture(const MessageRow &row) const;
     void open();
+    enum Purpose { Keeping, Opening, Showing };
+    void fetchFor(qint64 localId, Purpose purpose);
+    void save(const MessageRow &message, Purpose purpose);
+    void use(const QString &path, Purpose purpose);
+    static QString nameFor(const MessageRow &message);
+    // Where the file of the message was saved, or empty.
+    QString savedPath(const MessageRow &message) const;
     // Also finds a picture that is part of an album.
     const MessageRow *find(qint64 localId) const;
     bool isRevealed(const MessageRow &row) const;
@@ -231,6 +245,8 @@ private:
     };
     QHash<quint64, Sending> m_sending;
     QHash<quint64, Action> m_actions;
+    QHash<quint64, std::pair<QString, Purpose>> m_saving; // the address
+    QHash<QString, QString> m_saved; // from the address to the path
     QString m_soughtIn; // the conversation in which an original is looked for
     // Those that were asked for, by address. Empty ones could not be read.
     QHash<QString, QVariantMap> m_bankCards;

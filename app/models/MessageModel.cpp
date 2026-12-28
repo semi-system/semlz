@@ -14,6 +14,7 @@
 #include <QGuiApplication>
 #include <QImage>
 #include <QMimeData>
+#include <QProcess>
 #include <QStandardPaths>
 #include <QUrl>
 
@@ -108,12 +109,13 @@ MessageModel::MessageModel(CoreClient *core, QObject *parent) : RowModel(parent)
         if (const auto action = m_actions.constFind(request); action != m_actions.constEnd()) {
             const Action what = *action;
             m_actions.erase(action);
+            const auto [address, purpose] = m_saving.take(request);
             if (errorCode)
                 emit actionFailed(what);
             else if (what == Forwarding)
                 emit forwarded();
             else if (what == Saving)
-                emit fileSaved(m_core->takePath(request));
+                use(m_saved[address] = m_core->takePath(request), purpose);
             else if (what == Finding && m_soughtIn == m_conversationKey)
                 openAt(m_conversationKey, m_core->takePlace(request));
         }
@@ -807,21 +809,86 @@ void MessageModel::savePicture(const QString &source)
 
 void MessageModel::saveFileOf(const MessageRow &message)
 {
-    const MessageRow *row = &message;
-    if (!m_core || row->attachment.url.isEmpty())
+    save(message, Keeping);
+}
+
+QString MessageModel::nameFor(const MessageRow &message)
+{
+    if (message.kind == MessageKind::File)
+        return message.attachment.name;
+    // The others have no names of their own.
+    const QString usual = message.kind == MessageKind::Voice   ? u"aac"_s
+                          : message.kind == MessageKind::Video ? u"mp4"_s
+                          : message.kind == MessageKind::Gif   ? u"gif"_s
+                                                               : u"jpg"_s;
+    const QString ending = QFileInfo(QUrl(message.attachment.url).fileName()).suffix();
+    return QDateTime::fromMSecsSinceEpoch(message.timestamp).toString(u"'Zalo' yyyy-MM-dd HH-mm-ss"_s) + u'.'
+        + (ending.size() > 2 && ending.size() < 5 ? ending : usual);
+}
+
+void MessageModel::save(const MessageRow &message, Purpose purpose)
+{
+    const QString &url = message.attachment.url;
+    if (!m_core || url.isEmpty())
         return;
-    QString name = row->attachment.name;
-    if (row->kind != MessageKind::File) {
-        // These have no names of their own.
-        const QString usual = row->kind == MessageKind::Voice   ? u"aac"_s
-                              : row->kind == MessageKind::Video ? u"mp4"_s
-                              : row->kind == MessageKind::Gif   ? u"gif"_s
-                                                                : u"jpg"_s;
-        const QString ending = QFileInfo(QUrl(row->attachment.url).fileName()).suffix();
-        name = QDateTime::fromMSecsSinceEpoch(row->timestamp).toString(u"'Zalo' yyyy-MM-dd HH-mm-ss"_s) + u'.'
-            + (ending.size() > 2 && ending.size() < 5 ? ending : usual);
-    }
-    m_actions.insert(m_core->saveFile(m_account, row->attachment.url, Preferences::instance().folder("downloads"), name), Saving);
+    const quint64 request = m_core->saveFile(m_account, url, Preferences::instance().folder("downloads"), nameFor(message));
+    m_actions.insert(request, Saving);
+    m_saving.insert(request, {url, purpose});
+}
+
+QString MessageModel::savedPath(const MessageRow &message) const
+{
+    if (const QString path = m_saved.value(message.attachment.url); QFileInfo(path).isFile())
+        return path;
+    // It may have been on another day.
+    const QString name = message.attachment.name;
+    if (message.kind != MessageKind::File || message.attachment.size == 0 || name != QFileInfo(name).fileName())
+        return {};
+    const QFileInfo file(QDir(Preferences::instance().folder("downloads")).filePath(name));
+    return file.isFile() && quint64(file.size()) == message.attachment.size ? file.filePath() : QString();
+}
+
+void MessageModel::fetchFor(qint64 localId, Purpose purpose)
+{
+    const MessageRow *row = find(localId);
+    if (!row)
+        return;
+    if (const QString path = savedPath(*row); !path.isEmpty())
+        use(path, purpose);
+    else
+        save(*row, purpose);
+}
+
+static std::function<void(const QString &)> &folderOpener()
+{
+    static std::function<void(const QString &)> opener;
+    return opener;
+}
+
+void MessageModel::setFolderOpener(std::function<void(const QString &)> opener)
+{
+    folderOpener() = std::move(opener);
+}
+
+void MessageModel::use(const QString &path, Purpose purpose)
+{
+    if (purpose == Keeping)
+        return emit fileSaved(path);
+    if (purpose == Opening)
+        return openFile(path);
+    if (folderOpener())
+        return folderOpener()(path);
+#if defined(Q_OS_WIN)
+    // It wants the quotes in the middle.
+    QProcess explorer;
+    explorer.setProgram(qEnvironmentVariable("WINDIR") + u"\\explorer.exe"_s);
+    explorer.setNativeArguments(u"/select,\""_s + QDir::toNativeSeparators(path) + u'"');
+    explorer.startDetached();
+#elif defined(Q_OS_MACOS)
+    QProcess::startDetached(u"/usr/bin/open"_s, {u"-R"_s, path});
+#else
+    QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(path).path()));
+#endif
 }
 
 // In the middle of the conversation, and not among what somebody wrote.

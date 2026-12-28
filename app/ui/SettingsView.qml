@@ -834,10 +834,30 @@ Item {
                 Row {
                     spacing: 8
                     ActionButton {
-                        objectName: "openLog"
+                        objectName: "saveLog"
                         implicitHeight: 34
                         text: Words.of("settings.report.log")
-                        onClicked: Support.openLog()
+                        onClicked: logPlace.active = true
+
+                        Loader {
+                            id: logPlace
+                            active: false
+                            sourceComponent: FileDialog {
+                                title: Words.of("settings.report.log")
+                                fileMode: FileDialog.SaveFile
+                                defaultSuffix: "txt"
+                                nameFilters: ["TXT (*.txt)"]
+                                onAccepted: {
+                                    Support.saveLog(selectedFile);
+                                    logPlace.active = false;
+                                }
+                                onRejected: logPlace.active = false
+                            }
+                            onLoaded: {
+                                item.selectedFile = Support.placeForLog();
+                                item.open();
+                            }
+                        }
                     }
                     ActionButton {
                         objectName: "report"

@@ -19,11 +19,20 @@ Popup {
     signal bringBackChosen()
     signal severalChosen()
     signal translateChosen()
+    signal saveChosen()
+    signal openChosen()
+    signal folderChosen()
+    // Among our own notes.
+    signal keepChosen()
 
     readonly property bool settled: ready && message.onServer && !message.recalled
     readonly property var actions: [
         { name: "reply", icon: "reply", text: Words.of("message.answer"), shown: settled && message.answerable, run: menu.replyChosen },
         { name: "forward", icon: "forward", text: Words.of("message.forward"), shown: ready && message.forwardable, run: menu.forwardChosen },
+        { name: "save", icon: "save", text: Words.of("message.save"), shown: message.savable, run: menu.saveChosen },
+        { name: "open", icon: "out", text: Words.of("app.open"), shown: message.savable && message.isFile, run: menu.openChosen },
+        { name: "showInFolder", icon: "folder", text: Words.of("message.showInFolder"), shown: message.savable, run: menu.folderChosen },
+        { name: "keep", icon: "note", text: Words.of("message.keep", { place: Words.of("person.ownNotes") }), shown: ready && message.forwardable && message.keepable, run: menu.keepChosen },
         { name: "copy", icon: "copy", text: Words.of("message.copy"), shown: message.words, run: menu.copyChosen },
         { name: "translate", icon: "globe", text: message.translated ? Words.of("message.untranslate") : Words.of("message.translate"), shown: message.translated || (ready && message.translatable), run: menu.translateChosen },
         { name: "pin", icon: "pin", text: Words.of("message.pin"), shown: settled && message.answerable, run: menu.pinChosen },

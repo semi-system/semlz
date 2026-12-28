@@ -63,12 +63,18 @@ Item {
             toast.show(Words.of("forward.done"));
         }
     }
+    function tellOfFile(path) {
+        const way = path.split(/[\\/]/);
+        toast.show(Words.of("files.saved", { name: way.pop(), folder: way.pop() }), Words.of("app.open"), () => root.messages.openFile(path));
+    }
     Connections {
         target: root.messages
-        function onFileSaved(path) {
-            const way = path.split(/[\\/]/);
-            toast.show(Words.of("files.saved", { name: way.pop(), folder: way.pop() }), Words.of("app.open"), () => root.messages.openFile(path));
-        }
+        function onFileSaved(path) { root.tellOfFile(path); }
+    }
+    Connections {
+        target: Support
+        function onLogSaved(path) { root.tellOfFile(path); }
+        function onLogNotSaved() { toast.show(Words.of("settings.report.notSaved")); }
     }
     Connections {
         target: root.conversations
