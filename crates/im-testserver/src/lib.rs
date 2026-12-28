@@ -1104,7 +1104,7 @@ fn look_behind(path: &str, body: &Value, picture: &str) -> Option<Value> {
         json!({"title": "A page", "desc": "What it is\nabout", "src": "example.com", "href": link, "thumb": picture,
             "media": {"type": 0, "artist": "", "streamUrl": "", "stream_icon": ""}})
     };
-    Some(json!({"error_code": 0, "data": found}))
+    Some(json!({"error_code": 0, "data": {"data": found, "error_maps": {}}}))
 }
 
 /// Prepared texts. There is room for two.

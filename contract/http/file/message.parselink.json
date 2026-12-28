@@ -1,6 +1,6 @@
 {
   "what": "Tells what is behind a link",
-  "seen": null,
+  "seen": "2026-12-28",
   "request": {
     "service": "file",
     "method": "GET",
@@ -12,20 +12,25 @@
     }
   },
   "response": {
-    "title": "<text 12>",
-    "desc": "<text 40>",
-    "src": "example.com",
-    "href": "https://example.com/news",
-    "thumb": "https://x.zdn.vn/x.jpg",
-    "media": {
-      "type": 0,
-      "artist": "",
-      "streamUrl": "",
+    "data": {
+      "title": "<text 12>",
+      "desc": "<text 40>",
+      "src": "example.com",
+      "href": "https://example.com/news",
+      "thumb": "https://x.zadn.vn/x",
+      "media": {
+        "type": 0,
+        "count": 0,
+        "artist": "",
+        "mediaTitle": "",
+        "streamUrl": "",
+        "stream_icon": ""
+      },
       "stream_icon": ""
-    }
+    },
+    "error_maps": {}
   },
   "notes": [
-    "The names are those of the official client for computers. Not tried by us yet.",
     "The service visits the page itself, so the computer that asks never connects to it.",
     "`thumb` is only used if it is on a host of the service."
   ]

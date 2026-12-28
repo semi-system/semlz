@@ -9,10 +9,10 @@ const LOOK: &str = "/api/message/parselink";
 const PAGE: &str = "https://example.com/news?q=1";
 
 fn answer(thumb: &str) -> Answer {
-    Answer::Data(json!({
+    Answer::Data(json!({"error_maps": {}, "data": {
         "title": " A page ", "desc": "What it is about", "src": "example.com", "href": PAGE,
         "thumb": thumb, "media": {"type": 0, "artist": "", "streamUrl": "", "stream_icon": ""},
-    }))
+    }}))
 }
 
 #[tokio::test]
@@ -56,7 +56,7 @@ async fn a_picture_on_a_strange_host_is_left_out() {
 async fn a_page_without_a_title_has_no_preview() {
     let (fake, session) = start().await;
     for empty in [json!({"title": " ", "href": PAGE}), json!({}), Value::Null] {
-        fake.answer(LOOK, Answer::Data(empty));
+        fake.answer(LOOK, Answer::Data(json!({"data": empty})));
         assert_eq!(look_at_link(&client(), &session, PAGE).await, Ok(None));
     }
 }

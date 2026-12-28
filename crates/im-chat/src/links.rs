@@ -20,6 +20,7 @@ pub async fn look_at_link(
     let data = http
         .call(session, Service::File, Method::Get, path, Some(&body))
         .await?;
+    let data = &data["data"];
     let text = |name: &str| data[name].as_str().unwrap_or_default().trim().to_owned();
     let title = text("title");
     if title.is_empty() {
