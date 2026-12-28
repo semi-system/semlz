@@ -125,3 +125,15 @@ mod tests {
         assert_eq!(removes(&group), [false, true, true]);
     }
 }
+
+/// Somebody wants us to be in a group.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Invitation {
+    pub group: String,
+    pub name: String,
+    pub avatar: String,
+    /// The name of whoever invites us.
+    pub by: String,
+    /// We have said yes, and someone there has to agree.
+    pub waits: bool,
+}

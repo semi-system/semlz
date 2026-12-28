@@ -841,6 +841,24 @@ quint64 CoreClient::loadBlocked(const QString &account)
     return (*d->core)->load_blocked(Utf8(account));
 }
 
+quint64 CoreClient::loadInvitations(const QString &account)
+{
+    return (*d->core)->load_invitations(Utf8(account));
+}
+
+QList<Invitation> CoreClient::takeInvitations(quint64 request)
+{
+    QList<Invitation> list;
+    for (const ffi::InvitationItem &one : (*d->core)->take_invitations(request))
+        list.append({.group = toQt(one.group), .name = toQt(one.name), .avatar = toQt(one.avatar), .by = toQt(one.by), .waits = one.waits});
+    return list;
+}
+
+quint64 CoreClient::answerInvitation(const QString &account, const QString &group, bool yes)
+{
+    return (*d->core)->answer_invitation(Utf8(account), Utf8(group), yes);
+}
+
 quint64 CoreClient::loadFriendRequests(const QString &account)
 {
     return (*d->core)->load_friend_requests(Utf8(account));

@@ -90,6 +90,8 @@ struct User {
     groups: Vec<Group>,
     /// Groups that someone else has a link to, and whether joining needs a yes.
     offered: Vec<(Group, bool)>,
+    /// The groups others want the user in, who that is, whether someone there has to agree, and whether we wait for it.
+    invited: Vec<(Group, String, bool, bool)>,
     phone: Option<phone::Phone>,
     restore: restore::Restore,
     /// Phone number and password.
@@ -316,6 +318,15 @@ impl TestServer {
         let mut state = self.shared.lock();
         let user = state.users.get_mut(uid).unwrap();
         user.offered.push((entry, approval));
+    }
+
+    /// Someone wants the user in a group.
+    pub fn invite(&self, uid: &str, group: &str, name: &str, by: &str, approval: bool) {
+        let owner = ("7".to_owned(), by.to_owned());
+        let entry = new_group(group, name, "7", owner, &[]);
+        let mut state = self.shared.lock();
+        let user = state.users.get_mut(uid).unwrap();
+        user.invited.push((entry, by.into(), approval, false));
     }
 
     /// Someone the user can find by a phone number.
@@ -1478,6 +1489,32 @@ fn gather(user: &mut User, uid: &str, path: &str, body: &Value) -> Option<Value>
     let sent = |data: Value| Some(json!({"error_code": 0, "data": data}));
     let link = text("link");
     match path {
+        "inv-box/list" => {
+            let list = user.invited.iter().map(|(group, by, _, waits)| {
+                json!({"groupInfo": {"groupId": group.id, "name": group.name, "avt": ""}, "type": u8::from(*waits),
+                    "inviterInfo": {"id": "7", "dName": by, "zaloName": by, "avatar": ""}, "expiredTs": 0})
+            });
+            let list: Vec<_> = list.collect();
+            return sent(json!({"hasMore": false, "total": list.len(), "invitations": list}));
+        }
+        "inv-box/join" => {
+            let id = text("grid");
+            let place = user.invited.iter().position(|(group, ..)| group.id == id)?;
+            if user.invited[place].2 {
+                user.invited[place].3 = true;
+                return Some(json!({"error_code": 240}));
+            }
+            let (mut group, ..) = user.invited.remove(place);
+            group.members.push((uid.into(), user.name.clone()));
+            user.groups.push(group);
+            return sent(json!(""));
+        }
+        "inv-box/mdel-inv" => {
+            let gone: Value = serde_json::from_str(&text("invitations")).ok()?;
+            user.invited
+                .retain(|(group, ..)| gone[0]["grid"] != *group.id);
+            return sent(json!(""));
+        }
         "create/v2" => {
             let id = format!("9{}", body["clientId"]);
             let ourselves = (uid.to_owned(), user.name.clone());

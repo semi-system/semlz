@@ -48,8 +48,8 @@ pub use im_codec::{
 pub use im_contacts::{FriendAct, GroupAct, LabelChange, OwnChange};
 pub use im_media::{Frame, Picture};
 pub use im_model::{
-    BoardItem, FriendRequest, FriendRequests, GroupInfo, GroupSetting, Later, Member, Note, Person,
-    Pin, Poll, PollOption, PollRules, Reminder, Repeat, Role,
+    BoardItem, FriendRequest, FriendRequests, GroupInfo, GroupSetting, Invitation, Later, Member,
+    Note, Person, Pin, Poll, PollOption, PollRules, Reminder, Repeat, Role,
 };
 pub use im_ocr::Word;
 pub use im_store::Shared;
@@ -667,6 +667,23 @@ impl Engine {
     }
 
     /// `Waiting` tells that someone in the group has to agree first.
+    pub fn answer_invitation(&self, account: &AccountId, group: &str, yes: bool) -> RequestId {
+        self.command(|live, request| live.answer_invitation(request, account, group, yes))
+    }
+
+    /// Into which groups others have invited us. Collect them with [`Self::take_invitations`].
+    pub fn load_invitations(&self, account: &AccountId) -> RequestId {
+        self.command(|live, request| live.load_invitations(request, account))
+    }
+
+    pub fn take_invitations(&self, request: RequestId) -> Option<Vec<Invitation>> {
+        match self.live()?.take_result(request)? {
+            Fetched::Invitations(list) => Some(list),
+            _ => None,
+        }
+    }
+
+    /// Fails with `Waiting` if someone there has to agree first.
     pub fn join_group(&self, account: &AccountId, link: &str) -> RequestId {
         self.command(|live, request| live.join_group(request, account, link))
     }

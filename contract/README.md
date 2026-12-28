@@ -184,6 +184,9 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 | [GET /api/group/getlg/v4](http/group/group.getlg.v4.json) | Ids and versions of the groups we are in | 2026-12-27 | [lib.rs](../crates/im-contacts/src/lib.rs) |
 | [POST /api/group/getmg-v2](http/group/group.getmg-v2.json) | Details of groups | 2026-12-27 | [groups.rs](../crates/im-contacts/src/groups.rs), [lib.rs](../crates/im-contacts/src/lib.rs) |
 | [GET /api/group/history](http/group/group.history.json) | Older messages of a group | no | not used yet |
+| [GET /api/group/inv-box/join](http/group/group.inv-box.join.json) | Says yes to an invitation into a group | no | [groups.rs](../crates/im-contacts/src/groups.rs) |
+| [GET /api/group/inv-box/list](http/group/group.inv-box.list.json) | Groups that others want us in | 2026-12-28 | [groups.rs](../crates/im-contacts/src/groups.rs) |
+| [GET /api/group/inv-box/mdel-inv](http/group/group.inv-box.mdel-inv.json) | Says no to invitations into groups | no | [groups.rs](../crates/im-contacts/src/groups.rs) |
 | [POST /api/group/invite/v2](http/group/group.invite.v2.json) | Adds people to a group | no | [groups.rs](../crates/im-contacts/src/groups.rs) |
 | [POST /api/group/kickout](http/group/group.kickout.json) | Removes people from a group | no | [groups.rs](../crates/im-contacts/src/groups.rs) |
 | [POST /api/group/leave](http/group/group.leave.json) | Leaves a group | no | [groups.rs](../crates/im-contacts/src/groups.rs) |

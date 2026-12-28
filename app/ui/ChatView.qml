@@ -91,6 +91,7 @@ Rectangle {
         onNobodyFound: view.toldOf("people.nobody")
         onLookingFailed: view.toldOf("people.lookingFailed")
         onFailed: view.toldOf("person.failed")
+        onInvitationFailed: view.toldOf("invitation.failed")
         onDone: deed => {
             if (deed === People.Ask)
                 view.toldOf("person.asked");
@@ -146,7 +147,7 @@ Rectangle {
     Rail {
         id: rail
         height: parent.height
-        requests: view.finder.received.length
+        requests: view.finder.received.length + view.finder.invitations.length
         accounts: view.accounts
         onNewAccountChosen: view.newAccountChosen()
         onProfileChosen: ownProfile.active = true

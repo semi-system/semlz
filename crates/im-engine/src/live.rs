@@ -13,9 +13,9 @@ use im_contacts::{FriendAct, GroupAct, LabelChange, OwnChange};
 use im_media::{Frame, LocalFile, Picture};
 use im_model::{
     AccountId, Attachment, BoardItem, Contact, Content, ConversationId, ConversationKind,
-    ConversationSummary, ErrorCode, FriendRequests, Gif, GroupInfo, Label, Later, LinkPreview,
-    MessageKind, MessageRow, Person, Pin, Poll, PollRules, QuickMessage, Reminder, Repeat,
-    StickerId, StickerPack,
+    ConversationSummary, ErrorCode, FriendRequests, Gif, GroupInfo, Invitation, Label, Later,
+    LinkPreview, MessageKind, MessageRow, Person, Pin, Poll, PollRules, QuickMessage, Reminder,
+    Repeat, StickerId, StickerPack,
 };
 use im_ocr::Word;
 use im_transport::AuthorizedSession;
@@ -137,6 +137,7 @@ pub(crate) enum Fetched {
     /// Nobody, if they cannot be found.
     Person(Option<Person>),
     Requests(FriendRequests),
+    Invitations(Vec<Invitation>),
     Group(Box<GroupInfo>),
     Release(Option<Box<Release>>),
     Devices(Vec<(DeviceKind, DeviceName)>),
@@ -681,6 +682,32 @@ impl Live {
             };
             account.reload_directory(&session).await?;
             Ok(Fetched::Created(id))
+        });
+    }
+
+    pub(crate) fn load_invitations(&self, request: RequestId, account: &AccountId) {
+        self.start_job(request, account, async |_, account| {
+            let session = account.session()?;
+            let list = im_contacts::invitations(&account.http, &session).await?;
+            Ok(Fetched::Invitations(list))
+        });
+    }
+
+    pub(crate) fn answer_invitation(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        group: &str,
+        yes: bool,
+    ) {
+        let group = group.to_owned();
+        self.with_account(request, account, async move |_, account| {
+            let session = account.session()?;
+            if !yes {
+                return im_contacts::decline_invitation(&account.http, &session, &group).await;
+            }
+            im_contacts::accept_invitation(&account.http, &session, &group).await?;
+            account.reload_directory(&session).await
         });
     }
 

@@ -1765,6 +1765,27 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void invitationsIntoGroupsAreAnswered()
+    {
+        World world;
+        world.core->tellFakeServer(u"invite"_s, u"9000011:Đi bơi"_s);
+        world.core->tellFakeServer(u"invite"_s, u"9100012:Đọc sách"_s);
+        world.core->tellFakeServer(u"invite"_s, u"9000013:Bán hàng"_s);
+        QVERIFY(world.open());
+        QVERIFY(world.click(u"section-people"_s));
+        QVERIFY(world.click(u"people requests"_s));
+        QTRY_VERIFY(world.find(u"joinGroup 9000011"_s));
+        world.picture(u"invitations"_s);
+        QVERIFY(world.click(u"joinGroup 9000011"_s));
+        QTRY_VERIFY(!world.find(u"invitation 9000011"_s));
+        QTRY_COMPARE(world.contacts.nameOf(u"g:9000011"_s), u"Đi bơi"_s);
+        QVERIFY(world.click(u"joinGroup 9100012"_s));
+        QTRY_VERIFY(world.find(u"invitation 9100012"_s) && !world.find(u"joinGroup 9100012"_s));
+        QVERIFY(world.click(u"declineGroup 9000013"_s));
+        QTRY_VERIFY(!world.find(u"invitation 9000013"_s));
+        QCOMPARE(world.warnings, QStringList());
+    }
+
     void aGroupIsArranged()
     {
         World world;

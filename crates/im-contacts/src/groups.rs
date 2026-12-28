@@ -1,6 +1,6 @@
 //! What a group is like, and what can be done in it. See `contract/http/group`.
 
-use im_model::{ErrorCode, GroupInfo, GroupSetting, Member, Role, clean_name};
+use im_model::{ErrorCode, GroupInfo, GroupSetting, Invitation, Member, Role, clean_name};
 use im_transport::{AuthorizedSession, HttpClient, Method, Service, ServiceError};
 use serde_json::{Value, json};
 
@@ -359,6 +359,58 @@ pub async fn look_at_link(
     Ok(info)
 }
 
+/// Into which groups others have invited us.
+pub async fn invitations(
+    http: &HttpClient,
+    session: &AuthorizedSession,
+) -> Result<Vec<Invitation>, ErrorCode> {
+    let body = json!({
+        "mpage": 1, "page": 0, "invPerPage": 50, "mcount": 10, "lastGroupId": null, "avatar_size": 120, "member_avatar_size": 120,
+    });
+    let path = "/api/group/inv-box/list";
+    let answer = http
+        .call(session, Service::Group, Method::Get, path, Some(&body))
+        .await?;
+    let list = answer["invitations"].as_array().into_iter().flatten();
+    let list = list.filter_map(|one| {
+        let (group, by) = (&one["groupInfo"], &one["inviterInfo"]);
+        let text = |value: &Value| crate::text(value).unwrap_or_default();
+        let name = Some(text(&by["dName"])).filter(|name| !name.is_empty());
+        Some(Invitation {
+            group: crate::text(&group["groupId"])?,
+            name: clean_name(&text(&group["name"])),
+            avatar: text(&group["avt"]),
+            by: clean_name(&name.unwrap_or_else(|| text(&by["zaloName"]))),
+            waits: one["type"] == 1,
+        })
+    });
+    Ok(list.collect())
+}
+
+/// `Waiting` means that someone there has to agree first.
+pub async fn accept(
+    http: &HttpClient,
+    session: &AuthorizedSession,
+    group: &str,
+) -> Result<(), ErrorCode> {
+    let body = json!({"grid": group, "lang": "vi"});
+    let path = "/api/group/inv-box/join";
+    let answer = http.call(session, Service::Group, Method::Get, path, Some(&body));
+    joined(answer.await)
+}
+
+pub async fn decline(
+    http: &HttpClient,
+    session: &AuthorizedSession,
+    group: &str,
+) -> Result<(), ErrorCode> {
+    let body = json!({"invitations": json!([{"grid": group}]).to_string(), "block": 0});
+    let path = "/api/group/inv-box/mdel-inv";
+    http.call(session, Service::Group, Method::Get, path, Some(&body))
+        .await?;
+    Ok(())
+}
+
 /// `Waiting` means that someone there has to agree first.
 pub async fn join(
     http: &HttpClient,
@@ -368,7 +420,11 @@ pub async fn join(
     let body = json!({"link": checked(link)?, "clientLang": "vi"});
     let path = "/api/group/link/join";
     let answer = http.call(session, Service::Group, Method::Get, path, Some(&body));
-    match answer.await {
+    joined(answer.await)
+}
+
+fn joined(answer: Result<Value, ServiceError>) -> Result<(), ErrorCode> {
+    match answer {
         Ok(_)
         | Err(ServiceError::Refused {
             code: ALREADY_THERE,

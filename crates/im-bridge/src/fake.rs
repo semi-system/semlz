@@ -102,6 +102,11 @@ pub(crate) fn tell(server: &TestServer, action: &str, argument: &str) {
             let link = format!("https://zalo.me/g/{part}");
             server.offer_group(ME, &link, "9000007", name, part.starts_with("wait"));
         }
+        // `<id of a group>:<its name>`: a friend wants the user there.
+        "invite" => {
+            let (group, name) = argument.split_once(':').expect("a name");
+            server.invite(ME, group, name, "Đỗ Ngọc Ánh", group.starts_with("91"));
+        }
         // Somebody calls: `<id of a friend>`, and what happens to the call: `<act>:<number>:<status>`.
         "call" => server.call(ME, argument, 9),
         // The same, and they show themselves.

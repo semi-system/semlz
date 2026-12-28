@@ -105,6 +105,16 @@ struct LinkPage
     QString picture;
 };
 
+// Somebody wants us to be in a group. Whether we have said yes and wait for someone there to agree.
+struct Invitation
+{
+    QString group;
+    QString name;
+    QString avatar;
+    QString by;
+    bool waits = false;
+};
+
 // A prepared text, and the word that finds it.
 struct QuickMessage
 {
@@ -616,6 +626,9 @@ public:
     // Those that we got, then those that we sent.
     // Friends whose messages we have refused. Collected with `takeMembers`.
     quint64 loadBlocked(const QString &account);
+    quint64 loadInvitations(const QString &account);
+    QList<Invitation> takeInvitations(quint64 request);
+    quint64 answerInvitation(const QString &account, const QString &group, bool yes);
     quint64 loadFriendRequests(const QString &account);
     QList<Person> takeFriendRequests(quint64 request);
     // The same as in the engine. `words` go with Ask, and are the name for Rename, where none takes it away.

@@ -1,0 +1,18 @@
+{
+  "what": "Says yes to an invitation into a group",
+  "seen": null,
+  "request": {
+    "service": "group",
+    "method": "GET",
+    "path": "/api/group/inv-box/join",
+    "params": {
+      "grid": "1000000000000000002",
+      "lang": "vi"
+    }
+  },
+  "response": "",
+  "notes": [
+    "The names are those of the official client for computers. Not tried by us yet.",
+    "240 means that someone there has to agree, as with a link."
+  ]
+}

@@ -31,7 +31,8 @@ Commands of the socket, all with `reqId`: 631 opens a session, 630 announces the
 
 People and groups are named by their global ids, not by those that belong to a computer. Conversations without one are left out.
 
-Done in Semlz. On 2026-12-28 the service took all of it, 78 messages of the test account, without an error. Still open: what the phone makes of it.
+Done in Semlz. On 2026-12-28 the service took all of it, 78 messages of the test account, without an error. The phone offers
+it at once, in a message of the service, with its size, its time and `Semlz` as the device. It is kept for three days. Still open: what the phone shows after restoring it.
 
 ## 3. End-to-end encrypted conversations
 
@@ -61,3 +62,8 @@ was set up again. **Care:** once a computer has keys at the service, others seal
 
 What a packet looks like can only be seen in a real call, with at least three accounts, of which one is Semlz: join, listen, and compare what arrives with calls between two.
 Then voices first, pictures later.
+
+## Tried, and left out
+
+- Tasks (`/api/board/personal/…`, on the service `boards`): every question of the test account was refused with -69 on 2026-12-28, also those that the official
+  client asks by itself. Not every account seems to have them.

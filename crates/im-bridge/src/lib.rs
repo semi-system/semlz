@@ -319,6 +319,15 @@ mod ffi {
         picture: String,
     }
 
+    struct InvitationItem {
+        group: String,
+        name: String,
+        avatar: String,
+        /// Who invites us.
+        by: String,
+        waits: bool,
+    }
+
     /// A prepared text.
     struct QuickItem {
         id: i64,
@@ -775,6 +784,9 @@ mod ffi {
         fn create_group(self: &Core, account: &str, name: &str, people: Vec<String>) -> u64;
         /// The key of the new conversation, or empty.
         fn take_created(self: &Core, request: u64) -> String;
+        fn load_invitations(self: &Core, account: &str) -> u64;
+        fn take_invitations(self: &Core, request: u64) -> Vec<InvitationItem>;
+        fn answer_invitation(self: &Core, account: &str, group: &str, yes: bool) -> u64;
         fn join_group(self: &Core, account: &str, link: &str) -> u64;
         /// Sends what a message says to all of these conversations.
         fn forward(
@@ -1505,6 +1517,29 @@ impl Core {
     fn take_created(&self, request: RequestId) -> String {
         let id = guard(|| self.engine.take_created(request)).flatten();
         id.map(|id| key(&id)).unwrap_or_default()
+    }
+
+    fn load_invitations(&self, account: &str) -> RequestId {
+        self.account_command(account, Engine::load_invitations)
+    }
+
+    fn take_invitations(&self, request: RequestId) -> Vec<ffi::InvitationItem> {
+        let list = guard(|| self.engine.take_invitations(request)).flatten();
+        let list = list.unwrap_or_default().into_iter();
+        let items = list.map(|one| ffi::InvitationItem {
+            group: one.group,
+            name: one.name,
+            avatar: one.avatar,
+            by: one.by,
+            waits: one.waits,
+        });
+        items.collect()
+    }
+
+    fn answer_invitation(&self, account: &str, group: &str, yes: bool) -> RequestId {
+        self.account_command(account, |engine, account| {
+            engine.answer_invitation(account, group, yes)
+        })
     }
 
     fn join_group(&self, account: &str, link: &str) -> RequestId {
