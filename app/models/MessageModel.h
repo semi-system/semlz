@@ -111,6 +111,10 @@ public:
     Q_INVOKABLE void copyWords(const QString &words);
     // Has `BankCardRole` filled.
     Q_INVOKABLE void loadBankCard(const QString &url);
+    // What speaks against opening an address, as the end of a key below link.doubt, or empty.
+    Q_INVOKABLE static QString doubtAbout(const QString &url);
+    // Of the server that an address leads to.
+    Q_INVOKABLE static QString serverOf(const QString &url);
     // What a BankCard shows about an account that was found in a text.
     Q_INVOKABLE static QVariantMap accountCard(const QString &bin, const QString &number);
     // Saves the picture or file of a message where downloads go.

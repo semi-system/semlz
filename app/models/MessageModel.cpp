@@ -5,6 +5,7 @@
 #include "FaceSheet.h"
 #include "Faces.h"
 #include "Language.h"
+#include "LinkDoubt.h"
 #include "Looks.h"
 #include "PictureProvider.h"
 #include "Preferences.h"
@@ -1123,6 +1124,28 @@ QHash<int, QByteArray> MessageModel::roleNames() const
 void MessageModel::copyWords(const QString &words)
 {
     QGuiApplication::clipboard()->setText(words);
+}
+
+QString MessageModel::doubtAbout(const QString &url)
+{
+    switch (::doubtAbout(url)) {
+    case LinkDoubt::Disguised:
+        return u"disguised"_s;
+    case LinkDoubt::Letters:
+        return u"letters"_s;
+    case LinkDoubt::Numbers:
+        return u"numbers"_s;
+    case LinkDoubt::Program:
+        return u"program"_s;
+    case LinkDoubt::None:
+        break;
+    }
+    return {};
+}
+
+QString MessageModel::serverOf(const QString &url)
+{
+    return ::serverOf(url);
 }
 
 QVariantMap MessageModel::accountCard(const QString &bin, const QString &number)

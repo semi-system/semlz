@@ -1511,6 +1511,21 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void aDoubtfulLinkIsAskedAbout()
+    {
+        World world;
+        QVERIFY(world.open());
+        world.messages.send(u"https://zalo.me@example.com/dangnhap"_s);
+        QTRY_COMPARE(world.newestState(), int(MessageRow::Sent));
+        QMetaObject::invokeMethod(world.find(u"messageList"_s), "linkChosen", Q_ARG(QString, u"https://zalo.me@example.com/dangnhap"_s));
+        QTRY_VERIFY(world.find(u"leaveLink"_s) && world.find(u"openAnyway"_s));
+        QTest::qWait(250);
+        world.picture(u"link-doubt"_s);
+        QVERIFY(world.click(u"leaveLink"_s));
+        QTRY_VERIFY(!world.find(u"leaveLink"_s));
+        QCOMPARE(world.warnings, QStringList());
+    }
+
     void anAccountInATextHasACode()
     {
         World world;

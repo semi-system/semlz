@@ -196,6 +196,22 @@ private slots:
         QCOMPARE(styledText(u"vui :d"_s, {}, {}), QString());
     }
 
+    void someAddressesAreDoubtful()
+    {
+        const auto doubt = [](const QString &url) { return MessageModel::doubtAbout(url); };
+        for (const QString &fine : {u"https://github.com/semi-system/semlz"_s, u"https://www.vietcombank.com.vn"_s, u"http://example.com:8080/a?b=c.exe"_s,
+                                    u"https://zalo.me/g/abc"_s, u"https://a.vn/main.js"_s, u"https://a.vn/@name"_s, u"https://9gag.com/x"_s, u"https://a.vn/.exe/"_s})
+            QCOMPARE(fine + u' ' + doubt(fine), fine + u' ');
+        QCOMPARE(doubt(u"https://vietcombank.com.vn@example.com/login"_s), u"disguised"_s);
+        QCOMPARE(MessageModel::serverOf(u"https://vietcombank.com.vn@example.com/login"_s), u"example.com"_s);
+        QCOMPARE(doubt(u"https://vietcomb\u0430nk.com/"_s), u"letters"_s); // The Cyrillic one.
+        QCOMPARE(doubt(u"https://xn--vietcombnk-x4a.com/"_s), u"letters"_s);
+        for (const QString &number : {u"http://203.0.113.7/a"_s, u"http://3405803783/"_s, u"http://[2001:db8::1]/"_s})
+            QCOMPARE(number + doubt(number), number + u"numbers"_s);
+        for (const QString &program : {u"https://a.vn/Setup.EXE"_s, u"https://a.vn/x/zalo.apk?v=1"_s, u"https://a.vn/hoa%20don.pdf.scr"_s})
+            QCOMPARE(program + doubt(program), program + u"program"_s);
+    }
+
     void addressesInTextsAreLinks()
     {
         QCOMPARE(styledText(u"a www.b.vn/?x=1&y=2 c"_s, {}, {}), u"a <a href=\"https://www.b.vn/?x=1&amp;y=2\">www.b.vn/?x=1&amp;y=2</a> c"_s);
