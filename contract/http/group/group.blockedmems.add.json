@@ -1,6 +1,6 @@
 {
   "what": "Keeps members from joining a group again",
-  "seen": null,
+  "seen": "2026-12-28",
   "request": {
     "service": "group",
     "method": "GET",
@@ -14,7 +14,7 @@
   },
   "response": "",
   "notes": [
-    "The names are those of the official client for computers. Not tried by us yet, for want of a group that we manage.",
-    "Codes: 161 no such group, 166 not allowed."
+    "Codes: 161 no such group, 166 not allowed.",
+    "Whoever is a member leaves the group by that. Being let in again does not bring them back."
   ]
 }

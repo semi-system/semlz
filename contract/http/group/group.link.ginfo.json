@@ -1,6 +1,6 @@
 {
   "what": "What a group is like that a link leads to",
-  "seen": null,
+  "seen": "2026-12-28",
   "request": {
     "method": "GET",
     "params": {
@@ -18,8 +18,8 @@
     "desc": "",
     "type": 1,
     "creatorId": "1000000000000000012",
-    "avt": "",
-    "fullAvt": "",
+    "avt": "https://x.zadn.vn/x.jpg",
+    "fullAvt": "https://x.zadn.vn/x.jpg",
     "adminIds": [],
     "admins": [],
     "currentMems": [
@@ -37,7 +37,19 @@
     "subType": 1,
     "totalMember": 2,
     "setting": {
-      "joinAppr": 0
+      "joinAppr": 0,
+      "addMemberOnly": 0,
+      "banDuration": 0,
+      "bannFeature": 0,
+      "blockName": 0,
+      "dirtyMedia": 0,
+      "enableMsgHistory": 1,
+      "lockCreatePoll": 0,
+      "lockCreatePost": 0,
+      "lockSendMsg": 0,
+      "lockViewMember": 0,
+      "setTopicOnly": 0,
+      "signAdminMsg": 1
     },
     "globalId": "<text 32>"
   },
@@ -45,7 +57,6 @@
     "227": "There is no such link, or not any more"
   },
   "notes": [
-    "The request is what Semlz sends to the fake server; there is no real answer yet.",
     "Members come in pages, from `mpage` 1 on."
   ]
 }

@@ -1,6 +1,6 @@
 {
   "what": "Makes people deputies",
-  "seen": null,
+  "seen": "2026-12-28",
   "request": {
     "method": "GET",
     "params": {
@@ -13,8 +13,5 @@
     "path": "/api/group/admins/add",
     "service": "group"
   },
-  "response": "",
-  "notes": [
-    "The request is what Semlz sends to the fake server; there is no real answer yet."
-  ]
+  "response": ""
 }

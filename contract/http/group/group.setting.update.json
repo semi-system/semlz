@@ -1,6 +1,6 @@
 {
   "what": "Changes what members of a group may do",
-  "seen": null,
+  "seen": "2026-12-28",
   "request": {
     "method": "GET",
     "params": {
@@ -25,7 +25,6 @@
   },
   "response": "",
   "notes": [
-    "The request is what Semlz sends to the fake server; there is no real answer yet.",
     "All of them are sent every time. What is there now is in `setting` of `getmg-v2`."
   ]
 }

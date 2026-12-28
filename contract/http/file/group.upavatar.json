@@ -1,6 +1,6 @@
 {
   "what": "Gives a group another picture",
-  "seen": null,
+  "seen": "2026-12-28",
   "request": {
     "method": "POST",
     "params": {
@@ -12,11 +12,13 @@
       "originHeight": 640
     },
     "path": "/api/group/upavatar",
-    "service": "file"
+    "service": "file",
+    "query": {
+      "type": null
+    }
   },
   "response": "",
   "notes": [
-    "The request is what Semlz sends to the fake server; there is no real answer yet.",
     "The picture is a JPEG in the form field `fileContent`, unlike pieces of files."
   ]
 }
