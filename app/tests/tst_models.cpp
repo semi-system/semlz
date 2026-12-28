@@ -184,6 +184,11 @@ private slots:
         QCOMPARE(styledText(u"vui :d 😀"_s, {}, {}), u"vui "_s + image(u":d"_s) + u' ' + image(u"😀"_s));
         // With and without the mark for a picture, with a colour of skin, and a flag of two letters.
         QCOMPARE(styledText(u"❤️❤👍🏽🇻🇳"_s, {}, {}), image(u"❤"_s) + image(u"❤"_s) + image(u"👍🏽"_s) + image(u"🇻🇳"_s));
+        // Alone, or with a few others, they are what is said.
+        const auto large = [&](const QString &face) { return image(face).replace(u"\"21\""_s, u"\"38\""_s); };
+        QCOMPARE(styledText(u":-dig"_s, {}, {}), large(u":-dig"_s));
+        QCOMPARE(styledText(u":d 😀 ❤️"_s, {}, {}), large(u":d"_s) + u' ' + large(u"😀"_s) + u' ' + large(u"❤"_s));
+        QCOMPARE(styledText(u"😀😀😀😀"_s, {}, {}), image(u"😀"_s).repeated(4));
         // Newer ones and ordinary signs stay letters.
         QCOMPARE(styledText(u"🥸 © ™ → 1"_s, {}, {}), QString());
         QCOMPARE(styledText(u"👩‍🚀"_s, {}, {}), QString());

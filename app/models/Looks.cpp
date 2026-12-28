@@ -143,13 +143,25 @@ static QList<Face> allFacesIn(const QString &text)
     return all;
 }
 
-static QString imageOf(const QString &face, const Look &look)
+// Whether a few faces are all there is. Then they are drawn larger.
+static bool isOnlyFaces(const QString &text, const QList<Face> &faces)
+{
+    constexpr qsizetype Few = 3;
+    if (faces.isEmpty() || faces.size() > Few)
+        return false;
+    qsizetype drawn = 0;
+    for (const Face &face : faces)
+        drawn += face.length;
+    return drawn + std::ranges::count_if(text, [](QChar letter) { return letter.isSpace(); }) == text.size();
+}
+
+static QString imageOf(const QString &face, const Look &look, bool large)
 {
     const QString source = FaceSheet::instance().sourceOf(face);
     if (source.isEmpty())
         return {};
     const int letters = look.size < 0 ? 13 : look.size == 1 ? 18 : look.size ? 20 : Preferences::instance().textSize();
-    return u"<img src=\"%1\" width=\"%2\" height=\"%2\" align=\"middle\">"_s.arg(source).arg(qRound(letters * 1.4));
+    return u"<img src=\"%1\" width=\"%2\" height=\"%2\" align=\"middle\">"_s.arg(source).arg(qRound(letters * (large ? 2.5 : 1.4)));
 }
 
 QString styledText(const QString &text, const QList<Mention> &mentions, const QList<Style> &styles)
@@ -185,6 +197,7 @@ QString styledText(const QString &text, const QList<Mention> &mentions, const QL
     std::ranges::sort(links, {}, &WebLink::start);
     const QList<Face> faces = allFacesIn(text);
     const bool pictured = FaceSheet::instance().ready() && !faces.isEmpty();
+    const bool large = isOnlyFaces(text, faces);
     if (links.isEmpty() && marks.isEmpty() && !pictured && std::ranges::all_of(looks, &Look::isPlain))
         return {};
     auto face = faces.begin();
@@ -221,7 +234,7 @@ QString styledText(const QString &text, const QList<Mention> &mentions, const QL
         }
         const bool whole = isFace && end == before;
         const QString words = whole ? face->picture : text.sliced(start, end - start);
-        const QString image = whole ? imageOf(text.sliced(start, end - start), look) : QString();
+        const QString image = whole ? imageOf(text.sliced(start, end - start), look, large) : QString();
         result += open + (image.isEmpty() ? words.toHtmlEscaped().replace(u'\n', u"<br>"_s) : image) + close;
         if (linked && end == limit)
             ++link;
