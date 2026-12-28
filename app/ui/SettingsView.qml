@@ -541,6 +541,16 @@ Item {
                 }
             }
             SettingRow {
+                title: Words.of("settings.showPresence")
+                detail: Words.of("settings.showPresence.detail")
+                ToggleSwitch {
+                    objectName: "showPresence"
+                    text: Words.of("settings.showPresence")
+                    checked: Preferences.showPresence
+                    onToggled: Preferences.showPresence = checked
+                }
+            }
+            SettingRow {
                 title: Words.of("lock.setting")
                 detail: Words.of(settings.appLock.enabled ? "lock.setting.on" : "lock.setting.off")
                 Row {

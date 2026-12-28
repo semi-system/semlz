@@ -119,6 +119,8 @@ struct User {
     labels: String,
     /// People who are no friends: id, name and phone number.
     strangers: Vec<(String, String, String)>,
+    /// When friends were here last, in ms.
+    seen: HashMap<String, i64>,
     /// Says that the words about ourselves were taken, and drops them.
     drops_words: bool,
     /// Requests by others and by us: id and words.
@@ -366,6 +368,12 @@ impl TestServer {
 
     /// Gives all friends of the user this picture.
     /// The same picture as large as there is.
+    pub fn see_last(&self, uid: &str, friend: &str, ms: i64) {
+        let mut inner = self.shared.lock();
+        let user = inner.users.get_mut(uid).unwrap();
+        user.seen.insert(friend.into(), ms);
+    }
+
     pub fn drop_words(&self, uid: &str) {
         self.shared.lock().users.get_mut(uid).unwrap().drops_words = true;
     }
@@ -1909,6 +1917,7 @@ async fn service(
                     json!(
                         friends
                             .map(|(uid, name)| json!({"userId": uid, "displayName": name, "avatar": user.avatar,
+                                "lastActionTime": user.seen.get(uid).copied().unwrap_or(0),
                                 "isBlocked": i32::from(user.blocked.contains(uid))}))
                             .collect::<Vec<_>>()
                     )

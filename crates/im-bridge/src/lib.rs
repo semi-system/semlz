@@ -373,6 +373,11 @@ mod ffi {
         missed: bool,
     }
 
+    struct PresenceItem {
+        id: String,
+        seen_ms: i64,
+    }
+
     /// A message that everyone in a conversation keeps in sight.
     struct PinItem {
         id: String,
@@ -771,6 +776,9 @@ mod ffi {
         fn load_friend_requests(self: &Core, account: &str) -> u64;
         /// Friends whose messages we have refused. Collected with `take_members`.
         fn load_blocked(self: &Core, account: &str) -> u64;
+        /// When friends were here last.
+        fn load_presence(self: &Core, account: &str) -> u64;
+        fn take_presence(self: &Core, request: u64) -> Vec<PresenceItem>;
         fn take_friend_requests(self: &Core, request: u64) -> Vec<PersonItem>;
         /// `words` go with `Ask`, and are the name for `Rename`, where none takes it away.
         fn befriend(self: &Core, account: &str, id: &str, deed: FriendDeed, words: &str) -> u64;
@@ -1434,6 +1442,17 @@ impl Core {
             .flatten()
             .flatten();
         person_item(&person.unwrap_or_default(), "", false)
+    }
+
+    fn load_presence(&self, account: &str) -> RequestId {
+        self.account_command(account, Engine::load_presence)
+    }
+
+    fn take_presence(&self, request: RequestId) -> Vec<ffi::PresenceItem> {
+        let seen = guard(|| self.engine.take_presence(request)).flatten();
+        let seen = seen.unwrap_or_default().into_iter();
+        seen.map(|(id, seen_ms)| ffi::PresenceItem { id, seen_ms })
+            .collect()
     }
 
     fn load_blocked(&self, account: &str) -> RequestId {

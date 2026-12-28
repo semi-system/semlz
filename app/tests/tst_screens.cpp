@@ -2678,6 +2678,27 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void friendsWhoAreHereAreSeen()
+    {
+        World world;
+        world.core->tellFakeServer(u"last seen"_s, u"1000002:1"_s);
+        world.core->tellFakeServer(u"last seen"_s, u"1000003:75"_s);
+        QVERIFY(world.open());
+        QTRY_COMPARE(world.text(u"presence"_s), u"Đang hoạt động"_s);
+        QVERIFY(world.find(u"here d:1000002"_s) && !world.find(u"here d:1000003"_s));
+        world.picture(u"presence"_s);
+        world.messages.setConversationKey(u"d:1000003"_s);
+        QTRY_COMPARE(world.text(u"presence"_s), u"Hoạt động 1 giờ trước"_s);
+        world.messages.setConversationKey(u"g:9000001"_s);
+        QTRY_VERIFY(!world.find(u"presence"_s));
+        // Not for those who do not want to know.
+        Preferences::instance().setProperty("showPresence", false);
+        QTRY_VERIFY(!world.find(u"here d:1000002"_s));
+        Preferences::instance().setProperty("showPresence", true);
+        QTRY_VERIFY(world.find(u"here d:1000002"_s));
+        QCOMPARE(world.warnings, QStringList());
+    }
+
     void whatLiesOnTopIsTheOnlyThingClicked()
     {
         World world;
@@ -2940,6 +2961,7 @@ private slots:
         QTRY_COMPARE(kept(u"display_seen_status"_s), 0);
         QVERIFY(!world.find(u"setting display_seen_status"_s)->property("checked").toBool());
         world.picture(u"settings-account"_s);
+        world.find(u"settingsScroll"_s)->setProperty("contentY", 240);
         QVERIFY(world.click(u"setting accept_stranger_call"_s));
         QVERIFY(world.click(u"menu accept_stranger_call 4"_s));
         QTRY_COMPARE(kept(u"accept_stranger_call"_s), 4);

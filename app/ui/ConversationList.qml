@@ -8,6 +8,7 @@ ListView {
     // Whether someone is looking at the current conversation, so that nothing in it is unread.
     property bool reading
     required property ConversationModel conversations
+    property Presence presence: null
     signal chosen(string key)
     signal clearChosen(string key)
     signal labelsChosen()
@@ -67,6 +68,18 @@ ListView {
             width: Preferences.compactList ? 36 : 44
             height: width
             anchors { left: parent.left; leftMargin: 18; verticalCenter: parent.verticalCenter }
+
+            // Somebody who is here now.
+            Rectangle {
+                objectName: "here " + row.key
+                visible: (list.presence?.revision ?? -1) >= 0 && list.presence.isHere(row.key)
+                anchors { right: parent.right; bottom: parent.bottom }
+                width: 13
+                height: 13
+                radius: 6.5
+                color: "#3fb950"
+                border { width: 2; color: row.current ? Theme.selected : Theme.sidebar }
+            }
         }
         Text {
             id: titleText

@@ -816,6 +816,19 @@ impl Engine {
         self.command(|live, request| live.load_members(request, account, group))
     }
 
+    /// When friends were here last, by their ids and in ms. Collect it with [`Self::take_presence`]. The service is not
+    /// told anything about us by that.
+    pub fn load_presence(&self, account: &AccountId) -> RequestId {
+        self.command(|live, request| live.load_presence(request, account))
+    }
+
+    pub fn take_presence(&self, request: RequestId) -> Option<Vec<(String, i64)>> {
+        match self.live()?.take_result(request)? {
+            Fetched::Presence(seen) => Some(seen),
+            _ => None,
+        }
+    }
+
     pub fn take_members(&self, request: RequestId) -> Option<Vec<Contact>> {
         match self.live()?.take_result(request)? {
             Fetched::Members(members) => Some(members),

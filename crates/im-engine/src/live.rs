@@ -111,6 +111,7 @@ pub(crate) enum Fetched {
     Packs(Vec<StickerPack>),
     Stickers(Vec<StickerId>),
     Members(Vec<Contact>),
+    Presence(Vec<(String, i64)>),
     Hits(Vec<(ConversationId, MessageRow)>),
     Shared(Vec<MessageRow>),
     Size(u64),
@@ -619,6 +620,14 @@ impl Live {
             let session = account.session()?;
             let requests = im_contacts::friend_requests(&account.http, &session).await?;
             Ok(Fetched::Requests(requests))
+        });
+    }
+
+    pub(crate) fn load_presence(&self, request: RequestId, account: &AccountId) {
+        self.start_job(request, account, async |_, account| {
+            let session = account.session()?;
+            let seen = im_contacts::last_seen(&account.http, &session).await?;
+            Ok(Fetched::Presence(seen))
         });
     }
 

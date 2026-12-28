@@ -187,6 +187,16 @@ pub(crate) fn tell(server: &TestServer, action: &str, argument: &str) {
             }
         }
         // `<path of a file>`: from the next sign-in on, all friends have this picture.
+        // `<id of a friend>:<minutes ago>`
+        "last seen" => {
+            let (id, minutes) = argument.split_once(':').expect("an id");
+            let now = std::time::UNIX_EPOCH
+                .elapsed()
+                .expect("a clock")
+                .as_millis();
+            let ago = minutes.parse::<i64>().expect("minutes") * 60_000;
+            server.see_last(ME, id, i64::try_from(now).expect("a time") - ago);
+        }
         "drop words" => server.drop_words(ME),
         "large avatar" => server.set_large_avatar(ME, argument),
         "avatar" => {

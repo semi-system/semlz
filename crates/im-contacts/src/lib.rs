@@ -103,6 +103,23 @@ async fn friend_list(
     http.call(session, Service::Profile, Method::Get, path, Some(&body))
         .await
 }
+
+/// When friends were here last, in ms. Those who were not for long, or do not tell, are left out.
+pub async fn last_seen(
+    http: &HttpClient,
+    session: &AuthorizedSession,
+) -> Result<Vec<(String, i64)>, ErrorCode> {
+    let data = friend_list(http, session).await?;
+    let seen = entries(&data).filter_map(|friend| {
+        let when = friend["lastActionTime"].as_i64().filter(|when| *when > 0)?;
+        Some((
+            id(ConversationKind::Direct, &friend["userId"])?.remote_id,
+            when,
+        ))
+    });
+    Ok(seen.collect())
+}
+
 /// Friends whose messages we have refused. The service does not tell of others.
 pub async fn blocked(
     http: &HttpClient,

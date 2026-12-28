@@ -639,6 +639,9 @@ public:
     // Those that we got, then those that we sent.
     // Friends whose messages we have refused. Collected with `takeMembers`.
     quint64 loadBlocked(const QString &account);
+    // When friends were here last, by id and in ms.
+    quint64 loadPresence(const QString &account);
+    QHash<QString, qint64> takePresence(quint64 request);
     quint64 loadInvitations(const QString &account);
     QList<Invitation> takeInvitations(quint64 request);
     quint64 answerInvitation(const QString &account, const QString &group, bool yes);

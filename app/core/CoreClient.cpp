@@ -850,6 +850,19 @@ quint64 CoreClient::loadBlocked(const QString &account)
     return (*d->core)->load_blocked(Utf8(account));
 }
 
+quint64 CoreClient::loadPresence(const QString &account)
+{
+    return (*d->core)->load_presence(Utf8(account));
+}
+
+QHash<QString, qint64> CoreClient::takePresence(quint64 request)
+{
+    QHash<QString, qint64> seen;
+    for (const ffi::PresenceItem &item : (*d->core)->take_presence(request))
+        seen.insert(toQt(item.id), item.seen_ms);
+    return seen;
+}
+
 quint64 CoreClient::loadInvitations(const QString &account)
 {
     return (*d->core)->load_invitations(Utf8(account));
