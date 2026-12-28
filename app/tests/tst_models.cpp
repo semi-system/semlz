@@ -1,3 +1,4 @@
+#include "BankNumbers.h"
 #include "ContactModel.h"
 #include "ContentText.h"
 #include "ConversationModel.h"
@@ -101,6 +102,47 @@ private slots:
         // Nothing but pages is ever opened.
         for (const QString &text : {u"javascript://example.com/x"_s, u"file:///c:/x.exe"_s, u"mail@www.example.com"_s, u"http://"_s, u"a.b"_s, u"https://localhost"_s})
             QCOMPARE(found(text), QStringList());
+    }
+
+    void numbersOfAccountsAreFoundInTexts()
+    {
+        const auto found = [](const QString &text) {
+            QStringList numbers;
+            for (const BankNumber &one : bankNumbersIn(text))
+                numbers.append(one.number + u' ' + (one.bin.isEmpty() ? u"?"_s : bankName(one.bin)));
+            return numbers.join(u", "_s);
+        };
+        for (const auto &[text, expected] : std::initializer_list<std::pair<QString, QString>>{
+                 {u"stk vcb 0123456789"_s, u"0123456789 Vietcombank"_s},
+                 {u"STK: 0123 456 789 Vietcombank"_s, u"0123456789 Vietcombank"_s},
+                 {u"mb 0912345678"_s, u"0912345678 MB Bank"_s},
+                 {u"VCB0123456789"_s, u"0123456789 Vietcombank"_s},
+                 {u"Số tài khoản 19001234567890, ngân hàng Kỹ Thương"_s, u"19001234567890 Techcombank"_s},
+                 {u"Vietcombank\n0123456789\nNGUYEN VAN A"_s, u"0123456789 Vietcombank"_s},
+                 {u"STK\n0123456789\nNGUYEN VAN A\nBIDV"_s, u"0123456789 BIDV"_s},
+                 {u"VCB 0123456789\nMB 9876543210"_s, u"0123456789 Vietcombank, 9876543210 MB Bank"_s},
+                 {u"0123456789 VCB\n9876543210 ACB"_s, u"0123456789 Vietcombank, 9876543210 ACB"_s},
+                 {u"vpbank ubank 123456789"_s, u"123456789 Ubank"_s},
+                 // Which bank it is has to be certain, or nobody is told.
+                 {u"stk 0123456789"_s, u"0123456789 ?"_s},
+                 {u"stk 0123456789 vcb hoặc acb"_s, u"0123456789 ?"_s},
+                 {u"0123456789 VCB 9876543210 stk"_s, u"0123456789 Vietcombank"_s},
+                 {u"stk vcb 9704361234567890"_s, u"9704361234567890 ?"_s},
+             })
+            QCOMPARE(found(text), expected);
+        for (const QString &text : {u"0912345678"_s, u"sđt 0912345678 vcb"_s, u"Zalo: 0912 345 678"_s, u"CCCD 012345678901"_s, u"chuyển vcb 5000000 đ"_s,
+                                    u"stk nhận 1.000.000"_s, u"vcb 1.000.000đ"_s, u"mã đơn SPXVN0123456789 vcb"_s, u"acb 28-12-2026"_s,
+                                    u"https://a.vn/vcb/0123456789"_s, u"vcb là ngân hàng mình hay dùng nhất, gọi 0123456789"_s, u"file nặng mb lắm 12345678"_s,
+                                    u"OTP vcb 123456"_s, u"Số điện thoại\n0912345678\nVCB"_s})
+            QCOMPARE(text + u": "_s + found(text), text + u": "_s);
+        // The place is that in the text as it was written, whatever its letters are made of.
+        const QString apart = u"Số tài khoản 0123456789 vcb"_s.normalized(QString::NormalizationForm_D);
+        const BankNumber one = bankNumbersIn(apart).value(0);
+        QCOMPARE(apart.sliced(one.start, one.length), u"0123456789"_s);
+        QCOMPARE(one.bin, u"970436"_s);
+
+        QCOMPARE(styledText(u"vcb 0123456789 nhé"_s, {}, {}), u"vcb <a href=\"bank:970436:0123456789\">0123456789</a> nhé"_s);
+        QCOMPARE(styledText(u"www.b.vn/vcb-0123456789"_s, {}, {}).count(u"<a "_s), 1);
     }
 
     void addressesInTextsAreLinks()
@@ -589,7 +631,7 @@ private slots:
                               .timestamp = day + minutes * 60'000, .outgoing = sender.isEmpty()};
         };
         QList<MessageRow> rows{message(1, u"a"_s, 0), message(2, u"a"_s, 1), message(3, u"b"_s, 2),
-                               message(4, u"b"_s, 8), message(5, {}, 9), message(6, {}, 24 * 60)};
+                               message(4, u"b"_s, 18), message(5, {}, 19), message(6, {}, 24 * 60)};
         MessageModel model;
         QAbstractItemModelTester tester(&model);
         model.setRows(rows);
@@ -601,9 +643,22 @@ private slots:
         };
         QCOMPARE(shape(1), u"first "_s);
         QCOMPARE(shape(2), u"last"_s);
-        QCOMPARE(shape(3), u"first last"_s); // More than five minutes before the next.
+        QCOMPARE(shape(3), u"first last"_s); // More than a quarter of an hour before the next.
         QCOMPARE(shape(4), u"first last"_s);
         QCOMPARE(shape(5), u"first last"_s);
+        // What happened to all of us is one group, whoever did it, so that the time is not told below each line.
+        QList<MessageRow> news{message(1, u"a"_s, 0), message(2, u"a"_s, 1), message(3, u"b"_s, 14), message(4, u"b"_s, 30), message(5, u"b"_s, 31)};
+        for (MessageRow &one : news)
+            one.kind = MessageKind::Notice;
+        news.last().kind = MessageKind::Text;
+        {
+            MessageModel told;
+            told.setRows(news);
+            QStringList times;
+            for (int row = 4; row >= 0; --row)
+                times.append(told.index(row).data(MessageModel::LastInGroupRole).toBool() ? u"time"_s : u"-"_s);
+            QCOMPARE(times, QStringList({u"-"_s, u"-"_s, u"time"_s, u"time"_s, u"time"_s}));
+        }
         const auto dayOf = [&](qint64 id) { return model.index(int(rows.size() - id)).data(MessageModel::DayRole).toString(); };
         QVERIFY(dayOf(1).startsWith(u"Thứ Hai, 21/12"_s));
         QCOMPARE(dayOf(2), QString());

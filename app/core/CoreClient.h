@@ -776,6 +776,8 @@ public:
     // The bank card at the address of a message. Works once.
     quint64 loadBankCard(const QString &account, const QString &url);
     BankCard takeBankCard(quint64 request);
+    // A PNG of the code with which money is sent to an account, or empty. `bin` names the bank between banks.
+    static QByteArray accountCode(const QString &bin, const QString &number);
     // By the name that the service gives it. Leads to the settings as they are then.
     quint64 changeSetting(const QString &account, const QString &name, qint64 value);
     AccountSettings takeAccountSettings(quint64 request);

@@ -1070,6 +1070,8 @@ mod ffi {
         fn take_quick_messages(self: &Core, request: u64) -> Vec<QuickItem>;
         fn load_bank_card(self: &Core, account: &str, url: &str) -> u64;
         fn take_bank_card(self: &Core, request: u64) -> BankCardItem;
+        /// A PNG of the code with which money is sent to an account, or nothing.
+        fn account_code(bin: &str, number: &str) -> Vec<u8>;
         fn load_account_settings(self: &Core, account: &str) -> u64;
         fn change_setting(self: &Core, account: &str, name: &str, value: i64) -> u64;
         fn take_account_settings(self: &Core, request: u64) -> AccountSettingsItem;
@@ -2758,6 +2760,12 @@ impl Core {
 }
 
 /// A panic must not cross into C++, where it would end the process.
+fn account_code(bin: &str, number: &str) -> Vec<u8> {
+    guard(|| Engine::account_code(bin, number))
+        .flatten()
+        .unwrap_or_default()
+}
+
 fn named(mentions: Vec<ffi::MentionItem>) -> Vec<Mention> {
     let mentions = mentions.into_iter().map(|mention| Mention {
         user_id: mention.user_id,

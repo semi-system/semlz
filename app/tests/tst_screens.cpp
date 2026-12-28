@@ -1414,6 +1414,49 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void anAccountInATextHasACode()
+    {
+        World world;
+        QVERIFY(world.open());
+        const auto press = [&](const QString &text) {
+            world.messages.send(text);
+            const auto newest = [&]() -> QQuickItem * {
+                QList<QQuickItem *> items{world.view.contentItem()};
+                while (!items.isEmpty()) {
+                    QQuickItem *item = items.takeLast();
+                    items.append(item->childItems());
+                    if (item->isVisible() && item->objectName() == u"words" && item->property("text").toString().contains(u"<a href=\"bank:"_s)
+                        && QString(item->property("text").toString()).remove(QRegularExpression(u"<[^>]*>"_s)) == text)
+                        return item;
+                }
+                return nullptr;
+            };
+            QTRY_VERIFY(newest());
+            QTRY_COMPARE(world.newestState(), int(MessageRow::Sent));
+            QTest::qWait(250);
+            QTest::mouseClick(&world.view, Qt::LeftButton, {}, newest()->mapToScene({30, 9}).toPoint());
+        };
+        press(u"0123456789 vcb nhé"_s);
+        QTRY_VERIFY(world.find(u"accountDialog"_s) || world.find(u"closeAccount"_s));
+        QCOMPARE(world.text(u"bankNumber"_s), u"0123456789"_s);
+        const QVariantMap card = MessageModel::accountCard(u"970436"_s, u"0123456789"_s);
+        QCOMPARE(card[u"bank"_s].toString(), u"Vietcombank"_s);
+        QVERIFY(card[u"code"_s].toString().startsWith(u"data:image/png;base64,"_s));
+        QCOMPARE(MessageModel::accountCard({}, u"0123456789"_s)[u"code"_s].toString(), QString());
+        QTest::qWait(250);
+        world.picture(u"account"_s);
+        QVERIFY(world.click(u"copyNumber"_s));
+        QCOMPARE(QGuiApplication::clipboard()->text(), u"0123456789"_s);
+        QVERIFY(world.click(u"closeAccount"_s));
+        QTRY_VERIFY(!world.find(u"closeAccount"_s));
+
+        // Without a certain bank there is only the number.
+        press(u"0987654321 vcb hoặc acb"_s);
+        QTRY_COMPARE(QGuiApplication::clipboard()->text(), u"0987654321"_s);
+        QVERIFY(!world.find(u"closeAccount"_s));
+        QCOMPARE(world.warnings, QStringList());
+    }
+
     void preparedTextsAreMadeAndUsed()
     {
         World world;

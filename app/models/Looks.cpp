@@ -1,5 +1,6 @@
 #include "Looks.h"
 
+#include "BankNumbers.h"
 #include "Faces.h"
 
 #include <QHash>
@@ -135,12 +136,19 @@ QString styledText(const QString &text, const QList<Mention> &mentions, const QL
         named = end;
     }
     const QHash<qsizetype, QString> marks = marksOf(text, styles);
-    QList<WebLink> links = linksIn(text);
-    // An address inside of a name is none.
-    links.removeIf([&](const WebLink &link) {
-        return std::ranges::any_of(names, [&](const WebLink &name) { return link.start < name.start + name.length && name.start < link.start + link.length; });
-    });
-    links += names;
+    // What lies inside of a name or an address is nothing of its own.
+    const auto add = [&names](QList<WebLink> links) {
+        links.removeIf([&](const WebLink &link) {
+            return std::ranges::any_of(names, [&](const WebLink &name) { return link.start < name.start + name.length && name.start < link.start + link.length; });
+        });
+        names += links;
+    };
+    add(linksIn(text));
+    QList<WebLink> accounts;
+    for (const BankNumber &account : bankNumbersIn(text))
+        accounts.append({account.start, account.length, u"bank:"_s + account.bin + u':' + account.number});
+    add(accounts);
+    QList<WebLink> &links = names;
     std::ranges::sort(links, {}, &WebLink::start);
     if (links.isEmpty() && marks.isEmpty() && std::ranges::all_of(looks, &Look::isPlain))
         return {};

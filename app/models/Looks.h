@@ -25,9 +25,10 @@ struct WebLink
 {
     qsizetype start = 0;
     qsizetype length = 0;
-    QString url; // with http: or https:, or person: and the id of someone who is named
+    QString url; // with http: or https:, person: and the id of someone who is named, or bank: as in styledText
 };
 // Addresses of pages in a text, in their order.
 QList<WebLink> linksIn(const QString &text);
-// For an element that shows Qt's small set of tags. Empty if there is nothing special about the text.
+// For an element that shows Qt's small set of tags. Numbers of accounts lead to bank:<bank>:<number>, where <bank> is the
+// number of the bank between banks, or empty if it is not certain. Empty if there is nothing special about the text.
 QString styledText(const QString &text, const QList<Mention> &mentions, const QList<Style> &styles);

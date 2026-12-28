@@ -1362,6 +1362,12 @@ quint64 CoreClient::loadBankCard(const QString &account, const QString &url)
     return (*d->core)->load_bank_card(Utf8(account), Utf8(url));
 }
 
+QByteArray CoreClient::accountCode(const QString &bin, const QString &number)
+{
+    const rust::Vec<uint8_t> code = ffi::account_code(Utf8(bin), Utf8(number));
+    return QByteArray(reinterpret_cast<const char *>(code.data()), qsizetype(code.size()));
+}
+
 BankCard CoreClient::takeBankCard(quint64 request)
 {
     const ffi::BankCardItem item = (*d->core)->take_bank_card(request);

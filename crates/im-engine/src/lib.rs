@@ -1385,6 +1385,16 @@ impl Engine {
         self.command(|live, request| live.load_bank_card(request, account, url))
     }
 
+    /// A PNG of the code with which banking applications send money there. `bin` names the bank between banks.
+    pub fn account_code(bin: &str, number: &str) -> Option<Vec<u8>> {
+        let card = BankCard {
+            bin: bin.into(),
+            number: number.into(),
+            ..BankCard::default()
+        };
+        im_auth::draw_code(&card.code()?)
+    }
+
     /// With a PNG of its code, which is empty if there is none.
     pub fn take_bank_card(&self, request: RequestId) -> Option<(BankCard, Vec<u8>)> {
         match self.live()?.take_result(request)? {
