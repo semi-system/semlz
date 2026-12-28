@@ -1483,6 +1483,18 @@ impl Live {
         });
     }
 
+    pub(crate) fn limit_pictures(&self, bytes: u64) {
+        let is_less = self.shared.gates.limit(bytes);
+        let Some(runtime) = self.runtime.as_ref().filter(|_| is_less) else {
+            return;
+        };
+        for account in &*lock(&self.shared.accounts) {
+            if let Some(media) = account.media() {
+                runtime.spawn(media.trim());
+            }
+        }
+    }
+
     pub(crate) fn take_result(&self, request: RequestId) -> Option<Fetched> {
         let mut jobs = lock(&self.shared.jobs);
         jobs.get(&request)?.result.as_ref()?;

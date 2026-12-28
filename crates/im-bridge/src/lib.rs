@@ -872,6 +872,8 @@ mod ffi {
         fn show_in_call(self: &Core, shows: bool);
         /// Shows a screen instead, counted from 0 and at this place in its own pixels.
         fn show_screen_in_call(self: &Core, index: i32, x: i32, y: i32, width: i32, height: i32);
+        /// How much room the pictures of each account may take.
+        fn limit_pictures(self: &Core, megabytes: u32);
         /// Whether calls to us ring here, or only on the phone.
         fn take_calls(self: &Core, are_taken: bool);
         /// What is plugged in.
@@ -1885,6 +1887,10 @@ impl Core {
             height,
         };
         guard(|| self.engine.show_screen_in_call(place));
+    }
+
+    fn limit_pictures(&self, megabytes: u32) {
+        guard(|| self.engine.limit_pictures(megabytes));
     }
 
     fn take_calls(&self, are_taken: bool) {

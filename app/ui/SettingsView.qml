@@ -596,8 +596,22 @@ Item {
                 detail: settings.messages.pictureSpace ? Words.of("settings.pictures.detail", { size: settings.messages.pictureSpace }) : Words.of("settings.pictures.measuring")
                 ActionButton {
                     objectName: "clearPictures"
+                    implicitHeight: 34
                     text: Words.of("app.delete")
                     onClicked: settings.messages.clearPictures()
+                }
+            }
+            SettingRow {
+                title: Words.of("settings.pictures.room")
+                detail: Words.of("settings.pictures.room.detail")
+                Segmented {
+                    objectName: "pictureRoom"
+                    options: [500, 1024, 2048, 5120, 10240].map(room => ({
+                        value: room,
+                        text: room < 1024 ? Words.of("settings.log.megabytes", { size: room }) : Words.of("settings.gigabytes", { size: room / 1024 })
+                    }))
+                    value: Preferences.pictureRoom
+                    onChosen: value => Preferences.pictureRoom = value
                 }
             }
             SettingRow {

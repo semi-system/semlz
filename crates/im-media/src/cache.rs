@@ -1,7 +1,8 @@
 use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
@@ -17,14 +18,15 @@ pub struct MediaCache {
     cipher: XChaCha20Poly1305,
     /// Makes the names of files say nothing about the addresses.
     salt: [u8; 32],
-    limit: u64,
+    /// In bytes. May be shared with others, and may change.
+    limit: Arc<AtomicU64>,
     /// How much there is, or `None` before the first look.
     used: Mutex<Option<u64>>,
 }
 
 impl MediaCache {
     /// Creates the folder when something is stored first.
-    pub fn new(folder: &Path, key: &[u8; 32], limit: u64) -> Self {
+    pub fn new(folder: &Path, key: &[u8; 32], limit: Arc<AtomicU64>) -> Self {
         Self {
             folder: folder.into(),
             cipher: XChaCha20Poly1305::new(key.into()),
@@ -79,12 +81,20 @@ impl MediaCache {
             Some(total) => (total + sealed.len() as u64).saturating_sub(before),
             None => self.list().iter().map(|entry| entry.size).sum(),
         };
-        *used = Some(if total > self.limit {
-            self.make_room(&path)
+        *used = Some(if total > self.limit.load(Relaxed) {
+            self.make_room(Some(&path))
         } else {
             total
         });
         Ok(())
+    }
+
+    /// After the limit has become lower.
+    pub fn trim(&self) {
+        if self.size() > self.limit.load(Relaxed) {
+            let left = self.make_room(None);
+            *self.used() = Some(left);
+        }
     }
 
     /// How much is stored, in bytes.
@@ -110,15 +120,15 @@ impl MediaCache {
     }
 
     /// Removes the oldest until a tenth is free, but never `keep`. Returns what is left.
-    fn make_room(&self, keep: &Path) -> u64 {
+    fn make_room(&self, keep: Option<&Path>) -> u64 {
         let mut entries = self.list();
         entries.sort_by_key(|entry| entry.modified);
         let mut total: u64 = entries.iter().map(|entry| entry.size).sum();
         for entry in entries {
-            if total <= self.limit / 10 * 9 {
+            if total <= self.limit.load(Relaxed) / 10 * 9 {
                 break;
             }
-            if entry.path != keep && fs::remove_file(&entry.path).is_ok() {
+            if Some(&*entry.path) != keep && fs::remove_file(&entry.path).is_ok() {
                 total -= entry.size;
             }
         }

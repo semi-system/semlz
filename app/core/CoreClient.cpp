@@ -1276,6 +1276,11 @@ void CoreClient::showScreenInCall(int index, const QRect &place)
     (*d->core)->show_screen_in_call(index, place.x(), place.y(), place.width(), place.height());
 }
 
+void CoreClient::limitPictures(int megabytes)
+{
+    (*d->core)->limit_pictures(quint32(qMax(1, megabytes)));
+}
+
 void CoreClient::takeCalls(bool taken)
 {
     (*d->core)->take_calls(taken);
