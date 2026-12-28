@@ -167,22 +167,36 @@ Popup {
             spacing: 10
 
             Text {
-                objectName: "noWords"
-                visible: !letters.automatic && letters.isRead && !letters.hasWords
+                objectName: "reading"
+                visible: letters.busy || letters.isRead
                 height: parent.height
                 verticalAlignment: Text.AlignVCenter
-                text: Words.of("picture.noText")
+                text: letters.busy ? Words.of("picture.reading") : letters.hasWords ? Words.of("picture.howToMark") : Words.of("picture.noText")
                 color: "#ffffff"
                 font.pixelSize: 14
             }
+            Segmented {
+                objectName: "readingMode"
+                height: 44
+                radius: 22
+                options: [{ value: true, text: Words.of("picture.read.automatic") }, { value: false, text: Words.of("picture.read.manual") }]
+                value: Preferences.readPictures
+                onChosen: value => {
+                    Preferences.readPictures = value;
+                    viewer.contentItem.forceActiveFocus();
+                }
+            }
             OverlayButton {
                 objectName: "readPicture"
-                visible: !letters.automatic && !letters.isRead
-                enabled: !letters.busy
-                opacity: enabled ? 1 : 0.5
-                drawing: "format"
+                enabled: !letters.busy && !letters.isRead
+                opacity: enabled || lit ? 1 : 0.5
+                lit: letters.hasWords
+                letters: "OCR"
                 text: Words.of("picture.read")
-                onClicked: letters.read()
+                onClicked: {
+                    letters.read();
+                    viewer.contentItem.forceActiveFocus(); // The keys go on belonging to the picture.
+                }
             }
             OverlayButton {
                 objectName: "savePicture"
