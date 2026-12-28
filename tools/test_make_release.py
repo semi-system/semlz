@@ -17,7 +17,14 @@ class MakeReleaseTest(unittest.TestCase):
 
     def test_the_sources_of_ffmpeg_and_the_version_are_found(self):
         self.assertRegex(ffmpeg()[0], r"^\d+\.\d+(\.\d+)?$")
-        self.assertIn(f"-{version()}-windows-x86_64-setup.exe", notes())
+        self.assertIn(f"-{version()}-windows-x86_64-setup.exe", notes(Path("nowhere")))
+
+    def test_only_what_was_built_is_offered(self):
+        with tempfile.TemporaryDirectory() as folder:
+            built = Path(folder)
+            self.assertNotIn("macOS", notes(built))
+            (built / "macos").mkdir()
+            self.assertIn(f"-{version()}-macos-arm64.dmg", notes(built))
 
 
 if __name__ == "__main__":
