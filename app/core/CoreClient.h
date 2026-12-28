@@ -493,8 +493,8 @@ public:
     QList<StickerRef> takeStickers(quint64 request);
     // An empty icon takes back all of our reactions to the message.
     quint64 react(const QString &account, qint64 localId, const QString &icon);
-    quint64 recall(const QString &account, qint64 localId);
-    quint64 hide(const QString &account, qint64 localId);
+    quint64 recall(const QString &account, const QList<qint64> &localIds);
+    quint64 hide(const QString &account, const QList<qint64> &localIds);
     quint64 retrySend(const QString &account, qint64 localId);
     // `tell` lets the others know that we have seen their messages.
     quint64 markRead(const QString &account, const QString &conversationKey, bool tell = true);
@@ -614,8 +614,8 @@ public:
     quint64 joinGroup(const QString &account, const QString &link);
     static constexpr int PartlyError = 10;
     static constexpr int WaitingError = 11;
-    // Sends what a message says to all of these conversations.
-    quint64 forward(const QString &account, qint64 localId, const QStringList &conversationKeys);
+    // Sends what messages say to all of these conversations, in this order.
+    quint64 forward(const QString &account, const QList<qint64> &localIds, const QStringList &conversationKeys);
     // The contact card of someone from the list of contacts.
     quint64 sendContact(const QString &account, const QString &conversationKey, const QString &person);
     // Fetches a film or a moving picture. The request names it afterwards, and `progress` tells how much of

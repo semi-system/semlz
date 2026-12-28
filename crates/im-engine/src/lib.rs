@@ -467,15 +467,15 @@ impl Engine {
         self.command(|live, request| live.send(request, account, to, content, None))
     }
 
-    /// Sends what a message says to others as well. Success means that it is in all of their
-    /// conversations. Fails with `Rejected` if this kind cannot be passed on.
+    /// Sends what messages say to others as well, in this order. Success means that it is in all of their
+    /// conversations. Fails with `Rejected` if one of them cannot be passed on, and then none is.
     pub fn forward(
         &self,
         account: &AccountId,
-        local_id: i64,
+        local_ids: Vec<i64>,
         to: Vec<ConversationId>,
     ) -> RequestId {
-        self.command(|live, request| live.forward(request, account, local_id, to))
+        self.command(|live, request| live.forward(request, account, local_ids, to))
     }
 
     /// Sends the contact card of a person that the account knows.
@@ -494,14 +494,16 @@ impl Engine {
         self.command(|live, request| live.react(request, account, local_id, icon.into()))
     }
 
-    /// Takes back one of our own messages for everyone. What it said stays here.
-    pub fn recall(&self, account: &AccountId, local_id: i64) -> RequestId {
-        self.command(|live, request| live.recall(request, account, local_id))
+    /// Takes back our own messages for everyone. What they said stays here. Tries all of them, and fails
+    /// if one could not be taken back.
+    pub fn recall(&self, account: &AccountId, local_ids: Vec<i64>) -> RequestId {
+        self.command(|live, request| live.recall(request, account, local_ids))
     }
 
-    /// Removes a message from this account's devices. Others keep it.
-    pub fn hide(&self, account: &AccountId, local_id: i64) -> RequestId {
-        self.command(|live, request| live.hide(request, account, local_id))
+    /// Removes messages from this account's devices. Others keep them. Tries all of them, as
+    /// [`Self::recall`] does.
+    pub fn hide(&self, account: &AccountId, local_ids: Vec<i64>) -> RequestId {
+        self.command(|live, request| live.hide(request, account, local_ids))
     }
 
     /// Sends a message again that failed or whose result is unclear.

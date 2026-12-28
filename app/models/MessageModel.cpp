@@ -427,22 +427,31 @@ void MessageModel::react(qint64 localId, const QString &icon)
     m_actions.insert(m_core->react(m_account, localId, again ? QString() : icon), Reacting);
 }
 
-void MessageModel::recall(qint64 localId)
+QList<qint64> MessageModel::oldestFirst(const QVariantList &localIds) const
 {
-    if (m_core)
-        m_actions.insert(m_core->recall(m_account, localId), Recalling);
+    QList<qint64> ids;
+    for (const QVariant &id : localIds)
+        ids.append(id.toLongLong());
+    std::ranges::stable_sort(ids, std::ranges::greater(), [this](qint64 id) { return rowOf(id); });
+    return ids;
 }
 
-void MessageModel::hide(qint64 localId)
+void MessageModel::recall(const QVariantList &localIds)
 {
-    if (m_core)
-        m_actions.insert(m_core->hide(m_account, localId), Hiding);
+    if (m_core && !localIds.isEmpty())
+        m_actions.insert(m_core->recall(m_account, oldestFirst(localIds)), Recalling);
 }
 
-void MessageModel::forward(qint64 localId, const QStringList &conversationKeys)
+void MessageModel::hide(const QVariantList &localIds)
 {
-    if (m_core && !conversationKeys.isEmpty())
-        m_actions.insert(m_core->forward(m_account, localId, conversationKeys), Forwarding);
+    if (m_core && !localIds.isEmpty())
+        m_actions.insert(m_core->hide(m_account, oldestFirst(localIds)), Hiding);
+}
+
+void MessageModel::forward(const QVariantList &localIds, const QStringList &conversationKeys)
+{
+    if (m_core && !localIds.isEmpty() && !conversationKeys.isEmpty())
+        m_actions.insert(m_core->forward(m_account, oldestFirst(localIds), conversationKeys), Forwarding);
 }
 
 void MessageModel::sendContacts(const QStringList &personKeys)
@@ -453,11 +462,24 @@ void MessageModel::sendContacts(const QStringList &personKeys)
         m_actions.insert(m_core->sendContact(m_account, m_conversationKey, key.sliced(2)), SendingContact);
 }
 
-void MessageModel::copy(qint64 localId) const
+void MessageModel::copy(const QVariantList &localIds) const
 {
-    const MessageRow *row = find(localId);
-    if (row && !row->body.isEmpty() && (!row->recalled || isRevealed(*row)))
-        QGuiApplication::clipboard()->setText(row->body);
+    QList<const MessageRow *> rows;
+    for (const qint64 id : oldestFirst(localIds)) {
+        const MessageRow *row = find(id);
+        if (row && !row->body.isEmpty() && (!row->recalled || isRevealed(*row)))
+            rows.append(row);
+    }
+    const bool several = std::ranges::any_of(rows, [&](const MessageRow *row) {
+        return row->outgoing != rows.first()->outgoing || row->senderId != rows.first()->senderId;
+    });
+    QStringList lines;
+    for (const MessageRow *row : rows) {
+        const QString name = row->outgoing ? words(u"person.yourself"_s) : row->senderName;
+        lines.append(several && !name.isEmpty() ? name + u": " + row->body : row->body);
+    }
+    if (!lines.isEmpty())
+        QGuiApplication::clipboard()->setText(lines.join(u'\n'));
 }
 
 QVariantMap MessageModel::quoted(qint64 localId) const

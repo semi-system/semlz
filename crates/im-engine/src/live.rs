@@ -452,15 +452,23 @@ impl Live {
         });
     }
 
-    pub(crate) fn recall(&self, request: RequestId, account: &AccountId, local_id: i64) {
+    pub(crate) fn recall(&self, request: RequestId, account: &AccountId, local_ids: Vec<i64>) {
         self.with_account(request, account, async move |_, account| {
-            account.recall(local_id).await
+            let mut result = Ok(());
+            for local_id in local_ids {
+                result = result.and(account.recall(local_id).await);
+            }
+            result
         });
     }
 
-    pub(crate) fn hide(&self, request: RequestId, account: &AccountId, local_id: i64) {
+    pub(crate) fn hide(&self, request: RequestId, account: &AccountId, local_ids: Vec<i64>) {
         self.with_account(request, account, async move |_, account| {
-            account.hide(local_id).await
+            let mut result = Ok(());
+            for local_id in local_ids {
+                result = result.and(account.hide(local_id).await);
+            }
+            result
         });
     }
 
@@ -1228,7 +1236,7 @@ impl Live {
         &self,
         request: RequestId,
         account: &AccountId,
-        local_id: i64,
+        local_ids: Vec<i64>,
         to: Vec<ConversationId>,
     ) {
         let Some(account) = self.shared.find(account) else {
@@ -1236,20 +1244,26 @@ impl Live {
         };
         let shared = self.shared.clone();
         let send = async move || {
-            let content = account.to_pass_on(local_id).await?;
-            if to.is_empty() {
+            let mut contents = Vec::new();
+            for local_id in local_ids {
+                contents.push(account.to_pass_on(local_id).await?);
+            }
+            let mut left = contents.len() * to.len();
+            if left == 0 {
                 return Err(ErrorCode::Rejected);
             }
-            let mut left = to.into_iter();
-            while let Some(to) = left.next() {
-                account.send(Outgoing::New {
-                    // The last one answers for all.
-                    request: (left.len() == 0).then_some(request),
-                    to,
-                    content: Box::new(content.clone()),
-                    reply_to: None,
-                    with_files: content.kind != MessageKind::Text,
-                })?;
+            for to in to {
+                for content in &contents {
+                    left -= 1;
+                    account.send(Outgoing::New {
+                        // The last one answers for all.
+                        request: (left == 0).then_some(request),
+                        to: to.clone(),
+                        content: Box::new(content.clone()),
+                        reply_to: None,
+                        with_files: content.kind != MessageKind::Text,
+                    })?;
+                }
             }
             Ok(())
         };

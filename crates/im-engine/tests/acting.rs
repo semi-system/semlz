@@ -151,7 +151,7 @@ fn a_recalled_message_is_marked_after_the_server_agreed() {
 
     world.server.refuse_messages(ME, Some(1));
     assert_eq!(
-        world.answer(world.engine().recall(&account, id)),
+        world.answer(world.engine().recall(&account, vec![id])),
         Err(ErrorCode::Rejected)
     );
     assert!(
@@ -160,7 +160,9 @@ fn a_recalled_message_is_marked_after_the_server_agreed() {
     );
 
     world.server.refuse_messages(ME, None);
-    world.answer(world.engine().recall(&account, id)).unwrap();
+    world
+        .answer(world.engine().recall(&account, vec![id]))
+        .unwrap();
     let row = rows(&world, account)[0].clone();
     assert_eq!((row.recalled, &*row.body), (true, "lỡ"));
     assert_eq!(rows(&world, account).len(), 1);
@@ -172,7 +174,7 @@ fn only_our_own_messages_can_be_recalled() {
     let (account, _) = written_to(&world, "của người khác");
     let id = rows(&world, account)[0].local_id;
     assert_eq!(
-        world.answer(world.engine().recall(&account, id)),
+        world.answer(world.engine().recall(&account, vec![id])),
         Err(ErrorCode::Rejected)
     );
     assert_eq!(count(&world, "/api/message/undo"), 0);
@@ -188,13 +190,15 @@ fn a_hidden_message_does_not_come_back() {
 
     world.server.refuse_messages(ME, Some(1));
     assert_eq!(
-        world.answer(world.engine().hide(&account, id)),
+        world.answer(world.engine().hide(&account, vec![id])),
         Err(ErrorCode::Rejected)
     );
     assert_eq!(rows(&world, account).len(), 2);
 
     world.server.refuse_messages(ME, None);
-    world.answer(world.engine().hide(&account, id)).unwrap();
+    world
+        .answer(world.engine().hide(&account, vec![id]))
+        .unwrap();
     assert_eq!(bodies(&rows(&world, account)), ["giữ"]);
     world.server.preload(ME, true);
     world.restart();
@@ -219,7 +223,9 @@ fn a_message_that_was_never_sent_is_removed_without_asking() {
         rows(&world, account)[0].state == MessageState::Failed
     });
     let id = rows(&world, account)[0].local_id;
-    world.answer(world.engine().hide(&account, id)).unwrap();
+    world
+        .answer(world.engine().hide(&account, vec![id]))
+        .unwrap();
     assert!(rows(&world, account).is_empty());
     assert_eq!(count(&world, "/api/message/delete"), 0);
 }
@@ -268,8 +274,8 @@ fn nothing_can_be_done_without_a_session() {
     let engine = world.engine();
     for request in [
         engine.react(&account, id, "/-heart"),
-        engine.recall(&account, id),
-        engine.hide(&account, id),
+        engine.recall(&account, vec![id]),
+        engine.hide(&account, vec![id]),
     ] {
         assert_eq!(world.answer(request), Err(ErrorCode::SessionExpired));
     }

@@ -536,20 +536,12 @@ Rectangle {
                 onRevealChosen: (localId, shown) => view.messages.reveal(localId, shown)
                 onReplyChosen: localId => composer.answering = view.messages.quoted(localId)
                 onReactionChosen: (localId, icon) => view.messages.react(localId, icon)
-                onCopyChosen: localId => view.messages.copy(localId)
+                onCopyChosen: localId => view.messages.copy([localId])
                 onPinChosen: localId => pinned.pin(localId)
                 onQuoteChosen: localId => view.messages.openQuoted(localId)
-                onRecallChosen: localId => view.messages.recall(localId)
-                onHideChosen: localId => {
-                    hideQuestion.localId = localId;
-                    hideQuestion.active = true;
-                    hideQuestion.item.open();
-                }
-                onForwardChosen: localId => {
-                    forwardDialog.localId = localId;
-                    forwardDialog.active = true;
-                    forwardDialog.item.open();
-                }
+                onRecallChosen: localId => view.messages.recall([localId])
+                onHideChosen: localId => hideQuestion.ask([localId])
+                onForwardChosen: localId => forwardDialog.choose([localId])
                 onBankCardAsked: url => view.messages.loadBankCard(url)
                 onWordsCopied: words => view.messages.copyWords(words)
                 onLinkChosen: url => view.openLink(url)
@@ -619,9 +611,30 @@ Rectangle {
                     }
                 }
             }
+            Loader {
+                active: list.choosing
+                anchors.fill: composer
+                z: 2
+                sourceComponent: ChoosingBar {
+                    chosen: list.chosen
+                    onCopyChosen: {
+                        view.messages.copy(list.chosenIds);
+                        list.stopChoosing();
+                    }
+                    onForwardChosen: forwardDialog.choose(list.chosenIds)
+                    onRecallChosen: {
+                        view.messages.recall(list.chosenIds);
+                        list.stopChoosing();
+                    }
+                    onHideChosen: hideQuestion.ask(list.chosenIds)
+                    onFinished: list.stopChoosing()
+                }
+                onActiveChanged: if (!active) composer.focusInput()
+            }
             Composer {
                 id: composer
                 objectName: "composer"
+                visible: !list.choosing
                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
                 drafts: view.messages
                 conversation: view.messages.draftName
@@ -897,7 +910,10 @@ Rectangle {
     // What was chosen for one conversation must not go to another.
     Connections {
         target: view.messages
-        function onConversationKeyChanged() { sending.active = false; }
+        function onConversationKeyChanged() {
+            sending.active = false;
+            list.stopChoosing();
+        }
     }
     Loader {
         id: chooser
@@ -916,14 +932,22 @@ Rectangle {
     }
     Loader {
         id: forwardDialog
-        property var localId
+        property var localIds: []
+        function choose(ids) {
+            localIds = ids;
+            active = true;
+            item.open();
+        }
         active: false
         sourceComponent: RecipientDialog {
             conversations: view.conversations
             contacts: view.contacts
             title: Words.of("forward.title")
             confirm: Words.of("app.send")
-            onDecided: keys => view.messages.forward(forwardDialog.localId, keys)
+            onDecided: keys => {
+                view.messages.forward(forwardDialog.localIds, keys);
+                list.stopChoosing();
+            }
             onClosed: forwardDialog.active = false
         }
     }
@@ -1007,12 +1031,17 @@ Rectangle {
     }
     Loader {
         id: hideQuestion
-        property var localId
+        property var localIds: []
+        function ask(ids) {
+            localIds = ids;
+            active = true;
+            item.open();
+        }
         active: false
         sourceComponent: Question {
             id: hiding
-            title: Words.of("hide.title")
-            message: Words.of("hide.message")
+            title: hideQuestion.localIds.length > 1 ? Words.of("hide.titleSeveral", { count: hideQuestion.localIds.length }) : Words.of("hide.title")
+            message: hideQuestion.localIds.length > 1 ? Words.of("hide.messageSeveral") : Words.of("hide.message")
             onClosed: hideQuestion.active = false
             buttons: [
                 ActionButton {
@@ -1024,7 +1053,8 @@ Rectangle {
                     kind: "danger"
                     text: Words.of("app.delete")
                     onClicked: {
-                        view.messages.hide(hideQuestion.localId);
+                        view.messages.hide(hideQuestion.localIds);
+                        list.stopChoosing();
                         hiding.close();
                     }
                 }

@@ -83,13 +83,15 @@ public:
     Q_INVOKABLE void retry(qint64 localId);
     // Adds our reaction with this icon, or takes back all of ours if it is one of them.
     Q_INVOKABLE void react(qint64 localId, const QString &icon);
-    Q_INVOKABLE void recall(qint64 localId);
-    Q_INVOKABLE void hide(qint64 localId);
-    // Sends what it says to all of these conversations.
-    Q_INVOKABLE void forward(qint64 localId, const QStringList &conversationKeys);
+    // These four take one or several messages, whatever their order.
+    Q_INVOKABLE void recall(const QVariantList &localIds);
+    Q_INVOKABLE void hide(const QVariantList &localIds);
+    // Sends what they say to all of these conversations.
+    Q_INVOKABLE void forward(const QVariantList &localIds, const QStringList &conversationKeys);
     // Sends the contact cards of these people into the open conversation.
     Q_INVOKABLE void sendContacts(const QStringList &personKeys);
-    Q_INVOKABLE void copy(qint64 localId) const;
+    // With the names, if they are from several people.
+    Q_INVOKABLE void copy(const QVariantList &localIds) const;
     // All pictures that are loaded, oldest first: `localId` and `source`.
     Q_INVOKABLE QVariantList allPictures() const;
     // Saves the picture or file of a message where downloads go.
@@ -217,6 +219,7 @@ private:
     QHash<QString, QString> m_drafts;
     QSet<qint64> m_revealed;
     void lookWhetherEncrypted();
+    QList<qint64> oldestFirst(const QVariantList &localIds) const;
     bool m_encrypted = false;
     bool m_reading = false;
     bool m_tellSeen = true;

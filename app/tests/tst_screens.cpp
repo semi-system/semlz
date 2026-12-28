@@ -122,6 +122,11 @@ class ScreensTest : public QObject
             QTest::mouseClick(&view, Qt::LeftButton, {}, place);
             return true;
         }
+        // In its middle.
+        void clickOn(const QQuickItem *item, Qt::MouseButton button)
+        {
+            QTest::mouseClick(&view, button, {}, item->mapToScene({item->width() / 2, item->height() / 2}).toPoint());
+        }
         QString text(const QString &name) const
         {
             const QQuickItem *item = find(name);
@@ -2605,6 +2610,61 @@ private slots:
         world.insert(u"thường"_s);
         QCOMPARE(styles(), QStringList());
         world.picture(u"formatted"_s);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void severalMessagesAreChosen()
+    {
+        World world;
+        QVERIFY(world.open());
+        const int before = world.messages.rowCount();
+        world.find(u"input"_s)->forceActiveFocus();
+        for (const QString &text : {u"một"_s, u"hai"_s, u"ba"_s}) {
+            world.insert(text);
+            world.press(Qt::Key_Return);
+            QTRY_COMPARE(world.newestBody(), text);
+            QTRY_COMPARE(world.newestState(), int(MessageRow::Sent));
+        }
+        world.insert(u"dở"_s);
+        const auto row = [&](int n) {
+            QQuickItem *item = nullptr;
+            QMetaObject::invokeMethod(world.find(u"messageList"_s), "itemAtIndex", Q_RETURN_ARG(QQuickItem *, item), Q_ARG(int, n));
+            return item;
+        };
+        const auto tap = [&](int n) { world.clickOn(row(n), Qt::LeftButton); };
+        world.clickOn(row(0), Qt::RightButton);
+        QVERIFY(world.click(u"menu several"_s));
+        QTRY_COMPARE(world.text(u"chosenCount"_s), u"Đã chọn 1 tin"_s);
+        tap(1);
+        QTRY_COMPARE(world.text(u"chosenCount"_s), u"Đã chọn 2 tin"_s);
+        QVERIFY(world.find(u"sure recallAll"_s)->isEnabled());
+        // What somebody else wrote cannot be taken back.
+        tap(3);
+        QTRY_COMPARE(world.text(u"chosenCount"_s), u"Đã chọn 3 tin"_s);
+        QTRY_VERIFY(!world.find(u"sure recallAll"_s)->isEnabled());
+        world.picture(u"choosing"_s);
+        tap(3);
+        QTRY_VERIFY(world.find(u"sure recallAll"_s)->isEnabled());
+        QVERIFY(world.click(u"copyAll"_s));
+        QTRY_VERIFY(!world.find(u"choosingBar"_s));
+        QCOMPARE(QGuiApplication::clipboard()->text(), u"hai\nba"_s);
+        QCOMPARE(world.text(u"input"_s), u"dở"_s);
+
+        world.clickOn(row(0), Qt::RightButton);
+        QVERIFY(world.click(u"menu several"_s));
+        tap(1);
+        QVERIFY(world.click(u"sure recallAll"_s));
+        QVERIFY(world.click(u"yes recallAll"_s));
+        QTRY_VERIFY(world.messages.index(0).data(MessageModel::RecalledRole).toBool() && world.messages.index(1).data(MessageModel::RecalledRole).toBool());
+        QVERIFY(!world.messages.index(2).data(MessageModel::RecalledRole).toBool());
+
+        world.clickOn(row(2), Qt::RightButton);
+        QVERIFY(world.click(u"menu several"_s));
+        tap(0);
+        QVERIFY(world.click(u"hideAll"_s));
+        QVERIFY(world.click(u"confirmHide"_s));
+        QTRY_COMPARE(world.messages.rowCount(), before + 1);
+        QTRY_VERIFY(!world.find(u"choosingBar"_s));
         QCOMPARE(world.warnings, QStringList());
     }
 

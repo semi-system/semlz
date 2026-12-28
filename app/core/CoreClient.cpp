@@ -541,14 +541,22 @@ quint64 CoreClient::react(const QString &account, qint64 localId, const QString 
     return (*d->core)->react(Utf8(account), localId, Utf8(icon));
 }
 
-quint64 CoreClient::recall(const QString &account, qint64 localId)
+static rust::Vec<int64_t> toRust(const QList<qint64> &ids)
 {
-    return (*d->core)->recall(Utf8(account), localId);
+    rust::Vec<int64_t> list;
+    for (const qint64 id : ids)
+        list.push_back(id);
+    return list;
 }
 
-quint64 CoreClient::hide(const QString &account, qint64 localId)
+quint64 CoreClient::recall(const QString &account, const QList<qint64> &localIds)
 {
-    return (*d->core)->hide(Utf8(account), localId);
+    return (*d->core)->recall(Utf8(account), toRust(localIds));
+}
+
+quint64 CoreClient::hide(const QString &account, const QList<qint64> &localIds)
+{
+    return (*d->core)->hide(Utf8(account), toRust(localIds));
 }
 
 quint64 CoreClient::retrySend(const QString &account, qint64 localId)
@@ -888,9 +896,9 @@ quint64 CoreClient::joinGroup(const QString &account, const QString &link)
     return (*d->core)->join_group(Utf8(account), Utf8(link));
 }
 
-quint64 CoreClient::forward(const QString &account, qint64 localId, const QStringList &conversationKeys)
+quint64 CoreClient::forward(const QString &account, const QList<qint64> &localIds, const QStringList &conversationKeys)
 {
-    return (*d->core)->forward(Utf8(account), localId, toRust(conversationKeys));
+    return (*d->core)->forward(Utf8(account), toRust(localIds), toRust(conversationKeys));
 }
 
 quint64 CoreClient::sendContact(const QString &account, const QString &conversationKey, const QString &person)
@@ -1056,14 +1064,6 @@ static PollState pollFrom(const ffi::PollItem &item)
         poll.options.append(option);
     }
     return poll;
-}
-
-static rust::Vec<std::int64_t> toRust(const QList<qint64> &list)
-{
-    rust::Vec<std::int64_t> items;
-    for (const qint64 item : list)
-        items.push_back(item);
-    return items;
 }
 
 quint64 CoreClient::loadBoard(const QString &account, const QString &group)

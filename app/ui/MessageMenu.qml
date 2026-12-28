@@ -16,6 +16,7 @@ Popup {
     signal forwardChosen()
     signal recallChosen()
     signal hideChosen()
+    signal severalChosen()
 
     readonly property bool settled: ready && message.onServer && !message.recalled
     readonly property var actions: [
@@ -24,7 +25,8 @@ Popup {
         { name: "copy", icon: "copy", text: Words.of("message.copy"), shown: message.words, run: menu.copyChosen },
         { name: "pin", icon: "pin", text: Words.of("message.pin"), shown: settled && message.answerable, run: menu.pinChosen },
         { name: "recall", icon: "undo", text: Words.of("message.recall"), danger: true, shown: settled && message.outgoing && message.answerable, run: menu.recallChosen },
-        { name: "hide", icon: "trash", text: Words.of("message.hide"), danger: true, shown: (ready || !message.onServer) && !message.sending, run: menu.hideChosen }
+        { name: "hide", icon: "trash", text: Words.of("message.hide"), danger: true, shown: (ready || !message.onServer) && !message.sending, run: menu.hideChosen },
+        { name: "several", icon: "tick", text: Words.of("message.several"), shown: ready, run: menu.severalChosen }
     ].filter(action => action.shown)
     // The same codes as in the engine.
     readonly property var icons: [["/-heart", "❤️"], ["/-strong", "👍"], [":>", "😆"], [":o", "😮"], [":-((", "😭"], [":-h", "😡"]]

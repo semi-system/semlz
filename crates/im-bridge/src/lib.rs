@@ -753,7 +753,12 @@ mod ffi {
         fn take_created(self: &Core, request: u64) -> String;
         fn join_group(self: &Core, account: &str, link: &str) -> u64;
         /// Sends what a message says to all of these conversations.
-        fn forward(self: &Core, account: &str, local_id: i64, conversations: Vec<String>) -> u64;
+        fn forward(
+            self: &Core,
+            account: &str,
+            local_ids: Vec<i64>,
+            conversations: Vec<String>,
+        ) -> u64;
         /// `person` is their id.
         fn send_contact(self: &Core, account: &str, conversation: &str, person: &str) -> u64;
         fn load_sticker_packs(self: &Core, account: &str) -> u64;
@@ -769,8 +774,8 @@ mod ffi {
         fn take_stickers(self: &Core, request: u64) -> Vec<StickerItem>;
         /// An empty `icon` takes back all of our reactions.
         fn react(self: &Core, account: &str, local_id: i64, icon: &str) -> u64;
-        fn recall(self: &Core, account: &str, local_id: i64) -> u64;
-        fn hide(self: &Core, account: &str, local_id: i64) -> u64;
+        fn recall(self: &Core, account: &str, local_ids: Vec<i64>) -> u64;
+        fn hide(self: &Core, account: &str, local_ids: Vec<i64>) -> u64;
         fn retry_send(self: &Core, account: &str, local_id: i64) -> u64;
         /// `tell` lets the others know that we have seen their messages.
         fn mark_read(self: &Core, account: &str, conversation: &str, tell: bool) -> u64;
@@ -1436,10 +1441,10 @@ impl Core {
         self.account_command(account, |engine, account| engine.join_group(account, link))
     }
 
-    fn forward(&self, account: &str, local_id: i64, conversations: Vec<String>) -> RequestId {
+    fn forward(&self, account: &str, local_ids: Vec<i64>, conversations: Vec<String>) -> RequestId {
         self.account_command(account, |engine, account| {
             match conversations.iter().map(|key| parse_key(key)).collect() {
-                Some(to) => engine.forward(account, local_id, to),
+                Some(to) => engine.forward(account, local_ids, to),
                 None => engine.reject(ErrorCode::NotFound),
             }
         })
@@ -1503,12 +1508,12 @@ impl Core {
         })
     }
 
-    fn recall(&self, account: &str, local_id: i64) -> RequestId {
-        self.account_command(account, |engine, account| engine.recall(account, local_id))
+    fn recall(&self, account: &str, local_ids: Vec<i64>) -> RequestId {
+        self.account_command(account, |engine, account| engine.recall(account, local_ids))
     }
 
-    fn hide(&self, account: &str, local_id: i64) -> RequestId {
-        self.account_command(account, |engine, account| engine.hide(account, local_id))
+    fn hide(&self, account: &str, local_ids: Vec<i64>) -> RequestId {
+        self.account_command(account, |engine, account| engine.hide(account, local_ids))
     }
 
     fn retry_send(&self, account: &str, local_id: i64) -> RequestId {
