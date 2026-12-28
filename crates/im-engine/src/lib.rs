@@ -919,6 +919,14 @@ impl Engine {
         }
     }
 
+    /// How much room the pictures of each account may take. If there are more, those that were not looked at for the
+    /// longest time go at once. They can be fetched again.
+    pub fn limit_pictures(&self, megabytes: u32) {
+        if let Some(live) = self.live() {
+            live.limit_pictures(u64::from(megabytes.max(50)) << 20);
+        }
+    }
+
     /// Whether calls to us ring here. Otherwise the phone rings alone, and nobody is told that we are here.
     pub fn take_calls(&self, are_taken: bool) {
         if let Some(live) = self.live() {
