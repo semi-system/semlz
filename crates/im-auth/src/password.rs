@@ -58,6 +58,7 @@ struct Letters {
 
 /// One attempt. What a person has read in a picture comes through `answers`, and nothing if they want another picture.
 /// `states` ends with `Authorized`, `Refused` or `Failed`, unless it was cancelled.
+#[allow(clippy::too_many_arguments)] // Bundling them would only move the list elsewhere.
 pub async fn login_with_password(
     http: &HttpClient,
     auth: Url,
