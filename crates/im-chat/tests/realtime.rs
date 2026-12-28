@@ -179,6 +179,25 @@ impl Client {
         }
     }
 
+    /// Accepts and greets until the client says that it is online. While the network is slow the simulated clock
+    /// runs ahead, so that it gives up on a connection and comes again. Whoever stays with the first one then
+    /// waits for ever.
+    async fn online(&mut self) -> Peer {
+        loop {
+            let mut peer = self.server.accept().await;
+            peer.greet(&[]).await;
+            let settled = |event: &RealtimeEvent| {
+                let RealtimeEvent::Link(state) = event else {
+                    return false;
+                };
+                matches!(state, LinkState::Online | LinkState::Offline { .. })
+            };
+            if self.wait_for(settled).await == RealtimeEvent::Link(LinkState::Online) {
+                return peer;
+            }
+        }
+    }
+
     /// Seconds until the next attempt, as told to the interface. Exact, because the wall clock
     /// stands still, while the simulated one runs ahead whenever real input is slow.
     async fn announced_wait(&mut self) -> i64 {
@@ -422,10 +441,7 @@ async fn reconnects_later_and_later_and_starts_over_after_a_good_connection() {
     }
     assert_eq!(waits, [1, 2, 4, 8, 16, 30, 30]);
 
-    let mut peer = c.server.accept().await;
-    peer.greet(&[]).await;
-    c.wait_for(|e| *e == RealtimeEvent::Link(LinkState::Online))
-        .await;
+    let peer = c.online().await;
     tokio::time::sleep(Duration::from_secs(11)).await;
     drop(peer);
     assert_eq!(c.announced_wait().await, 1);
@@ -527,10 +543,7 @@ async fn an_empty_queue_counts_as_read_so_that_later_messages_are_news() {
 #[tokio::test(start_paused = true)]
 async fn whoever_is_pushed_aside_does_not_push_back_at_once() {
     let mut c = client().await;
-    let mut peer = c.server.accept().await;
-    peer.greet(&[]).await;
-    c.wait_for(|e| *e == RealtimeEvent::Link(LinkState::Online))
-        .await;
+    let mut peer = c.online().await;
     // The same session was opened somewhere else.
     peer.send(
         3000,
