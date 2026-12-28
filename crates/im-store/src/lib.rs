@@ -12,6 +12,7 @@ mod phone;
 mod reactions;
 mod receipts;
 mod schema;
+mod secrets;
 mod workers;
 
 #[cfg(feature = "test-support")]
@@ -32,6 +33,7 @@ pub use backup::Backup;
 pub use key::DbKey;
 pub use messages::Shared;
 pub use phone::{PhoneRow, read_phone_database};
+pub use secrets::{SecretKey, SecretStep};
 use workers::Workers;
 use zeroize::Zeroizing;
 
@@ -513,6 +515,74 @@ impl Store {
     /// Its time has passed without a chance to send it.
     pub async fn miss_later(&self, id: i64) -> Result<(), StoreError> {
         self.write(move |db| later::miss(db, id)).await
+    }
+
+    /// New keys for encrypted conversations, in place of all others. Sessions of before end with it.
+    pub async fn begin_secrets(&self, keys: Vec<SecretKey>) -> Result<(), StoreError> {
+        self.write(move |db| {
+            let transaction = db.transaction()?;
+            secrets::begin_anew(&transaction, &keys)?;
+            transaction.commit()?;
+            Ok(())
+        })
+        .await
+    }
+
+    pub async fn add_secret_keys(&self, keys: Vec<SecretKey>) -> Result<(), StoreError> {
+        self.write(move |db| {
+            let transaction = db.transaction()?;
+            secrets::add_keys(&transaction, &keys)?;
+            transaction.commit()?;
+            Ok(())
+        })
+        .await
+    }
+
+    pub async fn secret_keys(&self) -> Result<Vec<SecretKey>, StoreError> {
+        self.read(secrets::keys).await
+    }
+
+    pub async fn secret_session(
+        &self,
+        person: &str,
+        device: u32,
+    ) -> Result<Option<Zeroizing<Vec<u8>>>, StoreError> {
+        let person = person.to_owned();
+        self.read(move |db| secrets::session(db, &person, device))
+            .await
+    }
+
+    pub async fn secret_devices(&self, person: &str) -> Result<Vec<u32>, StoreError> {
+        let person = person.to_owned();
+        self.read(move |db| secrets::devices(db, &person)).await
+    }
+
+    /// Everything that changes with messages that were opened or sealed. After this they may be shown or sent, and
+    /// not before: a key must never be used twice.
+    pub async fn step_secrets(&self, steps: Vec<SecretStep>) -> Result<(), StoreError> {
+        self.write(move |db| {
+            let transaction = db.transaction()?;
+            for step in &steps {
+                secrets::step(&transaction, step)?;
+            }
+            transaction.commit()?;
+            Ok(())
+        })
+        .await
+    }
+
+    /// What was opened before under that name.
+    pub async fn secret_opened(
+        &self,
+        sealed: Vec<u8>,
+    ) -> Result<Option<Zeroizing<Vec<u8>>>, StoreError> {
+        self.read(move |db| secrets::opened(db, &sealed)).await
+    }
+
+    pub async fn forget_secret_session(&self, person: &str, device: u32) -> Result<(), StoreError> {
+        let person = person.to_owned();
+        self.write(move |db| secrets::forget(db, &person, device))
+            .await
     }
 
     /// Something that this account has to remember, under a name of our own.

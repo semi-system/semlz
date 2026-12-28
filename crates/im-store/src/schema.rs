@@ -6,7 +6,7 @@ use zeroize::Zeroizing;
 
 use crate::{DbKey, StoreError, messages};
 
-const VERSION: u32 = 11;
+const VERSION: u32 = 12;
 
 /// The first version. Later ones are made from it by `UPGRADES`, also in new files.
 const CREATE: &str = "
@@ -61,7 +61,7 @@ CREATE TABLE cursors (
 /// `lifetime_ms` is how long new messages of a conversation stay, `expires_ms` when one of them goes.
 /// What is not later than `cleared_ms` was removed here by the person and stays away.
 /// `pinned` is the place among the pinned ones, starting at 1, or 0.
-const UPGRADES: [&str; 10] = [
+const UPGRADES: [&str; 11] = [
     "
 ALTER TABLE messages ADD COLUMN recalled INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE messages ADD COLUMN quiet INTEGER NOT NULL DEFAULT 0;
@@ -182,6 +182,24 @@ CREATE TABLE later (
     missed INTEGER NOT NULL DEFAULT 0
 ) STRICT;
 ALTER TABLE conversations ADD COLUMN aside INTEGER NOT NULL DEFAULT 0;
+",
+    "
+CREATE TABLE secret_keys (
+    id INTEGER PRIMARY KEY,
+    once INTEGER NOT NULL,
+    secret BLOB NOT NULL
+) STRICT;
+CREATE TABLE secret_sessions (
+    person TEXT NOT NULL,
+    device INTEGER NOT NULL,
+    session BLOB NOT NULL,
+    PRIMARY KEY (person, device)
+) STRICT, WITHOUT ROWID;
+CREATE TABLE secret_opened (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    sealed BLOB NOT NULL UNIQUE,
+    plain BLOB NOT NULL
+) STRICT;
 ",
 ];
 
