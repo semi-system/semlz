@@ -53,6 +53,41 @@ async fn words_with_open_places_are_mended_when_they_come_again() {
 }
 
 #[tokio::test]
+async fn places_left_open_long_ago_are_not_shown() {
+    let f = fixture();
+    let a = group("7");
+    let shown = async |id, ts_ms, kind, text| {
+        let message = IncomingMessage {
+            kind,
+            sender_name: "An".into(),
+            ..message(&a, id, ts_ms, text)
+        };
+        f.store.apply(vec![message], None).await.unwrap();
+        let body = f.store.window(&a, None, 1).await.unwrap().remove(0).body;
+        (
+            body,
+            f.store.conversations().await.unwrap()[0].preview.clone(),
+        )
+    };
+    let twice = |text: &str| (text.to_owned(), text.to_owned());
+    let joined = "%1$s tham gia cuộc bình chọn: %2$s";
+    assert_eq!(
+        shown("1", 10, MessageKind::Notice, joined).await,
+        twice("An tham gia cuộc bình chọn: …")
+    );
+    // Who sent a reminder is not what it is about.
+    assert_eq!(
+        shown("2", 20, MessageKind::Drawn, "Nhắc hẹn: %1$s – %2$s").await,
+        twice("Nhắc hẹn")
+    );
+    // Somebody may well write this.
+    assert_eq!(
+        shown("3", 30, MessageKind::Text, joined).await,
+        twice(joined)
+    );
+}
+
+#[tokio::test]
 async fn same_text_and_time_with_different_ids_are_two_rows() {
     let f = fixture();
     let a = direct("7");

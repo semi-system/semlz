@@ -345,10 +345,26 @@ fn fill_in(
     Ok(true)
 }
 
+const OPEN: &str = "%1$s";
+
+/// What is shown of such words until they are mended, which most never are: only new messages come again. The first place
+/// is for whoever did it, but in what the service draws it is for what it is about, and that is lost.
+pub(crate) fn without_gaps(words: String, kind: MessageKind, who: &str) -> String {
+    match kind {
+        MessageKind::Notice if words.contains(OPEN) => {
+            words.replace(OPEN, who).replace("%2$s", "…").trim().into()
+        }
+        MessageKind::Drawn if words.contains(OPEN) => {
+            let words = words.replace(OPEN, "").replace("%2$s", "");
+            words.trim_matches([' ', ':', '–']).into()
+        }
+        _ => words,
+    }
+}
+
 /// Earlier versions kept the words of the service with places left open in them, such as `%1$s`. Now that the message
 /// comes again, they are written as they should be.
 fn mend(db: &Connection, conversation: i64, message: &IncomingMessage) -> Result<bool, StoreError> {
-    const OPEN: &str = "%1$s";
     if message.body.contains(OPEN) || message.body.is_empty() {
         return Ok(false);
     }
@@ -929,14 +945,16 @@ pub(crate) fn raw(db: &Connection, row: i64) -> Result<Option<String>, StoreErro
 }
 
 fn read_row(row: &Row<'_>) -> rusqlite::Result<MessageRow> {
+    let kind = kind_from(row.get(6)?);
+    let sender_name: String = row.get(4)?;
     Ok(MessageRow {
         local_id: row.get(0)?,
         server_id: row.get(1)?,
         client_id: row.get::<_, Option<i64>>(2)?.map(i64::cast_unsigned),
         sender_id: row.get(3)?,
-        sender_name: row.get(4)?,
-        body: row.get(5)?,
-        kind: kind_from(row.get(6)?),
+        body: without_gaps(row.get(5)?, kind, &sender_name),
+        sender_name,
+        kind,
         attachment: content::read_attachment(row, 15)?,
         quote: content::read_quote(row, 15)?,
         reactions: Vec::new(),

@@ -135,19 +135,21 @@ pub(crate) fn list(db: &Connection) -> Result<Vec<ConversationSummary>, StoreErr
     )?;
     let rows = query.query_map([], |row| {
         let kind = kind_from(row.get(0)?);
+        let preview_kind = crate::content::kind_from(row.get(9)?);
+        let preview_sender: String = row.get(7)?;
         Ok(ConversationSummary {
             id: ConversationId {
                 kind,
                 remote_id: row.get(1)?,
             },
             title: row.get(2)?,
-            preview: row.get(3)?,
+            preview: messages::without_gaps(row.get(3)?, preview_kind, &preview_sender),
             last_ts_ms: row.get(4)?,
             unread: row.get(5)?,
             preview_outgoing: row.get(6)?,
-            preview_sender: row.get(7)?,
+            preview_sender,
             preview_recalled: row.get(8)?,
-            preview_kind: crate::content::kind_from(row.get(9)?),
+            preview_kind,
             avatar: row.get(10)?,
             pinned: row.get::<_, i64>(11)? > 0,
             muted_until_ms: row.get(12)?,
