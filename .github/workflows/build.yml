@@ -2,6 +2,9 @@ name: build
 
 on:
   pull_request:
+  # Pull requests can only use what was cached here, and not what others have cached.
+  push:
+    branches: [main]
   workflow_call:
   workflow_dispatch:
 
@@ -17,14 +20,19 @@ env:
   QT_VERSION: 6.10.2
   QT_QPA_PLATFORM: offscreen
   CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: 0
+  # Several threads for each library, and nothing optimized across them. Only what people get takes the time for more.
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ github.ref_type == 'tag' && 1 || 16 }}
+  CARGO_PROFILE_RELEASE_LTO: ${{ github.ref_type == 'tag' && 'thin' || 'off' }}
 
 defaults:
   run:
     shell: bash
 
 jobs:
-  build:
-    name: ${{ matrix.name }}
+  # Beside the other job, so that neither waits for the other.
+  tests:
+    name: ${{ matrix.name }} tests
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     strategy:
@@ -32,117 +40,28 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: linux, runner: ubuntu-22.04, host: linux, arch: linux_gcc_64, folder: gcc_64, archives: qtbase qtdeclarative icu }
-          - { name: windows, runner: windows-2022, host: windows, arch: win64_msvc2022_64, folder: msvc2022_64, archives: qtbase qtdeclarative qttools d3dcompiler_47 }
-          - { name: macos, runner: macos-15, host: mac, arch: clang_64, folder: macos, archives: qtbase qtdeclarative }
+          - { name: linux, runner: ubuntu-22.04 }
+          - { name: windows, runner: windows-2022 }
+          - { name: macos, runner: macos-15 }
 
     steps:
       - uses: actions/checkout@v7
 
-      - name: System packages
-        if: matrix.name == 'linux'
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends ninja-build patchelf icu-devtools libasound2-dev libgl1-mesa-dev \
-            libegl1 libxkbcommon-dev libxcb-shm0-dev libxcb-xfixes0-dev libfontconfig1 libdbus-1-3 fonts-noto-core fonts-noto-color-emoji
-          # What the package takes along, see tools/linux_folders.py.
-          sudo apt-get install -y -qq --no-install-recommends libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 \
-            libxcb-render-util0 libxcb-shape0 libxcb-sync1 libxcb-util1 libxcb-xfixes0 libxcb-xkb1 libxkbcommon-x11-0 libgssapi-krb5-2 libbrotli1
-
-      - uses: actions/setup-python@v7
+      - uses: ./.github/actions/prepare
         with:
-          python-version: "3.13"
-
-      - name: Restore Qt
-        id: qt
-        uses: actions/cache@v6
-        with:
-          path: qt
-          key: qt-${{ env.QT_VERSION }}-${{ matrix.arch }}-${{ matrix.archives }}
-
-      - name: Download Qt
-        if: steps.qt.outputs.cache-hit != 'true'
-        run: |
-          pip install -q aqtinstall==3.3.0
-          python -m aqt install-qt ${{ matrix.host }} desktop $QT_VERSION ${{ matrix.arch }} -O qt --archives ${{ matrix.archives }}
+          system: ${{ matrix.name }}
 
       - name: Restore Rust builds
-        uses: actions/cache@v6
+        id: rust
+        uses: actions/cache/restore@v6
         with:
           path: |
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             target
-            out/cargo
-          key: rust-${{ matrix.name }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
-
-      - name: Perl for OpenSSL
-        # The one that comes with Git, first on the path, lacks modules that are needed.
-        if: matrix.name == 'windows'
-        run: echo "OPENSSL_SRC_PERL=C:/Strawberry/perl/bin/perl.exe" >> "$GITHUB_ENV"
-
-      - name: Compiler environment
-        if: matrix.name == 'windows'
-        shell: cmd
-        run: |
-          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
-          set >> %GITHUB_ENV%
-          rem Git brings another program called link, and Bash finds that one first.
-          echo CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=%VCToolsInstallDir%bin\Hostx64\x64\link.exe>> %GITHUB_ENV%
-
-      - name: Restore FFmpeg
-        uses: actions/cache@v6
-        with:
-          path: ffmpeg
-          key: ffmpeg-${{ matrix.name }}-${{ hashFiles('tools/build_ffmpeg.sh') }}
-
-      - name: FFmpeg
-        if: matrix.name != 'windows'
-        run: |
-          if [ "$(uname)" = Linux ]; then sudo apt-get install -y -qq nasm; fi
-          FFMPEG_BASE="$PWD/ffmpeg" bash tools/build_ffmpeg.sh | sed 's/^export //' >> "$GITHUB_ENV"
-
-      - name: FFmpeg with the Microsoft compiler
-        if: matrix.name == 'windows'
-        shell: C:\msys64\usr\bin\bash.exe -eo pipefail {0}
-        run: |
-          compiler=$(dirname "$(cygpath -u "$(/usr/bin/which cl)")")
-          export PATH="$compiler:/usr/bin:$PATH" # Two programs are called `link`.
-          pacman -S --noconfirm --needed --quiet make diffutils nasm > /dev/null
-          export FFMPEG_BASE="$(cygpath -u "$GITHUB_WORKSPACE")/ffmpeg"
-          bash tools/build_ffmpeg.sh | sed 's/^export //' >> "$(cygpath -u "$GITHUB_ENV")"
-
-      - name: Restore the libraries for calls
-        uses: actions/cache@v6
-        with:
-          path: voice
-          key: voice-${{ matrix.name }}-${{ hashFiles('tools/build_voice.sh', 'crates/im-webrtc/**', 'Cargo.lock') }}
-
-      - name: The libraries for calls
-        run: |
-          if command -v cl >/dev/null; then export PATH="$(dirname "$(command -v cl)"):$PATH"; fi
-          VOICE_BASE="$PWD/voice" bash tools/build_voice.sh | sed 's/^export //' >> "$GITHUB_ENV"
-
-      - name: Restore the library that reads pictures
-        uses: actions/cache@v6
-        with:
-          path: ocr
-          key: ocr-${{ matrix.name }}-${{ hashFiles('tools/build_ocr.sh', 'crates/im-ocr/native/**', 'crates/im-ocr/include/**') }}
-
-      - name: The library that reads pictures
-        run: |
-          if command -v cl >/dev/null; then export PATH="$(dirname "$(command -v cl)"):$PATH"; fi
-          OCR_BASE="$PWD/ocr" bash tools/build_ocr.sh | sed 's/^export //' >> "$GITHUB_ENV"
-
-      - name: Restore OpenH264
-        uses: actions/cache@v6
-        with:
-          path: openh264
-          key: openh264-${{ hashFiles('packaging/openh264.json') }}-${{ matrix.name }}
-
-      # Only for the tests. A package that has it is refused, see tools/check_package.py.
-      - name: OpenH264 as Cisco has built it
-        run: OPENH264_BASE="$PWD/openh264" python tools/fetch_openh264.py | sed 's/^export //' >> "$GITHUB_ENV"
+          key: rust-tests-${{ matrix.name }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          # Most of it still fits when a few libraries have changed. On main it starts anew, or it would only ever grow.
+          restore-keys: ${{ github.ref != 'refs/heads/main' && format('rust-tests-{0}-', matrix.name) || '' }}
 
       - name: Rust tests
         run: |
@@ -162,6 +81,61 @@ jobs:
           python -m unittest discover -s tools
           python -m unittest discover -s bench
 
+      - name: Keep Rust builds
+        if: github.ref == 'refs/heads/main' && steps.rust.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: ${{ steps.rust.outputs.cache-primary-key }}
+
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      # Knowing how each system does is worth more than stopping early.
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux, runner: ubuntu-22.04, host: linux, arch: linux_gcc_64, folder: gcc_64, archives: qtbase qtdeclarative icu }
+          - { name: windows, runner: windows-2022, host: windows, arch: win64_msvc2022_64, folder: msvc2022_64, archives: qtbase qtdeclarative qttools d3dcompiler_47 }
+          - { name: macos, runner: macos-15, host: mac, arch: clang_64, folder: macos, archives: qtbase qtdeclarative }
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/prepare
+        with:
+          system: ${{ matrix.name }}
+
+      - name: Restore Qt
+        id: qt
+        uses: actions/cache@v6
+        with:
+          path: qt
+          key: qt-${{ env.QT_VERSION }}-${{ matrix.arch }}-${{ matrix.archives }}
+
+      - name: Download Qt
+        if: steps.qt.outputs.cache-hit != 'true'
+        run: |
+          pip install -q aqtinstall==3.3.0
+          python -m aqt install-qt ${{ matrix.host }} desktop $QT_VERSION ${{ matrix.arch }} -O qt --archives ${{ matrix.archives }}
+
+      - name: Restore Rust builds
+        id: rust
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            out/cargo
+          key: rust-app-${{ matrix.name }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          # Most of it still fits when a few libraries have changed. On main it starts anew, or it would only ever grow.
+          restore-keys: ${{ github.ref != 'refs/heads/main' && format('rust-app-{0}-', matrix.name) || '' }}
+
       - name: Application
         run: |
           # Bash puts its own `link` before the linker of the same name.
@@ -170,6 +144,16 @@ jobs:
             -DCMAKE_PREFIX_PATH="$PWD/qt/$QT_VERSION/${{ matrix.folder }}" \
             -DTEST_HOOKS=${{ matrix.name == 'linux' && 'ON' || 'OFF' }}
           cmake --build out
+
+      - name: Keep Rust builds
+        if: github.ref == 'refs/heads/main' && steps.rust.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            out/cargo
+          key: ${{ steps.rust.outputs.cache-primary-key }}
 
       - name: Interface tests
         run: |
