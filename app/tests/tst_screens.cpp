@@ -990,6 +990,41 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void aNumberOfAPhoneInAMessageCanBeCopiedOrLookedFor()
+    {
+        World world;
+        QVERIFY(world.open());
+        world.core->tellFakeServer(u"stranger"_s, u"1000009:0900000009:Bùi Gia Hân"_s);
+        world.core->tellFakeServer(u"write"_s, u"0900 000 009 la so cua Han"_s);
+        QTRY_COMPARE(world.messages.rowCount(), 2);
+        const auto clickNumber = [&] {
+            QList<QQuickItem *> items{world.view.contentItem()};
+            while (!items.isEmpty()) {
+                const QQuickItem *item = items.takeLast();
+                if (item->isVisible() && item->objectName() == u"words" && item->property("text").toString().contains(u"phone:0900000009"_s)) {
+                    const QPoint place = item->mapToScene({30, 10}).toPoint();
+                    QTest::mouseMove(&world.view, place);
+                    QTest::mouseClick(&world.view, Qt::LeftButton, {}, place);
+                    return true;
+                }
+                items.append(item->childItems());
+            }
+            return false;
+        };
+        QTRY_VERIFY(clickNumber());
+        QTRY_VERIFY(world.find(u"menu copyPhone"_s));
+        QTest::qWait(100);
+        world.picture(u"phone-menu"_s);
+        QVERIFY(world.click(u"menu copyPhone"_s));
+        QCOMPARE(QGuiApplication::clipboard()->text(), u"0900000009"_s);
+        QTRY_VERIFY(!world.find(u"menu copyPhone"_s));
+        QTest::qWait(500); // Or it is a double click.
+        QVERIFY(clickNumber());
+        QVERIFY(world.click(u"menu findPhone"_s));
+        QTRY_COMPARE(world.text(u"personName"_s), u"Bùi Gia Hân"_s);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
     void aPartOfAMessageCanBeMarkedAndUsed()
     {
         World world;

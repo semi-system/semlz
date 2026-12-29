@@ -38,6 +38,8 @@ ListView {
     signal linkChosen(string url)
     // `bank` is its number between banks, or empty if it is not certain.
     signal accountChosen(string bank, string number)
+    // Whoever has this number is to be shown.
+    signal phoneChosen(string number)
     signal bankCardAsked(string url)
     signal wordsCopied(string words)
     // The address ends with `#uid=` and the id.
@@ -576,6 +578,8 @@ ListView {
                         list.senderChosen(bank);
                     else if (kind === "bank")
                         list.accountChosen(bank, number);
+                    else if (kind === "phone")
+                        phoneMenu.offer(bank, row.mapToItem(list, over.point.position));
                     else
                         list.linkChosen(url);
                 }
@@ -794,6 +798,21 @@ ListView {
         }
     }
 
+    PopupMenu {
+        id: phoneMenu
+        property string number
+        function offer(phone, place) {
+            number = phone;
+            x = Math.max(8, Math.min(list.width - width - 8, place.x));
+            y = place.y + 12 + height > list.height ? Math.max(8, place.y - height - 12) : place.y + 12;
+            open();
+        }
+        parent: list
+        actions: [
+            { name: "copyPhone", icon: "copy", text: Words.of("phone.copy", { phone: number }), run: () => list.wordsCopied(number) },
+            { name: "findPhone", icon: "search", text: Words.of("people.findPhone", { phone: number }), run: () => list.phoneChosen(number) }
+        ]
+    }
     // Created when asked for and gone when closed.
     Turn { id: turn; open: menu.active }
     Loader {

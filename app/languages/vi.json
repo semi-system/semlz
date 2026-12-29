@@ -352,6 +352,7 @@
     "people.title": "Bạn bè",
     "people.search": "Tìm theo tên",
     "people.searchOrPhone": "Tên hoặc số điện thoại",
+    "phone.copy": "Sao chép {phone}",
     "people.findPhone": "Tìm {phone} trên Zalo",
     "people.nobody": "Không tìm thấy ai dùng số này.",
     "people.lookingFailed": "Không xem được người này. Hãy thử lại.",

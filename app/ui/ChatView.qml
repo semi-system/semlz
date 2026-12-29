@@ -708,6 +708,7 @@ Rectangle {
                         view.openLink(page);
                 }
                 onSenderChosen: id => view.finder.show(id)
+                onPhoneChosen: number => view.finder.find(number)
                 onPictureChosen: localId => view.openPicture(view.messages, localId)
                 onFileChosen: localId => view.openFile(view.messages, localId)
                 onFilmChosen: (localId, url) => view.openFilm(view.messages, localId, url)
