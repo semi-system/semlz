@@ -18,9 +18,16 @@
 | `chat.gif` | animated picture | 49 |
 | `chat.location.new` | place | |
 | `chat.ecard` | reminder or another notice | |
-| `chat.webcontent` | drawn by the service, such as a bank card | |
+| `chat.webcontent`, `chat.webcontent.v2` | drawn by the service, such as a bank card | |
+| `chat.list.action` | post of a page: an array of parts with `type`, `title`, `description`, `thumb` and `href`; the head has a `type` that begins with `l.a.header` **[official client]** | |
+| `chat.todo` | task: `params.content` is what to do, `action` such as `todo.create` or `todo.delete` **[official client]** | |
+| `chat.vanish` | was allowed to be read once and is gone **[official client]** | |
 
-Other kinds are kept as they came and shown as a line that says so.
+`chat.recommended` with the action `recommened.vip` is the card of a page, and with `recommened.stickerset` a pack of stickers. **[official client]**
+A newer drawing may keep `customMsg` in `zinstant_data` instead of `params`; that it does so is a guess. **[unclear]**
+
+Other kinds are kept as they came and shown as a line that says so. The official client for
+computers does not show `chat.video.live.msg` either.
 
 ### Fields in `content`
 

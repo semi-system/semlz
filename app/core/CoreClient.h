@@ -88,6 +88,7 @@ struct CallRow
     int step = 0;
     qint64 talked = 0; // in ms
     bool muted = false;
+    bool held = false; // Neither side hears or sees the other for now.
     bool deaf = false; // Nobody hears us, because there is no microphone.
     bool silentThere = false; // The other side has turned its microphone off.
     bool weak = false;
@@ -610,6 +611,7 @@ public:
     // Also gives up or declines.
     void hangUpCall();
     void muteCall(bool muted);
+    void holdCall(bool held);
     // Forgets one that is over.
     void dismissCall();
     // All three are collected with takeQuickMessages. A new one if `id` is 0.

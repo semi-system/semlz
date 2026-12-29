@@ -270,6 +270,23 @@ pub async fn tell_of_screen(
     Ok(())
 }
 
+/// Lets the other side wait, or goes on. The official client for computers can send this but has no button for it, so what
+/// their side makes of it is not known.
+pub async fn tell_of_hold(
+    http: &HttpClient,
+    session: &AuthorizedSession,
+    person: &str,
+    held: bool,
+) -> Result<(), ErrorCode> {
+    let path = if held {
+        "/api/voicecall/holdreq"
+    } else {
+        "/api/voicecall/unholdreq"
+    };
+    ask(http, session, path, &json!({"toId": person})).await?;
+    Ok(())
+}
+
 pub async fn hang_up_call(
     http: &HttpClient,
     session: &AuthorizedSession,
@@ -462,7 +479,16 @@ pub(crate) fn call_news(content: &Value, own_id: &str, now_ms: i64) -> Option<Ca
         "requestaudio2video" | "req_audio2video" | "audio2video" | "switch_video" => {
             Some(CallNews::WantsPictures(call))
         }
-        _ => None,
+        _ => {
+            // Such as when they put us on hold: nobody knows its name yet.
+            let is_name =
+                act.len() < 40 && act.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
+            log::info!(
+                "call: an event of an unknown kind, {}",
+                if is_name { act } else { "?" }
+            );
+            None
+        }
     }
 }
 

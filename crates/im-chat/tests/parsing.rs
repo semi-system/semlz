@@ -125,21 +125,46 @@ fn a_recall_names_the_message_it_takes_back() {
 }
 
 #[test]
-fn a_deletion_for_everyone_takes_the_message_back() {
-    // The official client treats "chat.delete.everyone" like a recall: the message goes for all.
-    let data = json!({"msgs": [{
-        "msgId": "9003", "cliMsgId": "78", "uidFrom": "1000002", "idTo": ME, "dName": "Ánh",
-        "ts": 6, "msgType": "chat.delete.everyone",
-        "content": {"globalMsgId": 5002, "cliMsgId": "1766700000002"},
-    }]});
-    let read = parse_messages(&data, ME, true);
-    assert_eq!(read.len(), 1, "it is not shown as its own message");
-    let recalls = read[0]
-        .recalls
-        .as_ref()
-        .expect("it names the message it removes");
-    assert_eq!(recalls.server_id.as_deref(), Some("5002"));
-    assert_eq!(recalls.client_id, Some(1_766_700_000_002));
+fn a_deletion_for_everyone_takes_messages_back() {
+    let deleted = |action: u32, kind: u32| {
+        let one = |id: u32| {
+            json!({"globalDelMsgId": id, "clientDelMsgId": 1_766_700_000_000_u64 + u64::from(id), "type": kind,
+                "actionType": action, "uidFrom": "1000003", "uidTo": "2000001"})
+        };
+        // An administrator took two messages of somebody else away.
+        let entry = json!({"msgId": "9003", "uidFrom": "1000002", "idTo": "2000001", "ts": 6, "msgType": "chat.delete",
+            "content": [one(6001), one(6002)]});
+        parse_messages(&json!({"groupMsgs": [entry]}), ME, true)
+    };
+    let read = deleted(1, 1);
+    let ids: Vec<_> = read
+        .iter()
+        .filter_map(|one| one.recalls.as_ref()?.server_id.as_deref())
+        .collect();
+    assert_eq!(ids, ["6001", "6002"]);
+    assert_eq!(
+        read[0].recalls.as_ref().unwrap().client_id,
+        Some(1_766_700_006_001)
+    );
+    assert_eq!(read[0].conversation.remote_id, "2000001");
+    assert_eq!(
+        read[0].sender_id, "1000003",
+        "who wrote it, not who deleted it"
+    );
+    assert!(deleted(0, 1).is_empty(), "only on another device of ours");
+    assert!(
+        deleted(1, 2).is_empty(),
+        "a whole conversation, which only its owner can empty"
+    );
+
+    let own = |from: &str, to: &str| {
+        let entry = json!({"msgId": "9004", "uidFrom": "0", "idTo": "1000002", "ts": 6, "msgType": "chat.delete",
+            "content": [{"globalDelMsgId": "5001", "type": 1, "actionType": 1, "uidFrom": from, "uidTo": to}]});
+        let read = parse_messages(&json!({"msgs": [entry]}), ME, true).remove(0);
+        (read.conversation.remote_id, read.outgoing)
+    };
+    assert_eq!(own(ME, "1000002"), ("1000002".to_owned(), true));
+    assert_eq!(own("1000002", ME), ("1000002".to_owned(), false));
 }
 
 #[test]

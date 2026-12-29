@@ -794,6 +794,7 @@ CallRow CoreClient::call() const
             .step = int(item.step),
             .talked = item.talked_ms,
             .muted = item.muted,
+            .held = item.held,
             .deaf = item.deaf,
             .silentThere = item.silent_there,
             .weak = item.weak,
@@ -813,6 +814,11 @@ void CoreClient::hangUpCall()
 void CoreClient::muteCall(bool muted)
 {
     (*d->core)->mute_call(muted);
+}
+
+void CoreClient::holdCall(bool held)
+{
+    (*d->core)->hold_call(held);
 }
 
 void CoreClient::dismissCall()

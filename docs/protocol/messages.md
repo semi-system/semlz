@@ -68,7 +68,11 @@ confirmed against a captured event]**
 Semlz marks the original and keeps what it had said, on this computer only. A message that was recalled before it got here has nothing to
 keep. Recalling does not count as unread.
 
-`chat.delete` means that something was deleted on our side on another device. For now it is ignored, and nothing is deleted here.
+`chat.delete` carries the array `content: [{globalDelMsgId, clientDelMsgId, type, actionType, uidFrom, uidTo}]`. `type` 1 or 3 is a single message, 2 or 4 a
+whole conversation up to there. `uidFrom` wrote the message and `uidTo` got it, a person or a group; the entry around it says who deleted it. **[official client]**
+
+- With `actionType` 1 a single message was deleted for everyone, by who wrote it or by an administrator. It is marked like a recalled one, and what it said is kept.
+- Otherwise something was deleted on our side on another device. That is ignored, and nothing is deleted here.
 
 **Recalling our own:** `POST {chat}/api/message/undo` with `toid, msgId, clientId, cliMsgIdUndo`; for groups `{group}/api/group/undomsg` with
 `grid, visibility: 0, imei` as well. `cliMsgIdUndo` is the `cliMsgId` of the original. **[live for one person, 2026-12-27]** For how long that is
@@ -81,8 +85,7 @@ window the server may allow is not lost.
 `POST {chat}/api/message/delete` with `cliMsgId (new), msgs: [{cliMsgId, globalMsgId, ownerId, destId}], onlyMe: 1, toid, imei`; for groups
 `{group}/api/group/deletemsg` uses `grid` and has no `imei`. **[live for one person, 2026-12-27]**
 
-If it is deleted on another device, a `chat.delete` message carries the array `content: [{globalDelMsgId, clientDelMsgId, uidFrom, uidTo}]`.
-Semlz ignores it: what is on this computer is only deleted when the user deletes it here.
+If it is deleted on another device, a `chat.delete` message tells: see above. Semlz ignores it: what is on this computer is only deleted when the user deletes it here.
 
 ## Messages that delete themselves
 

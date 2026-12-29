@@ -69,7 +69,7 @@ QString contentText(MessageKind kind, const QString &body)
     case MessageKind::Call:
         return callTitle(body);
     case MessageKind::Unsupported:
-        return words(body == u"end-to-end" ? u"content.endToEnd"_s : u"content.unsupported"_s);
+        return words(body == u"end-to-end" ? u"content.endToEnd"_s : body == u"vanished" ? u"content.vanished"_s : u"content.unsupported"_s);
     case MessageKind::Text:
         return withFaces(body);
     case MessageKind::Notice:

@@ -311,6 +311,8 @@ mod ffi {
         step: CallStep,
         talked_ms: i64,
         muted: bool,
+        /// Neither side hears or sees the other for now.
+        held: bool,
         /// Nobody hears us, because there is no microphone.
         deaf: bool,
         /// The other side has turned its microphone off.
@@ -1051,6 +1053,7 @@ mod ffi {
         /// Also gives up or declines.
         fn hang_up_call(self: &Core);
         fn mute_call(self: &Core, muted: bool);
+        fn hold_call(self: &Core, held: bool);
         /// Forgets one that is over.
         fn dismiss_call(self: &Core);
         /// All three are collected with `take_pins`.
@@ -2347,6 +2350,10 @@ impl Core {
 
     fn mute_call(&self, muted: bool) {
         guard(|| self.engine.mute_call(muted));
+    }
+
+    fn hold_call(&self, held: bool) {
+        guard(|| self.engine.hold_call(held));
     }
 
     fn dismiss_call(&self) {

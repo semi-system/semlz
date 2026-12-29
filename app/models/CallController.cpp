@@ -154,7 +154,7 @@ QString CallController::status() const
     case Connecting:
         return words(u"call.connecting"_s);
     case Talking:
-        return time();
+        return held() ? words(u"call.held"_s, {{u"time"_s, time()}}) : time();
     case HungUp:
         return words(u"call.ended"_s, {{u"time"_s, time()}});
     case GivenUp:
@@ -261,6 +261,12 @@ void CallController::setMuted(bool muted)
 {
     if (m_core)
         m_core->muteCall(muted);
+}
+
+void CallController::hold(bool held)
+{
+    if (m_core)
+        m_core->holdCall(held);
 }
 
 void CallController::dismiss()

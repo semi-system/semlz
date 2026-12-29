@@ -11,7 +11,7 @@ pub enum MessageState {
 pub enum MessageKind {
     #[default]
     Text,
-    /// Cannot be shown. The text is empty, or [`END_TO_END`].
+    /// Cannot be shown. The text is empty, [`END_TO_END`] or [`VANISHED`].
     Unsupported,
     Photo,
     Sticker,
@@ -43,6 +43,8 @@ pub enum MessageKind {
 
 /// The text of an unsupported message that only its two devices can read.
 pub const END_TO_END: &str = "end-to-end";
+/// Its sender let it disappear once it was read.
+pub const VANISHED: &str = "vanished";
 
 /// What a message says, without who said it and when.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

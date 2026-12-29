@@ -28,7 +28,7 @@ pub use later::Later;
 pub use link::LinkPreview;
 pub use message::{
     Attachment, Content, END_TO_END, Mention, MessageKind, MessageRow, MessageState,
-    ONLY_NUMBERED_HERE, Quote, Reached, Reaction, StickerId, StickerPack, Style, Upload,
+    ONLY_NUMBERED_HERE, Quote, Reached, Reaction, StickerId, StickerPack, Style, Upload, VANISHED,
 };
 pub use name::{OWN_NOTES, clean_name};
 pub use person::{FriendRequest, FriendRequests, Gender, Person, Suggestion};

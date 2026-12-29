@@ -69,6 +69,15 @@ Calls that we make on another device are told to us as well, as `request` with o
 **An invitation is written by whoever calls, relays included.** Talking to a relay before the person has picked up would tell any stranger where the person is, so nothing is sent there until then, and
 never to an address that is not on the internet.
 
+## On hold
+
+`GET /api/voicecall/holdreq` with `toId` puts a call on hold and `unholdreq` goes on with it; `holdresp` and `unholdresp` are for whoever was asked. **[official client]** That client can send them but
+has no button for it, and its list of events has none about it: `ring_ring`, `answer`, `answer_ack`, `request`, `end_call`, `cancel`, `mute_audio`, `onoff_camera` and `share_screen`, and for groups the same
+with `group_` before them, `group_add_user`, `group_notify`, `group_broadcast` and `group_broadcast_config`.
+
+So Semlz sends silence and no picture meanwhile, plays nothing, tells with `conf` that microphone and camera are off, and sends `holdreq` as well. Whether a phone shows anything for that is
+**[unclear]**; events that we do not know are named in the log.
+
 ## The report
 
 When it is over, each side sends `GET /api/voicecall/logendcall`: `{call_id, partner_id, status, logdata, duration, role, imei}`. `role` is true for whoever called, `duration` is in seconds, and

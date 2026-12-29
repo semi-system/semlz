@@ -1,0 +1,16 @@
+{
+  "what": "Goes on with a call that was on hold",
+  "seen": null,
+  "request": {
+    "method": "GET",
+    "params": {
+      "toId": "1000000000000000001"
+    },
+    "path": "/api/voicecall/unholdreq",
+    "service": "voice_call"
+  },
+  "response": {},
+  "notes": [
+    "Read in the official client for computers, which has no button for it and knows no event that would tell the other side. There are `holdresp` and `unholdresp` with the same field, for whoever was asked."
+  ]
+}

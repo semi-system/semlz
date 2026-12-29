@@ -114,6 +114,8 @@ pub struct CallState {
     /// How long they have been talking, also after the end.
     pub talked: Duration,
     pub muted: bool,
+    /// Nobody hears or sees anybody until we go on.
+    pub held: bool,
     /// The other side cannot hear us because there is no microphone. One that comes is used at once.
     pub deaf: bool,
     /// The other side has turned its microphone off.
@@ -135,6 +137,7 @@ enum Order {
     Accept,
     HangUp,
     Mute(bool),
+    Hold(bool),
     Show(Option<View>),
     /// Keeps the call in this file, whose name still needs an ending, or ends that.
     Tape(Option<PathBuf>),
@@ -265,6 +268,10 @@ impl Calls {
         self.order(Order::Mute(muted))
     }
 
+    pub(crate) fn hold(&self, held: bool) -> Result<(), ErrorCode> {
+        self.order(Order::Hold(held))
+    }
+
     fn order(&self, order: Order) -> Result<(), ErrorCode> {
         let active = self.lock();
         let sent = active
@@ -378,6 +385,7 @@ impl Calls {
                 },
                 talked: Duration::ZERO,
                 muted: false,
+                held: false,
                 deaf: false,
                 silent_there: false,
                 weak: false,
@@ -675,7 +683,7 @@ impl Course {
                     Some(Order::Tape(_)) => {}
                     Some(Order::News(CallNews::Over(_))) => return CallEnd::GivenUp,
                     Some(Order::News(CallNews::Accepted { .. } | CallNews::Refused { .. })) => return CallEnd::Elsewhere,
-                    Some(Order::News(_)) => {}
+                    Some(Order::News(_) | Order::Hold(_)) => {}
                 },
                 () = sleep_until(deadline) => return CallEnd::NoAnswer,
             }
@@ -807,6 +815,7 @@ impl Course {
             .and_then(|calls| calls.state())
             .is_some_and(|state| state.muted);
         talk.mute(muted);
+        let mut held = false;
         let mut frames = every(FRAME);
         let mut reports = every(REPORT_EVERY);
         // Tells them how fast the way is, or they send their picture as if it were slow.
@@ -827,8 +836,22 @@ impl Course {
                     None | Some(Order::HangUp) => return Ending::Ours,
                     Some(Order::News(CallNews::Over(_))) => return Ending::Theirs,
                     Some(Order::Mute(muted)) => {
-                        talk.mute(muted);
+                        talk.mute(muted || held);
                         self.change(|active| active.state.muted = muted);
+                        self.tell_devices(call, own.studio.is_some() && !held);
+                    }
+                    Some(Order::Hold(wanted)) if wanted != held => {
+                        held = wanted;
+                        self.change(|active| active.state.held = held);
+                        let muted = self.calls.upgrade().and_then(|calls| calls.state()).is_some_and(|state| state.muted);
+                        talk.mute(muted || held);
+                        if let Some(studio) = own.studio.as_ref().filter(|_| !held) {
+                            // They have missed what the next picture builds on.
+                            studio.begin_anew();
+                        }
+                        way.tell_camera(own.studio.is_some() && !held).await;
+                        self.tell_devices(call, own.studio.is_some() && !held);
+                        self.tell_of_hold(held);
                     }
                     Some(Order::Show(Some(view))) if self.shows != Some(view) => {
                         self.wish(Some(view));
@@ -894,12 +917,18 @@ impl Course {
                         self.stop_showing(way, call, Showing::Failed(why)).await;
                         continue;
                     };
+                    if held {
+                        continue;
+                    }
                     for packet in own.pack(&mut lines.sender, &picture, time) {
                         way.send(relay::picture, &packet).await;
                     }
                 }
                 _ = frames.tick() => {
-                    let theirs = lines.next();
+                    let mut theirs = lines.next();
+                    if held {
+                        theirs.fill(0.0);
+                    }
                     talk.play(&theirs);
                     if let Some(recorder) = &recorder {
                         Recorder::add(recorder, theirs, ours.next());
@@ -1019,11 +1048,20 @@ impl Course {
         });
     }
 
+    /// What the other side sees of it is not known. That it hears and sees nothing is told by [`Self::tell_devices`].
+    fn tell_of_hold(&self, held: bool) {
+        let (http, session, person) =
+            (self.http.clone(), self.session.clone(), self.person.clone());
+        tokio::spawn(async move {
+            let _ = im_chat::tell_of_hold(&http, &session, &person, held).await;
+        });
+    }
+
     fn tell_devices(&self, call: u32, shows: bool) {
         let (http, session, person) =
             (self.http.clone(), self.session.clone(), self.person.clone());
         let state = self.calls.upgrade().and_then(|calls| calls.state());
-        let muted = state.is_some_and(|state| state.muted || state.deaf);
+        let muted = state.is_some_and(|state| state.muted || state.deaf || state.held);
         tokio::spawn(async move {
             let _ = im_chat::tell_devices(&http, &session, &person, call, shows, muted).await;
         });
