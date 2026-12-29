@@ -1,0 +1,15 @@
+---
+layout: null
+sitemap: false
+---
+# Semlz
+
+> Unofficial, open-source desktop client that works with Zalo accounts on Windows and Linux. Not affiliated with or endorsed by VNG or Zalo; accounts that use it may be restricted.
+
+## Pages
+{% assign pages = site.html_pages | where_exp: "p", "p.other" | sort: "url" %}{% for p in pages %}
+- [{{ p.title }}]({{ p.url | absolute_url }}): {{ p.description }}{% endfor %}
+
+## Links
+- [Source code](https://github.com/semi-system/semlz)
+- [Latest release](https://github.com/semi-system/semlz/releases/latest)

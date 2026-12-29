@@ -17,6 +17,14 @@ C++ và Qt 6, không chạy trên trình duyệt. Mã nguồn mở, miễn phí 
 
 ![Cửa sổ Semlz với danh sách trò chuyện và một cuộc trò chuyện, giao diện sáng](images/chat-light.webp){: width="1100" height="740"}
 
+## Hướng dẫn
+
+- [Zalo cho Linux](zalo-cho-linux.md): cài trên Ubuntu, Debian, Mint, Fedora, Arch.
+- [Nhiều tài khoản cùng lúc](nhieu-tai-khoan.md): thêm tài khoản thứ hai và dùng hằng ngày.
+- [Đo hiệu năng](do-hieu-nang.md): RAM, CPU, thời gian mở so với Zalo PC.
+- [Hỏi đáp](hoi-dap.md): khóa tài khoản, khác Zalo PC thế nào, cách gỡ.
+- [Riêng tư](rieng-tu.md): Semlz làm gì với dữ liệu của bạn.
+
 ## Làm được gì
 
 - **Nhiều tài khoản cùng lúc**: mọi tài khoản đều nhận tin và cuộc gọi, chuyển qua lại không phải đăng xuất.
@@ -37,7 +45,7 @@ Trên cùng một máy, Semlz dùng **{% include n.html v=site.data.bench.outsid
 ## Tin nhắn nằm ở đâu
 
 Tin nhắn, ảnh và phiên đăng nhập được lưu và mã hóa **trên máy của bạn**. Semlz không có máy chủ riêng và không thu thập gì. Xem
-[chính sách riêng tư](https://github.com/semi-system/semlz/blob/main/PRIVACY.md).
+trang [riêng tư](rieng-tu.md).
 
 ## Cài đặt
 
