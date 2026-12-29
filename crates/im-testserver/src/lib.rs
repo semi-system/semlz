@@ -440,6 +440,11 @@ impl TestServer {
         self.shared.lock().reads.get(name).copied().unwrap_or(0)
     }
 
+    /// Everything that somebody has uploaded, as it lies here.
+    pub fn files(&self) -> Vec<Vec<u8>> {
+        self.shared.lock().files.values().cloned().collect()
+    }
+
     /// Someone sends the user anything at all. Returns the message's id.
     pub fn push_other(&self, uid: &str, from: &str, kind: &str, content: Value) -> String {
         let entry = json!({"msgType": kind, "content": content});
@@ -899,7 +904,10 @@ impl Inner {
             "/api/message/undo" => {
                 let target =
                     json!({"globalMsgId": body["msgId"], "cliMsgId": body["cliMsgIdUndo"]});
-                self.deliver(uid, "0", &to, entry("chat.undo", target));
+                self.deliver(uid, "0", &to, entry("chat.undo", target.clone()));
+                if self.users.contains_key(&to) {
+                    self.deliver(&to, uid, "0", entry("chat.undo", target));
+                }
                 return Some(json!({}));
             }
             "/api/message/multi_undo" | "/api/group/multi_undomsg" => {
@@ -2141,11 +2149,11 @@ async fn service(
             .or_else(|| gather(user, &uid, &path, &body))
             .or_else(|| state.put_up(&uid, &path, &body))
             .or_else(|| {
-                matches!(
-                    &*path,
-                    "/api/e2ee/pc/message/sms" | "/api/e2ee/pc/message/quote"
-                )
-                .then(|| json!({"error_code": 0, "data": state.pass_on(&uid, &body)}))
+                let data = match path.strip_prefix("/api/e2ee/pc/message/")? {
+                    "undo" => state.act(&uid, "/api/message/undo", &body)?,
+                    kind => state.pass_on(&uid, kind, &body),
+                };
+                Some(json!({"error_code": 0, "data": data}))
             });
         state.files.extend(packed);
         let user = &state.users[&uid];

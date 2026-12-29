@@ -1,0 +1,23 @@
+{
+  "what": "Sends a film of an encrypted conversation",
+  "seen": null,
+  "request": {
+    "service": "chat_e2e",
+    "method": "POST",
+    "path": "/api/e2ee/pc/message/forward",
+    "params": {
+      "clientId": 1700000000000,
+      "destType": 3,
+      "msgType": 5,
+      "listParams": "[{\"toId\":\"1000000000000000001\",\"platform\":0,\"clientId\":1700000000000,\"imei\":\"<text 69>\",\"e2eeExt\":\"{\\\"version\\\":0,\\\"compat_version\\\":0,\\\"sender_iid\\\":1,\\\"iid\\\":1}\",\"msgType\":5,\"msgInfo\":\"{\\\"title\\\":\\\"<sealed>\\\",\\\"videoUrl\\\":\\\"https://example.com/a?e2esession=<sealed>\\\",\\\"thumbUrl\\\":\\\"https://example.com/a?e2esession=<sealed>\\\",\\\"prmE2EE\\\":\\\"<sealed>\\\"}\"}]",
+      "threadId": "1000000000000000001"
+    }
+  },
+  "response": {
+    "minGlobalMsgId": "1000000000001"
+  },
+  "notes": [
+    "Read in the official client for computers. Not tried by us yet.",
+    "Everything else is inside `msgInfo`, as with ordinary ones."
+  ]
+}

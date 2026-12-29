@@ -36,7 +36,7 @@ it at once, in a message of the service, with its size, its time and `Semlz` as 
 
 ## 3. End-to-end encrypted conversations
 
-Texts between two people are done, and work between two accounts of Semlz with a stand-in for the service. **Nothing of it has been tried on the real service**, so it
+Everything between two people is done but recordings and contact cards, and works between two accounts of Semlz with a stand-in for the service. **Nothing of it has been tried on the real service**, so it
 is only offered when `encryption=true` stands under `[choices]` in `interface.ini`.
 
 - The protocol is Signal's, in version 3, with other names for the purposes of its keys: `ZaloText`, `ZaloRatchet` and `ZaloMessageKeys`. `im_crypto::signal` is written
@@ -48,8 +48,16 @@ is only offered when `encryption=true` stands under `[choices]` in `interface.in
 - Our identity key is made by chance and kept with everything else of the account.
 - Whatever cannot be sealed is not sent at all in such a conversation.
 
-Still missing: trying it with two test accounts and a phone; answers, pictures and files; groups, which have keys of their own; switching it off; what a device does after it
-was set up again. **Care:** once a computer has keys at the service, others seal for it as well.
+- A picture or a file is sealed with AES-256-GCM before it is uploaded, under a number instead of its name. The key, the nonce of 12 bytes and the 16 bytes that prove it stand
+  in base64 behind the address as `e2esession`; in the message only that part is sealed again. Films of the official client have `version=2`: AES-256-CTR, where every 4096
+  bytes begin anew with the same counter and what does not fill a block at the end is left as it is.
+- What is sealed of each kind stands in `im_chat::encrypted`, and what is sent in `contract/http/chat_e2e`.
+- If a device could not open a message, the sender sends it again with the same `cliMsgId` and another `msgId`. It takes the place of the first (`chat.e2ee.replace` is only a
+  name inside of the official client).
+- **Groups are left out:** the official client for computers 26.12.20 has encryption of groups switched off for good and refuses it, so nobody could read what we send there.
+
+Still missing: trying it with two test accounts and a phone; recordings, which the service makes ready and would have to hear; asking for a message again that we could not open, and
+sending one again that they could not; switching it off; what a device does after it was set up again. **Care:** once a computer has keys at the service, others seal for it as well.
 
 ## 4. Calls in groups
 

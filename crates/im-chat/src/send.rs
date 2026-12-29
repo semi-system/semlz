@@ -1,6 +1,7 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use im_crypto::attached::take_apart;
 use im_model::{
     Attachment, Content, ConversationId, ConversationKind, ErrorCode, MessageKind, MessageRow,
     Quote, Upload,
@@ -54,7 +55,8 @@ impl SendOutcome {
     pub(crate) fn of(answer: Result<Value, ServiceError>) -> Self {
         match answer {
             Ok(data) => SendOutcome::Accepted {
-                server_id: id(&data["msgId"]),
+                // Encrypted conversations have another name for it.
+                server_id: id(&data["msgId"]).or_else(|| id(&data["minGlobalMsgId"])),
             },
             // The request arrived, but the answer was lost, unreadable, or came from a gateway.
             Err(
@@ -93,6 +95,14 @@ fn request(
     message: &Outgoing<'_>,
 ) -> Option<(Service, &'static str, Value)> {
     let (to, content) = (message.to, message.content);
+    let file = content.attachment.as_ref();
+    if file.is_some_and(|file| {
+        [&file.url, &file.thumb]
+            .into_iter()
+            .any(|url| take_apart(url).is_some())
+    }) {
+        return None; // Its key is only for two people.
+    }
     let direct = to.kind == ConversationKind::Direct;
     let served = message.upload.cloned().or_else(|| at_the_server(message));
     let upload = served.as_ref();
@@ -305,7 +315,7 @@ fn pass_on(content: &Content, attachment: &Attachment, upload: &Upload) -> Value
 }
 
 /// What somebody else has uploaded, or we have before, does not have to be uploaded again.
-fn at_the_server(message: &Outgoing<'_>) -> Option<Upload> {
+pub(crate) fn at_the_server(message: &Outgoing<'_>) -> Option<Upload> {
     let file = message.content.attachment.as_ref()?;
     let id = match message.content.kind {
         MessageKind::Photo | MessageKind::Voice | MessageKind::Video => message.client_id,
@@ -332,7 +342,7 @@ fn at_the_server(message: &Outgoing<'_>) -> Option<Upload> {
     })
 }
 
-fn add(body: &mut Value, fields: Value) {
+pub(crate) fn add(body: &mut Value, fields: Value) {
     if let (Value::Object(body), Value::Object(fields)) = (body, fields) {
         body.extend(fields);
     }

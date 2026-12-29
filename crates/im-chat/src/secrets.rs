@@ -19,9 +19,9 @@ use tokio::sync::{Mutex, MutexGuard};
 use zeroize::Zeroizing;
 
 use crate::encrypted::{
-    ACKNOWLEDGE, ASK_KEYS, BEGIN, Begun, COMPUTER, ForDevice, MORE_KEYS, PROCESSED, SUBMIT_KEYS,
-    acknowledge, begin, more_keys, new_keys, our_devices, processed, read_begun, read_bundles,
-    read_sealed, unwrap, whose_keys, wrap,
+    ACKNOWLEDGE, ASK_KEYS, BEGIN, Begun, COMPUTER, ForDevice, MORE_KEYS, PROCESSED, Parcel,
+    SUBMIT_KEYS, acknowledge, begin, more_keys, new_keys, our_devices, processed, read_begun,
+    read_bundles, read_sealed, unwrap, whose_keys, wrap,
 };
 use crate::parse::number;
 use crate::realtime::Outbox;
@@ -401,7 +401,7 @@ impl Secrets {
 
     /// Seals words for every device that is to read them. They may be sent after this, and have to be sealed again for a
     /// second try.
-    pub async fn seal(&self, person: &str, words: &[String]) -> Result<Vec<ForDevice>, ErrorCode> {
+    pub async fn seal(&self, person: &str, parcel: &Parcel) -> Result<Vec<ForDevice>, ErrorCode> {
         let _step = self.stepping().await;
         let ourselves = self.ourselves().await?.ok_or(ErrorCode::Unavailable)?;
         let (mut sealed, mut steps) = (Vec::new(), Vec::new());
@@ -417,8 +417,8 @@ impl Secrets {
                     continue;
                 };
                 let mut texts = Vec::new();
-                for word in words {
-                    texts.push(match word.as_bytes() {
+                for word in parcel.words() {
+                    texts.push(match word {
                         [] => String::new(),
                         word => wrap(&session.seal(&ourselves.us, word).map_err(internal)?),
                     });
@@ -451,7 +451,7 @@ impl Secrets {
     }
 
     /// Opens what one device has sealed for this computer. The same text can be opened again for a while.
-    pub async fn open(&self, person: &str, device: u32, text: &str) -> Result<String, ErrorCode> {
+    pub async fn open(&self, person: &str, device: u32, text: &str) -> Result<Vec<u8>, ErrorCode> {
         let _step = self.stepping().await;
         let name = name_of(text);
         let before = self.0.store.secret_opened(name.clone()).await;
@@ -460,7 +460,7 @@ impl Secrets {
         } else {
             self.open_first(person, device, text, name).await?
         };
-        String::from_utf8(plain.to_vec()).map_err(internal)
+        Ok(plain.to_vec())
     }
 
     async fn open_first(

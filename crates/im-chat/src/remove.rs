@@ -12,10 +12,16 @@ pub async fn recall(
     request_id: u64,
     server_id: &str,
     client_id: u64,
+    is_sealed: bool,
 ) -> Result<(), ErrorCode> {
     let mut body =
         json!({"msgId": server_id, "clientId": request_id, "cliMsgIdUndo": client_id.to_string()});
     let (service, path) = match to.kind {
+        ConversationKind::Direct if is_sealed => {
+            body["toid"] = json!(to.remote_id);
+            body["destType"] = json!(3);
+            (Service::Sealed, "/api/e2ee/pc/message/undo")
+        }
         ConversationKind::Direct => {
             body["toid"] = json!(to.remote_id);
             (Service::Chat, "/api/message/undo")
@@ -46,6 +52,7 @@ pub async fn recall_all(
     session: &AuthorizedSession,
     to: &ConversationId,
     messages: &[Recalled<'_>],
+    is_sealed: bool,
 ) -> Result<Vec<bool>, ErrorCode> {
     let list = messages.iter().map(|one| {
         json!({
@@ -54,6 +61,11 @@ pub async fn recall_all(
     });
     let mut body = json!({"msgs": list.collect::<Vec<_>>()});
     let (service, path) = match to.kind {
+        ConversationKind::Direct if is_sealed => {
+            body["toid"] = json!(to.remote_id);
+            body["destType"] = json!(3);
+            (Service::Sealed, "/api/e2ee/pc/message/multi_undo")
+        }
         ConversationKind::Direct => {
             body["toid"] = json!(to.remote_id);
             (Service::Chat, "/api/message/multi_undo")

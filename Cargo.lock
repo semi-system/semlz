@@ -1941,6 +1941,7 @@ dependencies = [
  "im-chat",
  "im-codec",
  "im-contacts",
+ "im-crypto",
  "im-media",
  "im-model",
  "im-ocr",

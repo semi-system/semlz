@@ -82,15 +82,48 @@ impl Inner {
         user.tell(cmd, &json!({"reqId": request["reqId"], "data": answer}));
     }
 
-    /// `/api/e2ee/pc/message/sms` and `quote`: a text for each device.
-    pub(crate) fn pass_on(&mut self, uid: &str, body: &Value) -> Value {
+    /// `/api/e2ee/pc/message/…`: everything once for each device.
+    pub(crate) fn pass_on(&mut self, uid: &str, kind: &str, body: &Value) -> Value {
         let list: Value = serde_json::from_str(body["listParams"].as_str().unwrap()).unwrap();
         let mut last = String::new();
         for one in list.as_array().unwrap() {
             let whom = one["toId"].as_str().unwrap();
             if one["platform"] == 2 && self.users.contains_key(whom) {
+                let inside: Value = one["msgInfo"]
+                    .as_str()
+                    .map_or(Value::Null, |info| serde_json::from_str(info).unwrap());
+                let params = &one["prmE2EE"];
+                let (what, content) = match kind {
+                    "photo" => (
+                        "chat.photo",
+                        json!({"title": one["desc"], "href": one["normalUrl"], "thumb": one["thumbUrl"], "params": params}),
+                    ),
+                    "file" => (
+                        "share.file",
+                        json!({"title": one["fileName"], "href": one["fileUrl"], "params": params}),
+                    ),
+                    "sticker" => (
+                        "chat.sticker",
+                        json!({"id": one["stickerId"], "catId": one["cateId"], "type": one["type"]}),
+                    ),
+                    "gif" => (
+                        "chat.gif",
+                        json!({"href": one["href"], "thumb": one["thumb"], "params": params}),
+                    ),
+                    "link" => (
+                        "chat.recommended",
+                        json!({"action": "recommened.link", "title": one["msg"], "href": one["href"],
+                        "thumb": one["thumb"], "params": params}),
+                    ),
+                    "forward" => (
+                        "chat.video.msg",
+                        json!({"title": inside["title"], "href": inside["videoUrl"], "thumb": inside["thumbUrl"],
+                        "params": inside["prmE2EE"]}),
+                    ),
+                    _ => ("webchat", one["message"].clone()),
+                };
                 let mut entry = json!({
-                    "msgType": "webchat", "content": one["message"], "isE2EE": 1,
+                    "msgType": what, "content": content, "isE2EE": 1, "cliMsgId": one["clientId"],
                     "paramsExt": {"platformType": 2}, "e2eeExt": one["e2eeExt"],
                 });
                 if !one["textProperties"].is_null() {
@@ -105,6 +138,6 @@ impl Inner {
                 last = self.deliver(whom, uid, whom, entry);
             }
         }
-        json!({"msgId": last})
+        json!({"minGlobalMsgId": last})
     }
 }

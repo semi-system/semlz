@@ -6,10 +6,12 @@ use std::time::Duration;
 
 use im_auth::{Vault, refresh};
 use im_chat::Heard;
+use im_chat::encrypted::Parcel;
 use im_chat::realtime::{self, LinkState, ReadyFile, RealtimeEvent, Settings};
 use im_chat::{ClientIds, Recalled, Secrets, SendOutcome, parse_stored, preload, send};
 use im_contacts::{Directory, FriendAct, LabelChange, code_of, fetch_arrangement, fetch_directory};
-use im_media::LocalFile;
+use im_crypto::attached::{put_together, seal_file, take_apart};
+use im_media::{Frame, LocalFile, decode, to_jpeg};
 use im_model::{
     AccountId, Arrangement, Attachment, Contact, Content, ConversationId, ConversationKind,
     ConversationSummary, ErrorCode, GroupInfo, Label, MessageKind, MessageRow, MessageState,
@@ -27,7 +29,7 @@ use url::Url;
 
 use crate::calls::Calls;
 use crate::history::History;
-use crate::media::{Gates, Media, RECORDING};
+use crate::media::{FILM_LIMIT, Gates, Media, RECORDING};
 use crate::stickers::Stickers;
 use crate::view::View;
 use crate::{Change, ChangeSet, RequestId};
@@ -1251,6 +1253,11 @@ impl Account {
         unsent: Unsent,
         session: &AuthorizedSession,
     ) -> Result<Upload, ErrorCode> {
+        let is_sealed = self.is_sealed(&delivery.to);
+        // The service would hear a recording, or learn whose card it is.
+        if is_sealed && matches!(unsent, Unsent::Recording(_) | Unsent::Contact(_)) {
+            return Err(ErrorCode::Unavailable);
+        }
         let (path, first) = match unsent {
             Unsent::File(path) => (path, None),
             Unsent::Film(path, first) => (path, Some(first)),
@@ -1278,19 +1285,33 @@ impl Account {
             }
             self.changes.mark(Change::Sending(self.id));
         };
+        if is_sealed {
+            return self
+                .upload_sealed(delivery, &file, first, session, progress)
+                .await;
+        }
         let to = &delivery.to;
         let thumb = match first {
             Some(first) => {
                 let media = self.media().ok_or(ErrorCode::Unavailable)?;
                 let jpeg = media.bytes(first).await?;
                 let number = self.client_ids.next();
-                let first = im_media::upload_picture(&self.http, session, to, number, jpeg).await?;
+                let first =
+                    im_media::upload_picture(&self.http, session, to, number, jpeg, false).await?;
                 Some(first.url)
             }
             None => None,
         };
-        let mut upload =
-            im_media::upload(&self.http, session, to, delivery.client_id, &file, progress).await?;
+        let mut upload = im_media::upload(
+            &self.http,
+            session,
+            to,
+            delivery.client_id,
+            &file,
+            None,
+            progress,
+        )
+        .await?;
         if upload.url.is_empty() {
             upload.url = self.address_of(&upload.id).await?.url;
         }
@@ -1298,6 +1319,95 @@ impl Account {
             upload.thumb = thumb;
         }
         Ok(upload)
+    }
+
+    /// The service gets nothing that it could read. Each part has a key of its own, which stands behind its address.
+    async fn upload_sealed(
+        &self,
+        delivery: &Delivery,
+        file: &LocalFile,
+        first: Option<String>,
+        session: &AuthorizedSession,
+        progress: impl FnMut(u64) + Send,
+    ) -> Result<Upload, ErrorCode> {
+        /// Of the small picture that stands there until the whole one is fetched.
+        const SMALL: u32 = 480;
+        // It is sealed and opened as a whole.
+        if file.size > FILM_LIMIT as u64 {
+            return Err(ErrorCode::Rejected);
+        }
+        let (to, path, is_picture) = (&delivery.to, file.path.clone(), file.picture.is_some());
+        let sealed = spawn_blocking(move || {
+            let mut bytes = std::fs::read(path).map_err(|_| ErrorCode::NotFound)?;
+            let checksum = im_media::checksum(&bytes);
+            let small = if is_picture {
+                let frame = Frame {
+                    width: SMALL,
+                    height: SMALL,
+                    ..Frame::default()
+                };
+                let small = decode(&bytes, frame).and_then(|picture| to_jpeg(picture, SMALL));
+                Some(small.map_err(|_| ErrorCode::Rejected)?)
+            } else {
+                None
+            };
+            let key = seal_file(&mut bytes).map_err(|_| ErrorCode::Internal)?;
+            Ok::<_, ErrorCode>((bytes, key, checksum, small))
+        });
+        let (bytes, key, checksum, small) = sealed.await.map_err(|_| ErrorCode::Internal)??;
+        if bytes.len() as u64 != file.size {
+            return Err(ErrorCode::NotFound); // It is another file by now.
+        }
+        let small = match first {
+            Some(first) => {
+                let media = self.media().ok_or(ErrorCode::Unavailable)?;
+                Some(media.bytes(first).await?)
+            }
+            None => small,
+        };
+        let thumb = match small {
+            Some(mut small) => {
+                let key = seal_file(&mut small).map_err(|_| ErrorCode::Internal)?;
+                let number = self.client_ids.next();
+                let small =
+                    im_media::upload_picture(&self.http, session, to, number, small, true).await?;
+                put_together(&small.url, &key)
+            }
+            None => String::new(),
+        };
+        // Its name says a lot. Whoever gets it finds the right one among what is sealed.
+        let ending = file
+            .name
+            .rsplit_once('.')
+            .map_or("bin", |(_, ending)| ending);
+        let nameless = LocalFile {
+            name: format!("{}.{ending}", delivery.client_id),
+            ..file.clone()
+        };
+        let sealed = Some(bytes.into());
+        let sent = im_media::upload(
+            &self.http,
+            session,
+            to,
+            delivery.client_id,
+            &nameless,
+            sealed,
+            progress,
+        );
+        let mut upload = sent.await?;
+        if upload.url.is_empty() {
+            upload.url = self.address_of(&upload.id).await?.url;
+        }
+        if upload.best.is_empty() {
+            upload.best.clone_from(&upload.url);
+        }
+        Ok(Upload {
+            url: put_together(&upload.url, &key),
+            best: put_together(&upload.best, &key),
+            thumb,
+            checksum,
+            ..upload
+        })
     }
 
     async fn upload_recording(
@@ -1402,6 +1512,8 @@ impl Account {
         let recording = row
             .attachment
             .filter(|_| row.kind == MessageKind::Voice)
+            // The service would need the key.
+            .filter(|voice| take_apart(&voice.url).is_none())
             .ok_or(ErrorCode::Rejected)?;
         // The answer may be faster than the server's receipt for the question.
         let mut heard = self.heard.subscribe();
@@ -1464,10 +1576,7 @@ impl Account {
             lifetime_ms: self.lifetime_in(to),
         };
         let outcome = match self.secrets_with(to) {
-            Some(secrets) => {
-                self.send_sealed(&secrets, session, to, *client_id, content, quoted.as_ref())
-                    .await
-            }
+            Some(secrets) => self.send_sealed(&secrets, session, &message).await,
             None => send(&self.http, session, &message).await,
         };
         let (state, server_id) = match &outcome {
@@ -1507,35 +1616,28 @@ impl Account {
         &self,
         secrets: &Secrets,
         session: &AuthorizedSession,
-        to: &ConversationId,
-        client_id: u64,
-        content: &Content,
-        quoted: Option<&MessageRow>,
+        message: &im_chat::Outgoing<'_>,
     ) -> SendOutcome {
-        let is_text = content.kind == MessageKind::Text && content.attachment.is_none();
-        if !is_text {
-            return SendOutcome::Rejected(ErrorCode::Unavailable);
-        }
-        let words = im_chat::encrypted::words(&self.http, session, content, quoted).await;
-        let words = match words {
-            Ok(words) => words,
+        let person = &message.to.remote_id;
+        let parcel = Parcel::pack(&self.http, session, message);
+        let parcel = match parcel.await {
+            Ok(Some(parcel)) => parcel,
+            Ok(None) => return SendOutcome::Rejected(ErrorCode::Unavailable),
             Err(error) => return SendOutcome::Rejected(error),
         };
-        let texts = match secrets.seal(&to.remote_id, &words).await {
-            Ok(texts) => texts,
+        let sealed = match secrets.seal(person, &parcel).await {
+            Ok(sealed) => sealed,
             Err(error) => return SendOutcome::Rejected(error),
         };
         let registration = secrets.registration().await;
-        let person = &to.remote_id;
         im_chat::encrypted::send_sealed(
             &self.http,
             session,
             person,
-            client_id,
+            message.client_id,
             registration,
-            &texts,
-            content.quote.as_ref(),
-            quoted,
+            &parcel,
+            &sealed,
         )
         .await
     }
@@ -1770,6 +1872,7 @@ impl Account {
     ) -> Result<(), ErrorCode> {
         let session = self.session()?;
         let store = self.store().ok_or(ErrorCode::Internal)?;
+        let is_sealed = self.is_sealed(conversation);
         let gone = if let [(_, server_id, client_id)] = messages {
             let number = self.client_ids.next();
             im_chat::recall(
@@ -1779,6 +1882,7 @@ impl Account {
                 number,
                 server_id,
                 *client_id,
+                is_sealed,
             )
             .await?;
             vec![true]
@@ -1791,7 +1895,7 @@ impl Account {
                     client_id: *client_id,
                 })
                 .collect();
-            im_chat::recall_all(&self.http, &session, conversation, &list).await?
+            im_chat::recall_all(&self.http, &session, conversation, &list, is_sealed).await?
         };
         for ((local_id, ..), _) in messages.iter().zip(&gone).filter(|(_, gone)| **gone) {
             store.mark_recalled(*local_id).await.map_err(internal)?;
