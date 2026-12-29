@@ -184,11 +184,29 @@ pub fn wrap(sealed: &Sealed) -> String {
     BASE64.encode(whole)
 }
 
+/// Whether this can only be something sealed, for texts that come without saying so: the bytes of Signal begin with
+/// their version and the public key of the sender.
+pub(crate) fn looks_sealed(text: &str) -> bool {
+    const KEY: [u8; 2] = [0x21, 0x05]; // How long it is, and of which kind.
+    let Some(sealed) = unwrap(text.trim()) else {
+        return false;
+    };
+    let Some((0x33, fields)) = sealed.bytes.split_first() else {
+        return false;
+    };
+    let begins = &fields[..fields.len().min(12)];
+    match sealed.kind {
+        Kind::Usual => begins.get(1..3) == Some(&KEY),
+        Kind::First => begins.windows(2).any(|two| two == KEY),
+    }
+}
+
 pub fn unwrap(text: &str) -> Option<Sealed> {
     let whole = BASE64.decode(text).ok()?;
     let (kind, bytes) = whole.split_first()?;
     let kind = match kind {
-        1 => Kind::Usual,
+        // Computers write 1, and phones 2.
+        1 | 2 => Kind::Usual,
         3 => Kind::First,
         _ => return None,
     };
@@ -705,6 +723,19 @@ mod tests {
         assert_eq!(back, sealed);
         let (_, opened) = Session::answer(None, &ba, &ours, &back.bytes).unwrap();
         assert_eq!(&**opened.plain, br#"{"subDevice":[0]}"#);
+        assert!(looks_sealed(text), "the first of a session");
+        // As phones write one that is not the first.
+        let phone = [&[2, 0x33, 0x0A, 0x21, 5][..], &[7; 60]].concat();
+        assert!(looks_sealed(&BASE64.encode(phone)));
+        for ordinary in [
+            "",
+            "AjMK",
+            "xin chào",
+            "Q2jDoG8gYuG6oW4gbmjDqQ==",
+            "AjMzMzMzMzMzMzMzMzMzMzMz",
+        ] {
+            assert!(!looks_sealed(ordinary), "{ordinary}");
+        }
         assert_eq!(unwrap("AAAA"), None);
         assert_eq!(unwrap("?"), None);
     }

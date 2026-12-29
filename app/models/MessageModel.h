@@ -3,6 +3,7 @@
 #include "CoreClient.h"
 #include "RowModel.h"
 
+#include <QDeadlineTimer>
 #include <QElapsedTimer>
 #include <QHash>
 #include <QPointer>
@@ -25,6 +26,8 @@ class MessageModel : public RowModel
     Q_PROPERTY(bool reading READ reading WRITE setReading NOTIFY readingChanged)
     // Whether the other side is writing right now.
     Q_PROPERTY(bool typing READ typing NOTIFY typingChanged)
+    // The names of those who are writing, the first one first. One that is not known yet is empty.
+    Q_PROPERTY(QStringList writers READ writers NOTIFY typingChanged)
     // Whether only the devices of both people can read what is written here.
     Q_PROPERTY(bool encrypted READ encrypted NOTIFY encryptedChanged)
     // The keys of the other person are not what they were, and nobody has said yet that it is fine.
@@ -57,7 +60,7 @@ public:
     // The same order as MessageKind.
     enum Kind { Text, Unsupported, Photo, Sticker, File, Voice, Video, Gif, Link, Notice, Contact, Location, Reminder, BankCard, Drawn, Poll, Call };
     Q_ENUM(Kind)
-    enum Action { Reacting, Recalling, Hiding, Saving, SendingFiles, Forwarding, SendingContact, Finding, Encrypting, Translating, TranslatingAll };
+    enum Action { Reacting, Recalling, Hiding, Saving, SendingFiles, Forwarding, SendingContact, Finding, Encrypting, Translating, TranslatingAll, Copying };
     Q_ENUM(Action)
 
     explicit MessageModel(CoreClient *core = nullptr, QObject *parent = nullptr);
@@ -137,6 +140,10 @@ public:
     Q_INVOKABLE static QVariantMap accountCard(const QString &bin, const QString &number);
     // Saves the picture or file of a message where downloads go.
     Q_INVOKABLE void saveFile(qint64 localId);
+    // Puts a picture into the clipboard, in its full size.
+    Q_INVOKABLE void copyPicture(qint64 localId);
+    // The same with one as the interface shows it.
+    Q_INVOKABLE void copyShown(const QString &source);
     // Those that are not saved yet are saved before.
     Q_INVOKABLE void openSaved(qint64 localId) { fetchFor(localId, Opening); }
     Q_INVOKABLE void showInFolder(qint64 localId) { fetchFor(localId, Showing); }
@@ -161,7 +168,8 @@ public:
     // Shows what a recalled message said, or hides it again.
     Q_INVOKABLE void reveal(qint64 localId, bool shown);
 
-    bool typing() const { return m_typing.isActive(); }
+    bool typing() const { return !m_writers.isEmpty(); }
+    QStringList writers() const;
     QVariantList members() const { return m_members; }
     Q_INVOKABLE void loadMembers();
     // As `id`, `name` and `avatar`. Names are empty as long as the members are not known.
@@ -314,7 +322,15 @@ private:
     quint64 m_clearing = 0;
     qint64 m_sought = 0;
     bool m_tellTyping = true;
+    // The next one of them who may have stopped.
     QTimer m_typing;
+    struct Writer
+    {
+        QString id;
+        QDeadlineTimer until;
+    };
+    QList<Writer> m_writers;
+    void forgetWriters(const std::function<bool(const Writer &)> &which);
     QElapsedTimer m_toldTyping;
     QVariantList m_members;
     quint64 m_membersRequest = 0;

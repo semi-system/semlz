@@ -865,7 +865,7 @@ signals:
     void conversationsChanged(const QString &account);
     void contactsChanged(const QString &account);
     void messagesChanged(const QString &account, const QString &conversationKey);
-    void typing(const QString &account, const QString &conversationKey);
+    void typing(const QString &account, const QString &conversationKey, const QString &person);
     // Somewhere there is a reminder or a pinned message more or less, or a poll or a note has changed.
     void remindersChanged(const QString &account);
     void laterChanged(const QString &account);

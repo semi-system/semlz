@@ -51,6 +51,7 @@ Item {
             toast.show(action === MessageModel.Recalling ? Words.of("message.failed.recall")
                        : action === MessageModel.Hiding ? Words.of("message.failed.hide")
                        : action === MessageModel.SendingFiles ? Words.of("message.failed.files")
+                       : action === MessageModel.Copying ? Words.of("message.failed.copy")
                        : action === MessageModel.Saving ? Words.of("message.failed.save")
                        : action === MessageModel.Forwarding ? Words.of("message.failed.forward")
                        : action === MessageModel.SendingContact ? Words.of("message.failed.contact")

@@ -540,6 +540,23 @@ async fn an_empty_queue_counts_as_read_so_that_later_messages_are_news() {
     assert_eq!(c.store.conversations().await.unwrap()[0].unread, 2);
 }
 
+#[tokio::test]
+async fn what_comes_sealed_is_never_shown_as_words() {
+    let mut c = client().await;
+    let mut peer = c.server.accept().await;
+    peer.greet(&[]).await;
+    // Nothing in the message itself says so.
+    peer.send(551, 0, json!({"data": {"msgs": [message(1)]}}))
+        .await;
+    c.wait_until_stored().await;
+    peer.send(501, 0, json!({"data": {"msgs": [message(2)]}}))
+        .await;
+    c.wait_until_stored().await;
+    let rows = c.store.window(&seven(), None, 10).await.unwrap();
+    let bodies: Vec<_> = rows.iter().map(|row| &*row.body).collect();
+    assert_eq!(bodies, [im_model::END_TO_END, "tin 2"]);
+}
+
 #[tokio::test(start_paused = true)]
 async fn whoever_is_pushed_aside_does_not_push_back_at_once() {
     let mut c = client().await;

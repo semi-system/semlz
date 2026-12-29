@@ -27,6 +27,8 @@ use crate::voice::{self, Heard};
 
 const GREETING: u16 = 1;
 const OPENED_ELSEWHERE: u16 = 3000;
+/// What comes with these is sealed, also where the messages themselves do not say so.
+const SEALED: [u16; 8] = [513, 514, 515, 535, 551, 552, 713, 715];
 const PUSHED_ASIDE: Duration = Duration::from_secs(60);
 const OLD_REACTIONS: [u16; 2] = [610, 611];
 const TRANSFER: [u16; 3] = [590, 591, 592];
@@ -415,7 +417,10 @@ impl Link {
         }
     }
 
-    async fn handle(&mut self, connection: &mut Connection, frame: Frame) -> Result<(), End> {
+    async fn handle(&mut self, connection: &mut Connection, mut frame: Frame) -> Result<(), End> {
+        if SEALED.contains(&frame.cmd) {
+            mark_sealed(&mut frame.body);
+        }
         if TRANSFER.contains(&frame.cmd) {
             let code = [&frame.body["error_code"], &frame.body["data"]["err"]];
             let code = code.into_iter().filter_map(number).find(|code| *code != 0);
@@ -641,6 +646,19 @@ fn controls(data: &Value) -> impl Iterator<Item = Value> {
 }
 
 /// Those that concern the person with this id now.
+fn mark_sealed(body: &mut Value) {
+    for list in ["/data/msgs", "/data/groupMsgs"] {
+        let entries = body.pointer_mut(list).and_then(Value::as_array_mut);
+        for entry in entries
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_object_mut)
+        {
+            entry.insert("isE2EE".into(), json!(1));
+        }
+    }
+}
+
 pub fn parse_calls(data: &Value, own_id: &str, now_ms: i64) -> Vec<CallNews> {
     let news = controls(data).filter_map(|content| call_news(&content, own_id, now_ms));
     news.collect()

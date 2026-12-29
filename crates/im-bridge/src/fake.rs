@@ -306,7 +306,8 @@ pub(crate) fn tell(server: &TestServer, action: &str, argument: &str) {
             let people: Vec<_> = argument.split(',').collect();
             server.see_in_group(ME, "9000001", &people, &server.last_message());
         }
-        "write slowly" => server.write_slowly(ME, FRIEND),
+        "write slowly" => server.write_slowly(ME, FRIEND, None),
+        "write slowly in group" => server.write_slowly(ME, argument, Some("9000001")),
         "expire" => server.expire(ME),
         "renew" => server.renew(ME),
         "refuse" => server.refuse_messages(ME, argument.parse().ok()),

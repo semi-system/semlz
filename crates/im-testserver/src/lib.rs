@@ -559,9 +559,9 @@ impl TestServer {
         state.users.get_mut(uid).unwrap().words = words.map(Into::into);
     }
 
-    /// Someone is writing to the user.
-    pub fn write_slowly(&self, uid: &str, from: &str) {
-        let who = json!({"uid": from}).to_string();
+    /// Someone is writing to the user, or in this group.
+    pub fn write_slowly(&self, uid: &str, from: &str, group: Option<&str>) {
+        let who = json!({"uid": from, "gid": group}).to_string();
         let typing = json!({"actions": [{"act_type": "typing", "data": who}]});
         self.shared
             .lock()

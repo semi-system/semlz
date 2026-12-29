@@ -132,6 +132,13 @@ fn a_friend_is_renamed_blocked_and_removed() {
     act(FriendAct::Rename("Cô Ánh".into()));
     assert!(names(&world, account).contains(&"Cô Ánh".into()));
     assert_eq!(world.engine().conversations(&account)[0].title, "Cô Ánh");
+    // Also over what they wrote before, and over what comes with the name that they use themselves.
+    world.server.push(ME, ANH, "xong chưa");
+    wait("one name for all", || {
+        let rows = world.open(account, &with(ANH));
+        let names = rows.iter().map(|row| &*row.sender_name);
+        rows.len() == 2 && names.eq(["Cô Ánh"; 2])
+    });
     let shown = person(&world, account, ANH);
     assert_eq!((&*shown.name, &*shown.own_name), ("Cô Ánh", "Đỗ Ngọc Ánh"));
     act(FriendAct::Rename(String::new()));

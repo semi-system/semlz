@@ -52,15 +52,20 @@ MessageModel::MessageModel(CoreClient *core, QObject *parent) : RowModel(parent)
             redraw();
     });
     m_typing.setSingleShot(true);
-    m_typing.setInterval(6000);
-    connect(&m_typing, &QTimer::timeout, this, &MessageModel::typingChanged);
+    connect(&m_typing, &QTimer::timeout, this, [this] {
+        forgetWriters([](const Writer &writer) { return writer.until.hasExpired(); });
+    });
     if (!core)
         return;
-    connect(core, &CoreClient::typing, this, [this](const QString &account, const QString &key) {
+    connect(core, &CoreClient::typing, this, [this](const QString &account, const QString &key, const QString &person) {
         if (account != m_account || key != m_conversationKey)
             return;
-        m_typing.start();
-        emit typingChanged();
+        // They tell it again every few seconds as long as they go on.
+        const auto known = std::ranges::find(m_writers, person, &Writer::id);
+        Writer &writer = known == m_writers.end() ? m_writers.emplaceBack(person) : *known;
+        writer.until.setRemainingTime(6000);
+        loadMembers();
+        forgetWriters([](const Writer &) { return false; });
     });
     connect(core, &CoreClient::messagesChanged, this,
             [this](const QString &account, const QString &key) {
@@ -70,11 +75,17 @@ MessageModel::MessageModel(CoreClient *core, QObject *parent) : RowModel(parent)
                 setRows(m_core->messageWindow(account, key));
                 markRead();
                 // What was being written has arrived.
-                if (m_typing.isActive() && !m_rows.isEmpty() && m_rows.first().localId != newest && !m_rows.first().outgoing) {
-                    m_typing.stop();
-                    emit typingChanged();
+                if (!m_rows.isEmpty() && m_rows.first().localId != newest) {
+                    const QString sender = m_rows.first().senderId;
+                    const bool direct = m_conversationKey.startsWith(u"d:") && !m_rows.first().outgoing;
+                    forgetWriters([&](const Writer &writer) { return direct || writer.id == sender; });
                 }
             });
+    // Somebody may have another name now.
+    connect(core, &CoreClient::contactsChanged, this, [this](const QString &account) {
+        if (account == m_account && !m_conversationKey.isEmpty())
+            setRows(m_core->messageWindow(m_account, m_conversationKey));
+    });
     connect(core, &CoreClient::sendingChanged, this, [this](const QString &account) {
         if (account != m_account)
             return;
@@ -140,6 +151,7 @@ MessageModel::MessageModel(CoreClient *core, QObject *parent) : RowModel(parent)
                                              {u"name"_s, member.name},
                                              {u"avatar"_s, PictureProvider::source(m_account, member.avatar)}});
             emit membersChanged();
+            emit typingChanged(); // Their names are known now.
         }
         if (const auto action = m_actions.constFind(request); action != m_actions.constEnd()) {
             const Action what = *action;
@@ -151,6 +163,8 @@ MessageModel::MessageModel(CoreClient *core, QObject *parent) : RowModel(parent)
                 emit forwarded();
             else if (what == Saving)
                 kept(address, m_core->takePath(request), purpose);
+            else if (what == Copying)
+                QGuiApplication::clipboard()->setImage(m_core->takePicture(request));
             else if (what == Finding && m_soughtIn == m_conversationKey)
                 openAt(m_conversationKey, m_core->takePlace(request));
         }
@@ -208,8 +222,7 @@ void MessageModel::open()
 {
     m_sought = 0;
     m_batchQueue.clear();
-    m_typing.stop();
-    emit typingChanged();
+    forgetWriters([](const Writer &) { return true; });
     m_toldTyping.invalidate();
     if (m_core)
         m_core->cancel(m_membersRequest);
@@ -247,6 +260,30 @@ QVariantList MessageModel::seenBy(const QStringList &ids) const
         people.append(known != m_members.end() ? *known : QVariantMap{{u"id"_s, id}, {u"name"_s, QString()}, {u"avatar"_s, QString()}});
     }
     return people;
+}
+
+QStringList MessageModel::writers() const
+{
+    QStringList names;
+    for (const Writer &writer : m_writers) {
+        QString name = seenBy({writer.id}).first().toMap()[u"name"_s].toString();
+        if (name.isEmpty()) {
+            const auto row = std::ranges::find(m_rows, writer.id, &MessageRow::senderId);
+            name = row == m_rows.end() ? QString() : row->senderName;
+        }
+        names.append(name);
+    }
+    return names;
+}
+
+void MessageModel::forgetWriters(const std::function<bool(const Writer &)> &which)
+{
+    m_writers.removeIf(which);
+    if (m_writers.isEmpty())
+        m_typing.stop();
+    else
+        m_typing.start(std::max<int>(1, int(std::ranges::min(m_writers, {}, &Writer::until).until.remainingTime()) + 1));
+    emit typingChanged();
 }
 
 void MessageModel::openQuoted(qint64 localId)
@@ -924,6 +961,19 @@ void MessageModel::saveFile(qint64 localId)
 {
     if (const MessageRow *row = find(localId))
         saveFileOf(*row);
+}
+
+void MessageModel::copyPicture(qint64 localId)
+{
+    const MessageRow *row = find(localId);
+    if (m_core && row && !row->attachment.url.isEmpty())
+        m_actions.insert(m_core->loadPicture(m_account, row->attachment.url, {}), Copying);
+}
+
+void MessageModel::copyShown(const QString &source)
+{
+    if (const QString url = PictureProvider::parts(source).second; m_core && !url.isEmpty())
+        m_actions.insert(m_core->loadPicture(m_account, url, {}), Copying);
 }
 
 void MessageModel::savePicture(const QString &source)

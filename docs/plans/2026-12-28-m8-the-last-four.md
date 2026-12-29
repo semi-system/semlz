@@ -41,7 +41,7 @@ is only offered when `encryption=true` stands under `[choices]` in `interface.in
 
 - The protocol is Signal's, in version 3, with other names for the purposes of its keys: `ZaloText`, `ZaloRatchet` and `ZaloMessageKeys`. `im_crypto::signal` is written
   from its description. It has talked with the library of the official client in both directions, 1200 messages in 40 talks.
-- A sealed text is one byte for its kind (1 usual, 3 the first of a session) and the bytes of Signal, in base64.
+- A sealed text is one byte for its kind (1 usual, from phones 2, 3 the first of a session) and the bytes of Signal, in base64.
 - Commands of the socket: 540 gives the service our keys, 541 asks for those of a person, 542 gives more one-time keys, 543 begins a session, 544 answers it, 545 says that
   we are done with an event. Events come as `eesession`.
 - `POST /api/e2ee/pc/message/sms` of the service `chat_e2e` has `listParams`, one text for each device of the other person and for our own others.
