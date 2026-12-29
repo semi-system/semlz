@@ -2045,6 +2045,34 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void aGroupIsCalled()
+    {
+        Preferences::instance().setProperty("groupCalls", true);
+        const auto reset = qScopeGuard([] { Preferences::instance().setProperty("groupCalls", false); });
+        World world;
+        QVERIFY(world.open());
+        world.core->takeGroupCalls(true);
+        world.messages.setConversationKey(u"g:9000001"_s);
+        QTRY_VERIFY(world.find(u"startCall"_s));
+        QVERIFY(!world.find(u"startVideoCall"_s));
+        QVERIFY(world.click(u"startCall"_s));
+        QTRY_VERIFY(world.find(u"recipient d:1000002"_s));
+        QVERIFY(!world.find(u"recipient d:1000003"_s)); // A friend, but not in the group.
+        QVERIFY(!world.find(u"recipient d:1000001"_s)); // Nobody calls themselves.
+        QVERIFY(world.click(u"recipient d:1000002"_s));
+        QVERIFY(world.click(u"recipient d:1000005"_s));
+        world.picture(u"call-group-choose"_s);
+        QVERIFY(world.click(u"sendToRecipients"_s));
+        QTRY_COMPARE(world.call.step(), CallController::Ringing);
+        QVERIFY(world.call.inGroup());
+        QTRY_COMPARE(world.call.name(), u"Nhóm Dự án"_s);
+        world.core->tellFakeServer(u"group call act"_s, u"group_answer:22:0:4711"_s);
+        QTRY_COMPARE(world.call.step(), CallController::Talking);
+        world.call.hangUp();
+        QTRY_COMPARE(world.call.step(), CallController::HungUp);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
     void aGroupCalls()
     {
         World world;

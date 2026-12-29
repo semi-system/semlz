@@ -114,11 +114,12 @@ pub(crate) fn tell(server: &TestServer, action: &str, argument: &str) {
         "call" => server.call(ME, argument, 9),
         // Whoever is named calls the group, where a third one can come in as well.
         "group call" => server.call_group(ME, "9000001", [argument, "1000005"], 9),
-        // `<act>:<short id of who it is about>:<status>`
+        // `<act>:<short id of who it is about>:<status>`, and which call if it is another one.
         "group call act" => {
             let parts: Vec<_> = argument.split(':').collect();
             let number = |n: usize| parts[n].parse::<i64>().expect("a number");
-            let about = serde_json::json!({"id": 9, "fromId": number(1), "status": number(2), "audioState": 1});
+            let call = if parts.len() > 3 { number(3) } else { 9 };
+            let about = serde_json::json!({"id": call, "fromId": number(1), "status": number(2), "audioState": 1});
             server.tell_of_call(ME, parts[0], &about);
         }
         // The same as "call", and they show themselves.

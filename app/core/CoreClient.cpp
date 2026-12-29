@@ -237,6 +237,7 @@ QList<AccountRow> CoreClient::accounts() const
     QList<AccountRow> rows;
     for (const ffi::AccountItem &item : (*d->core)->accounts()) {
         rows.append({.id = toQt(item.id),
+                     .person = toQt(item.person),
                      .name = toQt(item.name),
                      .avatar = toQt(item.avatar),
                      .status = toQt(item.status),
@@ -1016,6 +1017,11 @@ quint64 CoreClient::setGroupPicture(const QString &account, const QString &group
 {
     const rust::Slice<const uint8_t> bytes(reinterpret_cast<const uint8_t *>(jpeg.constData()), size_t(jpeg.size()));
     return (*d->core)->set_group_picture(Utf8(account), Utf8(group), bytes);
+}
+
+quint64 CoreClient::startGroupCall(const QString &account, const QString &group, const QStringList &people)
+{
+    return (*d->core)->start_group_call(Utf8(account), Utf8(group), toRust(people));
 }
 
 quint64 CoreClient::createGroup(const QString &account, const QString &name, const QStringList &people)

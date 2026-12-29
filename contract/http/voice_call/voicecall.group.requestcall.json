@@ -1,0 +1,40 @@
+{
+  "what": "Asks for a call in a group, before anything rings",
+  "seen": null,
+  "request": {
+    "method": "GET",
+    "params": {
+      "groupId": "1000000000000000010",
+      "callId": 100000002,
+      "typeRequest": 0,
+      "data": "{\"groupAvatar\": \"\", \"groupName\": \"<text 10>\", \"groupId\": \"1000000000000000010\", \"noiseId\": \"1000000000000000010\", \"maxUsers\": 5, \"extraData\": \"\"}",
+      "partners": "[\"1000000000000000002\",\"1000000000000000003\"]"
+    },
+    "path": "/api/voicecall/group/requestcall",
+    "service": "voice_call"
+  },
+  "response": {
+    "status": 0,
+    "callId": 100000002,
+    "groupId": 100000003,
+    "hostCall": 100000001,
+    "maxUsers": 5,
+    "callSetting": {
+      "session": "<text 154>",
+      "servers": [
+        {
+          "rtpaddr": "<text 18>",
+          "rtcpaddr": "<text 18>"
+        }
+      ]
+    },
+    "noise": {
+      "100000004": "1000000000000000002"
+    }
+  },
+  "notes": [
+    "Read in the official client for computers. Not tried with the service yet.",
+    "`typeRequest` is 0 without pictures and 1 with them. `partners` is a list written as a text.",
+    "That client reads `callSetting`, `maxUsers`, `groupId`, `callId`, `status`, `msg`, `ts`, `noise`, `failedId` and `toId` from the answer. Where our own short id stands is not certain."
+  ]
+}

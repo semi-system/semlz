@@ -58,10 +58,19 @@ struct Roll {
 }
 
 impl FakeRelay {
+    /// Said before anybody can ask for it, which may be sooner than [`Self::run`] gets its turn.
+    pub(crate) fn is_at(&self, address: SocketAddr) {
+        *self.address.lock().unwrap() = Some(address);
+    }
+
     pub(crate) async fn run(self: Arc<Self>, socket: UdpSocket) {
-        *self.address.lock().unwrap() = socket.local_addr().ok();
         let mut buffer = [0; 2048];
-        while let Ok((length, from)) = socket.recv_from(&mut buffer).await {
+        loop {
+            // Windows tells here that something sent before could not be delivered.
+            let Ok((length, from)) = socket.recv_from(&mut buffer).await else {
+                tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+                continue;
+            };
             let answer = self.answer(&buffer[..length]);
             let is_sound = answer.as_ref().is_some_and(|answer| answer[0] == 4);
             let mut pictures = if is_sound { self.film() } else { Vec::new() };
@@ -202,6 +211,23 @@ pub(crate) fn answer(user: &mut User, path: &str, body: &Value) -> Option<Value>
                 RELAYS.map(|address| json!({"rtpaddr": address, "rtcpaddr": address, "tpType": 0}));
             json!({"status": if user.refuses_calls { 4 } else { 0 }, "id": 4711, "fromId": 11, "toId": 22,
                 "sessId": SESSION, "servers": servers})
+        }
+        "/api/voicecall/group/requestcall" => {
+            let servers =
+                RELAYS.map(|address| json!({"rtpaddr": address, "rtcpaddr": address, "tpType": 0}));
+            // Whoever is asked gets 22, 33 and so on for a short id.
+            let people: Vec<String> = serde_json::from_str(body["partners"].as_str()?).ok()?;
+            let names = people.iter().enumerate();
+            let names = names.map(|(n, person)| ((22 + 11 * n).to_string(), json!(person)));
+            json!({"status": if user.refuses_calls { 4 } else { 0 }, "callId": 4711, "hostCall": 11, "groupId": 900,
+                "callSetting": {"session": SESSION, "servers": servers}, "noise": Value::from_iter(names)})
+        }
+        "/api/voicecall/group/request" => {
+            user.tell_of_call(
+                "group_ring_ring",
+                &json!({"id": body["callId"], "fromId": 22}),
+            );
+            json!({"status": 0})
         }
         "/api/voicecall/request" => {
             user.tell_of_call("ring_ring", &json!({"callId": body["callId"]}));

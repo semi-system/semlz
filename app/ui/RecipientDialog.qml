@@ -9,6 +9,8 @@ Question {
     property alias contacts: people.contacts
     property alias peopleOnly: people.peopleOnly
     property alias without: people.without
+    property alias members: people.members
+    property alias most: people.most
     property string confirm
     // Asks for a name too, if this says what for.
     property string nameHint

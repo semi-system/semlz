@@ -1,0 +1,22 @@
+{
+  "what": "Lets the call of a group ring at those who were chosen",
+  "seen": null,
+  "request": {
+    "method": "GET",
+    "params": {
+      "callId": 100000002,
+      "callType": 0,
+      "session": "<text 154>",
+      "groupId": "1000000000000000010",
+      "partners": "[\"1000000000000000002\",\"1000000000000000003\"]",
+      "data": "{\"noiseId\": {\"100000004\": \"1000000000000000002\"}, \"hostCall\": 100000001, \"groupName\": \"<text 10>\", \"groupAvatar\": \"\", \"maxUsers\": 5, \"data\": \"{\\\"codec\\\": \\\"\\\", \\\"extendData\\\": \\\"\\\", \\\"rtpAddress\\\": \\\"<text 18>\\\", \\\"rtcpAddress\\\": \\\"<text 18>\\\", \\\"rtpAddressIPv6\\\": \\\"\\\", \\\"rtcpAddressIPv6\\\": \\\"\\\"}\"}"
+    },
+    "path": "/api/voicecall/group/request",
+    "service": "voice_call"
+  },
+  "response": {},
+  "notes": [
+    "Read in the official client for computers. Not tried with the service yet.",
+    "`noiseId` is `noise` of the answer to `requestcall`."
+  ]
+}

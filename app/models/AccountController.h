@@ -17,6 +17,8 @@ class AccountController : public QObject
     Q_PROPERTY(QString current READ current WRITE setCurrent NOTIFY currentChanged)
     // The properties of the current account.
     Q_PROPERTY(QString name READ name NOTIFY changed)
+    // The key of a conversation with them, as others see it.
+    Q_PROPERTY(QString ownKey READ ownKey NOTIFY changed)
     Q_PROPERTY(Status status READ status NOTIFY changed)
     Q_PROPERTY(int unread READ unread NOTIFY changed)
     // False while the conversations of a new account are on their way.
@@ -44,6 +46,7 @@ public:
     QString current() const { return m_row.id; }
     void setCurrent(const QString &account);
     QString name() const { return m_row.name; }
+    QString ownKey() const { return QStringLiteral("d:") + m_row.person; }
     Status status() const { return Status(m_row.status); }
     int unread() const { return int(m_row.unread); }
     bool complete() const { return m_row.complete; }

@@ -7,7 +7,8 @@ use im_transport::{AuthorizedSession, HttpClient};
 use serde_json::{Value, json};
 
 use crate::calls::{
-    CallNews, Invitation, Meeting, ask, first, is_recent, log_unknown, relays, short, text,
+    CallNews, CallResult, Invitation, Meeting, Relay, ask, first, is_recent, log_unknown, relays,
+    short, text,
 };
 use crate::content::unfold;
 use crate::parse::{id, number};
@@ -21,6 +22,8 @@ const TAKES_PART: i64 = 7;
 /// Of a microphone or a camera.
 const ON: i64 = 0;
 const OFF: i64 = 1;
+/// With us. More are not let in, unless the service says so to whoever signs in.
+pub const MOST_IN_ROOM: usize = 5;
 /// How often the service wants to hear of us if it does not say.
 const EVERY: Duration = Duration::from_secs(10);
 
@@ -36,6 +39,24 @@ pub struct Room {
     /// How often the service wants to hear that we are still there.
     pub every: Duration,
     pub people: Vec<Partner>,
+    /// Who is who, as the service has told it to whoever begins the call.
+    names: Value,
+}
+
+/// A group to be called, and who of it.
+#[derive(Clone, Copy, Debug)]
+pub struct Called<'a> {
+    pub group: &'a str,
+    pub name: &'a str,
+    pub avatar: &'a str,
+    pub people: &'a [String],
+}
+
+impl Called<'_> {
+    /// The service wants a list written as a text.
+    fn list(&self) -> String {
+        json!(self.people).to_string()
+    }
 }
 
 /// What was told about somebody in a room. Whatever was not said is `None`.
@@ -47,6 +68,126 @@ pub struct Partner {
     pub person: Option<String>,
     pub takes_part: Option<bool>,
     pub is_silent: Option<bool>,
+}
+
+/// Asks for a call in a group without letting it ring. `number` has to be new.
+pub async fn ask_for_room(
+    http: &HttpClient,
+    session: &AuthorizedSession,
+    called: Called<'_>,
+    number_of_call: u32,
+) -> Result<(Meeting, Room), ErrorCode> {
+    let data = json!({
+        "groupAvatar": called.avatar, "groupName": called.name, "groupId": called.group,
+        "noiseId": called.group, "maxUsers": MOST_IN_ROOM, "extraData": "",
+    });
+    let body = json!({
+        "groupId": called.group, "callId": number_of_call, "typeRequest": 0, "data": data.to_string(),
+        "partners": called.list(),
+    });
+    let path = "/api/voicecall/group/requestcall";
+    let answer = ask(http, session, path, &body).await?;
+    let setting = unfold(&answer["callSetting"]);
+    let us = first(&answer, &["fromId", "hostCall", "callerId", "ownerId"]);
+    let relays = relays(&setting);
+    let (Some(us), Some(session), false) = (us, text(&setting, &["session"]), relays.is_empty())
+    else {
+        // Nobody has seen such an answer yet. The names of its fields are nobody's secret.
+        let names = |part: &Value| {
+            Vec::from_iter(
+                part.as_object()
+                    .into_iter()
+                    .flat_map(|part| part.keys().cloned()),
+            )
+        };
+        log::info!(
+            "call: a room without {:?} {:?}",
+            names(&answer),
+            names(&setting)
+        );
+        return Err(ErrorCode::Internal);
+    };
+    let meeting = Meeting {
+        call: first(&answer, &["callId", "id"]).unwrap_or(number_of_call),
+        us,
+        them: 0,
+        session,
+        relays,
+    };
+    let names = unfold(&answer["noise"]);
+    let room = Room {
+        group: called.group.to_owned(),
+        number: number(&answer["groupId"]).unwrap_or(0),
+        host: first(&answer, &["hostCall"]).unwrap_or(us),
+        every: every(&answer["interval"]),
+        people: partners(&json!({"mapNoiseId": names, "partnerInfo": answer["partnerInfo"]})),
+        names,
+    };
+    Ok((meeting, room))
+}
+
+/// Lets it ring, once a relay has welcomed us.
+pub async fn invite_to_room(
+    http: &HttpClient,
+    session: &AuthorizedSession,
+    called: Called<'_>,
+    meeting: &Meeting,
+    room: &Room,
+    relay: Relay,
+) -> Result<(), ErrorCode> {
+    let way = json!({
+        "codec": "", "extendData": "", "rtpAddress": relay.sound.to_string(),
+        "rtcpAddress": relay.reports.to_string(), "rtpAddressIPv6": "", "rtcpAddressIPv6": "",
+    });
+    let data = json!({
+        "noiseId": room.names, "hostCall": room.host, "groupName": called.name, "groupAvatar": called.avatar,
+        "maxUsers": MOST_IN_ROOM, "data": way.to_string(),
+    });
+    let body = json!({
+        "callId": meeting.call, "callType": 0, "data": data.to_string(), "session": meeting.session,
+        "partners": called.list(), "groupId": called.group,
+    });
+    ask(http, session, "/api/voicecall/group/request", &body)
+        .await
+        .map(|_| ())
+}
+
+/// Before anybody has come.
+pub async fn give_up_room(
+    http: &HttpClient,
+    session: &AuthorizedSession,
+    call: u32,
+    room: &Room,
+) -> Result<(), ErrorCode> {
+    let data = json!({"extraData": "", "duration": 0, "callType": 0, "groupId": room.number});
+    say(
+        http,
+        session,
+        "/api/voicecall/group/cancel",
+        call,
+        room,
+        &data,
+    )
+    .await
+}
+
+/// How it went, from whoever has begun the call. `began_ms` is 0 if nobody came.
+pub async fn report_room(
+    http: &HttpClient,
+    session: &AuthorizedSession,
+    call: u32,
+    room: &Room,
+    people: &[String],
+    result: CallResult,
+    began_ms: u64,
+) -> Result<(), ErrorCode> {
+    let body = json!({
+        "callId": call, "callType": 0, "data": "", "duration": result.seconds(), "hostCall": room.host,
+        "partners": json!(people).to_string(), "status": result.status(), "joinTime": began_ms,
+    });
+    ask(http, session, "/api/voicecall/group/finish", &body)
+        .await
+        .map(|_| ())
 }
 
 /// Tells the others that it rings here.
@@ -176,7 +317,8 @@ pub(crate) fn room_news(act: &str, data: &Value, own_id: &str, now_ms: i64) -> O
         "group_end_call" => people.extend(someone(Some(false))),
         "group_broadcast" => people.extend(someone(None)),
         "group_add_user" | "group_notify" => {}
-        "group_ring_ring" | "group_answer_ack" | "group_broadcast_config" => return None,
+        "group_ring_ring" => return Some(CallNews::Rings(call)),
+        "group_answer_ack" | "group_broadcast_config" => return None,
         _ => {
             log_unknown(act);
             return None;
@@ -206,7 +348,6 @@ fn invited(
         return None;
     }
     let setting = unfold(&data["callSetting"]);
-    let seconds = number(&data["interval"]).and_then(|seconds| u64::try_from(seconds).ok());
     Some(CallNews::Invited(Box::new(Invitation {
         caller: caller.unwrap_or_default(),
         // 6 for whoever begins it, 1 for whoever is asked.
@@ -222,16 +363,20 @@ fn invited(
             group: id(&data["groupNoiseId"]).unwrap_or_default(),
             number: number(&data["groupId"]).unwrap_or(0),
             host,
-            // Nobody has seen its unit: whoever says 5000 means the same as 5.
-            every: seconds
-                .filter(|seconds| *seconds > 0)
-                .map_or(EVERY, |every| {
-                    let every = if every < 1000 { every } else { every / 1000 };
-                    Duration::from_secs(every.clamp(2, 60))
-                }),
+            every: every(&data["interval"]),
+            names: Value::Null,
             people,
         }),
     })))
+}
+
+/// Nobody has seen its unit: whoever says 5000 means the same as 5.
+fn every(interval: &Value) -> Duration {
+    let interval = number(interval).and_then(|interval| u64::try_from(interval).ok());
+    interval.filter(|every| *every > 0).map_or(EVERY, |every| {
+        let every = if every < 1000 { every } else { every / 1000 };
+        Duration::from_secs(every.clamp(2, 60))
+    })
 }
 
 /// Everybody that is named, and what everything but calls knows them by.

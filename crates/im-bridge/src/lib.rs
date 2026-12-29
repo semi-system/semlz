@@ -564,6 +564,8 @@ mod ffi {
 
     struct AccountItem {
         id: String,
+        /// By what others know the person, or empty.
+        person: String,
         name: String,
         /// The address of a picture, or empty.
         avatar: String,
@@ -1043,6 +1045,8 @@ mod ffi {
         fn take_reminder_answers(self: &Core, request: u64) -> ReminderAnswers;
         /// Done as soon as it has begun. `call_state` tells how it goes on.
         fn start_call(self: &Core, account: &str, person: &str, shows: bool) -> u64;
+        /// Calls these people of a group.
+        fn start_group_call(self: &Core, account: &str, group: &str, people: Vec<String>) -> u64;
         fn call_state(self: &Core) -> CallItem;
         /// The picture of the other side to be seen now, or none if it is still the last one.
         fn take_call_picture(self: &Core) -> PictureItem;
@@ -2292,6 +2296,12 @@ impl Core {
     fn start_call(&self, account: &str, person: &str, shows: bool) -> RequestId {
         self.account_command(account, |engine, account| {
             engine.call(account, person, shows)
+        })
+    }
+
+    fn start_group_call(&self, account: &str, group: &str, people: Vec<String>) -> RequestId {
+        self.account_command(account, |engine, account| {
+            engine.call_group(account, group, people)
         })
     }
 

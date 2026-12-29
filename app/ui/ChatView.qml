@@ -140,7 +140,7 @@ Rectangle {
     }
     readonly property Groups groups: Groups {
         messages: view.messages
-        key: panel.active || groupCard.active ? view.messages.conversationKey : ""
+        key: panel.active || groupCard.active || groupCallDialog.active ? view.messages.conversationKey : ""
         onTroubled: trouble => view.toldOf(trouble === Groups.Partly ? "group.trouble.partly"
                                            : trouble === Groups.HasToWait ? "group.trouble.waiting"
                                            : trouble === Groups.NoSuchGroup ? "group.trouble.noGroup"
@@ -458,7 +458,7 @@ Rectangle {
                 Text {
                     id: name
                     objectName: "title"
-                    anchors { left: parent.left; leftMargin: 72; right: translateAll.visible ? translateAll.left : sealing.visible ? sealing.left : ringWithPicture.visible ? ringWithPicture.left : details.left; rightMargin: 12; verticalCenter: parent.verticalCenter; verticalCenterOffset: view.messages.typing || lifetime.visible || here.visible ? -9 : 0 }
+                    anchors { left: parent.left; leftMargin: 72; right: translateAll.visible ? translateAll.left : sealing.visible ? sealing.left : ringWithPicture.visible ? ringWithPicture.left : ring.visible ? ring.left : details.left; rightMargin: 12; verticalCenter: parent.verticalCenter; verticalCenterOffset: view.messages.typing || lifetime.visible || here.visible ? -9 : 0 }
                     text: view.title
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
@@ -495,17 +495,19 @@ Rectangle {
                 IconButton {
                     id: ring
                     objectName: "startCall"
-                    visible: view.contacts.revision >= 0 && view.call.canCall(view.messages.conversationKey, view.contacts.notesKey)
+                    readonly property bool between: view.contacts.revision >= 0 && view.call.canCall(view.messages.conversationKey, view.contacts.notesKey)
+                    readonly property bool inGroup: Preferences.groupCalls && view.messages.conversationKey.startsWith("g:")
+                    visible: between || inGroup
                     enabled: !view.ended && !view.call.busy
                     anchors { right: details.left; rightMargin: 4; verticalCenter: parent.verticalCenter }
                     drawing: "call"
                     text: Words.of("call.start")
-                    onClicked: view.call.call(view.accounts.current, view.messages.conversationKey)
+                    onClicked: inGroup ? groupCallDialog.active = true : view.call.call(view.accounts.current, view.messages.conversationKey)
                 }
                 IconButton {
                     id: ringWithPicture
                     objectName: "startVideoCall"
-                    visible: ring.visible
+                    visible: ring.between
                     enabled: ring.enabled
                     anchors { right: ring.left; rightMargin: 4; verticalCenter: parent.verticalCenter }
                     drawing: "camera"
@@ -516,8 +518,8 @@ Rectangle {
                     id: sealing
                     objectName: "encrypt"
                     // One that is encrypted always says so.
-                    visible: view.messages.encrypted || Preferences.encryption && ring.visible
-                    anchors { right: ring.visible ? ringWithPicture.left : details.left; rightMargin: 4; verticalCenter: parent.verticalCenter }
+                    visible: view.messages.encrypted || Preferences.encryption && ring.between
+                    anchors { right: ring.between ? ringWithPicture.left : details.left; rightMargin: 4; verticalCenter: parent.verticalCenter }
                     drawing: "lock"
                     ink: view.messages.encrypted ? Theme.accent : Theme.dim
                     text: Words.of(view.messages.encrypted ? "encryption.on" : "encryption.start")
@@ -528,7 +530,7 @@ Rectangle {
                     objectName: "translateAll"
                     readonly property int batch: view.messages.batch
                     visible: batch !== MessageModel.NothingForeign
-                    anchors { right: sealing.visible ? sealing.left : ringWithPicture.visible ? ringWithPicture.left : details.left; rightMargin: 4; verticalCenter: parent.verticalCenter }
+                    anchors { right: sealing.visible ? sealing.left : ringWithPicture.visible ? ringWithPicture.left : ring.visible ? ring.left : details.left; rightMargin: 4; verticalCenter: parent.verticalCenter }
                     drawing: "globe"
                     ink: batch === MessageModel.Offered ? Theme.dim : Theme.accent
                     text: Words.of(batch === MessageModel.Running ? "chat.translateAll.stop" : batch === MessageModel.Translated ? "chat.translateAll.hide" : "chat.translateAll")
@@ -1064,6 +1066,22 @@ Rectangle {
             visible: true
             onDecided: keys => view.groups.act(Groups.Add, keys)
             onClosed: addDialog.active = false
+        }
+    }
+    Loader {
+        id: groupCallDialog
+        active: false
+        sourceComponent: RecipientDialog {
+            contacts: null
+            conversations: null
+            members: view.groups.members
+            without: [view.accounts.ownKey]
+            most: 4
+            title: Words.of("call.group.choose")
+            confirm: Words.of("call.start")
+            visible: true
+            onDecided: keys => view.call.callGroup(view.accounts.current, view.groups.key, keys)
+            onClosed: groupCallDialog.active = false
         }
     }
     Loader {

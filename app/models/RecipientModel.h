@@ -15,6 +15,10 @@ class RecipientModel : public RowModel
     Q_PROPERTY(bool peopleOnly MEMBER m_peopleOnly WRITE setPeopleOnly NOTIFY sourcesChanged)
     // Leaves these keys out.
     Q_PROPERTY(QStringList without MEMBER m_without WRITE setWithout NOTIFY sourcesChanged)
+    // With these, as {id, name, avatar}, nobody else is offered.
+    Q_PROPERTY(QVariantList members MEMBER m_members WRITE setMembers NOTIFY sourcesChanged)
+    // How many can be chosen.
+    Q_PROPERTY(int most MEMBER m_most NOTIFY sourcesChanged)
     // Only names that contain every word of it. Those that were chosen stay.
     Q_PROPERTY(QString filter MEMBER m_filter WRITE setFilter NOTIFY filterChanged)
     // Keys, in the order in which they were chosen.
@@ -22,15 +26,13 @@ class RecipientModel : public RowModel
 
 public:
     enum Role { KeyRole = Qt::UserRole, NameRole, AvatarRole, TickedRole };
-    // Nobody writes to more at once by hand.
-    static constexpr qsizetype Most = 20;
-
     explicit RecipientModel(QObject *parent = nullptr);
 
     void setConversations(ConversationModel *conversations);
     void setContacts(ContactModel *contacts);
     void setPeopleOnly(bool only);
     void setWithout(const QStringList &keys);
+    void setMembers(const QVariantList &members);
     void setFilter(const QString &filter);
     QStringList chosen() const { return m_chosen; }
 
@@ -60,6 +62,8 @@ private:
     QPointer<ContactModel> m_contacts;
     bool m_peopleOnly = false;
     QStringList m_without;
+    QVariantList m_members;
+    int m_most = 20; // Nobody writes to more at once by hand.
     QString m_filter;
     QStringList m_chosen;
     QList<Row> m_rows;

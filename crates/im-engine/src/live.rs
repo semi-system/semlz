@@ -30,7 +30,7 @@ use url::Url;
 use zeroize::Zeroizing;
 
 use crate::account::{Account, AccountInfo, AccountStatus, Outgoing, Tools};
-use crate::calls::{Calls, CoderSource};
+use crate::calls::{Calls, CoderSource, GroupToCall};
 use crate::door::Door;
 use crate::eyes::{self, Eyes};
 use crate::media::{Gates, RECORDING, Show};
@@ -1202,6 +1202,28 @@ impl Live {
         let person = person.to_owned();
         self.with_account(request, account, async move |shared, account| {
             shared.calls.start(&account, &person, shows)
+        });
+    }
+
+    pub(crate) fn call_group(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        group: &str,
+        people: Vec<String>,
+    ) {
+        let group = group.to_owned();
+        self.with_account(request, account, async move |shared, account| {
+            let session = account.session()?;
+            // Those who are called see its name and its picture.
+            let info = im_contacts::load_group(&account.http, &session, &group).await?;
+            let called = GroupToCall {
+                group,
+                name: info.name,
+                avatar: info.avatar,
+                people,
+            };
+            shared.calls.start_room(&account, called)
         });
     }
 

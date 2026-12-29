@@ -6,8 +6,10 @@ use std::time::Duration;
 
 use common::{Answer, client, start};
 use im_chat::{
-    CallNews, Invitation, Partner, answer_room, leave_room, parse_calls, ring_in_room, tell_room,
+    CallNews, CallResult, Called, Invitation, Partner, answer_room, ask_for_room, give_up_room,
+    invite_to_room, leave_room, parse_calls, report_room, ring_in_room, tell_room,
 };
+use im_model::ErrorCode;
 use serde_json::{Value, json};
 
 const NOW: i64 = 1_766_700_000_000;
@@ -148,7 +150,7 @@ fn people_come_and_go() {
     );
     assert_eq!(
         news("group_ring_ring", &json!({"id": 77, "fromId": 33})),
-        None
+        Some(CallNews::Rings(77))
     );
 }
 
@@ -200,4 +202,78 @@ async fn we_tell_that_we_are_there() {
     };
     assert_eq!(Value::from(known(&bodies("ping")[0])), there);
     assert_eq!(bodies("broadcast")[0]["audiostate"], 1);
+}
+
+#[tokio::test]
+async fn we_call_a_group() {
+    let (fake, session) = start().await;
+    let path = |name: &str| format!("/api/voicecall/group/{name}");
+    for name in ["request", "cancel", "finish"] {
+        fake.answer(&path(name), Answer::Data(json!({})));
+    }
+    let answer = json!({"status": 0, "callId": 78, "groupId": 900, "hostCall": 11,
+        "callSetting": {"session": "bi-mat", "servers": [{"rtpaddr": "171.244.0.1:4200", "rtcpaddr": "171.244.0.1:4200"}]},
+        "noise": {"22": "1000000000000000002"}});
+    fake.answer(&path("requestcall"), Answer::Data(answer));
+    let people = ["1000000000000000002".to_owned()];
+    let called = Called {
+        group: "5000001",
+        name: "Nhóm",
+        avatar: "",
+        people: &people,
+    };
+    let http = client();
+    let (meeting, room) = ask_for_room(&http, &session, called, 5).await.unwrap();
+    assert_eq!((meeting.call, meeting.us, room.host), (78, 11, 11));
+    assert_eq!(
+        room.people[0].person.as_deref(),
+        Some("1000000000000000002")
+    );
+    let relay = meeting.relays[0];
+    invite_to_room(&http, &session, called, &meeting, &room, relay)
+        .await
+        .unwrap();
+    give_up_room(&http, &session, 78, &room).await.unwrap();
+    let result = CallResult::Talked(12);
+    report_room(&http, &session, 78, &room, &people, result, 99)
+        .await
+        .unwrap();
+
+    let sent = |name: &str| fake.bodies(&path(name)).remove(0);
+    let inner = |value: &Value| -> Value { serde_json::from_str(value.as_str().unwrap()).unwrap() };
+    let asked = sent("requestcall");
+    assert_eq!(
+        (&asked["groupId"], &asked["typeRequest"]),
+        (&json!("5000001"), &json!(0))
+    );
+    assert_eq!(inner(&asked["partners"]), json!(people));
+    assert_eq!(inner(&asked["data"])["groupName"], "Nhóm");
+    let rung = sent("request");
+    assert_eq!(
+        (&rung["callId"], &rung["session"]),
+        (&json!(78), &json!("bi-mat"))
+    );
+    let data = inner(&rung["data"]);
+    assert_eq!(
+        (&data["hostCall"], &data["noiseId"]["22"]),
+        (&json!(11), &json!("1000000000000000002"))
+    );
+    assert_eq!(inner(&data["data"])["rtpAddress"], "171.244.0.1:4200");
+    assert_eq!(sent("cancel")["hostCall"], 11);
+    let told = sent("finish");
+    assert_eq!(
+        (&told["status"], &told["duration"], &told["joinTime"]),
+        (&json!(50), &json!(12), &json!(99))
+    );
+
+    // Whoever may not do it is told so, and an answer without what is needed is no call.
+    fake.answer(&path("requestcall"), Answer::Data(json!({"status": 4})));
+    let refused = ask_for_room(&http, &session, called, 5).await;
+    assert_eq!(refused.unwrap_err(), ErrorCode::Rejected);
+    fake.answer(
+        &path("requestcall"),
+        Answer::Data(json!({"status": 0, "callId": 78})),
+    );
+    let empty = ask_for_room(&http, &session, called, 5).await;
+    assert_eq!(empty.unwrap_err(), ErrorCode::Internal);
 }

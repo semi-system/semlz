@@ -425,6 +425,7 @@
     "call.accept": "Nghe máy",
     "call.someone": "Có người",
     "call.group.incoming": "{name} đang gọi nhóm",
+    "call.group.choose": "Gọi cho ai (tối đa 4 người)",
     "call.group.others.one": "{count} người khác: {names}",
     "call.group.others.other": "{count} người khác: {names}",
     "call.group.silent": "{name} (tắt micro)",

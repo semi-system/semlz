@@ -164,6 +164,7 @@ impl Engine {
         match &self.source {
             Source::Demo(demo) => vec![AccountInfo {
                 id: demo.account(),
+                person: String::new(),
                 display_name: "Demo".into(),
                 avatar: String::new(),
                 status: AccountStatus::Online,
@@ -1095,6 +1096,12 @@ impl Engine {
     /// `shows` whether they are to see us.
     pub fn call(&self, account: &AccountId, person: &str, shows: bool) -> RequestId {
         self.command(|live, request| live.call(request, account, person, shows))
+    }
+
+    /// The same with a group, where these people are asked. Fails with `Rejected` as well unless
+    /// [`Self::take_group_calls`] allows it.
+    pub fn call_group(&self, account: &AccountId, group: &str, people: Vec<String>) -> RequestId {
+        self.command(|live, request| live.call_group(request, account, group, people))
     }
 
     /// The call that is going on or rings, or how the last one has ended.
