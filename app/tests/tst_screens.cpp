@@ -4299,8 +4299,7 @@ private slots:
         QVERIFY(world.click(u"encryptNow"_s));
         QTRY_VERIFY(world.messages.encrypted());
         QVERIFY(world.find(u"chooseFiles"_s) && world.find(u"chooseSticker"_s));
-        // The service would have to hear it.
-        QVERIFY(!world.find(u"record"_s));
+        QVERIFY(world.find(u"record"_s));
         world.find(u"input"_s)->forceActiveFocus();
         world.insert(u"chỉ hai ta"_s);
         world.press(Qt::Key_Return);

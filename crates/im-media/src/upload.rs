@@ -141,6 +141,7 @@ pub async fn upload_voice(
     client_id: u64,
     bytes: Vec<u8>,
     duration_ms: u32,
+    is_sealed: bool,
 ) -> Result<Upload, ErrorCode> {
     let direct = to.kind == ConversationKind::Direct;
     let (kind, base) = place(direct);
@@ -148,7 +149,7 @@ pub async fn upload_voice(
     let mut params = json!({
         "clientId": client_id.to_string(), "fileName": name, "fileSize": bytes.len(), "totalSize": bytes.len(),
         "totalChunk": 1, "chunkId": 1, "duration": duration_ms.div_ceil(1000), "fileType": "aac",
-        "imei": session.identity.device_id, "isE2EE": 0,
+        "imei": session.identity.device_id, "isE2EE": u8::from(is_sealed),
     });
     params[if direct { "toid" } else { "grid" }] = json!(to.remote_id);
     let path = format!("/api/{base}/voice/upload");

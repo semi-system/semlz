@@ -627,6 +627,7 @@ impl Live {
         let id = id.to_owned();
         self.start_job(request, account, async move |_, account| {
             let session = account.session()?;
+            let id = im_chat::person_behind(&account.http, &session, &id).await?;
             let (profile, groups, large) = tokio::join!(
                 im_contacts::profile(&account.http, &session, &id),
                 im_contacts::groups_with(&account.http, &session, &id),

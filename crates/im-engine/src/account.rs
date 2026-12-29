@@ -1254,10 +1254,6 @@ impl Account {
         session: &AuthorizedSession,
     ) -> Result<Upload, ErrorCode> {
         let is_sealed = self.is_sealed(&delivery.to);
-        // The service would hear a recording, or learn whose card it is.
-        if is_sealed && matches!(unsent, Unsent::Recording(_) | Unsent::Contact(_)) {
-            return Err(ErrorCode::Unavailable);
-        }
         let (path, first) = match unsent {
             Unsent::File(path) => (path, None),
             Unsent::Film(path, first) => (path, Some(first)),
@@ -1270,7 +1266,9 @@ impl Account {
                 });
             }
             Unsent::Recording(address) => {
-                return self.upload_recording(delivery, address, session).await;
+                return self
+                    .upload_recording(delivery, address, is_sealed, session)
+                    .await;
             }
         };
         let look = spawn_blocking(move || LocalFile::look(&path)).await;
@@ -1414,24 +1412,34 @@ impl Account {
         &self,
         delivery: &Delivery,
         address: String,
+        is_sealed: bool,
         session: &AuthorizedSession,
     ) -> Result<Upload, ErrorCode> {
         let media = self.media().ok_or(ErrorCode::Unavailable)?;
-        let bytes = media.bytes(address).await?;
+        let mut bytes = media.bytes(address).await?;
         let duration = delivery
             .content
             .attachment
             .as_ref()
             .map_or(0, |voice| voice.duration_ms);
+        let key = is_sealed.then(|| seal_file(&mut bytes)).transpose();
+        let key = key.map_err(|_| ErrorCode::Internal)?;
         let (to, client_id) = (&delivery.to, delivery.client_id);
-        let mut upload =
-            im_media::upload_voice(&self.http, session, to, client_id, bytes, duration).await?;
+        let sent = im_media::upload_voice(
+            &self.http, session, to, client_id, bytes, duration, is_sealed,
+        );
+        let mut upload = sent.await?;
         if upload.best.is_empty() {
             let ready = self.address_of(&upload.id).await?;
             (upload.url, upload.best) = (ready.url, ready.best);
         }
         if upload.url.is_empty() {
             upload.url.clone_from(&upload.best);
+        }
+        if let Some(key) = key {
+            // Nothing can be made of it there, so whatever there is, is the same.
+            upload.best = put_together(&upload.best, &key);
+            upload.url = put_together(&upload.url, &key);
         }
         Ok(upload)
     }

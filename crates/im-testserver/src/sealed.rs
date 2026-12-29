@@ -115,6 +115,15 @@ impl Inner {
                         json!({"action": "recommened.link", "title": one["msg"], "href": one["href"],
                         "thumb": one["thumb"], "params": params}),
                     ),
+                    "forward" if one["msgType"] == 3 => (
+                        "chat.voice",
+                        json!({"href": inside["voiceUrl"], "params": inside["prmE2EE"]}),
+                    ),
+                    "forward" if one["msgType"] == 6 => (
+                        "chat.recommended",
+                        json!({"action": inside["action"], "title": inside["title"], "thumb": inside["thumb"],
+                        "description": inside["desc"], "href": inside["href"]}),
+                    ),
                     "forward" => (
                         "chat.video.msg",
                         json!({"title": inside["title"], "href": inside["videoUrl"], "thumb": inside["thumbUrl"],
