@@ -458,6 +458,11 @@ Rectangle {
                                 groupCard.active = true;
                         }
                     }
+                    HereDot {
+                        objectName: "hereInHeader"
+                        visible: view.presence.revision >= 0 && view.presence.isHere(view.messages.conversationKey)
+                        ground: Theme.window
+                    }
                 }
                 Text {
                     id: name
