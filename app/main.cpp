@@ -21,6 +21,7 @@
 #include "Support.h"
 #include "Tray.h"
 #include "Updater.h"
+#include "WindowPlace.h"
 
 #include <QCommandLineParser>
 #include <QDir>
@@ -265,13 +266,8 @@ int main(int argc, char *argv[])
     };
     QObject::connect(&call, &CallController::changed, &app, showCall);
 
-    // How the last window was when it went away, so that the next one is the same.
-    struct
-    {
-        QRect frame;
-        bool maximized = false;
-        bool isKnown = false;
-    } place;
+    // A measurement always has the same window.
+    WindowPlace place(passive ? QString() : settings);
     const auto show = [&] {
         if (QQuickWindow *shown = window()) {
             bringToFront(shown);
@@ -281,15 +277,17 @@ int main(int argc, char *argv[])
             steps->add(u"the window opens"_s);
         engine = std::make_unique<QQmlApplicationEngine>();
         engine->addImageProvider(u"media"_s, new PictureProvider(core.get()));
-        engine->setInitialProperties({{u"appLock"_s, QVariant::fromValue(&appLock)},
-                                     {u"accounts"_s, QVariant::fromValue(&accounts)},
-                                     {u"login"_s, QVariant::fromValue(&login)},
-                                     {u"contacts"_s, QVariant::fromValue(&contacts)},
-                                     {u"conversations"_s, QVariant::fromValue(&conversations)},
-                                     {u"messages"_s, QVariant::fromValue(&messages)},
-                                     {u"call"_s, QVariant::fromValue(&call)},
-                                     {u"theme"_s, parser.value(theme)},
-                                     {u"passive"_s, passive}});
+        QVariantMap properties{{u"appLock"_s, QVariant::fromValue(&appLock)},
+                               {u"accounts"_s, QVariant::fromValue(&accounts)},
+                               {u"login"_s, QVariant::fromValue(&login)},
+                               {u"contacts"_s, QVariant::fromValue(&contacts)},
+                               {u"conversations"_s, QVariant::fromValue(&conversations)},
+                               {u"messages"_s, QVariant::fromValue(&messages)},
+                               {u"call"_s, QVariant::fromValue(&call)},
+                               {u"theme"_s, parser.value(theme)},
+                               {u"passive"_s, passive}};
+        properties.insert(place.properties());
+        engine->setInitialProperties(properties);
         engine->loadFromModule("App", "Main");
         QQuickWindow *created = window();
         if (!created)
@@ -300,24 +298,12 @@ int main(int argc, char *argv[])
             frame.moveCenter(target->availableGeometry().center());
             created->setGeometry(frame);
         }
-        if (place.isKnown) {
-            // The display that it was on may be gone.
-            if (app.screenAt(place.frame.center()))
-                created->setGeometry(place.frame);
-            if (place.maximized)
-                created->showMaximized();
-            bringToFront(created);
-        }
-        QObject::connect(created, &QQuickWindow::windowStateChanged, &app, [&, created](Qt::WindowState state) {
-            if (state != Qt::WindowMinimized)
-                place.maximized = state == Qt::WindowMaximized;
-        });
-        QObject::connect(created, &QQuickWindow::visibleChanged, &app, [&, created](bool visible) {
+        place.follow(created);
+        if (!passive)
+            bringToFront(created); // A click on a notification may be what opens it.
+        QObject::connect(created, &QQuickWindow::visibleChanged, &app, [&](bool visible) {
             if (visible || !tray)
                 return;
-            place.isKnown = true;
-            if (!place.maximized || place.frame.isNull())
-                place.frame = created->geometry();
             if (!choices.stayInTray() || !tray->available())
                 return app.quit();
             appLock.lock();

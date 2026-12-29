@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The running application is asked to end, and what it has kept is deleted: what the installer does.
+# Starting it twice leaves one. The running application is asked to end, and what it has kept is deleted: what the installer does.
 # Usage: ends.sh PROGRAM
 set -euo pipefail
 folder=$(mktemp -d)
@@ -8,6 +8,9 @@ trap 'rm -rf "$folder"' EXIT
 for _ in $(seq 100); do [[ -f $folder/data/running.lock ]] && break; sleep 0.1; done
 sleep 1
 kill -0 "$running" || { echo "it did not start"; exit 1; }
+# Started again, it only calls the one that runs, and leaves.
+timeout 10 "$1" --data "$folder/data" || { echo "a second one stays, or ended with an error"; exit 1; }
+kill -0 "$running" || { echo "the first one has gone"; exit 1; }
 "$1" --data "$folder/data" --quit
 wait "$running" || { echo "it ended with an error"; exit 1; }
 # Nobody is there to be asked any more, which is just as good.

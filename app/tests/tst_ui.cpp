@@ -7,6 +7,7 @@
 #include "Preferences.h"
 #include "Front.h"
 #include "RegisterTypes.h"
+#include "WindowPlace.h"
 
 #include <QPainter>
 #include <QBuffer>
@@ -14,7 +15,10 @@
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickView>
+#include <QScreen>
+#include <QSettings>
 #include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QTest>
 
 #include <functional>
@@ -98,6 +102,50 @@ private slots:
             QVERIFY(window.isVisible());
             QCOMPARE(window.windowStates(), Qt::WindowStates(before));
         }
+    }
+
+    void theNextWindowIsWhereTheLastOneWas()
+    {
+        const QTemporaryDir folder;
+        const QString file = folder.filePath(u"interface.ini"_s);
+        QCOMPARE(WindowPlace(file).properties(), QVariantMap());
+        const QRect frame(40, 60, 500, 300);
+        const QVariantMap normal{{u"x"_s, 40}, {u"y"_s, 60}, {u"width"_s, 500}, {u"height"_s, 300}};
+        const auto next = [&] { return WindowPlace(file).properties(); }; // As after a new start.
+        {
+            WindowPlace place(file);
+            QWindow window;
+            window.show();
+            place.follow(&window);
+            window.setGeometry(frame);
+            QTRY_COMPARE(next(), normal);
+            // Maximized, it still knows how large it is otherwise.
+            window.showMaximized();
+            QVariantMap maximized = normal;
+            maximized[u"visibility"_s] = QWindow::Maximized;
+            QTRY_COMPARE(next(), maximized);
+            QCOMPARE(place.properties(), maximized);
+            // Minimized or with a film on the whole screen, it is as before.
+            window.showMinimized();
+            QTest::qWait(400);
+            QCOMPARE(next(), maximized);
+            window.showFullScreen();
+            QTest::qWait(400);
+            QCOMPARE(next(), maximized);
+            window.showNormal();
+            window.setGeometry(frame);
+            QTRY_COMPARE(next(), normal);
+            // What was done just before it is closed counts as well.
+            window.setGeometry(frame.translated(10, 0));
+            window.close();
+            QCOMPARE(next()[u"x"_s].toInt(), 50);
+        }
+        // Its display is gone, or it was larger than this one.
+        QSettings(file, QSettings::IniFormat).setValue(u"window/place"_s, QRect(-5000, 60, 9000, 300));
+        const QVariantMap elsewhere = next();
+        QVERIFY(!elsewhere.contains(u"x"_s));
+        QCOMPARE(elsewhere[u"width"_s].toInt(), QGuiApplication::primaryScreen()->availableSize().width());
+        QCOMPARE(elsewhere[u"height"_s].toInt(), 300);
     }
 
     void initTestCase()
