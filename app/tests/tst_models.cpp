@@ -109,9 +109,9 @@ private slots:
                  QStringList({u"123chothue.example.com.vn/gia?x=1 → https://123chothue.example.com.vn/gia?x=1"_s, u"Example.VN → https://example.vn"_s}));
         QCOMPARE(found(u"httpbin.org và may-chu.net:8080/a"_s),
                  QStringList({u"httpbin.org → https://httpbin.org"_s, u"may-chu.net:8080/a → https://may-chu.net:8080/a"_s}));
-        QCOMPARE(found(u"youtu.be/abc t.me/nhom"_s).size(), 2);
-        // Endings that are also words, addresses of mail, names of files, and what only lacks a space.
-        for (const QString &text : {u"cho ban.co gi khong"_s, u"em.me oi"_s, u"la ai.ai do"_s, u"an.com@example.com"_s, u"an@example.com.vn"_s, u"bao-cao.pdf"_s,
+        QCOMPARE(found(u"youtu.be/abc t.me example.co example.ai, example.jp"_s).size(), 5);
+        // Addresses of mail, names of files, and what is no name.
+        for (const QString &text : {u"an.com@example.com"_s, u"an@example.com.vn"_s, u"bao-cao.pdf"_s,
                                     u"example.com.xyzt"_s, u"example.community"_s, u"rồi.vn"_s, u"hỏi.com"_s, u"ftp://example.com"_s, u"C:\\example.com"_s, u"-.com"_s})
             QVERIFY2(found(text).isEmpty(), qPrintable(text));
         // Nothing but pages is ever opened.

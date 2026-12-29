@@ -102,11 +102,12 @@ QList<WebLink> linksIn(const QString &text)
     // Most texts have none, and this is asked for every text on the screen.
     if (!text.contains(u'.') && !text.contains(u"://"))
         return {};
-    // A name alone needs an ending that is no word, or something behind it: many leave out the space after a full stop.
+    // A name alone is known by its ending. Those that files have as well, such as .zip, are left out.
     static const QRegularExpression address(uR"((?<![\w@./])(?:https?://|www\.|zalo\.me/)[^\s<>"“”]+)"
                                             uR"(|(?<![\p{L}\p{M}\p{N}_@./\\-])(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+)"
-                                            uR"((?:(?:vn|com|net|org|edu|gov|info|biz|dev|app|io|xyz|online|shop|store|site|tech|cloud|asia)(?![\p{L}\p{M}\p{N}_@-]|\.[\p{L}\p{N}]))"
-                                            uR"(|(?:ai|be|co|gg|gl|ly|me|to|tv)(?=/[^\s]))(?::\d{1,5})?(?:[/?#][^\s<>"“”]*)?)"_s,
+                                            uR"((?:vn|com|net|org|edu|gov|info|biz|dev|app|io|xyz|online|shop|store|site|tech|cloud|asia|ai|be|co|gg|gl|ly|me|to|tv|cc)"
+                                            uR"(|us|uk|eu|de|fr|nl|ru|jp|kr|cn|hk|tw|sg|th|id|my|ph|la|kh|in|au|ca|pro|live|news|blog|link|club|vip|top|fun|space|website|world)"
+                                            uR"()(?![\p{L}\p{M}\p{N}_@-]|\.[\p{L}\p{N}])(?::\d{1,5})?(?:[/?#][^\s<>"“”]*)?)"_s,
                                             QRegularExpression::CaseInsensitiveOption);
     QList<WebLink> links;
     for (auto found = address.globalMatch(text); found.hasNext();) {
