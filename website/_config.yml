@@ -1,7 +1,7 @@
 title: Semlz
 description: Ứng dụng nhắn tin mã nguồn mở, không chính thức, dùng với tài khoản Zalo trên Windows và Linux.
-url: https://semi-system.github.io
-baseurl: /semlz
+url: https://semlz.hainth.edu.vn
+baseurl: ""
 lang: vi
 defaults:
   - scope: { path: "" }

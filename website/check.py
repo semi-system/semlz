@@ -5,7 +5,8 @@ import sys
 from html.parser import HTMLParser
 from pathlib import Path
 
-SITE = "https://semi-system.github.io/semlz"
+CONFIG = (Path(__file__).resolve().parent / "_config.yml").read_text(encoding="utf-8")
+SITE = re.search(r"^url: (\S+)", CONFIG, re.M)[1] + re.search(r'^baseurl: "?([^"\n]*)', CONFIG, re.M)[1]
 
 
 class Page(HTMLParser):
@@ -49,12 +50,12 @@ def problems(folder):
         for tag, key in (("a", "href"), ("img", "src"), ("link", "href")):
             for has in page.all(tag):
                 target = has[key].split("#")[0]
-                if target.startswith(SITE):
-                    target = target.removeprefix("https://semi-system.github.io")
+                if target.startswith(SITE + "/"):
+                    target = target.removeprefix(SITE)
                 if tag == "img" and "//" in target:
                     yield f"{name}: loads {target}"
                 if target.startswith("/"):
-                    place = folder / target.removeprefix("/semlz").lstrip("/")
+                    place = folder / target.lstrip("/")
                     if not (place / "index.html" if place.is_dir() else place).is_file():
                         yield f"{name}: nothing is at {has[key]}"
                 elif target and not target.startswith("https://"):
