@@ -16,6 +16,14 @@ C++ and Qt 6; there is no browser inside. Free and open source (Apache-2.0), for
 
 ![The window of Semlz with the list of conversations and one of them, light](../images/chat-light.webp){: width="1100" height="740"}
 
+## Guides
+
+- [Zalo on Linux](zalo-for-linux.md): installing it on Ubuntu, Debian, Mint, Fedora, Arch.
+- [Several accounts at once](multiple-accounts.md): adding a second one, and using them day by day.
+- [Benchmark](benchmark.md): memory, CPU and start beside Zalo PC.
+- [Questions](faq.md): restricted accounts, how it differs from Zalo PC, how to remove it.
+- [Privacy](privacy.md): what Semlz does with your data.
+
 ## What it does
 
 - **Several accounts at once**: all of them receive messages and calls, and you change between them without signing out.
@@ -36,7 +44,7 @@ On the same computer, Semlz uses **{% include n.html v=site.data.bench.outside.s
 ## Where your messages are
 
 Messages, pictures and the session are kept and encrypted **on your computer**. Semlz has no servers of its own and collects nothing. See
-the [privacy policy](https://github.com/semi-system/semlz/blob/main/PRIVACY.md).
+the page about [privacy](privacy.md).
 
 ## Installing
 
