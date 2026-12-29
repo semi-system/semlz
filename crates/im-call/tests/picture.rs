@@ -272,3 +272,37 @@ fn anything_at_all_may_arrive() {
         assert!(to.missing().len() <= 64);
     }
 }
+
+#[test]
+fn packets_for_a_room_are_marked() {
+    let mut sound = rtp::Sender::new(1, 0, 0);
+    let mut sender = Sender::new(11, 500).for_room();
+    let packets = sender.next(&mut sound, &[7; 2000], true, 90);
+    let read: Vec<_> = packets
+        .iter()
+        .map(|packet| rtp::read(packet).unwrap())
+        .collect();
+    assert_eq!(read.len(), 2);
+    for (n, packet) in (0..).zip(&read) {
+        let mark = packet.mark.unwrap();
+        assert_eq!((mark.layer, mark.target, mark.sequence), (0, 0, 500 + n));
+        assert_eq!((packet.sequence, packet.counter), (500 + n, Some(1 + n)));
+    }
+    let mut assembler = Assembler::default();
+    assert!(read.iter().all(|packet| assembler.put(packet, 0)));
+    assert_eq!(assembler.next(0).unwrap().bytes, [7; 2000]);
+    // Between two there is no mark.
+    let packets = Sender::new(1, 0).next(&mut sound, &[7], true, 90);
+    assert_eq!(rtp::read(&packets[0]).unwrap().mark, None);
+}
+
+#[test]
+fn a_mark_with_three_numbers_names_the_one_that_counts() {
+    let mut packet = vec![0x90, 97, 0, 9, 0, 0, 0, 0, 0, 0, 0, 22, 0xBE, 0xDE, 0, 2];
+    packet.extend([14 << 4 | 6, 3 << 4 | 4, 0, 1, 0, 2, 0, 3, 5]);
+    let mark = rtp::read(&packet).unwrap().mark.unwrap();
+    assert_eq!((mark.layer, mark.target, mark.sequence), (3, 4, 2));
+    // Cut off in the middle.
+    packet[15] = 1;
+    assert_eq!(rtp::read(&packet).unwrap().mark, None);
+}

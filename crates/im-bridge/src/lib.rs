@@ -289,9 +289,14 @@ mod ffi {
 
     /// Somebody in the call of a group.
     struct CallPartnerItem {
+        /// Tells them from the others in this call.
+        id: u32,
         /// Empty if nobody knows them.
         person: String,
         silent: bool,
+        /// Of their picture, or 0 if there is none.
+        width: u32,
+        height: u32,
     }
 
     /// Empty with the step `None`.
@@ -305,6 +310,8 @@ mod ffi {
         in_group: bool,
         group: String,
         others: Vec<CallPartnerItem>,
+        /// The last ones who were asked were not let in.
+        could_not_add: bool,
         incoming: bool,
         /// Whoever calls wants to be seen as well.
         video: bool,
@@ -1050,7 +1057,17 @@ mod ffi {
         /// Done as soon as it has begun. `call_state` tells how it goes on.
         fn start_call(self: &Core, account: &str, person: &str, shows: bool) -> u64;
         /// Calls these people of a group.
-        fn start_group_call(self: &Core, account: &str, group: &str, people: Vec<String>) -> u64;
+        fn start_group_call(
+            self: &Core,
+            account: &str,
+            group: &str,
+            people: Vec<String>,
+            shows: bool,
+        ) -> u64;
+        /// Asks further people of the group into the call that goes on.
+        fn add_to_call(self: &Core, people: Vec<String>);
+        /// Like `take_call_picture`, of somebody in the call of a group.
+        fn take_partner_picture(self: &Core, partner: u32) -> PictureItem;
         fn call_state(self: &Core) -> CallItem;
         /// Everybody who waits for us to pick up, also while a call goes on.
         fn ringing_calls(self: &Core) -> Vec<CallItem>;
@@ -2308,10 +2325,24 @@ impl Core {
         })
     }
 
-    fn start_group_call(&self, account: &str, group: &str, people: Vec<String>) -> RequestId {
+    fn start_group_call(
+        &self,
+        account: &str,
+        group: &str,
+        people: Vec<String>,
+        shows: bool,
+    ) -> RequestId {
         self.account_command(account, |engine, account| {
-            engine.call_group(account, group, people)
+            engine.call_group(account, group, people, shows)
         })
+    }
+
+    fn add_to_call(&self, people: Vec<String>) {
+        guard(|| self.engine.add_to_call(people));
+    }
+
+    fn take_partner_picture(&self, partner: u32) -> ffi::PictureItem {
+        picture_item(guard(|| self.engine.take_partner_picture(partner)).flatten())
     }
 
     fn call_state(&self) -> ffi::CallItem {

@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use common::{Answer, client, start};
 use im_chat::{
-    CallNews, CallResult, Called, Invitation, Partner, answer_room, ask_for_room, give_up_room,
-    invite_to_room, leave_room, parse_calls, report_room, ring_in_room, tell_room,
+    CallNews, CallResult, Called, Invitation, Partner, add_to_room, answer_room, ask_for_room,
+    give_up_room, invite_to_room, leave_room, parse_calls, report_room, ring_in_room, tell_room,
 };
 use im_model::ErrorCode;
 use serde_json::{Value, json};
@@ -167,10 +167,10 @@ async fn we_tell_that_we_are_there() {
     ring_in_room(&http, &session, 77, room).await.unwrap();
     answer_room(&http, &session, 77, room, true).await.unwrap();
     answer_room(&http, &session, 77, room, false).await.unwrap();
-    tell_room(&http, &session, meeting, room, false, false)
+    tell_room(&http, &session, meeting, room, false, false, false)
         .await
         .unwrap();
-    tell_room(&http, &session, meeting, room, true, true)
+    tell_room(&http, &session, meeting, room, true, true, true)
         .await
         .unwrap();
     leave_room(&http, &session, 77, room, 12).await.unwrap();
@@ -201,7 +201,11 @@ async fn we_tell_that_we_are_there() {
             .collect::<serde_json::Map<_, _>>()
     };
     assert_eq!(Value::from(known(&bodies("ping")[0])), there);
-    assert_eq!(bodies("broadcast")[0]["audiostate"], 1);
+    let told = &bodies("broadcast")[0];
+    assert_eq!(
+        (&told["audiostate"], &told["videostate"]),
+        (&json!(1), &json!(0))
+    );
 }
 
 #[tokio::test]
@@ -221,6 +225,7 @@ async fn we_call_a_group() {
         name: "Nhóm",
         avatar: "",
         people: &people,
+        is_video: true,
     };
     let http = client();
     let (meeting, room) = ask_for_room(&http, &session, called, 5).await.unwrap();
@@ -233,6 +238,11 @@ async fn we_call_a_group() {
     invite_to_room(&http, &session, called, &meeting, &room, relay)
         .await
         .unwrap();
+    let answer = json!({"status": 0, "params": {"noise": {"44": "1000000000000000004"}}});
+    fake.answer(&path("adduser"), Answer::Data(answer));
+    let more = ["1000000000000000004".to_owned()];
+    let added = add_to_room(&http, &session, &meeting, &room, relay, &more).await;
+    assert_eq!(added.unwrap()[0].id, 44);
     give_up_room(&http, &session, 78, &room).await.unwrap();
     let result = CallResult::Talked(12);
     report_room(&http, &session, 78, &room, &people, result, 99)
@@ -244,7 +254,7 @@ async fn we_call_a_group() {
     let asked = sent("requestcall");
     assert_eq!(
         (&asked["groupId"], &asked["typeRequest"]),
-        (&json!("5000001"), &json!(0))
+        (&json!("5000001"), &json!(1))
     );
     assert_eq!(inner(&asked["partners"]), json!(people));
     assert_eq!(inner(&asked["data"])["groupName"], "Nhóm");
@@ -259,6 +269,13 @@ async fn we_call_a_group() {
         (&json!(11), &json!("1000000000000000002"))
     );
     assert_eq!(inner(&data["data"])["rtpAddress"], "171.244.0.1:4200");
+    let added = sent("adduser");
+    assert_eq!(
+        (&added["hostCall"], &added["session"]),
+        (&json!(11), &json!("bi-mat"))
+    );
+    assert_eq!(inner(&added["partners"]), json!(more));
+    assert_eq!(inner(&added["data"])["groupName"], "Nhóm");
     assert_eq!(sent("cancel")["hostCall"], 11);
     let told = sent("finish");
     assert_eq!(

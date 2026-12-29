@@ -75,8 +75,10 @@ struct VoiceState
 // The same steps as in CallController. None if there is no call.
 struct CallPartner
 {
+    quint32 id = 0; // tells them from the others in this call
     QString person; // empty if nobody knows them
     bool silent = false;
+    QSize sight; // of their picture, or empty if there is none
 
     bool operator==(const CallPartner &) const = default;
 };
@@ -89,6 +91,7 @@ struct CallRow
     bool inGroup = false;
     QString group; // empty if nobody knows which one
     QList<CallPartner> others; // who takes part in the call of a group beside us
+    bool couldNotAdd = false; // The last ones who were asked were not let in.
     bool incoming = false;
     bool video = false; // Whoever calls wants to be seen as well.
     QSize sight; // of the picture of the other side, or empty if there is none
@@ -597,7 +600,11 @@ public:
     // Done as soon as it has begun. `call` tells how it goes on, and `callChanged` when.
     quint64 startCall(const QString &account, const QString &person, bool shows);
     // Calls these people of a group.
-    quint64 startGroupCall(const QString &account, const QString &group, const QStringList &people);
+    quint64 startGroupCall(const QString &account, const QString &group, const QStringList &people, bool shows);
+    // Asks further people of the group into the call that goes on.
+    void addToCall(const QStringList &people);
+    // Of somebody in the call of a group.
+    QImage takePartnerPicture(quint32 partner);
     CallRow call() const;
     // Everybody who waits for us to pick up, also while a call goes on.
     QList<CallRow> ringingCalls() const;

@@ -69,6 +69,39 @@ fn the_relay_tells_who_is_in_the_room() {
 }
 
 #[test]
+fn people_in_a_room_offer_and_want_pictures() {
+    let quality = relay::Quality {
+        id: 2,
+        kbit: 600,
+        width: 640,
+        height: 360,
+    };
+    let offer = relay::offer(&WHO, 0xA1A2_A3A4, 3, &[quality]);
+    let mut expected = vec![
+        1, 1, 0, 0, 0, 0, 3, 0, 0, 0, 4, 3, 2, 1, 0xA4, 0xA3, 0xA2, 0xA1, 32, 0, 12,
+    ];
+    expected.extend([10, 0, 1, 2, 0x58, 2, 0, 0, 0x80, 2, 0x68, 1]);
+    assert_eq!(offer, expected);
+    // The others get it as it is.
+    let offers = |ids| Some(FromRelay::Offers { who: WHO.us, ids });
+    assert_eq!(relay::read(&offer), offers(vec![2]));
+    assert_eq!(relay::read(&offer[..30]), offers(vec![]));
+    assert_eq!(relay::read(&offer[..23]), None);
+
+    let want = relay::want(&WHO, 0xA1A2_A3A4, 4, &[(7, 1), (0x0201, relay::NONE)]);
+    assert_eq!(
+        want[18..],
+        [32, 0, 13, 11, 0, 2, 7, 0, 0, 0, 1, 1, 2, 0, 0, 0xFF]
+    );
+    let leave = relay::leave(&WHO, 0xA1A2_A3A4);
+    assert_eq!(leave[..2], [1, 0x7E]);
+    assert_eq!(
+        leave[14..],
+        [0xA4, 0xA3, 0xA2, 0xA1, 3, 0, 0, 0x14, 0x13, 0x12, 0x11]
+    );
+}
+
+#[test]
 fn a_ping_and_the_end_name_the_session() {
     let ping = relay::ping(&WHO, 0xA1A2_A3A4);
     assert_eq!(ping[..2], [1, 1]);

@@ -77,6 +77,8 @@ pub(crate) struct Sight {
     since: Instant,
     assembler: Assembler,
     received: rtcp::Received,
+    /// Only in a room: which size it is that comes, and up to when.
+    lane: Option<(u8, u32)>,
     /// Closed with this, which ends the thread.
     decoder: Option<SyncSender<Picture>>,
     /// The decoder could not read one.
@@ -99,6 +101,7 @@ impl Sight {
             since: Instant::now(),
             assembler: Assembler::default(),
             received: rtcp::Received::with_clock(CLOCK),
+            lane: None,
             decoder: None,
             is_lost: Arc::default(),
             skips: false,
@@ -113,16 +116,44 @@ impl Sight {
 
     /// Whether it belonged to a picture.
     pub(crate) fn take(&mut self, packet: &[u8]) -> bool {
-        let Some(packet) = rtp::read(packet).filter(|packet| packet.kind != rtp::OPUS) else {
+        let Some(mut packet) = rtp::read(packet).filter(|packet| packet.kind != rtp::OPUS) else {
             return false;
         };
         let now = self.now();
+        let number = packet.sequence;
+        if let Some(mark) = packet.mark {
+            if !self.follow(mark, packet.timestamp) {
+                return true;
+            }
+            packet.sequence = mark.sequence;
+        }
         if !self.assembler.put(&packet, now) {
             return false;
         }
         self.last = Some(Instant::now());
         self.received
-            .note(packet.source, packet.sequence, packet.timestamp, now);
+            .note(packet.source, number, packet.timestamp, now);
+        true
+    }
+
+    /// The relay may change to another size at any time. Its packets have numbers of their own and begin with a whole
+    /// picture, and some of the size before may still come late. Whether the packet is of use.
+    fn follow(&mut self, mark: rtp::Mark, time: u32) -> bool {
+        if mark.layer % 3 > mark.target % 3 {
+            return false;
+        }
+        let lane = mark.layer - mark.layer % 3 + mark.target % 3;
+        match self.lane {
+            Some((known, latest)) if known == lane => {
+                let is_later = time.wrapping_sub(latest).cast_signed() > 0;
+                self.lane = Some((lane, if is_later { time } else { latest }));
+            }
+            Some((_, latest)) if time.wrapping_sub(latest).cast_signed() <= 0 => return false,
+            _ => {
+                self.lane = Some((lane, time));
+                self.assembler = Assembler::default();
+            }
+        }
         true
     }
 
@@ -221,4 +252,28 @@ fn is_due(last: &mut Option<Instant>, every: Duration) -> bool {
         *last = Some(Instant::now());
     }
     is_due
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn another_size_takes_over_and_what_is_late_does_not_come_back() {
+        let mut sight = Sight::new(Window::default());
+        let mut comes = |layer: u8, target: u8, time: u32| {
+            let mark = rtp::Mark {
+                layer,
+                target,
+                sequence: 1,
+            };
+            sight.follow(mark, time)
+        };
+        assert!(comes(0, 0, u32::MAX - 5) && comes(0, 0, 10));
+        assert!(!comes(3, 3, 5), "older than what is shown");
+        assert!(comes(3, 3, 20));
+        assert!(!comes(0, 0, 15));
+        // Pictures in between, which may be left out.
+        assert!(!comes(5, 4, 30) && comes(4, 4, 31));
+    }
 }

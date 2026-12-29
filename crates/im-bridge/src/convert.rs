@@ -397,6 +397,7 @@ pub(crate) fn call_item(call: Option<CallState>) -> ffi::CallItem {
             in_group: false,
             group: String::new(),
             others: Vec::new(),
+            could_not_add: false,
             incoming: false,
             video: false,
             width: 0,
@@ -431,13 +432,20 @@ pub(crate) fn call_item(call: Option<CallState>) -> ffi::CallItem {
             .room
             .as_ref()
             .map_or_else(String::new, |room| room.group.clone()),
+        could_not_add: call.room.as_ref().is_some_and(|room| room.could_not_add),
         others: call
             .room
             .into_iter()
             .flat_map(|room| room.others)
-            .map(|partner| ffi::CallPartnerItem {
-                person: partner.person,
-                silent: partner.is_silent,
+            .map(|partner| {
+                let (width, height) = partner.sight.unwrap_or_default();
+                ffi::CallPartnerItem {
+                    id: partner.id,
+                    person: partner.person,
+                    silent: partner.is_silent,
+                    width,
+                    height,
+                }
             })
             .collect(),
         incoming: call.incoming,

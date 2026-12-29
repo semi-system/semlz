@@ -1,0 +1,28 @@
+{
+  "what": "Asks further people into the call of a group that goes on",
+  "seen": null,
+  "request": {
+    "method": "GET",
+    "params": {
+      "callId": 100000002,
+      "callType": 0,
+      "hostCall": 100000001,
+      "session": "<text 154>",
+      "partners": "[\"1000000000000000002\"]",
+      "data": "{\"groupId\": 100000003, \"hostCall\": 100000001, \"groupName\": \"<text 10>\", \"groupAvatar\": \"\", \"maxUsers\": 5, \"data\": \"{\\\"codec\\\": \\\"\\\", \\\"extendData\\\": \\\"\\\", \\\"rtpAddress\\\": \\\"<text 18>\\\", \\\"rtcpAddress\\\": \\\"<text 18>\\\", \\\"rtpAddressIPv6\\\": \\\"\\\", \\\"rtcpAddressIPv6\\\": \\\"\\\"}\"}"
+    },
+    "path": "/api/voicecall/group/adduser",
+    "service": "voice_call"
+  },
+  "response": {
+    "params": {
+      "noise": {
+        "100000004": "1000000000000000002"
+      }
+    }
+  },
+  "notes": [
+    "Read in the official client for computers. Not tried with the service yet.",
+    "That the short ids of those who were asked stand in `params.noise` is read from how that client takes the answer apart."
+  ]
+}

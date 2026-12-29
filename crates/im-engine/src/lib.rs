@@ -8,6 +8,7 @@ mod changes;
 mod demo;
 mod door;
 mod eyes;
+mod faces;
 mod history;
 mod live;
 mod logbook;
@@ -1100,8 +1101,14 @@ impl Engine {
 
     /// The same with a group, where these people are asked. Fails with `Rejected` as well unless
     /// [`Self::take_group_calls`] allows it.
-    pub fn call_group(&self, account: &AccountId, group: &str, people: Vec<String>) -> RequestId {
-        self.command(|live, request| live.call_group(request, account, group, people))
+    pub fn call_group(
+        &self,
+        account: &AccountId,
+        group: &str,
+        people: Vec<String>,
+        shows: bool,
+    ) -> RequestId {
+        self.command(|live, request| live.call_group(request, account, group, people, shows))
     }
 
     /// The call that is going on or rings, or how the last one has ended.
@@ -1134,6 +1141,18 @@ impl Engine {
     /// whether there is any tells [`CallState::sight`].
     pub fn take_call_picture(&self) -> Option<FilmPicture> {
         self.live()?.calls().take_picture()
+    }
+
+    /// The same of somebody in the call of a group, by [`CallPartner::id`].
+    pub fn take_partner_picture(&self, partner: u32) -> Option<FilmPicture> {
+        self.live()?.calls().take_partner_picture(partner)
+    }
+
+    /// Asks further people of the group into the call that goes on. [`CallRoom::could_not_add`] tells if that was refused.
+    pub fn add_to_call(&self, people: Vec<String>) {
+        if let Some(live) = self.live() {
+            let _ = live.calls().add(people);
+        }
     }
 
     /// The same of our own picture, see [`CallState::own_sight`].

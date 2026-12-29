@@ -11,7 +11,7 @@ Window {
     property rect room
 
     // With a picture of the other side it is larger, in the form of the picture, and can be made any size.
-    readonly property size sight: call.sight
+    readonly property size sight: call.sight.width > 0 ? call.sight : call.seesPartners ? Qt.size(4, 3) : Qt.size(0, 0)
     // Room below for others who call meanwhile. While nobody was picked, they take the place of everything else.
     readonly property int extra: call.incoming && call.step === CallController.Ringing ? 0 : Math.min(3, call.waiting.length) * 60
 

@@ -2113,7 +2113,7 @@ private slots:
         world.core->takeGroupCalls(true);
         world.messages.setConversationKey(u"g:9000001"_s);
         QTRY_VERIFY(world.find(u"startCall"_s));
-        QVERIFY(!world.find(u"startVideoCall"_s));
+        QVERIFY(world.find(u"startVideoCall"_s));
         QVERIFY(world.click(u"startCall"_s));
         QTRY_VERIFY(world.find(u"recipient d:1000002"_s));
         QVERIFY(!world.find(u"recipient d:1000003"_s)); // A friend, but not in the group.
@@ -2151,6 +2151,17 @@ private slots:
             if (const QString target = qEnvironmentVariable("SCREENSHOTS"); !target.isEmpty())
                 window.grabWindow().save(QDir(target).filePath(name + u".png"_s));
         };
+        // Also what belongs to a list only for the eye.
+        const auto all = [&](const QString &name) -> QQuickItem * {
+            QList<QQuickItem *> open{window.rootObject()};
+            while (!open.isEmpty()) {
+                QQuickItem *item = open.takeFirst();
+                if (item->objectName() == name && item->isVisible())
+                    return item;
+                open += item->childItems();
+            }
+            return nullptr;
+        };
         world.core->tellFakeServer(u"group call"_s, u"1000002"_s);
         QTRY_COMPARE(world.call.step(), CallController::Ringing);
         QTRY_COMPARE(text(u"callName"_s), u"Nhóm Dự án"_s);
@@ -2165,10 +2176,29 @@ private slots:
         QTRY_COMPARE(text(u"callOthers"_s), u"1 người khác: Đỗ Ngọc Ánh"_s);
         world.core->tellFakeServer(u"group call act"_s, u"group_answer:33:0"_s);
         QTRY_COMPARE(text(u"callOthers"_s), u"2 người khác: Đỗ Ngọc Ánh, Trần Quang (tắt micro)"_s);
-        // Nothing of this is known for groups.
-        for (const QString &name : {u"callShow"_s, u"callScreen"_s, u"callHold"_s})
-            QVERIFY(!in(name)->isVisible());
+        QVERIFY(!in(u"callHold"_s)->isVisible()); // Nobody knows how that is told in a group.
+        QVERIFY(in(u"callShow"_s)->isVisible());
         picture(u"call-group-talking"_s);
+        // Who is there already is not offered again.
+        QStringList absent;
+        for (const QVariant &one : world.call.absent())
+            absent.append(one.toMap()[u"name"_s].toString());
+        QCOMPARE(absent, QStringList{u"Lê Phúc"_s});
+        press(u"callAdd"_s);
+        QTRY_VERIFY(all(u"add 1000006"_s));
+        picture(u"call-group-add"_s);
+        QTest::mouseClick(&window, Qt::LeftButton, {}, all(u"add 1000006"_s)->mapToScene({30, 20}).toPoint());
+        QVERIFY(!all(u"add 1000006"_s));
+        // One of them is seen, so all stand side by side.
+        QVERIFY(!world.call.seesPartners());
+        world.core->tellFakeServer(u"camera on"_s);
+        window.resize(560, 420);
+        QTRY_VERIFY(all(u"face 22"_s) && all(u"face 22"_s)->width() > 0);
+        QCOMPARE(world.call.partners().size(), 2);
+        QTest::qWait(300);
+        picture(u"call-group-faces"_s);
+        world.core->tellFakeServer(u"camera off"_s);
+        QTRY_VERIFY(!world.call.seesPartners());
         for (const QString &who : {u"22"_s, u"33"_s})
             world.core->tellFakeServer(u"group call act"_s, u"group_end_call:"_s + who + u":0"_s);
         QTRY_COMPARE(text(u"callOthers"_s), u"Hiện không có ai khác trong cuộc gọi."_s);

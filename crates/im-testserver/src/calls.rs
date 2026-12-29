@@ -4,7 +4,7 @@ use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
-use im_call::{picture, rtcp, rtp};
+use im_call::{picture, relay, rtcp, rtp};
 use serde_json::{Value, json};
 use tokio::net::UdpSocket;
 
@@ -43,6 +43,12 @@ pub struct FakeRelay {
     pub wants_whole: AtomicBool,
     /// The user has come into a room, where two others say back whatever is said.
     pub is_room: AtomicBool,
+    /// The short id that the user has there.
+    us: AtomicU32,
+    /// Whose picture the user wants there, and in which size. 22 has two, and shows what [`Self::camera`] has.
+    pub wanted: Mutex<Vec<(u32, u8)>>,
+    /// How often the user has told in which sizes there is a picture of them.
+    pub offered: AtomicU32,
     /// What the relay sends next, before anything else.
     says: Mutex<Vec<Vec<u8>>>,
     eyes: Mutex<picture::Assembler>,
@@ -83,8 +89,12 @@ impl FakeRelay {
             if is_sound && self.is_room.load(Ordering::SeqCst) {
                 // Everybody has a source of their own.
                 let mut another = answers[0].clone();
+                answers[0][9..13].copy_from_slice(&[0, 0, 0, 22]);
                 another[9..13].copy_from_slice(&[0, 0, 0, 33]);
                 answers.push(another);
+                if !self.camera.lock().unwrap().is_empty() {
+                    answers.push(two_sizes());
+                }
             }
             answers.append(&mut self.says.lock().unwrap());
             for packet in answers {
@@ -114,6 +124,15 @@ impl FakeRelay {
 
     /// A picture with every third packet of sound.
     fn film(&self) -> Vec<Vec<u8>> {
+        let is_room = self.is_room.load(Ordering::SeqCst);
+        let wanted = self.wanted.lock().unwrap().clone();
+        if is_room
+            && !wanted
+                .iter()
+                .any(|(who, quality)| *who == 22 && *quality != relay::NONE)
+        {
+            return Vec::new();
+        }
         let camera = self.camera.lock().unwrap();
         if camera.is_empty() || !self.sounds.load(Ordering::SeqCst).is_multiple_of(3) {
             return Vec::new();
@@ -121,7 +140,11 @@ impl FakeRelay {
         let mut film = self.film.lock().unwrap();
         let roll = film.get_or_insert_with(|| Roll {
             counter: rtp::Sender::new(5, 0, 0),
-            sender: picture::Sender::new(6, 65_530),
+            sender: if is_room {
+                picture::Sender::new(22, 65_530).for_room()
+            } else {
+                picture::Sender::new(6, 65_530)
+            },
             next: 0,
             time: 0,
         });
@@ -141,7 +164,15 @@ impl FakeRelay {
     fn answer(&self, packet: &[u8]) -> Option<Vec<u8>> {
         let count = |counter: &AtomicU32| counter.fetch_add(1, Ordering::SeqCst);
         match packet {
+            [1, 0x7E, ..] if packet[18] == 3 => {
+                assert_eq!(packet[20], 0, "the others go on");
+                count(&self.left);
+                None
+            }
             [1, 0x7E, ..] => {
+                let us = u32::from_le_bytes(packet[10..14].try_into().unwrap());
+                self.us.store(us, Ordering::SeqCst);
+                self.wanted.lock().unwrap().clear();
                 assert!(packet.ends_with(SESSION.as_bytes()), "without the session");
                 count(&self.registered);
                 self.is_room.store(packet[20] == 4, Ordering::SeqCst);
@@ -160,6 +191,16 @@ impl FakeRelay {
                     (32, 9) => {
                         count(&self.left);
                     }
+                    (32, 12) => {
+                        count(&self.offered);
+                    }
+                    (32, 13) => {
+                        let (list, _) = packet[24..].as_chunks::<5>();
+                        let read = |[a, b, c, d, quality]: &[u8; 5]| {
+                            (u32::from_le_bytes([*a, *b, *c, *d]), *quality)
+                        };
+                        *self.wanted.lock().unwrap() = list.iter().map(read).collect();
+                    }
                     (32, part @ (7 | 8)) => self.camera_is_on.store(part == 7, Ordering::SeqCst),
                     _ => {}
                 }
@@ -167,7 +208,13 @@ impl FakeRelay {
             }
             [0x0D, _, _, _, _, inner @ ..] => {
                 let mut eyes = self.eyes.lock().unwrap();
-                eyes.put(&rtp::read(inner).expect("a picture"), 0);
+                let packet = rtp::read(inner).expect("a picture");
+                if self.is_room.load(Ordering::SeqCst) {
+                    let sequence = packet.mark.map(|mark| mark.sequence);
+                    assert_eq!(sequence, Some(packet.sequence), "marked for the relay");
+                    assert_eq!(packet.source, self.us.load(Ordering::SeqCst));
+                }
+                eyes.put(&packet, 0);
                 self.seen.lock().unwrap().extend(eyes.next(0));
                 None
             }
@@ -187,6 +234,11 @@ impl FakeRelay {
                     TOKEN,
                     "with the token of the relay"
                 );
+                if *kind == 3 && self.is_room.load(Ordering::SeqCst) {
+                    let source = rtp::read(inner).map(|packet| packet.source);
+                    let us = self.us.load(Ordering::SeqCst);
+                    assert_eq!(source, Some(us), "or nobody knows who speaks");
+                }
                 if *kind == 5 && inner[1] == 205 && inner[0] & 0x1F == 15 {
                     count(&self.acknowledged);
                     return None;
@@ -202,6 +254,25 @@ impl FakeRelay {
             _ => None,
         }
     }
+}
+
+/// As 22 tells the others in a room.
+fn two_sizes() -> Vec<u8> {
+    let of = relay::Parties {
+        us: 22,
+        them: 0,
+        call: 0,
+        session: "",
+        we_called: true,
+        is_room: true,
+    };
+    let size = |id: u8| relay::Quality {
+        id,
+        kbit: 300,
+        width: 320 * u16::from(id),
+        height: 180 * u16::from(id),
+    };
+    relay::offer(&of, 0, 1, &[size(1), size(2)])
 }
 
 pub(crate) fn answer(user: &mut User, path: &str, body: &Value) -> Option<Value> {
@@ -221,6 +292,13 @@ pub(crate) fn answer(user: &mut User, path: &str, body: &Value) -> Option<Value>
             let names = names.map(|(n, person)| ((22 + 11 * n).to_string(), json!(person)));
             json!({"status": if user.refuses_calls { 4 } else { 0 }, "callId": 4711, "hostCall": 11, "groupId": 900,
                 "callSetting": {"session": SESSION, "servers": servers}, "noise": Value::from_iter(names)})
+        }
+        "/api/voicecall/group/adduser" => {
+            // Those who are no friends of the group are not let in.
+            let people: Vec<String> = serde_json::from_str(body["partners"].as_str()?).ok()?;
+            let names = people.iter().zip(44..);
+            let names = names.map(|(person, id)| (id.to_string(), json!(person)));
+            json!({"status": i32::from(user.refuses_calls), "params": {"noise": Value::from_iter(names)}})
         }
         "/api/voicecall/group/request" => {
             user.tell_of_call(

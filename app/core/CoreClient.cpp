@@ -782,13 +782,17 @@ static CallRow toRow(const ffi::CallItem &item)
 {
     QList<CallPartner> others;
     for (const ffi::CallPartnerItem &partner : item.others)
-        others.append({.person = toQt(partner.person), .silent = partner.silent});
+        others.append({.id = partner.id,
+                       .person = toQt(partner.person),
+                       .silent = partner.silent,
+                       .sight = partner.width ? QSize(int(partner.width), int(partner.height)) : QSize()});
     return {.number = item.number,
             .account = toQt(item.account),
             .person = toQt(item.person),
             .inGroup = item.in_group,
             .group = toQt(item.group),
             .others = others,
+            .couldNotAdd = item.could_not_add,
             .incoming = item.incoming,
             .video = item.video,
             .sight = item.width ? QSize(int(item.width), int(item.height)) : QSize(),
@@ -1042,9 +1046,14 @@ quint64 CoreClient::setGroupPicture(const QString &account, const QString &group
     return (*d->core)->set_group_picture(Utf8(account), Utf8(group), bytes);
 }
 
-quint64 CoreClient::startGroupCall(const QString &account, const QString &group, const QStringList &people)
+quint64 CoreClient::startGroupCall(const QString &account, const QString &group, const QStringList &people, bool shows)
 {
-    return (*d->core)->start_group_call(Utf8(account), Utf8(group), toRust(people));
+    return (*d->core)->start_group_call(Utf8(account), Utf8(group), toRust(people), shows);
+}
+
+void CoreClient::addToCall(const QStringList &people)
+{
+    (*d->core)->add_to_call(toRust(people));
 }
 
 quint64 CoreClient::createGroup(const QString &account, const QString &name, const QStringList &people)
@@ -1559,6 +1568,11 @@ QImage CoreClient::takePicture(quint64 request)
 QImage CoreClient::takeCallPicture()
 {
     return toImage((*d->core)->take_call_picture(), QImage::Format_RGBA8888_Premultiplied);
+}
+
+QImage CoreClient::takePartnerPicture(quint32 partner)
+{
+    return toImage((*d->core)->take_partner_picture(partner), QImage::Format_RGBA8888_Premultiplied);
 }
 
 QImage CoreClient::takeOwnPicture()
