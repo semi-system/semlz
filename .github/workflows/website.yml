@@ -1,0 +1,46 @@
+# Builds the website and looks through it. What is on main is published at https://semi-system.github.io/semlz/.
+name: website
+
+on:
+  pull_request:
+    paths: [website/**, .github/workflows/website.yml]
+  push:
+    branches: [main]
+    paths: [website/**, .github/workflows/website.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: website-${{ github.ref }}
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/jekyll-build-pages@v1
+        with:
+          source: website
+          destination: built
+      - run: python3 website/check.py built
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: built
+
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - id: publish
+        uses: actions/deploy-pages@v5

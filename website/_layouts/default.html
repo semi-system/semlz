@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="{{ page.lang | default: site.lang }}">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ page.title | default: site.title }}{% unless page.home %} | {{ site.title }}{% endunless %}</title>
+{% seo title=false %}
+{% if page.other %}{% assign there = "vi" %}{% assign code = page.lang | default: site.lang %}{% if code == "vi" %}{% assign there = "en" %}{% endif %}
+<link rel="alternate" hreflang="{{ code }}" href="{{ page.url | absolute_url }}">
+<link rel="alternate" hreflang="{{ there }}" href="{{ page.other | absolute_url }}">
+{% endif %}
+<meta name="theme-color" content="#0038a8">
+<link rel="icon" href="{{ "/images/icon.png" | relative_url }}" type="image/png">
+<link rel="apple-touch-icon" href="{{ "/images/icon.png" | relative_url }}">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;color:#3a454b;background:#fff}
+a{color:#1e6bb8;text-underline-offset:.15em}
+.skip{position:absolute;left:-999px;top:0;padding:.5rem 1rem;background:#fff;color:#1e6bb8}
+.skip:focus{left:0}
+header{padding:3rem 1rem;text-align:center;color:#fff;background:#0038a8;background-image:linear-gradient(120deg,#0e1524,#0038a8 45%,#0068cc)}
+header h1{margin:0 auto .5rem;max-width:56rem;font-size:2rem;line-height:1.25}
+header p{margin:0 auto 1.5rem;max-width:48rem;font-size:1.15rem;opacity:.95}
+.btn{display:inline-block;margin:.25rem;text-decoration:none;padding:.6rem 1.2rem;color:#fff;border:1px solid rgba(255,255,255,.5);border-radius:.3rem;background:rgba(255,255,255,.12)}
+.btn:hover{text-decoration:none;background:rgba(255,255,255,.25)}
+main{max-width:64rem;margin:0 auto;padding:2rem 1rem;word-wrap:break-word}
+main h2,main h3,main h4{margin:2rem 0 1rem;color:#0038a8;line-height:1.3}
+img{max-width:100%;height:auto}
+main img{border:1px solid #dce6f0;border-radius:.3rem}
+code{padding:2px 4px;font:.9rem Consolas,"Liberation Mono",Menlo,monospace;color:#24292f;background:#f3f6fa;border-radius:.3rem}
+pre{padding:.8rem;overflow:auto;background:#f3f6fa;border:1px solid #dce6f0;border-radius:.3rem}
+pre code{padding:0;background:none}
+table{display:block;width:100%;overflow:auto;border-collapse:collapse}
+th,td{padding:.5rem 1rem;border:1px solid #e9ebec;text-align:left}
+th{font-weight:700}
+blockquote{margin:0;padding:0 1rem;color:#5b6870;border-left:.3rem solid #dce6f0}
+footer{margin-top:3rem;padding-top:1.5rem;border-top:1px solid #eff0f1;font-size:.9rem;color:#5b6870}
+@media (min-width:64em){header{padding:5rem 6rem}header h1{font-size:3rem}header p{font-size:1.25rem}}
+</style>
+{% if page.home %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "@id": {{ "/#software" | absolute_url | jsonify }},
+  "name": "Semlz",
+  "description": {{ page.description | jsonify }},
+  "url": {{ page.url | absolute_url | jsonify }},
+  "inLanguage": {{ page.lang | default: site.lang | jsonify }},
+  "image": {{ "/images/icon.png" | absolute_url | jsonify }},
+  "screenshot": [{{ "/images/chat-light.webp" | absolute_url | jsonify }}, {{ "/images/chat-dark.webp" | absolute_url | jsonify }}],
+  "applicationCategory": "CommunicationApplication",
+  "operatingSystem": "Windows 10, Windows 11, Linux",
+  "license": "https://www.apache.org/licenses/LICENSE-2.0",
+  "downloadUrl": "https://github.com/semi-system/semlz/releases/latest",
+  "sameAs": ["https://github.com/semi-system/semlz"],
+  "author": {"@type": "Organization", "@id": "https://github.com/semi-system", "name": "semi-system", "url": "https://github.com/semi-system"},
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD"
+  }
+}
+</script>
+{% else %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": {{ page.title | jsonify }},
+  "description": {{ page.description | jsonify }},
+  "url": {{ page.url | absolute_url | jsonify }},
+  "inLanguage": {{ page.lang | default: site.lang | jsonify }},
+  "image": {{ page.image | absolute_url | jsonify }},
+  {% if page.date %}"datePublished": {{ page.date | date_to_xmlschema | jsonify }},{% endif %}
+  {% if page.last_modified_at %}"dateModified": {{ page.last_modified_at | date_to_xmlschema | jsonify }},{% endif %}
+  "author": {"@type": "Organization", "@id": "https://github.com/semi-system", "name": "semi-system", "url": "https://github.com/semi-system"},
+  "publisher": {"@type": "Organization", "@id": "https://github.com/semi-system", "name": "semi-system", "url": "https://github.com/semi-system"},
+  "about": {"@id": {{ "/#software" | absolute_url | jsonify }}}
+}
+</script>
+{% endif %}
+{% if page.faq %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [{% for item in page.faq %}
+    {"@type": "Question", "name": {{ item.q | jsonify }}, "acceptedAnswer": {"@type": "Answer", "text": {{ item.a | markdownify | strip_html | strip | jsonify }}}}{% unless forloop.last %},{% endunless %}{% endfor %}
+  ]
+}
+</script>
+{% endif %}
+</head>
+<body>
+{% if page.lang == "en" %}{% assign say = "Skip to the content.|Download the latest version|View on GitHub|Tiếng Việt|vi" | split: "|" %}{% else %}{% assign say = "Tới nội dung chính.|Tải bản mới nhất|Xem trên GitHub|English|en" | split: "|" %}{% endif %}
+<a class="skip" href="#content">{{ say[0] }}</a>
+<header>
+<img src="{{ "/images/icon.png" | relative_url }}" alt="" width="72" height="72">
+<h1>{{ page.title | default: site.title }}</h1>
+<p>{{ page.description | default: site.description }}</p>
+<a class="btn" href="https://github.com/semi-system/semlz/releases/latest">{{ say[1] }}</a>
+<a class="btn" href="https://github.com/semi-system/semlz">{{ say[2] }}</a>
+{% if page.other %}<a class="btn" href="{{ page.other | relative_url }}" hreflang="{{ say[4] }}" lang="{{ say[4] }}">{{ say[3] }}</a>{% endif %}
+</header>
+<main id="content">
+{{ content }}
+<footer>{% if page.lang == "en" %}Semlz is unofficial, and neither affiliated with nor endorsed by VNG or Zalo. Maintained by{% else %}Semlz là ứng dụng không chính thức, không thuộc và không được VNG hay Zalo xác nhận. Phát triển bởi{% endif %} <a href="https://github.com/semi-system">semi-system</a> · Apache-2.0</footer>
+</main>
+</body>
+</html>
