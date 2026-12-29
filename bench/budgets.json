@@ -6,6 +6,7 @@
   "frame_work_p95_ms": 4.0,
   "frame_work_p99_ms": 8.3,
   "late_frames_percent": 1,
+  "surplus_frames_percent": 5,
   "animation_speed_error_percent": 2,
   "idle_cpu_percent": 0.5
 }

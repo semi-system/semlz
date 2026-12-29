@@ -230,6 +230,8 @@ void animationFigures(QQuickWindow *window, QQuickItem *list, QJsonObject &resul
     result[u"display_hz"_s] = refresh;
     result[u"animation_fps"_s] = double(shown.size()) * 1000 / elapsed;
     result[u"late_frames_percent"_s] = 100.0 * late / qMax<qsizetype>(1, shown.size() - 1);
+    // What nobody can see, because the display shows only so many.
+    result[u"surplus_frames_percent"_s] = qMax(0.0, 100 * (double(shown.size()) * 1000 / elapsed / refresh - 1));
     result[u"animation_speed_error_percent"_s] = 100 * qAbs(elapsed - AnimationMs) / AnimationMs;
 }
 

@@ -80,7 +80,10 @@ Package: 48 MB unpacked (Qt 45 MB, the application 0.5 MB), 13 MB compressed wit
 
 With Qt's defaults, a window on the 120 Hz display only reaches 60 frames per second while the main display runs at 60 Hz: the wait when presenting a
 frame follows the main one. `app/platform/FramePacing.cpp` leaves that wait out and takes the rhythm from the display the window is on.
-`late_frames_percent` in the budget keeps this from coming back.
+Since Qt 6.12 the rhythm is only given to windows with a swap interval, which would bring that wait back, so ours are handed to Qt for it. Without
+that they drew 180 frames per second on a 60 Hz display. `late_frames_percent` and `surplus_frames_percent` in the budget keep both from coming back.
+
+With `--data`, the measured window follows the choices in the `interface.ini` of that folder, such as `frameRate`.
 
 ## Linux (WSL2)
 

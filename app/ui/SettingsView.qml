@@ -571,11 +571,29 @@ Item {
             Heading { text: Words.of("settings.smoothness") }
             SettingRow {
                 title: Words.of("settings.frameRate")
-                detail: Words.of("settings.frameRate.detail", { rate: Math.round(Screen.refreshRate || 60) })
-                Segmented {
-                    options: [{ value: 0, text: Words.of("settings.frameRate.display") }, { value: 60, text: "60" }, { value: 120, text: "120" }]
-                    value: Preferences.frameRate
-                    onChosen: value => Preferences.frameRate = value
+                detail: Preferences.frameRate < 0 ? Words.of("settings.frameRate.noLimitDetail")
+                    : Words.of(Preferences.frameRate > 0 ? "settings.frameRate.ownDetail" : "settings.frameRate.detail", { rate: Math.round(Screen.refreshRate || 60) })
+                Row {
+                    spacing: 8
+                    TextInputField {
+                        objectName: "ownFrameRate"
+                        visible: Preferences.frameRate > 0
+                        width: 64
+                        implicitHeight: 36
+                        horizontalAlignment: TextInput.AlignHCenter
+                        inputMethodHints: Qt.ImhDigitsOnly
+                        validator: IntValidator { bottom: 10; top: 999 }
+                        text: Preferences.frameRate
+                        wrong: !acceptableInput
+                        Accessible.name: Words.of("settings.frameRate")
+                        onTextEdited: if (acceptableInput) Preferences.frameRate = Number(text)
+                    }
+                    Segmented {
+                        id: pace
+                        options: [{ value: 0, text: Words.of("settings.frameRate.display") }, { value: 60, text: Words.of("settings.frameRate.own") }, { value: -1, text: Words.of("settings.noLimit") }]
+                        value: Preferences.frameRate > 0 ? 60 : Preferences.frameRate
+                        onChosen: value => { if (value !== pace.value) Preferences.frameRate = value }
+                    }
                 }
             }
             Heading { text: Words.of("settings.starting") }
