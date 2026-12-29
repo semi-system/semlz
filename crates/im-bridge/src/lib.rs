@@ -954,6 +954,9 @@ mod ffi {
         fn play_film(self: &Core, film: u64);
         fn pause_film(self: &Core, film: u64);
         fn seek_film(self: &Core, film: u64, position_ms: u32);
+        /// 1 is as it was filmed. Voices stay as high as they are.
+        fn set_film_speed(self: &Core, film: u64, speed: f64);
+        fn silence_film(self: &Core, film: u64, silent: bool);
         fn close_film(self: &Core, film: u64);
         /// Succeeds if a code is needed to open the interface.
         fn has_passcode(self: &Core) -> u64;
@@ -2068,6 +2071,18 @@ impl Core {
             self.engine
                 .film(film)
                 .inspect(|film| film.seek(position_ms))
+        });
+    }
+
+    fn set_film_speed(&self, film: RequestId, speed: f64) {
+        guard(|| self.engine.film(film).inspect(|film| film.set_speed(speed)));
+    }
+
+    fn silence_film(&self, film: RequestId, silent: bool) {
+        guard(|| {
+            self.engine
+                .film(film)
+                .inspect(|film| film.set_silent(silent))
         });
     }
 

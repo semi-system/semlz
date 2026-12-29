@@ -14,6 +14,7 @@ mod sound;
 mod speech;
 mod talk;
 mod tape;
+mod tempo;
 
 pub use camera::{Camera, NoCamera, ScreenPlace, Taken, View};
 pub use coder::{CodedPicture, NotCoded, OpenH264, Pace, PictureCoder, i420_size};

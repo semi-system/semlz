@@ -733,6 +733,9 @@ public:
     void playFilm(quint64 film);
     void pauseFilm(quint64 film);
     void seekFilm(quint64 film, quint32 position);
+    // 1 is as it was filmed. Voices stay as high as they are.
+    void setFilmSpeed(quint64 film, double speed);
+    void silenceFilm(quint64 film, bool silent);
     // Also gives up fetching it.
     void closeFilm(quint64 film);
     // Succeeds if a code is needed to open the interface.

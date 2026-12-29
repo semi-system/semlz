@@ -15,6 +15,10 @@ class FilmView : public QQuickItem
     Q_PROPERTY(QString url MEMBER m_url NOTIFY sourceChanged REQUIRED)
     // A moving picture: it is not heard, and starts again at the end.
     Q_PROPERTY(bool loops MEMBER m_loops NOTIFY sourceChanged)
+    // 1 is as it was filmed.
+    Q_PROPERTY(double speed MEMBER m_speed WRITE setSpeed NOTIFY changed)
+    // Not heard, but everything else goes on.
+    Q_PROPERTY(bool silent MEMBER m_silent WRITE setSilent NOTIFY changed)
     Q_PROPERTY(bool loading READ loading NOTIFY changed)
     // From 0 to 1, or -1 if unknown.
     Q_PROPERTY(double progress READ progress NOTIFY changed)
@@ -46,6 +50,8 @@ public:
     QSize size() const { return m_state.size; }
     int degrees() const { return m_state.turns * 90; }
 
+    void setSpeed(double speed);
+    void setSilent(bool silent);
     Q_INVOKABLE void toggle();
     Q_INVOKABLE void seek(double place);
     // By so many seconds, also backwards.
@@ -67,6 +73,8 @@ private:
     QPointer<MessageModel> m_messages;
     QString m_url;
     bool m_loops = false;
+    double m_speed = 1;
+    bool m_silent = false;
     quint64 m_film = 0;
     bool m_loading = false;
     bool m_failed = false;

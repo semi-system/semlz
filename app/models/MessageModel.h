@@ -142,8 +142,8 @@ public:
     Q_INVOKABLE void saveFile(qint64 localId);
     // Puts a picture into the clipboard, in its full size.
     Q_INVOKABLE void copyPicture(qint64 localId);
-    // The same with one as the interface shows it.
-    Q_INVOKABLE void copyShown(const QString &source);
+    // The same with one as the interface shows it, turned clockwise by so many quarters.
+    Q_INVOKABLE void copyShown(const QString &source, int turns = 0);
     // Those that are not saved yet are saved before.
     Q_INVOKABLE void openSaved(qint64 localId) { fetchFor(localId, Opening); }
     Q_INVOKABLE void showInFolder(qint64 localId) { fetchFor(localId, Showing); }
@@ -280,6 +280,7 @@ private:
     };
     QHash<quint64, Sending> m_sending;
     QHash<quint64, Action> m_actions;
+    QHash<quint64, int> m_copyTurns;
     QHash<quint64, std::pair<QString, Purpose>> m_saving; // the address
     QHash<QString, QString> m_saved; // from the address to the path
     QString m_soughtIn; // the conversation in which an original is looked for

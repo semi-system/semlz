@@ -2510,6 +2510,40 @@ private slots:
         world.messages.copyPicture(all[0].toMap()[u"localId"_s].toLongLong());
         QTRY_COMPARE(QGuiApplication::clipboard()->image().size(), QSize(600, 900));
 
+        // Turned, it still fits, and is copied as it is seen.
+        const auto seen = [&] {
+            const QQuickItem *viewed = world.find(u"viewed"_s);
+            return viewed->mapRectToScene({0, 0, viewed->width(), viewed->height()}).toRect();
+        };
+        QTRY_VERIFY(seen().height() > seen().width());
+        const int tall = seen().height();
+        QVERIFY(world.click(u"turnRight"_s));
+        QTRY_VERIFY(seen().width() > seen().height());
+        QVERIFY(seen().height() < seen().top() + seen().height() && seen().bottom() < world.find(u"pictureTools"_s)->mapToScene({0, 0}).y());
+        QTest::qWait(100);
+        world.picture(u"viewer-turned"_s);
+        const QPoint middle = seen().center();
+        QTest::mouseClick(&world.view, Qt::RightButton, {}, middle);
+        QTRY_VERIFY(world.find(u"menu copyPicture"_s));
+        QVERIFY(!world.find(u"menu copyWords"_s));
+        QVERIFY(!world.find(u"menu forward"_s)); // Of the message that lies under it.
+        QTest::qWait(100);
+        world.picture(u"viewer-menu"_s);
+        QGuiApplication::clipboard()->clear();
+        QVERIFY(world.click(u"menu copyPicture"_s));
+        QTRY_COMPARE(QGuiApplication::clipboard()->image().size(), QSize(900, 600));
+        QVERIFY(world.click(u"turnLeft"_s));
+        QTRY_COMPARE(seen().height(), tall);
+        // It cannot get smaller than the window shows it, and not larger without end.
+        QVERIFY(!world.find(u"zoomOut"_s)->isEnabled());
+        for (int n = 0; n < 6; ++n)
+            world.click(u"zoomIn"_s);
+        QVERIFY(!world.find(u"zoomIn"_s)->isEnabled());
+        QVERIFY(seen().height() > 2 * tall);
+        while (world.find(u"zoomOut"_s)->isEnabled())
+            QVERIFY(world.click(u"zoomOut"_s));
+        QTRY_COMPARE(seen().height(), tall);
+
         QStandardPaths::setTestModeEnabled(true);
         QSignalSpy saved(&world.messages, &MessageModel::fileSaved);
         QVERIFY(world.click(u"savePicture"_s));
@@ -2650,6 +2684,30 @@ private slots:
         QVERIFY(world.click(u"removeAll"_s));
         QTRY_VERIFY(!world.find(u"attachedCount"_s));
         QTRY_COMPARE(world.view.focusObject(), world.find(u"input"_s));
+
+        // As browsers copy a picture: with its address, which nobody wants to send.
+        QImage fromPage(40, 30, QImage::Format_RGB32);
+        fromPage.fill(Qt::darkCyan);
+        const auto paste = [&](const QString &text, const QString &html) {
+            auto *copied = new QMimeData;
+            copied->setImageData(fromPage);
+            copied->setText(text);
+            copied->setHtml(html);
+            QGuiApplication::clipboard()->setMimeData(copied);
+            return MessageModel::copiedFiles().size();
+        };
+        const QString address = u"https://example.com/v/a_n.jpg?stp=dst-jpg&oe=6B39"_s;
+        QCOMPARE(paste(address, u"<img src=\"%1\">"_s.arg(address)), 1);
+        QCOMPARE(paste(address, {}), 1);
+        QCOMPARE(paste({}, {}), 1);
+        // A table, of which some programs add a picture.
+        QCOMPARE(paste(u"Tên\tĐiểm"_s, u"<table><tr><td>Tên</td></tr></table>"_s), 0);
+        QCOMPARE(paste(address, u"<table><tr><td>%1</td></tr></table>"_s.arg(address)), 0);
+        auto *page = new QMimeData;
+        page->setImageData(fromPage);
+        page->setUrls({QUrl(address)});
+        QGuiApplication::clipboard()->setMimeData(page);
+        QCOMPARE(MessageModel::copiedFiles().size(), 1);
 
         auto *copied = new QMimeData;
         copied->setUrls(urls + QList<QUrl>{QUrl(u"https://example.com/x.png"_s)});
@@ -3907,6 +3965,29 @@ private slots:
         const QImage seen = world.view.grabWindow();
         const QPoint middle = film->mapToScene({film->width() / 2, film->height() / 4}).toPoint();
         QVERIFY(seen.pixelColor(middle * seen.devicePixelRatio()).saturation() > 100);
+        // The message under it is not meant.
+        QTest::mouseClick(&world.view, Qt::RightButton, {}, list->mapToScene({130, list->height() - 60}).toPoint());
+        QTest::qWait(100);
+        QVERIFY(!world.find(u"menu forward"_s));
+        QVERIFY(world.click(u"muteFilm"_s));
+        QVERIFY(film->property("silent").toBool());
+        QVERIFY(world.click(u"muteFilm"_s));
+        QVERIFY(!film->property("silent").toBool());
+        QVERIFY(world.click(u"filmSpeed"_s));
+        QTRY_VERIFY(world.find(u"menu speed 2"_s));
+        QTest::qWait(100);
+        world.picture(u"film-speed"_s);
+        QVERIFY(world.click(u"menu speed 2"_s));
+        QCOMPARE(film->property("speed").toDouble(), 2.0);
+        // Over the whole display and back, whatever the window was before.
+        world.view.showMaximized();
+        QVERIFY(world.click(u"wholeFilm"_s));
+        QTRY_COMPARE(world.view.visibility(), QWindow::FullScreen);
+        QTRY_VERIFY(film->width() > 160);
+        world.press(Qt::Key_Escape);
+        QTRY_COMPARE(world.view.visibility(), QWindow::Maximized);
+        QVERIFY(world.find(u"film"_s));
+        world.view.showNormal();
         world.press(Qt::Key_Left);
         QTRY_COMPARE(film->property("place").toDouble(), 0.0);
         world.press(Qt::Key_Space);
