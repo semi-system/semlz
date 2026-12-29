@@ -318,100 +318,67 @@
    "name": "Semlz",
    "version": "27.1.1",
    "date": "2026-12-29",
-   "rest_s": 120,
+   "rest_s": 300,
    "idle_s": 60,
    "runs": [
     {
-     "window_ms": 365,
+     "window_ms": 299,
      "open": {
       "processes": 1,
-      "private_mb": 124.8,
-      "private_working_set_mb": 73.4,
-      "graphics_mb": 27.6,
-      "cpu_percent_of_a_core": 0.18
-     },
-     "minimized": {
-      "processes": 1,
-      "private_mb": 142.6,
-      "private_working_set_mb": 84.8,
-      "graphics_mb": 35.9,
-      "cpu_percent_of_a_core": 0.42
-     }
-    },
-    {
-     "window_ms": 323,
-     "open": {
-      "processes": 1,
-      "private_mb": 123.4,
-      "private_working_set_mb": 73.3,
-      "graphics_mb": 26.1,
-      "cpu_percent_of_a_core": 0.16
-     },
-     "minimized": {
-      "processes": 1,
-      "private_mb": 123.4,
-      "private_working_set_mb": 73.3,
-      "graphics_mb": 26.1,
-      "cpu_percent_of_a_core": 0.16
-     }
-    },
-    {
-     "window_ms": 328,
-     "open": {
-      "processes": 1,
-      "private_mb": 124.1,
-      "private_working_set_mb": 73.7,
-      "graphics_mb": 27.4,
-      "cpu_percent_of_a_core": 0.16
-     },
-     "minimized": {
-      "processes": 1,
-      "private_mb": 124.1,
-      "private_working_set_mb": 73.7,
-      "graphics_mb": 27.4,
-      "cpu_percent_of_a_core": 0.08
-     }
-    },
-    {
-     "window_ms": 319,
-     "open": {
-      "processes": 1,
-      "private_mb": 123,
-      "private_working_set_mb": 72.3,
-      "graphics_mb": 27.4,
+      "private_mb": 165,
+      "private_working_set_mb": 99.2,
+      "graphics_mb": 45.2,
       "cpu_percent_of_a_core": 0.13
      },
      "minimized": {
       "processes": 1,
-      "private_mb": 123,
-      "private_working_set_mb": 72.3,
-      "graphics_mb": 27.4,
-      "cpu_percent_of_a_core": 0.05
+      "private_mb": 164.9,
+      "private_working_set_mb": 99.1,
+      "graphics_mb": 45.2,
+      "cpu_percent_of_a_core": 0.03
      }
     },
     {
-     "window_ms": 327,
+     "window_ms": 303,
      "open": {
       "processes": 1,
-      "private_mb": 124.2,
-      "private_working_set_mb": 72.9,
-      "graphics_mb": 28.9,
-      "cpu_percent_of_a_core": 0.1
+      "private_mb": 125.8,
+      "private_working_set_mb": 74.1,
+      "graphics_mb": 28.1,
+      "cpu_percent_of_a_core": 0.03
      },
      "minimized": {
       "processes": 1,
+      "private_mb": 126.5,
+      "private_working_set_mb": 74.4,
+      "graphics_mb": 28.7,
+      "cpu_percent_of_a_core": 0.29
+     }
+    },
+    {
+     "window_ms": 341,
+     "open": {
+      "processes": 1,
       "private_mb": 124.2,
-      "private_working_set_mb": 72.9,
-      "graphics_mb": 28.9,
-      "cpu_percent_of_a_core": 0.13
+      "private_working_set_mb": 73.9,
+      "graphics_mb": 28.1,
+      "cpu_percent_of_a_core": 0.03
+     },
+     "minimized": {
+      "processes": 1,
+      "private_mb": 124.3,
+      "private_working_set_mb": 73.7,
+      "graphics_mb": 28.1,
+      "cpu_percent_of_a_core": 0.21
      }
     }
    ],
+   "installed_mb": 97,
    "figures": {
     "window_ms": {
-     "median": 327,
-     "lowest": 319,
-     "highest": 365
+     "median": 303,
+     "lowest": 299,
+     "highest": 341
     },
     "open": {
      "processes": {
@@ -420,24 +387,24 @@
       "highest": 1
      },
      "private_mb": {
-      "median": 124.1,
-      "lowest": 123,
-      "highest": 124.8
+      "median": 125.8,
+      "lowest": 124.2,
+      "highest": 165
      },
      "private_working_set_mb": {
-      "median": 73.3,
-      "lowest": 72.3,
-      "highest": 73.7
+      "median": 74.1,
+      "lowest": 73.9,
+      "highest": 99.2
      },
      "graphics_mb": {
-      "median": 27.4,
-      "lowest": 26.1,
-      "highest": 28.9
+      "median": 28.1,
+      "lowest": 28.1,
+      "highest": 45.2
      },
      "cpu_percent_of_a_core": {
-      "median": 0.16,
-      "lowest": 0.1,
-      "highest": 0.18
+      "median": 0.03,
+      "lowest": 0.03,
+      "highest": 0.13
      }
     },
     "minimized": {
@@ -447,24 +414,146 @@
       "highest": 1
      },
      "private_mb": {
-      "median": 124.1,
-      "lowest": 123,
-      "highest": 142.6
+      "median": 126.5,
+      "lowest": 124.3,
+      "highest": 164.9
      },
      "private_working_set_mb": {
-      "median": 73.3,
-      "lowest": 72.3,
-      "highest": 84.8
+      "median": 74.4,
+      "lowest": 73.7,
+      "highest": 99.1
      },
      "graphics_mb": {
-      "median": 27.4,
-      "lowest": 26.1,
-      "highest": 35.9
+      "median": 28.7,
+      "lowest": 28.1,
+      "highest": 45.2
      },
      "cpu_percent_of_a_core": {
-      "median": 0.13,
-      "lowest": 0.05,
-      "highest": 0.42
+      "median": 0.21,
+      "lowest": 0.03,
+      "highest": 0.29
+     }
+    }
+   }
+  },
+  "zalo": {
+   "name": "Zalo PC",
+   "version": "26.12.20",
+   "date": "2026-12-29",
+   "rest_s": 300,
+   "idle_s": 60,
+   "runs": [
+    {
+     "window_ms": 2794,
+     "open": {
+      "processes": 11,
+      "private_mb": 1351.1,
+      "private_working_set_mb": 791.6,
+      "graphics_mb": 66.3,
+      "cpu_percent_of_a_core": 1.64
+     },
+     "minimized": {
+      "processes": 11,
+      "private_mb": 1362.7,
+      "private_working_set_mb": 796,
+      "graphics_mb": 68.4,
+      "cpu_percent_of_a_core": 1.43
+     }
+    },
+    {
+     "window_ms": 2539,
+     "open": {
+      "processes": 11,
+      "private_mb": 1382,
+      "private_working_set_mb": 806.3,
+      "graphics_mb": 78.1,
+      "cpu_percent_of_a_core": 1.54
+     },
+     "minimized": {
+      "processes": 11,
+      "private_mb": 1387.2,
+      "private_working_set_mb": 808.7,
+      "graphics_mb": 76.2,
+      "cpu_percent_of_a_core": 1.43
+     }
+    },
+    {
+     "window_ms": 3022,
+     "open": {
+      "processes": 11,
+      "private_mb": 1361.9,
+      "private_working_set_mb": 798.1,
+      "graphics_mb": 71.8,
+      "cpu_percent_of_a_core": 1.54
+     },
+     "minimized": {
+      "processes": 11,
+      "private_mb": 1374.8,
+      "private_working_set_mb": 802.1,
+      "graphics_mb": 70.9,
+      "cpu_percent_of_a_core": 1.35
+     }
+    }
+   ],
+   "installed_mb": 724,
+   "figures": {
+    "window_ms": {
+     "median": 2794,
+     "lowest": 2539,
+     "highest": 3022
+    },
+    "open": {
+     "processes": {
+      "median": 11,
+      "lowest": 11,
+      "highest": 11
+     },
+     "private_mb": {
+      "median": 1361.9,
+      "lowest": 1351.1,
+      "highest": 1382
+     },
+     "private_working_set_mb": {
+      "median": 798.1,
+      "lowest": 791.6,
+      "highest": 806.3
+     },
+     "graphics_mb": {
+      "median": 71.8,
+      "lowest": 66.3,
+      "highest": 78.1
+     },
+     "cpu_percent_of_a_core": {
+      "median": 1.54,
+      "lowest": 1.54,
+      "highest": 1.64
+     }
+    },
+    "minimized": {
+     "processes": {
+      "median": 11,
+      "lowest": 11,
+      "highest": 11
+     },
+     "private_mb": {
+      "median": 1374.8,
+      "lowest": 1362.7,
+      "highest": 1387.2
+     },
+     "private_working_set_mb": {
+      "median": 802.1,
+      "lowest": 796,
+      "highest": 808.7
+     },
+     "graphics_mb": {
+      "median": 70.9,
+      "lowest": 68.4,
+      "highest": 76.2
+     },
+     "cpu_percent_of_a_core": {
+      "median": 1.43,
+      "lowest": 1.35,
+      "highest": 1.43
      }
     }
    }

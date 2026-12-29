@@ -1,6 +1,6 @@
 """Puts measurements together for the website: collect.py FOLDER OUTPUT
 
-FOLDER has the results of `Semlz.exe --bench` as in-<display>-<run>.json, and those of outside.ps1 as <program>.json. Of every figure
+FOLDER has the results of `Semlz.exe --bench` as in-<display>-<run>.json, and those of outside.ps1 as <program>-<round>.json. Of every figure
 the median is kept, with the lowest and the highest one, and all runs beside them.
 """
 
@@ -33,7 +33,10 @@ def collect(folder):
     for file in sorted(folder.glob("*.json")):
         if not file.stem.startswith("in-"):
             measured = read(file)
-            outside[file.stem] = {**measured, "figures": summed(measured["runs"])}
+            known = outside.setdefault(file.stem.split("-")[0].lower(), {**measured, "runs": []})
+            known["runs"] += measured["runs"]
+    for measured in outside.values():
+        measured["figures"] = summed(measured["runs"])
     return {
         "inside": {f"hz{round(runs[0]['display_hz'])}": {"figures": summed(runs), "runs": runs} for runs in inside.values()},
         "outside": outside,

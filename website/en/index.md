@@ -28,6 +28,11 @@ C++ and Qt 6; there is no browser inside. Free and open source (Apache-2.0), for
 
 ![The window of Semlz, dark](../images/chat-dark.webp){: width="1100" height="740"}
 
+## How light it is
+
+On the same computer, Semlz uses **{% include n.html v=site.data.bench.outside.semlz.figures.open.private_working_set_mb.median d=0 %} MB of memory** and Zalo PC
+**{% include n.html v=site.data.bench.outside.zalo.figures.open.private_working_set_mb.median d=0 %} MB**. How that was measured, what it does not say, and the raw figures are on the page with the [benchmark](benchmark.md).
+
 ## Where your messages are
 
 Messages, pictures and the session are kept and encrypted **on your computer**. Semlz has no servers of its own and collects nothing. See

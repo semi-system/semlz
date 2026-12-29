@@ -59,6 +59,11 @@ def problems(folder):
                         yield f"{name}: nothing is at {has[key]}"
                 elif target and not target.startswith("https://"):
                     yield f"{name}: {has[key]} is no whole address"
+        # A figure that is not in the data leaves nothing, or a zero in every place.
+        for cell in re.findall(r"<td>(.*?)</td>", text, re.S):
+            words = re.sub(r"<[^>]*>", "", cell).strip()
+            if re.match(r"^(0 (MB|ms)|MB|ms|%|)( |$)", words):
+                yield f"{name}: a figure is missing in {words!r}"
         for picture in page.all("img"):
             if not {"alt", "width", "height"} <= set(picture):
                 yield f"{name}: {picture.get('src')} lacks its size or words"

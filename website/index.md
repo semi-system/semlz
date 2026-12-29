@@ -29,6 +29,11 @@ C++ và Qt 6, không chạy trên trình duyệt. Mã nguồn mở, miễn phí 
 
 ![Cửa sổ Semlz với giao diện tối](images/chat-dark.webp){: width="1100" height="740"}
 
+## Nhẹ tới đâu
+
+Trên cùng một máy, Semlz dùng **{% include n.html v=site.data.bench.outside.semlz.figures.open.private_working_set_mb.median d=0 %} MB RAM**, Zalo PC dùng
+**{% include n.html v=site.data.bench.outside.zalo.figures.open.private_working_set_mb.median d=0 %} MB**. Cách đo, giới hạn và số liệu gốc ở trang [đo hiệu năng](do-hieu-nang.md).
+
 ## Tin nhắn nằm ở đâu
 
 Tin nhắn, ảnh và phiên đăng nhập được lưu và mã hóa **trên máy của bạn**. Semlz không có máy chủ riêng và không thu thập gì. Xem
