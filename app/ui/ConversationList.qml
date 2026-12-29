@@ -69,16 +69,10 @@ ListView {
             height: width
             anchors { left: parent.left; leftMargin: 18; verticalCenter: parent.verticalCenter }
 
-            // Somebody who is here now.
-            Rectangle {
+            HereDot {
                 objectName: "here " + row.key
                 visible: (list.presence?.revision ?? -1) >= 0 && list.presence.isHere(row.key)
-                anchors { right: parent.right; bottom: parent.bottom }
-                width: 13
-                height: 13
-                radius: 6.5
-                color: "#3fb950"
-                border { width: 2; color: row.current ? Theme.selected : Theme.sidebar }
+                ground: row.current ? Theme.selected : Theme.sidebar
             }
         }
         Text {

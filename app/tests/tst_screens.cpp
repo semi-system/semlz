@@ -3732,9 +3732,11 @@ private slots:
         QVERIFY(world.open());
         QTRY_COMPARE(world.text(u"presence"_s), u"Đang hoạt động"_s);
         QVERIFY(world.find(u"here d:1000002"_s) && !world.find(u"here d:1000003"_s));
+        QVERIFY(world.find(u"hereInHeader"_s));
         world.picture(u"presence"_s);
         world.messages.setConversationKey(u"d:1000003"_s);
         QTRY_COMPARE(world.text(u"presence"_s), u"Hoạt động 1 giờ trước"_s);
+        QVERIFY(!world.find(u"hereInHeader"_s));
         world.messages.setConversationKey(u"g:9000001"_s);
         QTRY_VERIFY(!world.find(u"presence"_s));
         // Not for those who do not want to know.
