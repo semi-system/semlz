@@ -1,0 +1,22 @@
+# Builds the website and looks through it. Publishing is step 6 of docs/plans/2026-12-29-website.md.
+name: website
+
+on:
+  pull_request:
+    paths: [website/**, .github/workflows/website.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/jekyll-build-pages@v1
+        with:
+          source: website
+          destination: built
+      - run: python3 website/check.py built
