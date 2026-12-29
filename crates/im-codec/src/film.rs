@@ -8,6 +8,7 @@ use cpal::Stream;
 
 use crate::player::{Gone, Mixer, default_rate, open_output};
 use crate::reel::read_reel;
+use crate::tempo::Tempo;
 use crate::{NotASound, Output, Reel};
 
 /// Larger pictures are made smaller while they are decoded.
@@ -229,9 +230,12 @@ struct Scene {
     wanted: Condvar,
 }
 
-#[derive(Default)]
 struct Stage {
     rate: u32,
+    /// How fast it goes by. 1 is as it was filmed.
+    speed: f64,
+    silent: bool,
+    tempo: Tempo,
     has_sound: bool,
     pictures: VecDeque<FilmPicture>,
     sound: VecDeque<f32>,
@@ -248,17 +252,43 @@ struct Stage {
     closed: bool,
 }
 
+impl Default for Stage {
+    fn default() -> Self {
+        Self {
+            rate: 0,
+            speed: 1.0,
+            silent: false,
+            tempo: Tempo::default(),
+            has_sound: false,
+            pictures: VecDeque::new(),
+            sound: VecDeque::new(),
+            place: 0.0,
+            playing: false,
+            clock: None,
+            decoded: false,
+            fresh: false,
+            seek: None,
+            closed: false,
+        }
+    }
+}
+
 impl Stage {
     fn has_room(&self) -> bool {
         let short_of_sound = self.has_sound
-            && (self.sound.len() as f64) < SOUND_S * f64::from(self.rate) * 2.0
+            && (self.sound.len() as f64)
+                < SOUND_S * f64::from(self.rate) * 2.0 * self.speed.max(1.0)
             && self.pictures.len() < MOST_PICTURES;
         !self.decoded && (self.pictures.len() < PICTURES || short_of_sound)
     }
 
     /// Everything has been seen and heard.
     fn is_over(&self) -> bool {
-        self.decoded && self.pictures.is_empty() && self.sound.is_empty() && self.seek.is_none()
+        self.decoded
+            && self.pictures.is_empty()
+            && self.sound.is_empty()
+            && self.tempo.is_empty()
+            && self.seek.is_none()
     }
 
     /// Writes the next pair of samples. Time only passes if there is something for it.
@@ -266,19 +296,22 @@ impl Stage {
         if !self.playing || self.seek.is_some() {
             return (0.0, 0.0);
         }
-        let pair = match (self.sound.pop_front(), self.sound.pop_front()) {
-            (Some(left), Some(right)) => Some((left, right)),
-            _ => None,
+        // What was stretched already is heard first, also after the speed is the usual one again.
+        let pair = if self.speed == 1.0 && self.tempo.is_empty() {
+            self.sound.pop_front().zip(self.sound.pop_front())
+        } else {
+            let (rate, speed, is_last) = (self.rate, self.speed, self.decoded);
+            self.tempo.next(&mut self.sound, rate, speed, is_last)
         };
         // The decoder is behind, unless there is no more sound.
         let waits = pair.is_none() && !self.decoded && self.pictures.len() < PICTURES;
         if !waits {
-            self.place += 1000.0 / f64::from(self.rate.max(1));
+            self.place += 1000.0 * self.speed / f64::from(self.rate.max(1));
         }
         if self.is_over() {
             self.playing = false;
         }
-        pair.unwrap_or_default()
+        pair.filter(|_| !self.silent).unwrap_or_default()
     }
 
     fn follow_clock(&mut self) {
@@ -380,6 +413,21 @@ impl Film {
         self.scene.wanted.notify_one();
     }
 
+    /// How fast it goes by, between a quarter and four times as fast as it was filmed. Voices stay as high as they are.
+    pub fn set_speed(&self, speed: f64) {
+        let mut stage = self.stage();
+        stage.follow_clock();
+        if speed.is_finite() {
+            stage.speed = speed.clamp(0.25, 4.0);
+        }
+        self.scene.wanted.notify_one();
+    }
+
+    /// Nothing is heard, and everything else goes on.
+    pub fn set_silent(&self, silent: bool) {
+        self.stage().silent = silent;
+    }
+
     /// To be asked for while it plays: this also gives the device back at the end.
     pub fn state(&self) -> FilmState {
         let (playing, waiting, place) = {
@@ -469,6 +517,7 @@ fn decode(mut reader: Reader, scene: &Scene) {
             let mut stage = lock(&scene.stage);
             stage.pictures.clear();
             stage.sound.clear();
+            stage.tempo.clear();
             stage.decoded = false;
             stage.fresh = true;
             // There may be another one by now.

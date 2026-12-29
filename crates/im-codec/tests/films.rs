@@ -72,6 +72,35 @@ fn pictures_come_when_it_is_their_time_until_the_end() {
 }
 
 #[test]
+fn it_goes_by_as_fast_as_somebody_wants() {
+    let film = open(FILM);
+    film.set_speed(2.0);
+    film.set_silent(true);
+    film.play();
+    let start = Instant::now();
+    let mut last = 0;
+    while film.state().playing {
+        last = film.take_picture().map_or(last, |picture| picture.ms);
+        assert!(start.elapsed() < Duration::from_secs(5));
+        sleep(Duration::from_millis(4));
+    }
+    let took = start.elapsed().as_millis();
+    assert!((900..1_800).contains(&took), "{took} ms for two seconds");
+    assert!(last >= 1_900, "{last}");
+    // Slower, and from another place on.
+    film.set_speed(0.5);
+    film.seek(1_500);
+    let start = Instant::now();
+    film.play();
+    while film.state().playing {
+        while film.take_picture().is_some() {}
+        sleep(Duration::from_millis(4));
+    }
+    let took = start.elapsed().as_millis();
+    assert!((900..2_000).contains(&took), "{took} ms for half a second");
+}
+
+#[test]
 fn it_can_be_halted_and_moved_to_any_picture() {
     let film = open(FILM);
     for ms in [1_500, 300, 1_960, 0] {

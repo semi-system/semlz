@@ -28,8 +28,12 @@ void FilmView::componentComplete()
         m_loading = false;
         m_failed = errorCode || !core()->showFilm(m_film);
         m_moved = !m_failed;
-        if (!m_failed)
+        if (!m_failed) {
+            // Whatever was chosen while it was still on its way.
+            core()->setFilmSpeed(m_film, m_speed);
+            core()->silenceFilm(m_film, m_silent);
             core()->playFilm(m_film);
+        }
         emit changed();
         look();
     });
@@ -112,6 +116,22 @@ QString FilmView::time() const
 QString FilmView::length() const
 {
     return durationText(m_state.duration);
+}
+
+void FilmView::setSpeed(double speed)
+{
+    m_speed = speed;
+    if (core() && m_film && !m_loading && !m_failed)
+        core()->setFilmSpeed(m_film, speed);
+    emit changed();
+}
+
+void FilmView::setSilent(bool silent)
+{
+    m_silent = silent;
+    if (core() && m_film && !m_loading && !m_failed)
+        core()->silenceFilm(m_film, silent);
+    emit changed();
 }
 
 void FilmView::toggle()

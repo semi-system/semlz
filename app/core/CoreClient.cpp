@@ -1130,6 +1130,16 @@ void CoreClient::seekFilm(quint64 film, quint32 position)
     (*d->core)->seek_film(film, position);
 }
 
+void CoreClient::setFilmSpeed(quint64 film, double speed)
+{
+    (*d->core)->set_film_speed(film, speed);
+}
+
+void CoreClient::silenceFilm(quint64 film, bool silent)
+{
+    (*d->core)->silence_film(film, silent);
+}
+
 void CoreClient::closeFilm(quint64 film)
 {
     (*d->core)->close_film(film);

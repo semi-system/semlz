@@ -20,6 +20,7 @@
 #include <QImage>
 #include <QMimeData>
 #include <QProcess>
+#include <QRegularExpression>
 #include <QStandardPaths>
 #include <QUrl>
 
@@ -156,6 +157,7 @@ MessageModel::MessageModel(CoreClient *core, QObject *parent) : RowModel(parent)
         if (const auto action = m_actions.constFind(request); action != m_actions.constEnd()) {
             const Action what = *action;
             m_actions.erase(action);
+            const int turns = m_copyTurns.take(request);
             const auto [address, purpose] = m_saving.take(request);
             if (errorCode)
                 emit actionFailed(what);
@@ -164,7 +166,7 @@ MessageModel::MessageModel(CoreClient *core, QObject *parent) : RowModel(parent)
             else if (what == Saving)
                 kept(address, m_core->takePath(request), purpose);
             else if (what == Copying)
-                QGuiApplication::clipboard()->setImage(m_core->takePicture(request));
+                QGuiApplication::clipboard()->setImage(m_core->takePicture(request).transformed(QTransform().rotate(90 * turns)));
             else if (what == Finding && m_soughtIn == m_conversationKey)
                 openAt(m_conversationKey, m_core->takePlace(request));
         }
@@ -512,10 +514,15 @@ QList<QUrl> MessageModel::copiedFiles()
     if (copied->hasUrls()) {
         QList<QUrl> urls = copied->urls();
         urls.removeIf([](const QUrl &url) { return !url.isLocalFile(); });
-        return urls;
+        if (!urls.isEmpty())
+            return urls;
     }
-    // Text comes first: some programs add a picture of it.
-    if (!copied->hasImage() || copied->hasText())
+    // Text comes first: some programs add a picture of it. But browsers add the address of a picture to it.
+    const QString text = copied->text().trimmed();
+    static const QRegularExpression address(u"^(https?|data|blob|file):\\S+$"_s, QRegularExpression::CaseInsensitiveOption);
+    const bool isAddress = address.match(text).hasMatch()
+        && (copied->html().isEmpty() || copied->html().contains(u"<img"_s, Qt::CaseInsensitive));
+    if (!copied->hasImage() || !(text.isEmpty() || isAddress))
         return {};
     const QUrl kept = keepPicture(qvariant_cast<QImage>(copied->imageData()));
     return kept.isEmpty() ? QList<QUrl>{} : QList<QUrl>{kept};
@@ -970,10 +977,14 @@ void MessageModel::copyPicture(qint64 localId)
         m_actions.insert(m_core->loadPicture(m_account, row->attachment.url, {}), Copying);
 }
 
-void MessageModel::copyShown(const QString &source)
+void MessageModel::copyShown(const QString &source, int turns)
 {
-    if (const QString url = PictureProvider::parts(source).second; m_core && !url.isEmpty())
-        m_actions.insert(m_core->loadPicture(m_account, url, {}), Copying);
+    const QString url = PictureProvider::parts(source).second;
+    if (!m_core || url.isEmpty())
+        return;
+    const quint64 request = m_core->loadPicture(m_account, url, {});
+    m_actions.insert(request, Copying);
+    m_copyTurns.insert(request, turns);
 }
 
 void MessageModel::savePicture(const QString &source)
