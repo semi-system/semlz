@@ -42,6 +42,12 @@ class CallController : public QObject
     Q_PROPERTY(bool inGroup READ inGroup NOTIFY changed)
     // Who takes part in it beside us, in words.
     Q_PROPERTY(QString others READ others NOTIFY changed)
+    // The same as { partner, name, avatar, silent, sight }, and whether any of them is seen.
+    Q_PROPERTY(QVariantList partners READ partners NOTIFY changed)
+    Q_PROPERTY(bool seesPartners READ seesPartners NOTIFY changed)
+    // Who else of the group can be asked in, as { id, name, avatar }. Empty if there is no more room.
+    Q_PROPERTY(QVariantList absent READ absent NOTIFY changed)
+    Q_PROPERTY(bool couldNotAdd READ couldNotAdd NOTIFY changed)
     // Everybody who calls, as { number, name, avatar, info }, if there is more than one call at once.
     Q_PROPERTY(QVariantList waiting READ waiting NOTIFY changed)
     // What is happening, in words, or how long they have been talking.
@@ -78,9 +84,9 @@ public:
     bool video() const { return m_call.video; }
     QSize sight() const { return m_discreet ? QSize() : m_call.sight; }
     // The one to be seen now, or none if it is still the last one.
-    QImage takePicture(bool own)
+    QImage takePicture(bool own, quint32 partner = 0)
     {
-        return !m_core ? QImage() : own ? m_core->takeOwnPicture() : m_core->takeCallPicture();
+        return !m_core ? QImage() : partner ? m_core->takePartnerPicture(partner) : own ? m_core->takeOwnPicture() : m_core->takeCallPicture();
     }
     Showing showing() const { return Showing(m_call.showing); }
     bool showsScreen() const { return m_call.showsScreen; }
@@ -95,6 +101,11 @@ public:
     QVariantList waiting() const;
     bool inGroup() const { return m_call.inGroup; }
     QString others() const;
+    QVariantList partners() const;
+    bool seesPartners() const;
+    QSize sightOf(quint32 partner) const;
+    QVariantList absent() const;
+    bool couldNotAdd() const { return m_call.couldNotAdd; }
     QString status() const;
     bool muted() const { return m_call.muted; }
     bool held() const { return m_call.held; }
@@ -111,7 +122,9 @@ public:
     QString account() const { return m_call.account; }
     Q_INVOKABLE void call(const QString &account, const QString &conversationKey, bool shows = false);
     // The keys of those in the group who are to be called.
-    Q_INVOKABLE void callGroup(const QString &account, const QString &conversationKey, const QStringList &people);
+    Q_INVOKABLE void callGroup(const QString &account, const QString &conversationKey, const QStringList &people, bool shows = false);
+    // Asks somebody of `absent` in.
+    Q_INVOKABLE void add(const QString &person);
     // With us, there may be no more in one call.
     static constexpr int MostInGroup = 5;
     Q_INVOKABLE void show(bool shows);
@@ -169,7 +182,7 @@ private:
     quint64 m_person = 0;
     quint64 m_group = 0;
     // Of those in a group. Friends come first.
-    QHash<QString, QString> m_members;
+    QList<GroupMember> m_members;
     QList<ContactRow> m_contacts;
     quint64 m_search = 0;
     QVariantMap m_devices;

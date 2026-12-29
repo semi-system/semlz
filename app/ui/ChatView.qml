@@ -459,7 +459,7 @@ Rectangle {
                 Text {
                     id: name
                     objectName: "title"
-                    anchors { left: parent.left; leftMargin: 72; right: translateAll.visible ? translateAll.left : sealing.visible ? sealing.left : ringWithPicture.visible ? ringWithPicture.left : ring.visible ? ring.left : details.left; rightMargin: 12; verticalCenter: parent.verticalCenter; verticalCenterOffset: lifetime.visible || here.visible ? -9 : 0 }
+                    anchors { left: parent.left; leftMargin: 72; right: translateAll.visible ? translateAll.left : sealing.visible ? sealing.left : ringWithPicture.visible ? ringWithPicture.left : details.left; rightMargin: 12; verticalCenter: parent.verticalCenter; verticalCenterOffset: lifetime.visible || here.visible ? -9 : 0 }
                     text: view.title
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
@@ -495,24 +495,24 @@ Rectangle {
                     anchors { right: details.left; rightMargin: 4; verticalCenter: parent.verticalCenter }
                     drawing: "call"
                     text: Words.of("call.start")
-                    onClicked: inGroup ? groupCallDialog.active = true : view.call.call(view.accounts.current, view.messages.conversationKey)
+                    onClicked: inGroup ? groupCallDialog.ask(false) : view.call.call(view.accounts.current, view.messages.conversationKey)
                 }
                 IconButton {
                     id: ringWithPicture
                     objectName: "startVideoCall"
-                    visible: ring.between
+                    visible: ring.visible
                     enabled: ring.enabled
                     anchors { right: ring.left; rightMargin: 4; verticalCenter: parent.verticalCenter }
                     drawing: "camera"
                     text: Words.of("call.startVideo")
-                    onClicked: view.call.call(view.accounts.current, view.messages.conversationKey, true)
+                    onClicked: ring.inGroup ? groupCallDialog.ask(true) : view.call.call(view.accounts.current, view.messages.conversationKey, true)
                 }
                 IconButton {
                     id: sealing
                     objectName: "encrypt"
                     // One that is encrypted always says so.
                     visible: view.messages.encrypted || Preferences.encryption && ring.between
-                    anchors { right: ring.between ? ringWithPicture.left : details.left; rightMargin: 4; verticalCenter: parent.verticalCenter }
+                    anchors { right: ring.visible ? ringWithPicture.left : details.left; rightMargin: 4; verticalCenter: parent.verticalCenter }
                     drawing: "lock"
                     ink: view.messages.encrypted ? Theme.accent : Theme.dim
                     text: Words.of(view.messages.encrypted ? "encryption.on" : "encryption.start")
@@ -523,7 +523,7 @@ Rectangle {
                     objectName: "translateAll"
                     readonly property int batch: view.messages.batch
                     visible: batch !== MessageModel.NothingForeign
-                    anchors { right: sealing.visible ? sealing.left : ringWithPicture.visible ? ringWithPicture.left : ring.visible ? ring.left : details.left; rightMargin: 4; verticalCenter: parent.verticalCenter }
+                    anchors { right: sealing.visible ? sealing.left : ringWithPicture.visible ? ringWithPicture.left : details.left; rightMargin: 4; verticalCenter: parent.verticalCenter }
                     drawing: "globe"
                     ink: batch === MessageModel.Offered ? Theme.dim : Theme.accent
                     text: Words.of(batch === MessageModel.Running ? "chat.translateAll.stop" : batch === MessageModel.Translated ? "chat.translateAll.hide" : "chat.translateAll")
@@ -1077,6 +1077,11 @@ Rectangle {
     }
     Loader {
         id: groupCallDialog
+        property bool shows
+        function ask(shows) {
+            groupCallDialog.shows = shows;
+            active = true;
+        }
         active: false
         sourceComponent: RecipientDialog {
             contacts: null
@@ -1087,7 +1092,7 @@ Rectangle {
             title: Words.of("call.group.choose")
             confirm: Words.of("call.start")
             visible: true
-            onDecided: keys => view.call.callGroup(view.accounts.current, view.groups.key, keys)
+            onDecided: keys => view.call.callGroup(view.accounts.current, view.groups.key, keys, groupCallDialog.shows)
             onClosed: groupCallDialog.active = false
         }
     }

@@ -1215,6 +1215,7 @@ impl Live {
         account: &AccountId,
         group: &str,
         people: Vec<String>,
+        shows: bool,
     ) {
         let group = group.to_owned();
         self.with_account(request, account, async move |shared, account| {
@@ -1226,6 +1227,7 @@ impl Live {
                 name: info.name,
                 avatar: info.avatar,
                 people,
+                is_video: shows,
             };
             shared.calls.start_room(&account, called)
         });

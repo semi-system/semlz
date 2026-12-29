@@ -73,9 +73,9 @@ sending one again that they could not; switching it off; what a device does afte
   picture), beside an older way with one mixed voice (`MCU`). Packets then carry an extension of the service's own, and the room is told over the relay who is there.
 - The service decides who may do it: `enable_group_call_for_user`, `enable_group_call_entry_for_group` and `group_call_max_users` in the answer to signing in.
 
-Beginning one and taking part with sound is written, see "In a group" in [calls.md](../protocol/calls.md), and only there with `groupCalls=true` under `[choices]` in `interface.ini`.
+Beginning one, taking part with sound and pictures, and asking further people in is written, see "In a group" in [calls.md](../protocol/calls.md), and only there with `groupCalls=true` under `[choices]` in `interface.ini`.
 
-Still missing: a real call with at least three accounts, of which one is Semlz, to compare what arrives with what was read, begun by an account that the service lets do it. Then pictures.
+Still missing: a real call with at least three accounts, of which one is Semlz, to compare what arrives with what was read, begun by an account that the service lets do it.
 
 ## Tried, and left out
 

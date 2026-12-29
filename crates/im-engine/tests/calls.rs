@@ -796,7 +796,6 @@ fn a_group_calls_and_everybody_is_heard() {
     world.engine().mute_call(false);
     // What only two can do does nothing here.
     world.engine().hold_call(true);
-    world.engine().show_in_call(true);
 
     relay.tell_room(11, &[11, 33]);
     wait("the one who called to go", || {
@@ -815,12 +814,68 @@ fn a_group_calls_and_everybody_is_heard() {
     world.engine().hang_up_call();
     until(&world, CallStep::Over(CallEnd::HungUp));
     wait("it to be told", || asked(&world, "group/endcall") == 1);
-    // Whoever calls a group writes it down, and the relay is not told to end it for all.
+    // Whoever calls a group writes it down.
     assert_eq!(
         (asked(&world, "logendcall"), asked(&world, "endcall")),
         (0, 0)
     );
-    assert_eq!(relay.left.load(SeqCst), 0);
+    wait("the relay to know", || relay.left.load(SeqCst) == 1);
+}
+
+#[test]
+fn everybody_in_a_group_is_seen_and_more_can_come() {
+    let world = with_openh264();
+    world.sign_in(ME);
+    world.engine().take_group_calls(true);
+    *world.server.relay().camera.lock().unwrap() = camera();
+    group_calls(&world, 91);
+    until(&world, CallStep::Ringing);
+    wait("whoever calls", || others(&world) == [anh()]);
+    world.engine().accept_call();
+    until(&world, CallStep::Talking);
+    let relay = world.server.relay();
+    // Nothing comes unless it is asked for, and one alone is seen as large as possible.
+    wait("the wish", || *relay.wanted.lock().unwrap() == [(22, 2)]);
+    let partner = |world: &World| state(world).room.unwrap().others[0].clone();
+    wait("a picture", || partner(&world).sight == Some((320, 240)));
+    assert_eq!((partner(&world).id, state(&world).sight), (22, None));
+    wait("one to show", || {
+        world.engine().take_partner_picture(22).is_some()
+    });
+    assert!(world.engine().take_partner_picture(33).is_none());
+
+    // They see us as well, and learn in which sizes.
+    world.engine().show_in_call(true);
+    wait("us to be seen", || relay.seen.lock().unwrap().len() > 5);
+    wait("the sizes to be told", || relay.offered.load(SeqCst) > 0);
+    assert_eq!(state(&world).showing, Showing::On);
+    assert!(relay.camera_is_on.load(SeqCst));
+    let told = world.server.requests();
+    let told = told.iter().rfind(|r| r.path.ends_with("/group/broadcast"));
+    assert_eq!(told.unwrap().body["videostate"], 0);
+    assert_eq!(asked(&world, "requestaudio2video"), 0);
+    let wholes = || {
+        let seen = relay.seen.lock().unwrap();
+        seen.iter().filter(|picture| picture.is_whole).count()
+    };
+    let before = wholes();
+
+    world.engine().add_to_call(vec!["1000004".into()]);
+    wait("the question", || asked(&world, "group/adduser") == 1);
+    relay.tell_room(11, &[11, 22, 44]);
+    let vy = ("1000004".to_owned(), false);
+    wait("one more", || others(&world) == [anh(), vy.clone()]);
+    wait("something to begin with for them", || wholes() > before);
+    world.server.refuse_calls(ME);
+    world.engine().add_to_call(vec!["1000005".into()]);
+    wait("the no", || state(&world).room.unwrap().could_not_add);
+
+    relay.tell_left(22, 0);
+    wait("the picture to go with them", || {
+        others(&world) == [vy.clone()] && world.engine().take_partner_picture(22).is_none()
+    });
+    world.engine().hang_up_call();
+    until(&world, CallStep::Over(CallEnd::HungUp));
 }
 
 #[test]
@@ -897,8 +952,9 @@ fn we_call_a_group() {
         .server
         .add_group(ME, GROUP, "Nhóm", &[(ANH, "Ánh"), (OTHER, "Phượng")]);
     let both = || vec![ANH.to_owned(), OTHER.to_owned()];
-    let call =
-        |people: Vec<String>| world.answer(world.engine().call_group(&account, GROUP, people));
+    let call = |people: Vec<String>| {
+        world.answer(world.engine().call_group(&account, GROUP, people, false))
+    };
     assert_eq!(
         call(both()),
         Err(ErrorCode::Rejected),

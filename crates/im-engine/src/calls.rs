@@ -30,6 +30,7 @@ use tokio::time::{Interval, MissedTickBehavior, interval, sleep, sleep_until, ti
 
 use crate::account::Account;
 use crate::bell::{Bell, Ring};
+use crate::faces::{Faces, Windows, our_quality};
 use crate::sight::{Sight, Window};
 use crate::studio::{NotShown, Studio, nothing};
 use crate::tape::{Ours, Recorder, Taping};
@@ -121,14 +122,20 @@ pub struct CallRoom {
     pub group: String,
     /// Who takes part beside us.
     pub others: Vec<CallPartner>,
+    /// The service has not let the last ones in who were asked.
+    pub could_not_add: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CallPartner {
+    /// Tells them from the others in this call.
+    pub id: u32,
     /// Empty if nobody knows them.
     pub person: String,
     /// Their microphone is off.
     pub is_silent: bool,
+    /// The size of their picture, if there is one.
+    pub sight: Option<(u32, u32)>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -175,6 +182,8 @@ enum Order {
     Show(Option<View>),
     /// Keeps the call in this file, whose name still needs an ending, or ends that.
     Tape(Option<PathBuf>),
+    /// Asks these people into the room as well.
+    Add(Vec<String>),
 }
 
 struct Active {
@@ -201,6 +210,8 @@ pub(crate) struct Calls {
     known: Mutex<VecDeque<u32>>,
     /// Where the pictures of this call are shown.
     window: Mutex<Window>,
+    /// Those of everybody in a room.
+    faces: Windows,
     /// Our own picture, while there is one.
     own_window: Arc<Mutex<Option<Window>>>,
     taping: Arc<Mutex<Taping>>,
@@ -227,6 +238,7 @@ impl Calls {
             begun: AtomicU64::new(0),
             known: Mutex::default(),
             window: Mutex::default(),
+            faces: Windows::default(),
             own_window: Arc::default(),
             taping: Arc::default(),
             openh264,
@@ -292,6 +304,10 @@ impl Calls {
         self.window().take()
     }
 
+    pub(crate) fn take_partner_picture(&self, partner: u32) -> Option<FilmPicture> {
+        self.faces.of(partner)?.take()
+    }
+
     pub(crate) fn take_own_picture(&self) -> Option<FilmPicture> {
         lock(&self.own_window).as_ref()?.take()
     }
@@ -341,9 +357,13 @@ impl Calls {
         self.takes_rooms.store(are_taken, Ordering::Relaxed);
     }
 
-    /// Not in a group.
     pub(crate) fn show(&self, view: Option<View>) -> Result<(), ErrorCode> {
-        self.order_between_two(Order::Show(view))
+        self.order(Order::Show(view))
+    }
+
+    /// Only in a group.
+    pub(crate) fn add(&self, people: Vec<String>) -> Result<(), ErrorCode> {
+        self.order(Order::Add(people))
     }
 
     pub(crate) fn tape(&self, base: Option<PathBuf>) -> Result<(), ErrorCode> {
@@ -360,14 +380,10 @@ impl Calls {
 
     /// Not in a group.
     pub(crate) fn hold(&self, held: bool) -> Result<(), ErrorCode> {
-        self.order_between_two(Order::Hold(held))
-    }
-
-    fn order_between_two(&self, order: Order) -> Result<(), ErrorCode> {
         if front(&self.lock()).is_some_and(|active| active.state.room.is_some()) {
             return Err(ErrorCode::Unavailable);
         }
-        self.order(order)
+        self.order(Order::Hold(held))
     }
 
     fn order(&self, order: Order) -> Result<(), ErrorCode> {
@@ -426,14 +442,15 @@ impl Calls {
         let session = account.session()?;
         let room = CallRoom {
             group: called.group.clone(),
-            others: Vec::new(),
+            ..CallRoom::default()
         };
         let takes = self.takes_rooms.load(Ordering::Relaxed);
         let begun = takes
-            .then(|| self.begin(account.id, "", false, false, None, Some(room)))
+            .then(|| self.begin(account.id, "", false, called.is_video, None, Some(room)))
             .flatten()
             .ok_or(ErrorCode::Rejected)?;
         let mut course = Course::new(self, account, session, "", begun);
+        course.shows = called.is_video.then_some(View::Camera);
         course.called = Some(called);
         tokio::spawn(course.run(None));
         Ok(())
@@ -481,7 +498,7 @@ impl Calls {
         let is_video = invitation.is_video;
         let room = invitation.room.as_ref().map(|room| CallRoom {
             group: room.group.clone(),
-            others: Vec::new(),
+            ..CallRoom::default()
         });
         let is_room = room.is_some();
         let caller = &invitation.caller;
@@ -664,6 +681,8 @@ pub(crate) struct GroupToCall {
     pub(crate) name: String,
     pub(crate) avatar: String,
     pub(crate) people: Vec<String>,
+    /// They are to see us.
+    pub(crate) is_video: bool,
 }
 
 impl GroupToCall {
@@ -673,6 +692,7 @@ impl GroupToCall {
             name: &self.name,
             avatar: &self.avatar,
             people: &self.people,
+            is_video: self.is_video,
         }
     }
 }
@@ -945,6 +965,7 @@ impl Course {
                 _ = pings.tick() => way.keep_open().await,
             }
         };
+        way.leave().await;
         if let Some(room) = &self.room {
             let _ = im_chat::give_up_room(&http, &session, call, room).await;
         }
@@ -989,7 +1010,7 @@ impl Course {
                     Some(Order::Tape(_)) => {}
                     Some(Order::News(CallNews::Over(_))) => return CallEnd::GivenUp,
                     Some(Order::News(CallNews::Accepted { .. } | CallNews::Refused { .. })) => return CallEnd::Elsewhere,
-                    Some(Order::News(_) | Order::Hold(_)) => {}
+                    Some(Order::News(_) | Order::Hold(_) | Order::Add(_)) => {}
                 },
                 () = sleep_until(deadline) => return CallEnd::NoAnswer,
             }
@@ -1048,8 +1069,12 @@ impl Course {
             .people
             .iter()
             .filter(|partner| partner.id != us && partner.takes_part == Some(true));
+        let faces = self.calls.upgrade().map(|calls| calls.faces.clone());
+        let sight = |id: u32| faces.as_ref()?.of(id)?.size();
         let others: Vec<CallPartner> = others
             .map(|partner| CallPartner {
+                id: partner.id,
+                sight: sight(partner.id),
                 person: partner.person.clone().unwrap_or_default(),
                 is_silent: partner.is_silent.unwrap_or(false),
             })
@@ -1108,7 +1133,9 @@ impl Course {
     /// Lets the other side know when a screen begins or ends. The picture does not wait for it.
     fn tell_of_screen(&mut self, call: u32) {
         let is_screen = matches!(self.shows, Some(View::Screen(_)));
-        if std::mem::replace(&mut self.told_of_screen, is_screen) == is_screen {
+        if std::mem::replace(&mut self.told_of_screen, is_screen) == is_screen
+            || self.room.is_some()
+        {
             return;
         }
         let (http, session, person) =
@@ -1149,10 +1176,7 @@ impl Course {
                 None => im_chat::hang_up_call(http, session, &self.person, call).await,
             };
         }
-        // What a relay makes of it in a room is not known: it might end the call for all.
-        if self.room.is_none() {
-            way.leave().await;
-        }
+        way.leave().await;
         match end {
             Ending::Ours | Ending::Theirs => CallEnd::HungUp,
             Ending::Lost => CallEnd::Lost,
@@ -1178,13 +1202,17 @@ impl Course {
         };
         let is_room = self.room.is_some();
         let us = way.meeting.us;
-        let mut lines = Lines::new(encoder, decoder, is_room.then_some(speech));
+        let source = is_room.then_some(us);
+        let mut lines = Lines::new(encoder, decoder, is_room.then_some(speech), source);
         let window = match self.calls.upgrade() {
             Some(calls) => calls.open_window(),
             None => return Ending::Ours,
         };
         let mut sight = Sight::new(window.clone());
-        let mut own = OwnPictures::new(lines.sender.source());
+        let mut own = OwnPictures::new(lines.sender.source(), is_room);
+        let windows = self.calls.upgrade().map(|calls| calls.faces.clone());
+        let mut faces = Faces::new(windows.unwrap_or_default());
+        let mut adding: Option<JoinHandle<Result<Vec<Partner>, ErrorCode>>> = None;
         let mut opening: Option<JoinHandle<Result<Studio, NotShown>>> = None;
         if let Some(view) = self.shows {
             self.wish(Some(view));
@@ -1261,6 +1289,7 @@ impl Course {
                         own.studio = None;
                         self.stop_showing(way, call, Showing::Off).await;
                     }
+                    Some(Order::Add(people)) if adding.is_none() => adding = self.add(people, way.relay),
                     Some(Order::Tape(Some(base))) if recorder.is_none() => {
                         recorder = self.start_recorder(base, &window);
                     }
@@ -1306,6 +1335,17 @@ impl Course {
                         }
                     }
                 }
+                added = async { adding.as_mut().expect("it is there").await }, if adding.is_some() => {
+                    adding = None;
+                    let added = added.unwrap_or(Err(ErrorCode::Internal));
+                    let failed = added.is_err();
+                    self.change(|active| {
+                        if let Some(room) = &mut active.state.room {
+                            room.could_not_add = failed;
+                        }
+                    });
+                    self.meet(added.unwrap_or_default(), us);
+                }
                 made = async { own.studio.as_mut().expect("it is there").next().await }, if own.studio.is_some() => {
                     let Some((picture, time)) = made else {
                         own.studio = None;
@@ -1336,7 +1376,11 @@ impl Course {
                         way.send(relay::sound, &lines.pack(&frame)).await;
                     }
                     sight.advance();
-                    for report in sight.reports(lines.sender.source()) {
+                    faces.advance();
+                    if let Some(wanted) = faces.wanted() {
+                        way.want(&wanted).await;
+                    }
+                    for report in sight.reports(lines.sender.source()).into_iter().chain(faces.reports(us)) {
                         way.send(relay::picture_report, &report).await;
                     }
                     let seen = window.size();
@@ -1348,12 +1392,17 @@ impl Course {
                     let level = talk.level();
                     let weak = lines.is_weak || silent > WEAK_AFTER;
                     let deaf = !talk.has_microphone();
+                    let shown = self.calls.upgrade();
+                    let windows_of = |id: u32| shown.as_ref()?.faces.of(id)?.size();
                     self.change(|active| {
                         active.state.level = active.state.level.saturating_sub(24).max(level);
                         active.state.weak = weak && active.since.is_some();
                         active.state.deaf = deaf;
                         active.state.sight = seen;
                         active.state.own_sight = own_seen;
+                        for partner in active.state.room.iter_mut().flat_map(|room| &mut room.others) {
+                            partner.sight = windows_of(partner.id);
+                        }
                     });
                 }
                 _ = looks.tick(), if search.is_none() => {
@@ -1365,16 +1414,20 @@ impl Course {
                 }
                 _ = reports.tick() => {
                     way.send(relay::report, &lines.report()).await;
-                    if own.studio.is_some() {
+                    if let Some(studio) = &own.studio {
+                        let size = studio.window().size();
                         way.send(relay::picture_report, &own.report()).await;
+                        if is_room {
+                            way.offer(our_quality(size)).await;
+                        }
                     }
                     let (_, sent, _) = lines.sender.sent();
                     log::info!(
                         "call: {sent} packets sent, {} got, {} reports got, {} asked for again, {} of 256 lost, {} ms late, {} pictures, {} whole ones asked for, {} of ours, {} unknown",
-                        lines.sounds, lines.reports, lines.again, lines.lost, lines.delay_ms(), sight.pictures, sight.wholes_asked, own.pictures, way.unknown
+                        lines.sounds, lines.reports, lines.again, lines.lost, lines.delay_ms(), sight.pictures + faces.pictures(), sight.wholes_asked, own.pictures, way.unknown
                     );
                 }
-                _ = signs.tick(), if is_room => self.tell_room(false),
+                _ = signs.tick(), if is_room => self.tell_room(own.studio.is_some(), false),
                 _ = acknowledges.tick() => {
                     let them = lines.first_source();
                     while let Some(report) = arrivals.report(lines.sender.source(), them) {
@@ -1389,7 +1442,7 @@ impl Course {
                         arrivals.note(counter, now);
                     }
                     let was_sound = match packet {
-                        // Pictures of several people would get mixed up. None come unless one asks for them.
+                        Received::Media(packet) if is_room && faces.take(&packet) => false,
                         Received::Media(packet) if !is_room && sight.take(&packet) => false,
                         Received::Media(packet) => lines.take(&packet),
                         Received::Report(packet) => {
@@ -1406,10 +1459,21 @@ impl Course {
                         Received::Room(there) => {
                             log::info!("call: {} in the room", there.len());
                             self.meet_all(&there, us);
+                            faces.keep(|who| there.contains(&who));
+                            if let Some(studio) = &own.studio {
+                                // Whoever is new has to see something that stands by itself.
+                                studio.begin_anew();
+                                way.offer(our_quality(studio.window().size())).await;
+                            }
+                            false
+                        }
+                        Received::Offers(who, ids) => {
+                            faces.offers(who, ids);
                             false
                         }
                         Received::Left(who) if who == us => return Ending::Theirs,
                         Received::Left(who) => {
+                            faces.keep(|other| other != who);
                             self.meet(vec![Partner { id: who, takes_part: Some(false), ..Partner::default() }], us);
                             false
                         }
@@ -1452,6 +1516,9 @@ impl Course {
 
     /// Nobody waits for the service with this. The picture goes its own way.
     fn agree_to_pictures(&self, call: u32) {
+        if self.room.is_some() {
+            return; // Everybody may, at any time.
+        }
         let (http, session, person) =
             (self.http.clone(), self.session.clone(), self.person.clone());
         tokio::spawn(async move {
@@ -1468,8 +1535,21 @@ impl Course {
         });
     }
 
+    /// Asks further people into the room.
+    fn add(
+        &self,
+        people: Vec<String>,
+        relay: Relay,
+    ) -> Option<JoinHandle<Result<Vec<Partner>, ErrorCode>>> {
+        let (room, meeting) = self.room.clone().zip(self.meeting.clone())?;
+        let (http, session) = (self.http.clone(), self.session.clone());
+        Some(tokio::spawn(async move {
+            im_chat::add_to_room(&http, &session, &meeting, &room, relay, &people).await
+        }))
+    }
+
     /// That we are still there, or also `to_all` whether they can hear us.
-    fn tell_room(&self, to_all: bool) {
+    fn tell_room(&self, shows: bool, to_all: bool) {
         let Some((room, meeting)) = self.room.clone().zip(self.meeting.clone()) else {
             return;
         };
@@ -1477,13 +1557,14 @@ impl Course {
         let state = self.calls.upgrade().and_then(|calls| calls.state());
         let is_silent = state.is_some_and(|state| state.muted || state.deaf);
         tokio::spawn(async move {
-            let _ = im_chat::tell_room(&http, &session, &meeting, &room, is_silent, to_all).await;
+            let _ = im_chat::tell_room(&http, &session, &meeting, &room, is_silent, shows, to_all)
+                .await;
         });
     }
 
     fn tell_devices(&self, call: u32, shows: bool) {
         if self.room.is_some() {
-            return self.tell_room(true);
+            return self.tell_room(shows, true);
         }
         let (http, session, person) =
             (self.http.clone(), self.session.clone(), self.person.clone());
@@ -1532,10 +1613,11 @@ struct OwnPictures {
 }
 
 impl OwnPictures {
-    fn new(source: u32) -> Self {
+    fn new(source: u32, is_room: bool) -> Self {
+        let sender = picture::Sender::new(source, u16::from_le_bytes(random()));
         Self {
             studio: None,
-            sender: picture::Sender::new(source, u16::from_le_bytes(random())),
+            sender: if is_room { sender.for_room() } else { sender },
             kept: VecDeque::new(),
             received: rtcp::Received::with_clock(picture::CLOCK),
             pictures: 0,
@@ -1708,11 +1790,16 @@ impl Voice {
 }
 
 impl Lines {
-    /// `speech` is for a room.
-    fn new(encoder: SpeechEncoder, decoder: SpeechDecoder, speech: Option<Speech>) -> Self {
+    /// `speech` and `source` are for a room, where everybody is known by the short id in their packets.
+    fn new(
+        encoder: SpeechEncoder,
+        decoder: SpeechDecoder,
+        speech: Option<Speech>,
+        source: Option<u32>,
+    ) -> Self {
         let [a, b, c, d, e, f, g, h, i, j] = random();
         let sender = rtp::Sender::new(
-            u32::from_le_bytes([a, b, c, d]),
+            source.unwrap_or(u32::from_le_bytes([a, b, c, d])),
             u16::from_le_bytes([e, f]),
             u32::from_le_bytes([g, h, i, j]),
         );
@@ -1855,6 +1942,8 @@ enum Received {
     Left(u32),
     /// For everybody.
     Ended,
+    /// Somebody tells in which sizes there is a picture of them.
+    Offers(u32, Vec<u8>),
     /// The relay is still there.
     Echo,
     /// Something that concerns nobody but the way.
@@ -2066,6 +2155,7 @@ impl Way {
             Some(FromRelay::Room(there)) => Received::Room(there),
             Some(FromRelay::Left(who)) => Received::Left(who),
             Some(FromRelay::Ended) => Received::Ended,
+            Some(FromRelay::Offers { who, ids }) => Received::Offers(who, ids),
             Some(FromRelay::Echo { .. }) => Received::Echo,
             Some(_) => Received::Nothing,
             None => {
@@ -2083,8 +2173,24 @@ impl Way {
     }
 
     async fn leave(&self) {
-        self.send_to(&relay::hang_up(&self.parties()), self.relay.sound)
-            .await;
+        let packet = if self.is_room {
+            relay::leave(&self.parties(), self.token)
+        } else {
+            relay::hang_up(&self.parties())
+        };
+        self.send_to(&packet, self.relay.sound).await;
+    }
+
+    async fn want(&mut self, wanted: &[(u32, u8)]) {
+        self.told += 1;
+        let packet = relay::want(&self.parties(), self.token, self.told, wanted);
+        self.send_to(&packet, self.relay.sound).await;
+    }
+
+    async fn offer(&mut self, quality: relay::Quality) {
+        self.told += 1;
+        let packet = relay::offer(&self.parties(), self.token, self.told, &[quality]);
+        self.send_to(&packet, self.relay.sound).await;
     }
 }
 
@@ -2102,7 +2208,7 @@ mod tests {
     fn everybody_in_a_room_is_heard_at_once() {
         let speech = Speech::load().unwrap();
         let lines = |speech: Option<Speech>, of: &Speech| {
-            Lines::new(of.encoder().unwrap(), of.decoder().unwrap(), speech)
+            Lines::new(of.encoder().unwrap(), of.decoder().unwrap(), speech, None)
         };
         let loudest = |sources: u32, room: bool| {
             let mut ours = lines(room.then(|| speech.clone()), &speech);

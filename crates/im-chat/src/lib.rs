@@ -51,8 +51,8 @@ pub use reminders::{
 };
 pub use remove::{Recalled, hide, recall, recall_all};
 pub use rooms::{
-    Called, MOST_IN_ROOM, Partner, Room, answer_room, ask_for_room, give_up_room, invite_to_room,
-    leave_room, report_room, ring_in_room, tell_room,
+    Called, MOST_IN_ROOM, Partner, Room, add_to_room, answer_room, ask_for_room, give_up_room,
+    invite_to_room, leave_room, report_room, ring_in_room, tell_room,
 };
 pub use secrets::Secrets;
 pub use send::{ClientIds, Outgoing, SendOutcome, send};

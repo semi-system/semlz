@@ -128,13 +128,17 @@ pub(crate) fn tell(server: &TestServer, action: &str, argument: &str) {
             server.tell_of_call(ME, parts[0], &about);
         }
         // The same as "call", and they show themselves.
-        "video call" => {
+        // From now on whoever is in a call shows themselves.
+        "camera on" => {
             let film = include_bytes!("../../im-codec/tests/data/camera.h264");
             let begins = |at: &usize| film[*at..].starts_with(&[0, 0, 0, 1, 9]);
             let mut starts: Vec<_> = (0..film.len()).filter(begins).collect();
             starts.push(film.len());
             let pictures = starts.windows(2).map(|two| film[two[0]..two[1]].to_vec());
             *server.relay().camera.lock().unwrap() = pictures.collect();
+        }
+        "video call" => {
+            tell(server, "camera on", "");
             server.call_with_picture(ME, argument, 9);
         }
         "camera off" => server.relay().camera.lock().unwrap().clear(),

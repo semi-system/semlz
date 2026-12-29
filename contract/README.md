@@ -350,6 +350,7 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 | [GET /api/voicecall/cancel](http/voice_call/voicecall.cancel.json) | Gives up before anybody has picked up | no | [calls.rs](../crates/im-chat/src/calls.rs) |
 | [GET /api/voicecall/conf](http/voice_call/voicecall.conf.json) | Tells the other side whether they can see and hear us | no | [calls.rs](../crates/im-chat/src/calls.rs) |
 | [GET /api/voicecall/endcall](http/voice_call/voicecall.endcall.json) | Hangs up | 2026-12-28 | [calls.rs](../crates/im-chat/src/calls.rs) |
+| [GET /api/voicecall/group/adduser](http/voice_call/voicecall.group.adduser.json) | Asks further people into the call of a group that goes on | no | [rooms.rs](../crates/im-chat/src/rooms.rs) |
 | [GET /api/voicecall/group/answer](http/voice_call/voicecall.group.answer.json) | Goes into the call of a group, or declines | no | [rooms.rs](../crates/im-chat/src/rooms.rs) |
 | [GET /api/voicecall/group/broadcast](http/voice_call/voicecall.group.broadcast.json) | Tells the others in the call of a group that our microphone or camera is on or off | no | [rooms.rs](../crates/im-chat/src/rooms.rs) |
 | [GET /api/voicecall/group/cancel](http/voice_call/voicecall.group.cancel.json) | Gives up the call of a group before anybody has come | no | [rooms.rs](../crates/im-chat/src/rooms.rs) |

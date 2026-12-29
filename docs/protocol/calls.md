@@ -86,10 +86,10 @@ So Semlz sends silence and no picture meanwhile, plays nothing, tells with `conf
 
 ## In a group
 
-**Everything here was read in the official client for computers, and nothing of it was tried with the service.** Semlz can begin such a call or take part in one, hear and be heard, but shows no pictures.
+**Everything here was read in the official client for computers, and nothing of it was tried with the service.** Semlz can begin such a call or take part in one, hear and be heard, see and be seen, and ask further people in.
 All of it is only there when `groupCalls=true` stands under `[choices]` in `interface.ini`.
 
-One relay passes on what each one sends, so everybody has an RTP source of their own. Semlz decodes each of up to 16 and plays them together, which would also be right for one voice that was mixed before.
+One relay passes on what each one sends, and **the RTP source of everybody is their short id**: that client looks up by it whose sound or picture a packet belongs to. Semlz decodes each of up to 16 and plays them together, which would also be right for one voice that was mixed before.
 
 The events have `act_type: "voip"` as well:
 
@@ -104,21 +104,35 @@ The events have `act_type: "voip"` as well:
 `GET /api/voicecall/group/…` answers: `ringring`, `answer` and `endcall` with `callId`, `hostCall` and `data`, which is JSON in a text; `ping` every `interval`, and `broadcast` when the microphone goes on or
 off. See `contract/http/voice_call`.
 
-At the relay one registers with command 12 and **part 4**, and call and other id stay 0. Sound, reports, echoes and pings are those of a call between two. The relay tells:
+At the relay one registers with command 12 and **part 4**, and call and other id stay 0. Sound, reports, echoes and pings are those of a call between two. Leaving is byte 1 = `0x7E`, command 3 and part 0 with the token, and the call behind the header; **part 1 would end the call for everybody**.
+The relay tells:
 
 | Command of an answer | Behind the header |
 |---|---|
 | 50 | The short ids of everybody who is there, four bytes each |
 | 3 | Nothing. Part 0 or 98: the one in bytes 10–13 has gone; 2: was put out; 1: the call is over for all |
 
+### Pictures
+
+The kinds of packets and how a picture is cut up are those of a call between two. What is different:
+
+- With command 32 and part 12 everybody tells in which sizes there is a picture of them: behind a length in two bytes how many, and for each its id (1 byte), kbit a second (4), width and height (2 each), the smallest
+  first. The relay passes that on with the short id of the sender.
+- With part 13 one asks for them: how many, and for each the short id (4) and the id of the size (1), `0xFF` for none. Nothing comes without it. Both are repeated every second or two, because they may get lost.
+- Every packet of a picture has a mark for the relay in its RTP extension, with the number 12 and three bytes: one with the layer and the highest layer that comes (4 bits each; three times the size plus how often), and two
+  with a number. **That number counts, and not the one of the packet**: where the relay leaves something out, those of the packets have gaps. With the number 14 there are three such numbers, one for each of
+  "how often", and the highest layer tells which one counts.
+
+Semlz offers one size with the id 0, and wants the largest of one person alone and the second largest of several. The official client sends several sizes at once and leaves out those that nobody wants.
+
 What cannot be known without a real call: the unit of `interval` (we take seconds, and milliseconds from 1000 on), which way round `mapNoiseId` is (we take both), whether each voice really comes by itself, and whether
-the relay wants to be told when somebody goes. Command 32 with part 9, which ends a call between two, is therefore **not** sent: it might end the call for everybody. The first 20 packets that make no sense are described
+the number that goes with leaving is that of the call. The first 20 packets that make no sense are described
 in the log by their kind and length, without what is in them.
 
 To begin one: `requestcall` with the people to be asked, register at the relays of the answer with command 11, `request`, and wait for the first `group_answer` with status 0. `cancel` gives up before that, and
 `finish` tells how it went, with the numbers of [the report](#the-report). That client asks at most `group_call_max_users` people with us, 5 if nothing else is said, and only offers it with
 `enable_group_call_for_user` in the answer to signing in, which was not in the one that we have recorded. Semlz asks anyway, and tells the person if the service refuses. Where the answer to `requestcall` has our own short id
-is not certain: we try `fromId`, `hostCall`, `callerId` and `ownerId`, and log the names of the fields if none is there. Asking further people in (`adduser`) is not written.
+is not certain: we try `fromId`, `hostCall`, `callerId` and `ownerId`, and log the names of the fields if none is there. `adduser` asks further people in while the call goes on.
 
 ## The report
 

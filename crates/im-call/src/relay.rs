@@ -273,7 +273,7 @@ fn read_answer(packet: &[u8]) -> Option<FromRelay<'_>> {
     if packet[0] == REQUEST && command == DURING_CALL && packet[20] == OFFERED {
         const ENTRY: usize = 9;
         let (count, list) = packet.get(HEADER + 2..)?.split_first()?;
-        let list = list.chunks_exact(ENTRY).take(usize::from(*count));
+        let list = list.as_chunks::<ENTRY>().0.iter().take(usize::from(*count));
         return Some(FromRelay::Offers {
             who: number(10)?,
             ids: list.map(|entry| entry[0]).collect(),

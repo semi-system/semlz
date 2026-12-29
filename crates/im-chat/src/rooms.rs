@@ -39,6 +39,10 @@ pub struct Room {
     /// How often the service wants to hear that we are still there.
     pub every: Duration,
     pub people: Vec<Partner>,
+    pub is_video: bool,
+    /// Those who are asked in later see both.
+    name: String,
+    avatar: String,
     /// Who is who, as the service has told it to whoever begins the call.
     names: Value,
 }
@@ -50,13 +54,12 @@ pub struct Called<'a> {
     pub name: &'a str,
     pub avatar: &'a str,
     pub people: &'a [String],
+    pub is_video: bool,
 }
 
-impl Called<'_> {
-    /// The service wants a list written as a text.
-    fn list(&self) -> String {
-        json!(self.people).to_string()
-    }
+/// The service wants a list written as a text.
+fn list(people: &[String]) -> String {
+    json!(people).to_string()
 }
 
 /// What was told about somebody in a room. Whatever was not said is `None`.
@@ -82,8 +85,8 @@ pub async fn ask_for_room(
         "noiseId": called.group, "maxUsers": MOST_IN_ROOM, "extraData": "",
     });
     let body = json!({
-        "groupId": called.group, "callId": number_of_call, "typeRequest": 0, "data": data.to_string(),
-        "partners": called.list(),
+        "groupId": called.group, "callId": number_of_call, "typeRequest": i32::from(called.is_video), "data": data.to_string(),
+        "partners": list(called.people),
     });
     let path = "/api/voicecall/group/requestcall";
     let answer = ask(http, session, path, &body).await?;
@@ -121,6 +124,9 @@ pub async fn ask_for_room(
         host: first(&answer, &["hostCall"]).unwrap_or(us),
         every: every(&answer["interval"]),
         people: partners(&json!({"mapNoiseId": names, "partnerInfo": answer["partnerInfo"]})),
+        is_video: called.is_video,
+        name: called.name.to_owned(),
+        avatar: called.avatar.to_owned(),
         names,
     };
     Ok((meeting, room))
@@ -135,21 +141,51 @@ pub async fn invite_to_room(
     room: &Room,
     relay: Relay,
 ) -> Result<(), ErrorCode> {
-    let way = json!({
-        "codec": "", "extendData": "", "rtpAddress": relay.sound.to_string(),
-        "rtcpAddress": relay.reports.to_string(), "rtpAddressIPv6": "", "rtcpAddressIPv6": "",
-    });
     let data = json!({
         "noiseId": room.names, "hostCall": room.host, "groupName": called.name, "groupAvatar": called.avatar,
-        "maxUsers": MOST_IN_ROOM, "data": way.to_string(),
+        "maxUsers": MOST_IN_ROOM, "data": way_to(relay),
     });
     let body = json!({
-        "callId": meeting.call, "callType": 0, "data": data.to_string(), "session": meeting.session,
-        "partners": called.list(), "groupId": called.group,
+        "callId": meeting.call, "callType": i32::from(called.is_video), "data": data.to_string(), "session": meeting.session,
+        "partners": list(called.people), "groupId": called.group,
     });
     ask(http, session, "/api/voicecall/group/request", &body)
         .await
         .map(|_| ())
+}
+
+/// Where to go.
+fn way_to(relay: Relay) -> String {
+    let way = json!({
+        "codec": "", "extendData": "", "rtpAddress": relay.sound.to_string(),
+        "rtcpAddress": relay.reports.to_string(), "rtpAddressIPv6": "", "rtcpAddressIPv6": "",
+    });
+    way.to_string()
+}
+
+/// Asks further people in while the call goes on. Returns what the service tells about them.
+pub async fn add_to_room(
+    http: &HttpClient,
+    session: &AuthorizedSession,
+    meeting: &Meeting,
+    room: &Room,
+    relay: Relay,
+    people: &[String],
+) -> Result<Vec<Partner>, ErrorCode> {
+    let data = json!({
+        "groupId": room.number, "hostCall": room.host, "groupName": room.name, "groupAvatar": room.avatar,
+        "maxUsers": MOST_IN_ROOM, "data": way_to(relay),
+    });
+    let body = json!({
+        "callId": meeting.call, "callType": i32::from(room.is_video), "hostCall": room.host, "data": data.to_string(),
+        "session": meeting.session, "partners": list(people),
+    });
+    let answer = ask(http, session, "/api/voicecall/group/adduser", &body).await?;
+    let told = [unfold(&answer["params"]), answer];
+    let told = told.iter().flat_map(|part| {
+        partners(&json!({"mapNoiseId": part["noise"], "partnerInfo": part["partnerInfo"]}))
+    });
+    Ok(told.collect())
 }
 
 /// Before anybody has come.
@@ -159,7 +195,7 @@ pub async fn give_up_room(
     call: u32,
     room: &Room,
 ) -> Result<(), ErrorCode> {
-    let data = json!({"extraData": "", "duration": 0, "callType": 0, "groupId": room.number});
+    let data = json!({"extraData": "", "duration": 0, "callType": i32::from(room.is_video), "groupId": room.number});
     say(
         http,
         session,
@@ -182,8 +218,8 @@ pub async fn report_room(
     began_ms: u64,
 ) -> Result<(), ErrorCode> {
     let body = json!({
-        "callId": call, "callType": 0, "data": "", "duration": result.seconds(), "hostCall": room.host,
-        "partners": json!(people).to_string(), "status": result.status(), "joinTime": began_ms,
+        "callId": call, "callType": i32::from(room.is_video), "data": "", "duration": result.seconds(), "hostCall": room.host,
+        "partners": list(people), "status": result.status(), "joinTime": began_ms,
     });
     ask(http, session, "/api/voicecall/group/finish", &body)
         .await
@@ -197,7 +233,7 @@ pub async fn ring_in_room(
     call: u32,
     room: &Room,
 ) -> Result<(), ErrorCode> {
-    let data = json!({"extraData": "", "status": ACCEPTED, "callType": 0});
+    let data = json!({"extraData": "", "status": ACCEPTED, "callType": i32::from(room.is_video)});
     say(
         http,
         session,
@@ -219,7 +255,7 @@ pub async fn answer_room(
 ) -> Result<(), ErrorCode> {
     let status = if accepts { ACCEPTED } else { DECLINED };
     let data = json!({
-        "extendData": "", "codec": "", "status": status, "callType": 0, "groupId": room.number,
+        "extendData": "", "codec": "", "status": status, "callType": i32::from(room.is_video), "groupId": room.number,
     });
     say(
         http,
@@ -241,7 +277,7 @@ pub async fn leave_room(
     seconds: u64,
 ) -> Result<(), ErrorCode> {
     let data = json!({
-        "status": TAKES_PART, "extraData": "", "duration": seconds, "callType": 0, "groupId": room.number,
+        "status": TAKES_PART, "extraData": "", "duration": seconds, "callType": i32::from(room.is_video), "groupId": room.number,
     });
     say(
         http,
@@ -261,6 +297,7 @@ pub async fn tell_room(
     meeting: &Meeting,
     room: &Room,
     is_silent: bool,
+    shows: bool,
     to_all: bool,
 ) -> Result<(), ErrorCode> {
     let path = if to_all {
@@ -270,7 +307,7 @@ pub async fn tell_room(
     };
     let body = json!({
         "callId": meeting.call, "hostCall": room.host, "userId": meeting.us, "callstate": TAKES_PART,
-        "audiostate": if is_silent { OFF } else { ON }, "videostate": OFF,
+        "audiostate": if is_silent { OFF } else { ON }, "videostate": if shows { ON } else { OFF },
     });
     ask(http, session, path, &body).await.map(|_| ())
 }
@@ -348,10 +385,12 @@ fn invited(
         return None;
     }
     let setting = unfold(&data["callSetting"]);
+    // 6 for whoever begins it, 1 for whoever is asked.
+    let is_video = number(&data["callType"]).is_some_and(|kind| kind == 6 || kind == 1);
+    let words = |name: &str| data[name].as_str().unwrap_or_default().to_owned();
     Some(CallNews::Invited(Box::new(Invitation {
         caller: caller.unwrap_or_default(),
-        // 6 for whoever begins it, 1 for whoever is asked.
-        is_video: number(&data["callType"]).is_some_and(|kind| kind == 6 || kind == 1),
+        is_video,
         meeting: Meeting {
             call,
             us,
@@ -364,6 +403,9 @@ fn invited(
             number: number(&data["groupId"]).unwrap_or(0),
             host,
             every: every(&data["interval"]),
+            is_video,
+            name: words("groupName"),
+            avatar: words("groupAvatar"),
             names: Value::Null,
             people,
         }),

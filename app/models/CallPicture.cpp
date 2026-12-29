@@ -48,14 +48,14 @@ void CallPicture::itemChange(ItemChange change, const ItemChangeData &data)
 
 bool CallPicture::isThere() const
 {
-    return m_call && !(m_own ? m_call->ownSight() : m_call->sight()).isEmpty();
+    return m_call && !(m_own ? m_call->ownSight() : m_partner ? m_call->sightOf(m_partner) : m_call->sight()).isEmpty();
 }
 
 void CallPicture::look()
 {
     if (!isVisible() || !isThere())
         return;
-    const QImage picture = m_call->takePicture(m_own);
+    const QImage picture = m_call->takePicture(m_own, m_partner);
     if (!picture.isNull()) {
         m_picture = picture;
         m_isNew = true;

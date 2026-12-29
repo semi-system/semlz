@@ -81,8 +81,7 @@ CallController::CallController(CoreClient *core, QObject *parent) : QObject(pare
             const Group group = m_core->takeGroup(request);
             if (group.id != m_call.group)
                 return;
-            for (const GroupMember &member : group.members)
-                m_members.insert(member.id, member.name);
+            m_members = group.members;
             m_name = nameText(group.name);
             m_avatar = PictureProvider::source(m_call.account, group.avatar);
             emit changed();
@@ -225,8 +224,57 @@ const ContactRow *CallController::contactOf(const QString &person) const
 QString CallController::nameOf(const QString &person) const
 {
     const ContactRow *known = contactOf(person);
-    const QString name = known ? known->name : m_members.value(person);
+    const auto member = std::ranges::find(m_members, person, &GroupMember::id);
+    const QString name = known ? known->name : member != m_members.end() ? member->name : QString();
     return name.isEmpty() ? words(u"person.unnamed"_s) : nameText(name);
+}
+
+QSize CallController::sightOf(quint32 partner) const
+{
+    const auto who = std::ranges::find(m_call.others, partner, &CallPartner::id);
+    return m_discreet || who == m_call.others.end() ? QSize() : who->sight;
+}
+
+bool CallController::seesPartners() const
+{
+    return !m_discreet && std::ranges::any_of(m_call.others, [](const CallPartner &one) { return !one.sight.isEmpty(); });
+}
+
+QVariantList CallController::partners() const
+{
+    QVariantList list;
+    if (m_discreet)
+        return list;
+    for (const CallPartner &one : m_call.others) {
+        const auto member = std::ranges::find(m_members, one.person, &GroupMember::id);
+        list.append(QVariantMap{{u"partner"_s, one.id},
+                                {u"name"_s, nameOf(one.person)},
+                                {u"avatar"_s, member == m_members.end() ? QString() : PictureProvider::source(m_call.account, member->avatar)},
+                                {u"silent"_s, one.silent},
+                                {u"sight"_s, one.sight}});
+    }
+    return list;
+}
+
+QVariantList CallController::absent() const
+{
+    QVariantList list;
+    if (!inGroup() || m_discreet || m_call.others.size() + 1 >= MostInGroup)
+        return list;
+    const QList<AccountRow> accounts = m_core->accounts();
+    const auto ours = std::ranges::find(accounts, m_call.account, &AccountRow::id);
+    for (const GroupMember &member : m_members) {
+        const bool here = std::ranges::find(m_call.others, member.id, &CallPartner::person) != m_call.others.end();
+        if (!here && (ours == accounts.end() || member.id != ours->person))
+            list.append(QVariantMap{{u"id"_s, member.id}, {u"name"_s, nameOf(member.id)}, {u"avatar"_s, PictureProvider::source(m_call.account, member.avatar)}});
+    }
+    return list;
+}
+
+void CallController::add(const QString &person)
+{
+    if (m_core)
+        m_core->addToCall({person});
 }
 
 QString CallController::others() const
@@ -314,14 +362,14 @@ void CallController::call(const QString &account, const QString &conversationKey
         m_request = m_core->startCall(account, conversationKey.sliced(2), shows);
 }
 
-void CallController::callGroup(const QString &account, const QString &conversationKey, const QStringList &people)
+void CallController::callGroup(const QString &account, const QString &conversationKey, const QStringList &people, bool shows)
 {
     if (!m_core || busy() || !conversationKey.startsWith(u"g:"))
         return;
     QStringList ids;
     for (const QString &key : people)
         ids.append(key.sliced(2));
-    m_request = m_core->startGroupCall(account, conversationKey.sliced(2), ids);
+    m_request = m_core->startGroupCall(account, conversationKey.sliced(2), ids, shows);
 }
 
 void CallController::show(bool shows)
