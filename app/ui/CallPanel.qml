@@ -7,6 +7,8 @@ Rectangle {
 
     required property CallController call
     readonly property bool asked: call.incoming && call.step === CallController.Ringing
+    // Several call, and nobody was picked yet.
+    readonly property bool choosing: asked && call.waiting.length > 0
     // Whether there is a picture of the other side.
     readonly property bool sees: call.sight.width > 0
     readonly property color ink: sees ? "#ffffff" : Theme.text
@@ -102,6 +104,7 @@ Rectangle {
     Column {
         anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: panel.sees ? 14 : 44; margins: 24 }
         spacing: panel.sees ? 2 : 12
+        visible: !panel.choosing
 
         Item {
             visible: !panel.sees
@@ -220,10 +223,102 @@ Rectangle {
             font.pixelSize: 13
         }
     }
+    Text {
+        id: many
+        objectName: "callWaitingTitle"
+        visible: panel.choosing
+        anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: 24 }
+        horizontalAlignment: Text.AlignHCenter
+        text: Words.of("call.waiting.title", { count: panel.call.waiting.length })
+        color: Theme.text
+        font { pixelSize: 18; weight: Font.DemiBold }
+    }
+    // Who else calls, or everybody as long as nobody was picked.
+    ListView {
+        id: waiting
+        objectName: "callWaiting"
+        readonly property int row: 60
+        visible: count > 0
+        width: parent.width
+        y: panel.choosing ? many.y + many.height + 12 : buttons.y - height - 12
+        height: panel.choosing ? parent.height - many.y - many.height - 24 : Math.min(count, 3) * row
+        model: panel.call.waiting
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.vertical: SmoothBar {}
+
+        delegate: Item {
+            id: caller
+            required property var modelData
+            width: ListView.view.width
+            height: waiting.row
+
+            Rectangle {
+                anchors { fill: parent; leftMargin: 10; rightMargin: 10; topMargin: 2; bottomMargin: 2 }
+                radius: 12
+                color: Theme.field
+            }
+            Avatar {
+                id: face
+                anchors { left: parent.left; leftMargin: 18; verticalCenter: parent.verticalCenter }
+                width: 38
+                height: 38
+                name: caller.modelData.name
+                source: caller.modelData.avatar
+            }
+            Column {
+                anchors { left: face.right; leftMargin: 10; right: no.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                spacing: 2
+
+                Text {
+                    objectName: "callerName"
+                    width: parent.width
+                    text: caller.modelData.name
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
+                    color: Theme.text
+                    font { pixelSize: 14; weight: Font.DemiBold }
+                }
+                Text {
+                    objectName: "callerInfo"
+                    width: parent.width
+                    text: caller.modelData.info
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
+                    color: Theme.dim
+                    font.pixelSize: 12
+                }
+            }
+            Round {
+                id: no
+                objectName: "decline " + caller.modelData.number
+                anchors { right: yes.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                width: 36
+                drawing: "call"
+                turned: true
+                fill: Theme.alert
+                ink: "#ffffff"
+                text: Words.of("call.decline")
+                onClicked: panel.call.decline(caller.modelData.number)
+            }
+            Round {
+                id: yes
+                objectName: "pick " + caller.modelData.number
+                anchors { right: parent.right; rightMargin: 18; verticalCenter: parent.verticalCenter }
+                width: 36
+                drawing: "call"
+                fill: "#1f8a4c"
+                ink: "#ffffff"
+                text: Words.of(panel.choosing || !panel.call.busy ? "call.accept" : "call.waiting.switch")
+                onClicked: panel.call.pick(caller.modelData.number)
+            }
+        }
+    }
     Row {
+        id: buttons
         anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: panel.sees ? 18 : 34 }
         spacing: panel.asked ? 34 : 8
-        visible: panel.call.busy
+        visible: panel.call.busy && !panel.choosing
 
         Round {
             objectName: "callMute"

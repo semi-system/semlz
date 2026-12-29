@@ -391,6 +391,7 @@ pub(crate) fn picture_item(picture: Option<FilmPicture>) -> ffi::PictureItem {
 pub(crate) fn call_item(call: Option<CallState>) -> ffi::CallItem {
     let Some(call) = call else {
         return ffi::CallItem {
+            number: 0,
             account: String::new(),
             person: String::new(),
             in_group: false,
@@ -422,6 +423,7 @@ pub(crate) fn call_item(call: Option<CallState>) -> ffi::CallItem {
     let seconds = call.taping.seconds.map(i64::try_from);
     let file = call.taping.file;
     ffi::CallItem {
+        number: call.number,
         account: call.account.to_string(),
         person: call.person,
         in_group: call.room.is_some(),

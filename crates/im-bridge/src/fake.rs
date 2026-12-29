@@ -112,6 +112,11 @@ pub(crate) fn tell(server: &TestServer, action: &str, argument: &str) {
         }
         // Somebody calls: `<id of a friend>`, and what happens to the call: `<act>:<number>:<status>`.
         "call" => server.call(ME, argument, 9),
+        // Another one at the same time: `<account that is called>:<who calls>:<number of the call>`
+        "call at" => {
+            let parts: Vec<_> = argument.split(':').collect();
+            server.call(parts[0], parts[1], parts[2].parse().expect("a number"));
+        }
         // Whoever is named calls the group, where a third one can come in as well.
         "group call" => server.call_group(ME, "9000001", [argument, "1000005"], 9),
         // `<act>:<short id of who it is about>:<status>`, and which call if it is another one.

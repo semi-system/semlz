@@ -296,6 +296,8 @@ mod ffi {
 
     /// Empty with the step `None`.
     struct CallItem {
+        /// Tells it from the others.
+        number: u64,
         account: String,
         /// The other side, or whoever calls a group.
         person: String,
@@ -1048,6 +1050,11 @@ mod ffi {
         /// Calls these people of a group.
         fn start_group_call(self: &Core, account: &str, group: &str, people: Vec<String>) -> u64;
         fn call_state(self: &Core) -> CallItem;
+        /// Everybody who waits for us to pick up, also while a call goes on.
+        fn ringing_calls(self: &Core) -> Vec<CallItem>;
+        /// Picks up one of these. A call that goes on ends before that.
+        fn pick_call(self: &Core, number: u64);
+        fn decline_call(self: &Core, number: u64);
         /// The picture of the other side to be seen now, or none if it is still the last one.
         fn take_call_picture(self: &Core) -> PictureItem;
         /// The same of our own.
@@ -2307,6 +2314,19 @@ impl Core {
 
     fn call_state(&self) -> ffi::CallItem {
         call_item(guard(|| self.engine.call_state()).flatten())
+    }
+
+    fn ringing_calls(&self) -> Vec<ffi::CallItem> {
+        let calls = guard(|| self.engine.ringing_calls()).unwrap_or_default();
+        calls.into_iter().map(|call| call_item(Some(call))).collect()
+    }
+
+    fn pick_call(&self, number: u64) {
+        guard(|| self.engine.pick_call(number));
+    }
+
+    fn decline_call(&self, number: u64) {
+        guard(|| self.engine.decline_call(number));
     }
 
     fn take_call_picture(&self) -> ffi::PictureItem {

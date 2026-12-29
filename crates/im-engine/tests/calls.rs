@@ -333,18 +333,87 @@ fn a_call_stops_ringing_when_it_is_settled() {
     world.engine().dismiss_call();
     world.server.call(ME, ANH, 11);
     until(&world, CallStep::Ringing);
-    // Somebody else is told that we are busy, and the first one goes on ringing.
-    world.server.call(ME, OTHER, 12);
-    wait("the second one to be declined", || {
-        answers() == [(json!(12), json!(1))]
-    });
-    assert_eq!(
-        (&*state(&world).person, state(&world).step),
-        (ANH, CallStep::Ringing)
-    );
     world.engine().hang_up_call();
     until(&world, CallStep::Over(CallEnd::Declined));
-    assert_eq!(answers()[1], (json!(11), json!(3)));
+    wait("a no", || answers() == [(json!(11), json!(3))]);
+}
+
+/// Who waits for us to pick up.
+fn ringing(world: &World) -> Vec<(AccountId, String)> {
+    let calls = world.engine().ringing_calls().into_iter();
+    calls.map(|call| (call.account, call.person)).collect()
+}
+
+fn number_of(world: &World, person: &str) -> u64 {
+    let calls = world.engine().ringing_calls();
+    let call = calls.iter().find(|call| call.person == person);
+    call.expect("a call").number
+}
+
+#[test]
+fn many_call_at_once_and_one_is_picked() {
+    const SHOP: &str = "2000001";
+    let world = World::new();
+    let account = world.sign_in(ME);
+    let shop = world.sign_in(SHOP);
+    let answers = |call: u32| -> Vec<serde_json::Value> {
+        let requests = world.server.requests();
+        let answers = requests
+            .iter()
+            .filter(|r| r.path == "/api/voicecall/answer");
+        let ours = answers.filter(|r| r.body["callId"] == call);
+        ours.map(|r| r.body["status"].clone()).collect()
+    };
+    let (anh, other) = ((account, ANH.to_owned()), (shop, OTHER.to_owned()));
+    world.server.call(ME, ANH, 61);
+    wait("the first", || ringing(&world) == [anh.clone()]);
+    world.server.call(SHOP, OTHER, 62);
+    wait("both", || ringing(&world) == [anh.clone(), other.clone()]);
+    // Comes again, and nobody is told anything yet but that it rings.
+    world.server.call(ME, ANH, 61);
+    wait("both to be told", || asked(&world, "ringring") == 2);
+    assert_eq!(state(&world).person, ANH);
+
+    world.engine().pick_call(number_of(&world, OTHER));
+    until(&world, CallStep::Talking);
+    assert_eq!(
+        (state(&world).account, &*state(&world).person),
+        (shop, OTHER)
+    );
+    assert_eq!(ringing(&world), [anh.clone()]);
+    assert_eq!((answers(61).len(), answers(62)), (0, vec![json!(0)]));
+
+    // A third one, who is not wanted, and a fourth one, who gives up.
+    world.server.call(ME, OTHER, 63);
+    wait("a third", || ringing(&world).len() == 2);
+    world.engine().decline_call(number_of(&world, OTHER));
+    wait("a no", || answers(63) == [json!(3)]);
+    world.server.call(ME, "1000004", 64);
+    wait("a fourth", || ringing(&world).len() == 2);
+    world
+        .server
+        .tell_of_call(ME, "cancel", &json!({"callId": 64}));
+    wait("them to go", || ringing(&world) == [anh.clone()]);
+    assert_eq!(state(&world).step, CallStep::Talking);
+    assert_eq!(state(&world).account, shop);
+
+    // Going over to the first one ends the second.
+    world.engine().pick_call(number_of(&world, ANH));
+    wait("the first to talk", || {
+        let state = state(&world);
+        state.person == ANH && state.step == CallStep::Talking
+    });
+    assert_eq!((ringing(&world), asked(&world, "endcall")), (Vec::new(), 1));
+    world.server.call(SHOP, OTHER, 65);
+    wait("another", || ringing(&world).len() == 1);
+    world.engine().hang_up_call();
+    // Whoever still waits rings again, and nothing is told of the one that has ended.
+    wait("it to ring", || {
+        let state = state(&world);
+        state.person == OTHER && state.step == CallStep::Ringing
+    });
+    world.answer(world.engine().sign_out(&shop)).unwrap();
+    wait("a no from whoever signs out", || answers(65) == [json!(3)]);
 }
 
 #[test]

@@ -69,6 +69,12 @@ Calls that we make on another device are told to us as well, as `request` with o
 **An invitation is written by whoever calls, relays included.** Talking to a relay before the person has picked up would tell any stranger where the person is, so nothing is sent there until then, and
 never to an address that is not on the internet.
 
+## Several at once
+
+Up to eight people may call at the same time, whichever account they call. Each is told that it rings, and nobody is told that we are busy. Picking one up ends whatever goes on, because nobody knows what the other side makes of
+being on hold. The others go on ringing without a sound until they give up or a minute is over, and ring aloud again when the call has ended. An invitation with a number that was there before does not ring again,
+which is also so for a group with two of our accounts in it.
+
 ## On hold
 
 `GET /api/voicecall/holdreq` with `toId` puts a call on hold and `unholdreq` goes on with it; `holdresp` and `unholdresp` are for whoever was asked. **[official client]** That client can send them but

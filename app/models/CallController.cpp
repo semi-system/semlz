@@ -61,6 +61,19 @@ CallController::CallController(CoreClient *core, QObject *parent) : QObject(pare
                                     {u"camera"_s, sorts[DeviceRow::Camera]}};
             if (std::exchange(m_devices, found) != found)
                 emit devicesChanged();
+        } else if (const auto asked = m_asked.constFind(request); asked != m_asked.constEnd()) {
+            const Known who = *asked;
+            m_asked.erase(asked);
+            if (errorCode)
+                return;
+            if (who.second.startsWith(u"g:")) {
+                const Group group = m_core->takeGroup(request);
+                m_known[who] = {nameText(group.name), PictureProvider::source(who.first, group.avatar)};
+            } else {
+                const Person person = m_core->takePerson(request);
+                m_known[who] = {nameText(person.name), PictureProvider::source(who.first, person.avatar)};
+            }
+            emit changed();
         } else if (request == m_group) {
             m_group = 0;
             if (errorCode)
@@ -91,6 +104,18 @@ CallController::CallController(CoreClient *core, QObject *parent) : QObject(pare
 void CallController::refresh()
 {
     const CallRow before = std::exchange(m_call, m_core->call());
+    QList<CallRow> ringing = m_core->ringingCalls();
+    if (ringing.size() == 1 && ringing.first().number == m_call.number)
+        ringing.clear(); // The only one there is.
+    const bool sameRinging = m_ringing == ringing;
+    m_ringing = ringing;
+    if (m_ringing.isEmpty())
+        m_known.clear();
+    for (const CallRow &call : std::as_const(m_ringing)) {
+        look(call.account, u"d:"_s + call.person);
+        if (!call.group.isEmpty())
+            look(call.account, u"g:"_s + call.group);
+    }
     if (m_call.person != before.person || m_call.account != before.account || m_call.group != before.group)
         findName();
     if (m_call.level != before.level)
@@ -108,8 +133,62 @@ void CallController::refresh()
     same.level = m_call.level;
     if (same.talked / 1000 == m_call.talked / 1000)
         same.talked = m_call.talked;
-    if (!(same == m_call))
+    if (!(same == m_call) || !sameRinging)
         emit changed();
+}
+
+void CallController::look(const QString &account, const QString &key)
+{
+    const Known who{account, key};
+    if (key.size() < 3 || m_known.contains(who))
+        return;
+    m_known.insert(who, {});
+    if (key.startsWith(u"g:")) {
+        m_asked.insert(m_core->loadGroup(account, key.sliced(2)), who);
+        return;
+    }
+    const QList<ContactRow> contacts = m_core->contacts(account);
+    const auto known = std::ranges::find(contacts, key, &ContactRow::key);
+    if (known == contacts.end())
+        m_asked.insert(m_core->loadPerson(account, key.sliced(2)), who);
+    else
+        m_known[who] = {nameText(known->name), PictureProvider::source(account, known->avatar)};
+}
+
+QVariantList CallController::waiting() const
+{
+    if (m_ringing.isEmpty())
+        return {};
+    const QList<AccountRow> accounts = m_core->accounts();
+    QVariantList list;
+    for (const CallRow &call : m_ringing) {
+        const auto account = std::ranges::find(accounts, call.account, &AccountRow::id);
+        const QString ours = account == accounts.end() ? QString() : nameText(account->name);
+        const auto caller = m_known.value({call.account, u"d:"_s + call.person});
+        const auto shown = call.inGroup ? m_known.value({call.account, u"g:"_s + call.group}) : caller;
+        const bool hidden = m_discreet || !Preferences::instance().choiceOf(call.account, "notifyContent").toBool();
+        const auto named = [hidden](const QString &name) {
+            return hidden ? words(u"call.someone"_s) : name.isEmpty() ? words(u"person.unnamed"_s) : name;
+        };
+        const QString info = call.inGroup ? u"call.waiting.group"_s : call.video ? u"call.waiting.video"_s : u"call.waiting.voice"_s;
+        list.append(QVariantMap{{u"number"_s, call.number},
+                                {u"name"_s, named(shown.first)},
+                                {u"avatar"_s, hidden ? QString() : shown.second},
+                                {u"info"_s, words(info, {{u"account"_s, ours}, {u"name"_s, named(caller.first)}})}});
+    }
+    return list;
+}
+
+void CallController::pick(quint64 number)
+{
+    if (m_core)
+        m_core->pickCall(number);
+}
+
+void CallController::decline(quint64 number)
+{
+    if (m_core)
+        m_core->declineCall(number);
 }
 
 void CallController::findName()

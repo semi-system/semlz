@@ -778,13 +778,13 @@ quint64 CoreClient::startCall(const QString &account, const QString &person, boo
     return (*d->core)->start_call(Utf8(account), Utf8(person), shows);
 }
 
-CallRow CoreClient::call() const
+static CallRow toRow(const ffi::CallItem &item)
 {
-    const ffi::CallItem item = (*d->core)->call_state();
     QList<CallPartner> others;
     for (const ffi::CallPartnerItem &partner : item.others)
         others.append({.person = toQt(partner.person), .silent = partner.silent});
-    return {.account = toQt(item.account),
+    return {.number = item.number,
+            .account = toQt(item.account),
             .person = toQt(item.person),
             .inGroup = item.in_group,
             .group = toQt(item.group),
@@ -806,6 +806,29 @@ CallRow CoreClient::call() const
             .silentThere = item.silent_there,
             .weak = item.weak,
             .level = item.level};
+}
+
+CallRow CoreClient::call() const
+{
+    return toRow((*d->core)->call_state());
+}
+
+QList<CallRow> CoreClient::ringingCalls() const
+{
+    QList<CallRow> rows;
+    for (const ffi::CallItem &item : (*d->core)->ringing_calls())
+        rows.append(toRow(item));
+    return rows;
+}
+
+void CoreClient::pickCall(quint64 number)
+{
+    (*d->core)->pick_call(number);
+}
+
+void CoreClient::declineCall(quint64 number)
+{
+    (*d->core)->decline_call(number);
 }
 
 void CoreClient::acceptCall()
