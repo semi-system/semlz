@@ -1056,10 +1056,19 @@ impl Account {
         is_whole
     }
 
-    /// The picture may have been changed on the phone.
+    /// The picture may have been changed on the phone. And the name may be missing: not every answer to signing in has it.
     async fn look_at_ourselves(&self, session: &AuthorizedSession, cancel: &CancellationToken) {
         let me = im_contacts::me(&self.http, session);
         if let Some(Ok(me)) = cancel.run_until_cancelled(me).await {
+            let name = if me.own_name.is_empty() {
+                &me.name
+            } else {
+                &me.own_name
+            };
+            if !name.is_empty() && self.info().display_name != *name {
+                self.set_name(name);
+                self.changes.mark(Change::Accounts);
+            }
             self.set_avatar(&me.avatar).await;
         }
     }
