@@ -32,81 +32,40 @@ Rectangle {
         }
     }
 
-    // However many there are, what is below them stays where it can be reached.
-    Flickable {
-        id: people
-        objectName: "accounts"
-        readonly property real room: gear.y - sections.height - 26
-        function showCurrent() {
-            const place = rail.accounts.all.findIndex(one => one.account === rail.accounts.current);
-            const face = faces.children[place];
-            if (face)
-                contentY = Math.max(0, Math.min(Math.max(face.y + face.height + 21 - height, contentY), face.y));
+    // Whose messages are shown. The others are chosen in the settings, so that the places below never move.
+    AbstractButton {
+        id: me
+        objectName: "me"
+        anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 13 }
+        text: rail.accounts.name || Theme.unnamed
+        contentItem: Avatar {
+            implicitWidth: 38
+            implicitHeight: 38
+            name: me.text
+            source: rail.face
         }
-        width: parent.width
-        height: Math.min(contentHeight, room)
-        contentHeight: faces.height + 21
-        interactive: contentHeight > height
-        clip: interactive
-        boundsBehavior: Flickable.StopAtBounds
-        ScrollBar.vertical: SmoothBar {}
-        onHeightChanged: showCurrent()
-        Connections {
-            target: rail.accounts
-            function onCurrentChanged() { Qt.callLater(people.showCurrent); }
+        background: Rectangle {
+            radius: width / 2
+            anchors { fill: parent; margins: -3 }
+            color: "transparent"
+            border { width: me.visualFocus ? 2 : 0; color: Theme.accent }
         }
+        ToolTip.visible: hovered
+        ToolTip.delay: 600
+        ToolTip.text: text
+        onClicked: rail.accountChosen()
 
-        Column {
-            id: faces
-            y: 13
-            width: rail.width
-            spacing: 12
-
-            Repeater {
-                model: rail.accounts.all
-
-                AbstractButton {
-                    id: person
-                    required property var modelData
-                    readonly property bool current: modelData.account === rail.accounts.current
-
-                    objectName: current ? "me" : "other"
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    text: modelData.name || Theme.unnamed
-                    contentItem: Avatar {
-                        implicitWidth: 38
-                        implicitHeight: 38
-                        name: person.text
-                        source: person.modelData.avatar
-                    }
-                    background: Rectangle {
-                        radius: width / 2
-                        anchors { fill: parent; margins: -3 }
-                        color: "transparent"
-                        border {
-                            width: person.visualFocus || (person.current && rail.accounts.all.length > 1) ? 2 : 0
-                            color: Theme.accent
-                        }
-                    }
-                    onClicked: {
-                        if (!current)
-                            rail.accounts.current = modelData.account;
-                        else
-                            rail.accountChosen();
-                    }
-
-                    Badge {
-                        anchors { right: parent.right; rightMargin: -6; top: parent.top; topMargin: -4 }
-                        count: person.current ? 0 : person.modelData.unread
-                    }
-                }
-            }
+        // What waits in the other accounts.
+        Badge {
+            objectName: "unreadElsewhere"
+            anchors { right: parent.right; rightMargin: -6; top: parent.top; topMargin: -4 }
+            count: rail.accounts.all.reduce((sum, one) => one.account === rail.accounts.current ? sum : sum + one.unread, 0)
         }
     }
 
     Column {
         id: sections
-        anchors { horizontalCenter: parent.horizontalCenter; top: people.bottom; topMargin: 13 }
+        anchors { horizontalCenter: parent.horizontalCenter; top: me.bottom; topMargin: 21 }
         spacing: 8
 
         Repeater {

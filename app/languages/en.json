@@ -835,6 +835,7 @@
     "settings.looks": "Appearance",
     "settings.news": "Notifications",
     "settings.account": "Account",
+    "settings.accounts": "Switch account",
     "settings.account.only": "What follows only holds for this account.",
     "settings.messages": "Messages",
     "settings.privacy": "Privacy",

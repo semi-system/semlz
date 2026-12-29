@@ -705,22 +705,17 @@ private slots:
         world.core->tellFakeServer(u"write to other"_s, u"cho shop"_s);
         QTRY_COMPARE(world.conversations.rowCount(), 1);
         world.picture(u"two-accounts"_s);
-        // Too many for the window: they scroll, and the one in use can be seen.
-        const QQuickItem *people = world.find(u"accounts"_s);
-        QCOMPARE(people->property("contentY").toDouble(), 0.0);
-        world.view.resize(1100, 260);
-        QTRY_VERIFY(people->height() < people->property("contentHeight").toDouble());
-        QTRY_VERIFY(people->property("contentY").toDouble() > 0);
-        const auto bottomOf = [&](const QString &name) {
-            const QQuickItem *item = world.find(name);
-            return item->mapToScene({0, item->height()}).y();
-        };
-        QVERIFY(bottomOf(u"me"_s) <= people->mapToScene({0, people->height()}).y());
-        QVERIFY(bottomOf(u"section-people"_s) <= world.find(u"section-settings"_s)->mapToScene({0, 0}).y());
-        world.view.resize(1100, 740);
-        QTRY_COMPARE(people->height(), people->property("contentHeight").toDouble());
-        QTRY_COMPARE(people->property("contentY").toDouble(), 0.0);
+        // The other one is not in the bar, but what waits there is told.
+        QVERIFY(!world.find(u"other"_s));
+        const int elsewhere = world.find(u"unreadElsewhere"_s)->property("count").toInt();
+        const QVariantList all = world.accounts.all();
+        QCOMPARE(elsewhere, all[all[0].toMap()[u"account"_s] == first ? 0 : 1].toMap()[u"unread"_s].toInt());
+        QVERIFY(elsewhere > 0);
+        QVERIFY(world.click(u"me"_s));
+        QTRY_VERIFY(world.find(u"other"_s) && world.find(u"current"_s));
+        world.picture(u"switch-account"_s);
         QVERIFY(world.click(u"other"_s));
+        QTRY_VERIFY(world.find(u"conversations"_s));
         QTRY_COMPARE(world.accounts.current(), first);
         QCOMPARE(world.conversations.rowCount(), 2);
         QCOMPARE(world.warnings, QStringList());
