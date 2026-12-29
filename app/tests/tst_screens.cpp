@@ -164,9 +164,16 @@ class ScreensTest : public QObject
             if (!QTest::qWaitFor([&] { return find(name) != nullptr; }))
                 return false;
             QQuickItem *scroll = find(u"settingsScroll"_s), *content = scroll->property("contentItem").value<QQuickItem *>();
-            const qreal most = scroll->property("contentHeight").toReal() - scroll->height();
-            scroll->setProperty("contentY", std::clamp<qreal>(find(name)->mapToItem(content, {0, 0}).y() - 200, 0, std::max<qreal>(0, most)));
-            return click(name);
+            // A busy computer still adds to the page below while this scrolls.
+            const bool isSeen = QTest::qWaitFor([&] {
+                const QQuickItem *item = find(name);
+                if (!item)
+                    return false;
+                const qreal most = scroll->property("contentHeight").toReal() - scroll->height();
+                scroll->setProperty("contentY", std::clamp<qreal>(item->mapToItem(content, {0, 0}).y() - 200, 0, std::max<qreal>(0, most)));
+                return item->mapToScene({0, item->height()}).y() <= view.height();
+            });
+            return isSeen && click(name);
         }
 
         // Signs in, receives a message from each of two people and opens the newer one.
