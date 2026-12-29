@@ -4,6 +4,7 @@
 
 #if defined(Q_OS_WIN)
 #include <private/qguiapplication_p.h>
+#include <qpa/qplatformintegration.h>
 #endif
 
 void bringToFront(QWindow *window)
