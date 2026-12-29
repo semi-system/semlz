@@ -1109,6 +1109,27 @@ impl Engine {
         self.live()?.calls().state()
     }
 
+    /// Everybody who waits for us to pick up, the first one first. That is also the one of [`Self::call_state`] while no
+    /// call goes on.
+    pub fn ringing_calls(&self) -> Vec<CallState> {
+        self.live()
+            .map_or_else(Vec::new, |live| live.calls().ringing())
+    }
+
+    /// Picks up one of [`Self::ringing_calls`], by [`CallState::number`]. A call that goes on ends before that, and the
+    /// others go on ringing without a sound.
+    pub fn pick_call(&self, number: u64) {
+        if let Some(live) = self.live() {
+            live.calls().pick(number);
+        }
+    }
+
+    pub fn decline_call(&self, number: u64) {
+        if let Some(live) = self.live() {
+            live.calls().decline(number);
+        }
+    }
+
     /// The picture of the other side to be seen now, or none if it is still the last one. How large it is and
     /// whether there is any tells [`CallState::sight`].
     pub fn take_call_picture(&self) -> Option<FilmPicture> {

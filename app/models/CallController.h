@@ -42,6 +42,8 @@ class CallController : public QObject
     Q_PROPERTY(bool inGroup READ inGroup NOTIFY changed)
     // Who takes part in it beside us, in words.
     Q_PROPERTY(QString others READ others NOTIFY changed)
+    // Everybody who calls, as { number, name, avatar, info }, if there is more than one call at once.
+    Q_PROPERTY(QVariantList waiting READ waiting NOTIFY changed)
     // What is happening, in words, or how long they have been talking.
     Q_PROPERTY(QString status READ status NOTIFY changed)
     Q_PROPERTY(bool muted READ muted NOTIFY changed)
@@ -90,6 +92,7 @@ public:
     bool tapeFailed() const { return m_call.tapeFailed; }
     QString name() const { return m_discreet ? QString() : m_name; }
     QString avatar() const { return m_discreet ? QString() : m_avatar; }
+    QVariantList waiting() const;
     bool inGroup() const { return m_call.inGroup; }
     QString others() const;
     QString status() const;
@@ -124,6 +127,9 @@ public:
     // What Cisco wants people to be able to read about OpenH264.
     Q_INVOKABLE static QString codecTerms();
     Q_INVOKABLE void accept();
+    // Picks up one of `waiting`. A call that goes on ends before that, and the others wait without a sound.
+    Q_INVOKABLE void pick(quint64 number);
+    Q_INVOKABLE void decline(quint64 number);
     // Also gives up or declines.
     Q_INVOKABLE void hangUp();
     Q_INVOKABLE void setMuted(bool muted);
@@ -146,8 +152,16 @@ private:
     const ContactRow *contactOf(const QString &person) const;
     QString nameOf(const QString &person) const;
 
+    // Asks who it is unless that is known. `key` is that of a conversation.
+    void look(const QString &account, const QString &key);
+
     QPointer<CoreClient> m_core;
     CallRow m_call;
+    QList<CallRow> m_ringing;
+    // Names and pictures of those who call at the same time, by account and key.
+    using Known = std::pair<QString, QString>;
+    QHash<Known, Known> m_known;
+    QHash<quint64, Known> m_asked;
     QString m_name;
     QString m_avatar;
     bool m_discreet = false;

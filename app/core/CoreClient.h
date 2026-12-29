@@ -83,6 +83,7 @@ struct CallPartner
 
 struct CallRow
 {
+    quint64 number = 0; // tells it from the others
     QString account;
     QString person; // the other side, or whoever calls a group
     bool inGroup = false;
@@ -598,6 +599,11 @@ public:
     // Calls these people of a group.
     quint64 startGroupCall(const QString &account, const QString &group, const QStringList &people);
     CallRow call() const;
+    // Everybody who waits for us to pick up, also while a call goes on.
+    QList<CallRow> ringingCalls() const;
+    // Picks up one of these. A call that goes on ends before that.
+    void pickCall(quint64 number);
+    void declineCall(quint64 number);
     // The picture of the other side to be seen now, or none if it is still the last one.
     QImage takeCallPicture();
     // The same of our own.

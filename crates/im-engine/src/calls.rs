@@ -1,9 +1,10 @@
-//! The course of a call, from the first ring to the end. There is one at a time, for all accounts together.
+//! The course of a call, from the first ring to the end. Several may ring at once, for all accounts together, but
+//! people only talk in one of them.
 
 use std::collections::{HashSet, VecDeque};
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -56,10 +57,16 @@ const ACKNOWLEDGE_EVERY: Duration = Duration::from_millis(200);
 const KEPT: usize = 100;
 /// About a second of pictures.
 const PICTURES_KEPT: usize = 256;
+/// How long the other side gets to learn that a call is over, before something else goes on.
+const LAST_WORDS: Duration = Duration::from_secs(3);
 /// Seconds before the report of a call is sent again, if there is no connection.
 const REPORT_AGAIN: [u64; 7] = [1, 1, 2, 3, 5, 8, 13];
 /// So many packets that make no sense are described in the log.
 const UNKNOWN_LOGGED: u32 = 20;
+/// Whoever calls while so many others already do is told that we are busy.
+const MOST_RINGING: usize = 8;
+/// So many calls are remembered, because an invitation may come more than once.
+const REMEMBERED: usize = 32;
 /// More people than that never speak at once, and nobody could follow them.
 const MOST_VOICES: usize = 16;
 /// How often a device that is missing is looked for.
@@ -126,6 +133,8 @@ pub struct CallPartner {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CallState {
+    /// Tells it from the others, see [`Engine::pick_call`](crate::Engine::pick_call).
+    pub number: u64,
     pub account: AccountId,
     /// The other side, or whoever calls a group.
     pub person: String,
@@ -185,7 +194,11 @@ pub(crate) struct Calls {
     takes_rooms: AtomicBool,
     /// For tests: everything for a relay goes there.
     through: Option<SocketAddr>,
-    active: Mutex<Option<Active>>,
+    /// In the order in which they began. One that is over only stays if there is no other.
+    all: Mutex<Vec<Active>>,
+    begun: AtomicU64,
+    /// By the numbers of the service.
+    known: Mutex<VecDeque<u32>>,
     /// Where the pictures of this call are shown.
     window: Mutex<Window>,
     /// Our own picture, while there is one.
@@ -210,7 +223,9 @@ impl Calls {
             quiet: Mutex::default(),
             takes_rooms: AtomicBool::new(false),
             through,
-            active: Mutex::default(),
+            all: Mutex::default(),
+            begun: AtomicU64::new(0),
+            known: Mutex::default(),
             window: Mutex::default(),
             own_window: Arc::default(),
             taping: Arc::default(),
@@ -220,16 +235,57 @@ impl Calls {
         }
     }
 
-    /// The one going on, or how the last one has ended.
+    /// The one going on, or else the first that rings here, or how the last one has ended.
     pub(crate) fn state(&self) -> Option<CallState> {
-        let active = self.lock();
-        let active = active.as_ref()?;
+        let all = self.lock();
+        let active = front(&all)?;
         let mut state = active.state.clone();
         if let (Some(since), CallStep::Talking) = (active.since, state.step) {
             state.talked = since.elapsed();
         }
         state.taping = lock(&self.taping).clone();
         Some(state)
+    }
+
+    /// Everybody who waits for us to pick up, also while we are talking.
+    pub(crate) fn ringing(&self) -> Vec<CallState> {
+        let all = self.lock();
+        let ringing = all.iter().filter(|active| active.rings_here());
+        ringing.map(|active| active.state.clone()).collect()
+    }
+
+    /// Picks up one of those that ring. Whatever goes on ends before that, and the others go on ringing without a sound.
+    pub(crate) fn pick(self: &Arc<Self>, number: u64) {
+        let (wanted, before) = {
+            let mut all = self.lock();
+            let going = all.iter().find(|active| active.goes_on());
+            let before = going.map(|active| active.orders.clone());
+            let wanted = all.iter_mut().find(|active| active.state.number == number);
+            let Some(wanted) = wanted.filter(|active| active.rings_here()) else {
+                return;
+            };
+            wanted.state.step = CallStep::Connecting;
+            (wanted.orders.clone(), before)
+        };
+        self.ring();
+        self.changes.mark(Change::Call);
+        self.runtime.spawn(async move {
+            if let Some(before) = before {
+                // Both use the same devices.
+                let _ = before.send(Order::HangUp);
+                let _ = timeout(LAST_WORDS, before.closed()).await;
+            }
+            let _ = wanted.send(Order::Accept);
+        });
+    }
+
+    /// Does not want one of those that ring.
+    pub(crate) fn decline(&self, number: u64) {
+        let all = self.lock();
+        let ringing = all.iter().filter(|active| active.rings_here());
+        for active in ringing.filter(|active| active.state.number == number) {
+            let _ = active.orders.send(Order::HangUp);
+        }
     }
 
     pub(crate) fn take_picture(&self) -> Option<FilmPicture> {
@@ -253,10 +309,11 @@ impl Calls {
 
     /// Forgets the last one.
     pub(crate) fn dismiss(self: &Arc<Self>) {
-        let mut active = self.lock();
-        if active.as_ref().is_some_and(Active::is_over) {
-            *active = None;
-            drop(active);
+        let mut all = self.lock();
+        let before = all.len();
+        all.retain(|active| !active.is_over());
+        if all.len() < before {
+            drop(all);
             self.ring();
             self.changes.mark(Change::Call);
         }
@@ -307,35 +364,38 @@ impl Calls {
     }
 
     fn order_between_two(&self, order: Order) -> Result<(), ErrorCode> {
-        let is_room = |active: &Active| active.state.room.is_some();
-        if self.lock().as_ref().is_some_and(is_room) {
+        if front(&self.lock()).is_some_and(|active| active.state.room.is_some()) {
             return Err(ErrorCode::Unavailable);
         }
         self.order(order)
     }
 
     fn order(&self, order: Order) -> Result<(), ErrorCode> {
-        let active = self.lock();
-        let sent = active
-            .as_ref()
-            .map(|active| active.orders.send(order).is_ok());
+        let all = self.lock();
+        let sent = front(&all).map(|active| active.orders.send(order).is_ok());
         sent.filter(|sent| *sent)
             .map(|_| ())
             .ok_or(ErrorCode::NotFound)
     }
 
-    /// Ends a call of this account, or of any, and waits a moment until the other side knows.
+    /// Ends every call of this account, or of any, and waits a moment until the other side knows.
     pub(crate) async fn end_for(&self, account: Option<AccountId>) {
-        let orders = {
-            let active = self.lock();
-            let active = active.as_ref().filter(|active| {
+        let ended: Vec<_> = {
+            let all = self.lock();
+            let theirs = all.iter().filter(|active| {
                 !active.is_over() && account.is_none_or(|account| account == active.state.account)
             });
-            let Some(active) = active else { return };
-            let _ = active.orders.send(Order::HangUp);
-            active.orders.clone()
+            theirs.map(|active| active.orders.clone()).collect()
         };
-        let _ = timeout(Duration::from_secs(3), orders.closed()).await;
+        for orders in &ended {
+            let _ = orders.send(Order::HangUp);
+        }
+        let all_ended = async {
+            for orders in &ended {
+                orders.closed().await;
+            }
+        };
+        let _ = timeout(LAST_WORDS, all_ended).await;
     }
 
     pub(crate) fn start(
@@ -345,10 +405,10 @@ impl Calls {
         shows: bool,
     ) -> Result<(), ErrorCode> {
         let session = account.session()?;
-        let orders = self
+        let begun = self
             .begin(account.id, person, false, shows, None, None)
             .ok_or(ErrorCode::Rejected)?;
-        let mut course = Course::new(self, account, session, person, orders);
+        let mut course = Course::new(self, account, session, person, begun);
         course.shows = shows.then_some(View::Camera);
         tokio::spawn(course.run(None));
         Ok(())
@@ -369,11 +429,11 @@ impl Calls {
             others: Vec::new(),
         };
         let takes = self.takes_rooms.load(Ordering::Relaxed);
-        let orders = takes
+        let begun = takes
             .then(|| self.begin(account.id, "", false, false, None, Some(room)))
             .flatten()
             .ok_or(ErrorCode::Rejected)?;
-        let mut course = Course::new(self, account, session, "", orders);
+        let mut course = Course::new(self, account, session, "", begun);
         course.called = Some(called);
         tokio::spawn(course.run(None));
         Ok(())
@@ -382,11 +442,11 @@ impl Calls {
     /// Something has come over the socket of an account.
     pub(crate) fn hear(self: &Arc<Self>, account: &Arc<Account>, news: CallNews) {
         let CallNews::Invited(invitation) = news else {
-            let active = self.lock();
-            let mine = active
-                .as_ref()
-                .filter(|active| active.state.account == account.id);
-            if let Some(active) = mine.filter(|active| active.call == Some(call_of(&news))) {
+            let all = self.lock();
+            let meant = all.iter().find(|active| {
+                active.state.account == account.id && active.call == Some(call_of(&news))
+            });
+            if let Some(active) = meant {
                 let _ = active.orders.send(Order::News(news));
             }
             return;
@@ -404,12 +464,19 @@ impl Calls {
             return;
         };
         let call = invitation.meeting.call;
-        if self
-            .lock()
-            .as_ref()
-            .is_some_and(|active| active.call == Some(call))
+        // One from another of our accounts, which is called in this very application.
+        if self.lock().iter().any(|active| active.call == Some(call)) {
+            return;
+        }
         {
-            return; // It comes more than once.
+            // It comes more than once, and to everybody in a group.
+            let mut known = lock(&self.known);
+            if known.contains(&call) {
+                return;
+            }
+            known.push_back(call);
+            let over = known.len().saturating_sub(REMEMBERED);
+            known.drain(..over);
         }
         let is_video = invitation.is_video;
         let room = invitation.room.as_ref().map(|room| CallRoom {
@@ -419,24 +486,23 @@ impl Calls {
         let is_room = room.is_some();
         let caller = &invitation.caller;
         let begun = self.begin(account.id, caller, true, is_video, Some(call), room);
-        let Some(orders) = begun else {
+        let Some(begun) = begun else {
             if is_room {
                 return; // The others go on without us, and the phone may still ring.
             }
-            // We are talking to somebody else.
             let http = account.http.clone();
             tokio::spawn(
                 async move { im_chat::decline_call(&http, &session, &invitation, true).await },
             );
             return;
         };
-        let mut course = Course::new(self, account, session, &invitation.caller, orders);
+        let mut course = Course::new(self, account, session, &invitation.caller, begun);
         course.room = invitation.room.clone();
         course.meeting = Some(invitation.meeting.clone());
         tokio::spawn(course.run(Some(invitation)));
     }
 
-    /// `None` if there is one already.
+    /// `None` if there is one already. Others may ring at the same time.
     fn begin(
         self: &Arc<Self>,
         account: AccountId,
@@ -445,14 +511,20 @@ impl Calls {
         is_video: bool,
         call: Option<u32>,
         room: Option<CallRoom>,
-    ) -> Option<UnboundedReceiver<Order>> {
+    ) -> Option<(u64, UnboundedReceiver<Order>)> {
         let (orders, taken) = unbounded_channel();
-        let mut active = self.lock();
-        if active.as_ref().is_some_and(|active| !active.is_over()) {
+        let mut all = self.lock();
+        all.retain(|active| !active.is_over());
+        if all.len() >= if incoming { MOST_RINGING } else { 1 } {
             return None;
         }
-        *active = Some(Active {
+        if all.is_empty() {
+            *lock(&self.taping) = Taping::default();
+        }
+        let number = self.begun.fetch_add(1, Ordering::Relaxed) + 1;
+        all.push(Active {
             state: CallState {
+                number,
                 account,
                 person: person.into(),
                 room,
@@ -480,34 +552,39 @@ impl Calls {
             orders,
             call,
         });
-        drop(active);
-        *lock(&self.taping) = Taping::default();
+        drop(all);
         self.ring();
         self.changes.mark(Change::Call);
         // Better to learn of it while it rings than when somebody asks whether we are there.
         let calls = self.clone();
         self.runtime.spawn_blocking(move || {
             if !has_microphone(calls.sound) {
-                calls.change(|active| active.state.deaf = true);
+                calls.change(number, |active| active.state.deaf = true);
             }
         });
-        Some(taken)
+        Some((number, taken))
     }
 
     /// Tells the interface if anything but the level is different.
-    fn change(self: &Arc<Self>, change: impl FnOnce(&mut Active)) {
+    fn change(self: &Arc<Self>, number: u64, change: impl FnOnce(&mut Active)) {
         let quiet = |state: &CallState| CallState {
             level: 0,
             ..state.clone()
         };
         let (before, after) = {
-            let mut active = self.lock();
-            let Some(active) = active.as_mut() else {
+            let mut all = self.lock();
+            let Some(n) = all.iter().position(|active| active.state.number == number) else {
                 return;
             };
+            let active = &mut all[n];
             let before = quiet(&active.state);
             change(active);
-            (before, quiet(&active.state))
+            let after = quiet(&active.state);
+            // How it ended is less important than who else is there.
+            if active.is_over() && all.len() > 1 {
+                all.remove(n);
+            }
+            (before, after)
         };
         if before.step != after.step {
             self.ring();
@@ -526,8 +603,8 @@ impl Calls {
     }
 
     fn wanted_ring(&self) -> Option<Ring> {
-        let active = self.lock();
-        let state = &active.as_ref()?.state;
+        let all = self.lock();
+        let state = &front(&all)?.state;
         match state.step {
             CallStep::Ringing if state.incoming => Some(Ring::Here),
             CallStep::Ringing => Some(Ring::There),
@@ -540,8 +617,8 @@ impl Calls {
         }
     }
 
-    fn lock(&self) -> MutexGuard<'_, Option<Active>> {
-        self.active.lock().unwrap_or_else(PoisonError::into_inner)
+    fn lock(&self) -> MutexGuard<'_, Vec<Active>> {
+        self.all.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -549,6 +626,22 @@ impl Active {
     fn is_over(&self) -> bool {
         matches!(self.state.step, CallStep::Over(_))
     }
+
+    /// Somebody waits for us to pick up.
+    fn rings_here(&self) -> bool {
+        self.state.incoming && self.state.step == CallStep::Ringing
+    }
+
+    fn goes_on(&self) -> bool {
+        !self.is_over() && !self.rings_here()
+    }
+}
+
+/// The one that somebody is busy with, or else should look at.
+fn front(all: &[Active]) -> Option<&Active> {
+    let going = all.iter().find(|active| active.goes_on());
+    let ringing = || all.iter().find(|active| active.rings_here());
+    going.or_else(ringing).or(all.last())
 }
 
 fn call_of(news: &CallNews) -> u32 {
@@ -587,6 +680,8 @@ impl GroupToCall {
 /// Everything about one call that nobody else needs to know.
 struct Course {
     calls: Weak<Calls>,
+    /// Which of the calls it is.
+    number: u64,
     through: Option<SocketAddr>,
     sound: Output,
     http: HttpClient,
@@ -612,10 +707,11 @@ impl Course {
         account: &Account,
         session: Arc<AuthorizedSession>,
         person: &str,
-        orders: UnboundedReceiver<Order>,
+        (number, orders): (u64, UnboundedReceiver<Order>),
     ) -> Self {
         Self {
             calls: Arc::downgrade(calls),
+            number,
             through: calls.through,
             sound: calls.sound,
             http: account.http.clone(),
@@ -708,7 +804,7 @@ impl Course {
 
     fn change(&self, change: impl FnOnce(&mut Active)) {
         if let Some(calls) = self.calls.upgrade() {
-            calls.change(change);
+            calls.change(self.number, change);
         }
     }
 
@@ -2049,11 +2145,13 @@ mod tests {
         );
         let calls = Arc::new(calls);
         for _ in 0..200 {
-            let _orders = calls
+            let (number, _orders) = calls
                 .begin(AccountId::random(), "1", true, false, Some(1), None)
                 .unwrap();
-            calls.change(|active| active.state.step = CallStep::Connecting);
-            calls.change(|active| active.state.step = CallStep::Over(CallEnd::HungUp));
+            calls.change(number, |active| active.state.step = CallStep::Connecting);
+            calls.change(number, |active| {
+                active.state.step = CallStep::Over(CallEnd::HungUp)
+            });
         }
         // Every one of them has had its turn.
         drop(runtime);

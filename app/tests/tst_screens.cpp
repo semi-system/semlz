@@ -2045,6 +2045,70 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void severalCallAtOnce()
+    {
+        World world;
+        QVERIFY(world.open());
+        QQmlApplicationEngine engine;
+        engine.addImageProvider(u"media"_s, new PictureProvider(world.core.get()));
+        engine.setInitialProperties({{u"call"_s, QVariant::fromValue(&world.call)}, {u"room"_s, QRectF(0, 0, 1000, 900)}});
+        world.core->tellFakeServer(u"call at"_s, u"1000001:1000002:71"_s);
+        QTRY_COMPARE(world.call.step(), CallController::Ringing);
+        QVERIFY(world.call.waiting().isEmpty()); // The only one is shown as ever.
+        engine.loadFromModule("App", "CallWindow");
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+        // Those in a list belong to it only for the eye.
+        const auto items = [&](const QString &name) {
+            QList<QQuickItem *> found, open{window->contentItem()};
+            while (!open.isEmpty()) {
+                QQuickItem *item = open.takeFirst();
+                if (item->objectName().startsWith(name) && item->isVisible())
+                    found.append(item);
+                open += item->childItems();
+            }
+            return found;
+        };
+        const auto press = [&](const QQuickItem *button) {
+            QTest::mouseClick(window, Qt::LeftButton, {}, button->mapToScene({15, 15}).toPoint());
+        };
+        const auto picture = [&](const QString &name) {
+            if (const QString target = qEnvironmentVariable("SCREENSHOTS"); !target.isEmpty())
+                window->grabWindow().save(QDir(target).filePath(name + u".png"_s));
+        };
+        world.core->tellFakeServer(u"call at"_s, u"1000001:1000003:72"_s);
+        QTRY_COMPARE(world.call.waiting().size(), 2);
+        const QVariantMap second = world.call.waiting()[1].toMap();
+        QCOMPARE(second[u"name"_s].toString(), u"Lê Phượng"_s);
+        QCOMPARE(second[u"info"_s].toString(), u"Gọi thoại tới Minh Hà"_s);
+        QTRY_COMPARE(items(u"pick "_s).size(), 2);
+        QVERIFY(items(u"callAccept"_s).isEmpty());
+        QCOMPARE(window->height(), 380);
+        picture(u"call-several"_s);
+        press(items(u"pick "_s + second[u"number"_s].toString()).first());
+        QTRY_COMPARE(world.call.step(), CallController::Talking);
+        QCOMPARE(world.call.name(), u"Lê Phượng"_s);
+        // The other one waits below.
+        QTRY_COMPARE(items(u"pick "_s).size(), 1);
+        QTRY_COMPARE(window->height(), 440);
+        const auto edge = [&](const QString &name, qreal part) {
+            const QQuickItem *item = items(name).value(0);
+            return item ? item->mapToScene({0, item->height() * part}).y() : -1;
+        };
+        QTRY_VERIFY(edge(u"callStatus"_s, 1) < edge(u"pick "_s, 0));
+        QVERIFY(edge(u"pick "_s, 1) < edge(u"callEnd"_s, 0));
+        picture(u"call-one-waits"_s);
+        window->close();
+        // Closing the window ends the call, but whoever waits rings again.
+        QTRY_COMPARE(world.call.step(), CallController::Ringing);
+        QTRY_COMPARE(world.call.name(), u"Đỗ Ngọc Ánh"_s);
+        QVERIFY(window->isVisible());
+        QVERIFY(items(u"pick "_s).isEmpty());
+        window->close();
+        QTRY_COMPARE(world.call.step(), CallController::Declined);
+        QVERIFY(!window->isVisible());
+    }
+
     void aGroupIsCalled()
     {
         Preferences::instance().setProperty("groupCalls", true);
