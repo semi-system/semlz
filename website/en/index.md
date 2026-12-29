@@ -21,7 +21,7 @@ C++ and Qt 6; there is no browser inside. Free and open source (Apache-2.0), for
 - **Several accounts at once**: all of them receive messages and calls, and you change between them without signing out.
 - **It runs on Linux**: a `.deb` for Ubuntu, Debian and Mint, and an archive for other systems.
 - **Messages in full**: pictures, videos, files, stickers, voice messages, replies, mentions, reactions, recalling, polls, notes.
-- **Voice and video calls**, sharing the screen, and recording a call. Calls in groups and putting a call on hold are new and little tried.
+- **Voice and video calls**, sharing the screen (not on Wayland), and recording a call. Calls in groups and putting a call on hold are new and little tried.
 - **Reads the text in pictures** on your computer, without sending them anywhere. Translates messages when you ask for it.
 - **Shows PDFs** in the application, with their text to copy or save.
 - **Reads unseen**: choose not to tell others that you have read or are typing, and still see it of them.

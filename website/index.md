@@ -22,7 +22,7 @@ C++ và Qt 6, không chạy trên trình duyệt. Mã nguồn mở, miễn phí 
 - **Nhiều tài khoản cùng lúc**: mọi tài khoản đều nhận tin và cuộc gọi, chuyển qua lại không phải đăng xuất.
 - **Có bản cho Linux**: gói `.deb` cho Ubuntu, Debian, Mint, và bản nén cho các hệ khác.
 - **Nhắn tin đầy đủ**: ảnh, video, tệp, nhãn dán, tin thoại, trả lời, nhắc tên, thả cảm xúc, thu hồi, bình chọn, ghi chú.
-- **Gọi thoại và gọi video**, chia sẻ màn hình và ghi lại cuộc gọi. Gọi nhóm và giữ máy còn mới, chưa thử nhiều.
+- **Gọi thoại và gọi video**, chia sẻ màn hình (chưa có trên Wayland) và ghi lại cuộc gọi. Gọi nhóm và giữ máy còn mới, chưa thử nhiều.
 - **Đọc chữ trong ảnh** ngay trên máy, không gửi ảnh đi đâu. Dịch tin nhắn khi bạn cần.
 - **Xem PDF** ngay trong ứng dụng, chép và lưu phần chữ.
 - **Đọc ẩn danh**: chọn không báo "đã xem" và "đang nhập" mà vẫn thấy của người khác.
