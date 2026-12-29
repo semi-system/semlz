@@ -164,6 +164,27 @@ static QString imageOf(const QString &face, const Look &look, bool large)
     return u"<img src=\"%1\" width=\"%2\" height=\"%2\" align=\"middle\">"_s.arg(source).arg(qRound(letters * (large ? 2.5 : 1.4)));
 }
 
+QList<Mention> mentionsIn(const QString &text, const QVariantList &people)
+{
+    QList<Mention> mentions;
+    for (const QVariant &entry : people) {
+        const QVariantMap person = entry.toMap();
+        const QString name = u'@' + person[u"name"_s].toString();
+        const auto taken = [&](qsizetype start) {
+            return std::ranges::any_of(mentions, [&](const Mention &known) {
+                return start < known.start + known.length && known.start < start + name.size();
+            });
+        };
+        qsizetype start = text.indexOf(name);
+        while (start >= 0 && taken(start))
+            start = text.indexOf(name, start + 1);
+        if (start >= 0)
+            mentions.append({.userId = person[u"id"_s].toString(), .start = quint32(start), .length = quint32(name.size())});
+    }
+    std::ranges::sort(mentions, {}, &Mention::start);
+    return mentions;
+}
+
 QString styledText(const QString &text, const QList<Mention> &mentions, const QList<Style> &styles)
 {
     QList<Look> looks = looksOf(styles, text.size());

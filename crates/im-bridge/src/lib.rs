@@ -812,8 +812,8 @@ mod ffi {
             category: u32,
             style: u32,
         ) -> u64;
-        /// Into the language with this code. Collected with `take_translation`.
-        fn translate(self: &Core, account: &str, local_id: i64, into: &str) -> u64;
+        /// The message, or only `part` of it unless that is empty, into the language with this code. Collected with `take_translation`.
+        fn translate(self: &Core, account: &str, local_id: i64, part: &str, into: &str) -> u64;
         fn take_translation(self: &Core, request: u64) -> String;
         /// The popular ones without words. Collected with `take_gifs`.
         fn load_gifs(self: &Core, account: &str, words: &str, from: u32) -> u64;
@@ -1499,9 +1499,9 @@ impl Core {
         })
     }
 
-    fn translate(&self, account: &str, local_id: i64, into: &str) -> RequestId {
+    fn translate(&self, account: &str, local_id: i64, part: &str, into: &str) -> RequestId {
         self.account_command(account, |engine, account| {
-            engine.translate(account, local_id, into)
+            engine.translate(account, local_id, part, into)
         })
     }
 

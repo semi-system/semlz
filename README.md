@@ -13,7 +13,7 @@ The project is under development. Versions are on the [page with the releases](h
 - Conversations and groups: text, pictures, files, parts of the screen with drawings on them, stickers, replies, mentions, reactions, recalling
 - Voice messages: recording, listening, and turning them into text; videos and GIFs inside the application; finding GIFs
 - What is behind a link, before it is sent: Zalo visits the page, not your computer
-- Translating messages; choosing several of them to copy, pass on, recall or delete
+- Translating messages; choosing several of them to copy, pass on, recall or delete; marking a part of one to copy, translate or pass on
 - Passing messages on; contact cards, places and bank accounts; making reminders; sending a text later
 - An interface in English or Vietnamese, or in a language of your own
 - Received, seen and typing, in groups with who has seen; what others learn can be switched off

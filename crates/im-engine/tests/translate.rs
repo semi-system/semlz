@@ -17,15 +17,17 @@ fn a_message_is_translated_but_not_in_an_encrypted_conversation() {
         !engine.message_window(&account, &with(ANH)).is_empty()
     });
     let id = engine.message_window(&account, &with(ANH))[0].local_id;
-    let request = engine.translate(&account, id, "vi");
-    world.answer(request).unwrap();
-    assert_eq!(
-        engine.take_translation(request).as_deref(),
-        Some("vi: Good morning")
-    );
+    for (part, translated) in [("", "vi: Good morning"), ("morning", "vi: morning")] {
+        let request = engine.translate(&account, id, part, "vi");
+        world.answer(request).unwrap();
+        assert_eq!(
+            engine.take_translation(request).as_deref(),
+            Some(translated)
+        );
+    }
 
     world.server.give_keys(ANH);
     world.answer(engine.encrypt(&account, &with(ANH))).unwrap();
-    let refused = world.answer(engine.translate(&account, id, "vi"));
+    let refused = world.answer(engine.translate(&account, id, "morning", "vi"));
     assert_eq!(refused, Err(ErrorCode::Rejected));
 }

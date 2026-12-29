@@ -110,10 +110,13 @@ public:
     Q_INVOKABLE void bringBack(const QVariantList &localIds);
     // Sends what they say to all of these conversations.
     Q_INVOKABLE void forward(const QVariantList &localIds, const QStringList &conversationKeys);
+    // The same with a part of what a message says, as a text of our own.
+    Q_INVOKABLE void forwardWords(const QString &words, const QStringList &conversationKeys);
     // Sends the contact cards of these people into the open conversation.
     Q_INVOKABLE void sendContacts(const QStringList &personKeys);
     // Fills `TranslatedRole` with the text in the language of the interface, or empties it again. Nothing is kept.
-    Q_INVOKABLE void translate(qint64 localId);
+    // With a `part`, that is translated instead of the whole.
+    Q_INVOKABLE void translate(qint64 localId, const QString &part = {});
     enum Batch { NothingForeign, Offered, Running, Translated };
     Q_ENUM(Batch)
     Batch batch() const { return m_batch; }

@@ -555,7 +555,7 @@ public:
     quint64 suggestStickers(const QString &account, const QString &words);
     QList<StickerRef> takeStickers(quint64 request);
     // Into the language with this code.
-    quint64 translate(const QString &account, qint64 localId, const QString &into);
+    quint64 translate(const QString &account, qint64 localId, const QString &part, const QString &into);
     QString takeTranslation(quint64 request);
     // The popular ones without words. After the first `from`.
     quint64 loadGifs(const QString &account, const QString &words, quint32 from);

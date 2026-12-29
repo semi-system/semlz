@@ -73,6 +73,24 @@ void Formatter::setTo(int to)
     emit changed();
 }
 
+void Formatter::setPeople(const QVariantList &people)
+{
+    if (people == m_people)
+        return;
+    m_people = people;
+    rehighlight();
+    emit changed();
+}
+
+void Formatter::setNameColor(const QColor &color)
+{
+    if (color == m_nameColor)
+        return;
+    m_nameColor = color;
+    rehighlight();
+    emit changed();
+}
+
 Look Formatter::current() const
 {
     if (m_hasNext)
@@ -164,5 +182,16 @@ void Formatter::highlightBlock(const QString &text)
         if (look.size)
             format.setProperty(QTextFormat::FontPixelSize, m_pixelSize + (look.size < 0 ? -2 : look.size * 4));
         setFormat(int(start), int(end - start), format);
+    }
+    for (const Mention &name : mentionsIn(m_text, m_people)) {
+        const qsizetype from = std::max<qsizetype>(0, name.start - first);
+        const qsizetype to = std::min<qsizetype>(text.size(), name.start + name.length - first);
+        for (qsizetype at = from; at < to; ++at) {
+            QTextCharFormat look = format(int(at));
+            look.setFontWeight(QFont::Bold);
+            look.setFontUnderline(true);
+            look.setForeground(m_nameColor);
+            setFormat(int(at), 1, look);
+        }
     }
 }

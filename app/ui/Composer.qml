@@ -20,6 +20,8 @@ Item {
     // `paths` are the files that go along.
     signal submitted(string text, var people, var styles, double due, var page, var paths)
     signal laterWanted()
+    // Nothing is marked here, but maybe elsewhere.
+    signal copyWanted()
     signal picturesWanted()
     signal filesWanted()
     signal reminderWanted()
@@ -128,6 +130,8 @@ Item {
         selectionStart: input.selectionStart
         selectionEnd: input.selectionEnd
         pixelSize: input.font.pixelSize
+        people: input.people
+        nameColor: Theme.accent
     }
     Loader {
         id: names
@@ -480,6 +484,11 @@ Item {
                     const looks = { [Qt.Key_B]: Formatter.Bold, [Qt.Key_I]: Formatter.Italic, [Qt.Key_U]: Formatter.Underline };
                     if (event.modifiers === Qt.ControlModifier && looks[event.key] !== undefined) {
                         formatter.toggle(looks[event.key]);
+                        event.accepted = true;
+                        return;
+                    }
+                    if (event.matches(StandardKey.Copy) && selectedText === "") {
+                        composer.copyWanted();
                         event.accepted = true;
                         return;
                     }
