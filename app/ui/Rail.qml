@@ -33,6 +33,7 @@ Rectangle {
     }
 
     // Whose messages are shown. The others are chosen in the settings, so that the places below never move.
+    // What waits for them is told there as well.
     AbstractButton {
         id: me
         objectName: "me"
@@ -54,13 +55,6 @@ Rectangle {
         ToolTip.delay: 600
         ToolTip.text: text
         onClicked: rail.accountChosen()
-
-        // What waits in the other accounts.
-        Badge {
-            objectName: "unreadElsewhere"
-            anchors { right: parent.right; rightMargin: -6; top: parent.top; topMargin: -4 }
-            count: rail.accounts.all.reduce((sum, one) => one.account === rail.accounts.current ? sum : sum + one.unread, 0)
-        }
     }
 
     Column {

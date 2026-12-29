@@ -105,14 +105,16 @@ pub(crate) fn strangers(db: &Connection) -> Result<Vec<String>, StoreError> {
     Ok(ids.collect::<Result<_, _>>()?)
 }
 
-/// How people look who are no friends. What the list of friends says is not touched.
+/// How people look who are no friends, and what they call themselves until a message of theirs says it. What the list of
+/// friends says is not touched.
 pub(crate) fn show_faces(db: &Connection, people: &[Contact]) -> Result<(), StoreError> {
     let mut update = db.prepare_cached(
         "INSERT INTO conversations (kind, remote_id, title, avatar, listed) VALUES (?1, ?2, ?3, ?4, 0)
-         ON CONFLICT DO UPDATE SET avatar = excluded.avatar
-         WHERE avatar <> excluded.avatar AND NOT (title <> '' AND listed = 1)",
+         ON CONFLICT DO UPDATE SET avatar = iif(excluded.avatar = '', avatar, excluded.avatar),
+             peer_name = iif(peer_name = '', excluded.title, peer_name)
+         WHERE NOT (title <> '' AND listed = 1)",
     )?;
-    for person in people.iter().filter(|person| !person.avatar.is_empty()) {
+    for person in people {
         update.execute(params![
             kind_number(person.id.kind),
             person.id.remote_id,

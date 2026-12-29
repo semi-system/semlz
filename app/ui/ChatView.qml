@@ -16,13 +16,15 @@ Rectangle {
         if (conversations.revision < 0 || contacts.revision < 0)
             return "";
         const key = messages.conversationKey;
-        return conversations.titleOf(key) || contacts.nameOf(key) || Theme.unnamed;
+        return conversations.titleOf(key) || contacts.nameOf(key) || (met.key === key && met.name) || Theme.unnamed;
     }
+    // Whose card led here. Before the first message, no list has a person who is no friend.
+    property var met: ({ key: "", name: "", face: "" })
     readonly property string face: {
         if (conversations.revision < 0 || contacts.revision < 0)
             return "";
         const key = messages.conversationKey;
-        return contacts.avatarOf(key) || conversations.avatarOf(key);
+        return contacts.avatarOf(key) || conversations.avatarOf(key) || (met.key === key ? met.face : "");
     }
     readonly property bool atPeople: rail.section === "people"
     readonly property bool atSettings: rail.section === "settings"
@@ -175,8 +177,9 @@ Rectangle {
             shareDialog.person = id;
             shareDialog.active = true;
         }
-        onWriteChosen: key => {
+        onWriteChosen: (key, name, face) => {
             rail.section = "chats";
+            view.met = { key: key, name: name, face: face };
             view.messages.conversationKey = key;
         }
     }

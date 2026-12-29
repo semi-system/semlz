@@ -340,6 +340,7 @@ Item {
                         color: Theme.accent
                     }
                     Badge {
+                        objectName: "unreadThere"
                         anchors { right: parent.right; rightMargin: 18; verticalCenter: parent.verticalCenter }
                         count: person.current ? 0 : person.modelData.unread
                     }
