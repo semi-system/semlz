@@ -11,6 +11,7 @@
 #include "Preferences.h"
 #include "ScreenGrab.h"
 #include "RegisterTypes.h"
+#include "FramePacing.h"
 #include "Steps.h"
 #include "Support.h"
 #include "FaceSheet.h"
@@ -3528,6 +3529,18 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void nothingIsDrawnFasterThanTheDisplayUnlessWanted()
+    {
+        QCOMPARE(frameCeiling(0, 60), 63.0);
+        QCOMPARE(frameCeiling(0, 120), 126.0);
+        QCOMPARE(frameCeiling(30, 60), 30.0);
+        QCOMPARE(frameCeiling(60, 59.94), 59.94 * 1.05);
+        QCOMPARE(frameCeiling(999, 120), 126.0);
+        QCOMPARE(frameCeiling(1, 60), 10.0); // Written into the file by hand.
+        QCOMPARE(frameCeiling(0, 0), 63.0); // A display that does not say.
+        QCOMPARE(frameCeiling(-1, 60), 0.0);
+    }
+
     void choicesTakeEffectAtOnce()
     {
         World world;
@@ -3537,6 +3550,22 @@ private slots:
         QVERIFY(world.click(u"page looks"_s));
         QVERIFY(world.click(u"option 20"_s));
         QCOMPARE(choice("textSize").toInt(), 20);
+        QVERIFY(!world.find(u"ownFrameRate"_s));
+        QVERIFY(world.clickSetting(u"option 60"_s));
+        QCOMPARE(choice("frameRate").toInt(), 60);
+        QVERIFY(world.click(u"ownFrameRate"_s));
+        world.press(Qt::Key_A, Qt::ControlModifier);
+        world.type(u"144"_s);
+        QCOMPARE(choice("frameRate").toInt(), 144);
+        QVERIFY(world.clickSetting(u"option 60"_s));
+        QCOMPARE(choice("frameRate").toInt(), 144);
+        world.picture(u"settings-own-rate"_s);
+        QVERIFY(world.clickSetting(u"option -1"_s));
+        QCOMPARE(choice("frameRate").toInt(), -1);
+        QVERIFY(!world.find(u"ownFrameRate"_s));
+        world.picture(u"settings-no-limit"_s);
+        QVERIFY(world.clickSetting(u"option 0"_s));
+        QCOMPARE(choice("frameRate").toInt(), 0);
         world.picture(u"settings-looks"_s);
         QVERIFY(world.click(u"page account"_s));
         // Kept by the service, unlike the one below.

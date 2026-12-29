@@ -25,7 +25,7 @@ class Preferences : public QObject
     // Of the list of conversations and of the panel beside one, before the window gets too narrow for it.
     Q_PROPERTY(int listWidth MEMBER m_listWidth NOTIFY changed)
     Q_PROPERTY(int panelWidth MEMBER m_panelWidth NOTIFY changed)
-    // Frames per second at most, or 0 for what the display does.
+    // Frames per second at most, 0 for what the display does, or -1 for no limit, which holds from the next start.
     Q_PROPERTY(int frameRate MEMBER m_frameRate NOTIFY changed)
 
     // Whether the text in a picture is read as soon as it is opened, or only when asked for. Chosen in the picture viewer.

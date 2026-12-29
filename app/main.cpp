@@ -35,7 +35,6 @@
 #include <QStandardPaths>
 #include <QTimer>
 
-#include <atomic>
 #include <memory>
 
 using namespace Qt::StringLiterals;
@@ -117,7 +116,14 @@ int main(int argc, char *argv[])
     QString settings;
     std::unique_ptr<Steps> steps; // Not for made-up data.
     QLocalServer callers; // Whoever starts the application again finds the running one here.
+    const auto keepChoices = [](const QString &file) {
+        Preferences::instance().keepIn(file);
+        if (Preferences::instance().frameRate() < 0)
+            drawWithoutLimit();
+    };
     if (parser.isSet(demo) || parser.isSet(bench)) {
+        if (parser.isSet(data))
+            keepChoices(QDir(parser.value(data)).filePath(u"interface.ini"_s));
         const QStringList sizes = parser.value(demo).split(u',');
         core = CoreClient::demo(sizes.value(0).toInt(), sizes.value(1).toInt());
     } else {
@@ -129,7 +135,7 @@ int main(int argc, char *argv[])
         if (!QDir().mkpath(folder))
             return showNotice(app, words(u"start.noFolder"_s, {{u"folder"_s, QDir::toNativeSeparators(folder)}}), parser.value(theme));
         settings = QDir(folder).filePath(u"interface.ini"_s);
-        Preferences::instance().keepIn(settings);
+        keepChoices(settings);
         Support::setLog(QDir(folder).filePath(u"log.txt"_s));
         Language::instance().lookIn(QDir(folder).filePath(u"languages"_s));
         lock = std::make_unique<QLockFile>(QDir(folder).filePath(u"running.lock"_s));
@@ -202,7 +208,7 @@ int main(int argc, char *argv[])
     Preferences &choices = Preferences::instance();
     std::unique_ptr<QQmlApplicationEngine> engine;
     std::unique_ptr<Tray> tray = passive ? nullptr : std::make_unique<Tray>();
-    std::atomic<int> frameRate = choices.frameRate();
+    paceWindows([&choices] { return choices.frameRate(); });
     const auto window = [&] {
         return engine ? qobject_cast<QQuickWindow *>(engine->rootObjects().value(0)) : nullptr;
     };
@@ -281,7 +287,6 @@ int main(int argc, char *argv[])
         QQuickWindow *created = window();
         if (!created)
             return false;
-        limitFrameRate(created, [&frameRate] { return frameRate.load(); });
         if (QScreen *target = app.screens().value(parser.value(screen).toInt() - 1)) {
             created->setScreen(target);
             QRect frame = created->geometry();
@@ -318,7 +323,6 @@ int main(int argc, char *argv[])
         setAutoStart(choices.startWithSystem());
     }
     QObject::connect(&choices, &Preferences::changed, &app, [&, starts = choices.startWithSystem()]() mutable {
-        frameRate = choices.frameRate();
         if (tray && starts != choices.startWithSystem())
             setAutoStart(starts = choices.startWithSystem());
     });
