@@ -50,7 +50,10 @@ pub use reminders::{
     answer_reminder, change_reminder, create_reminder, reminder_answers, reminders, remove_reminder,
 };
 pub use remove::{Recalled, hide, recall, recall_all};
-pub use rooms::{Partner, Room, answer_room, leave_room, ring_in_room, tell_room};
+pub use rooms::{
+    Called, MOST_IN_ROOM, Partner, Room, answer_room, ask_for_room, give_up_room, invite_to_room,
+    leave_room, report_room, ring_in_room, tell_room,
+};
 pub use secrets::Secrets;
 pub use send::{ClientIds, Outgoing, SendOutcome, send};
 pub use stickers::{search_stickers, sticker_packs, sticker_words, stickers_for, stickers_of};

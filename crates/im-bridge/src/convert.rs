@@ -176,6 +176,7 @@ pub(crate) fn contact_item(contact: &Contact) -> ffi::ContactItem {
 pub(crate) fn account_item(info: AccountInfo) -> ffi::AccountItem {
     ffi::AccountItem {
         id: info.id.to_string(),
+        person: info.person,
         name: info.display_name,
         avatar: info.avatar,
         status: match info.status {

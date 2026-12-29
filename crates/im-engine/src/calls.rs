@@ -11,7 +11,9 @@ use im_call::feedback::Arrivals;
 use im_call::order::{Next, Order as Queue};
 use im_call::relay::{self, FromRelay, Parties};
 use im_call::{picture, rtcp, rtp};
-use im_chat::{CallNews, CallResult, Invitation, Meeting, Partner, Reach, Relay, Room};
+use im_chat::{
+    CallNews, CallResult, Called, Invitation, MOST_IN_ROOM, Meeting, Partner, Reach, Relay, Room,
+};
 use im_codec::{
     CodedPicture, FilmPicture, Found, OpenH264, Output, SPEECH_FRAME, Speech, SpeechDecoder,
     SpeechEncoder, Talk, View, has_microphone,
@@ -352,6 +354,31 @@ impl Calls {
         Ok(())
     }
 
+    /// Fails with `Rejected` as well if calls in groups are not wanted, and with `NotFound` for nobody or too many.
+    pub(crate) fn start_room(
+        self: &Arc<Self>,
+        account: &Arc<Account>,
+        called: GroupToCall,
+    ) -> Result<(), ErrorCode> {
+        if !(1..MOST_IN_ROOM).contains(&called.people.len()) {
+            return Err(ErrorCode::NotFound);
+        }
+        let session = account.session()?;
+        let room = CallRoom {
+            group: called.group.clone(),
+            others: Vec::new(),
+        };
+        let takes = self.takes_rooms.load(Ordering::Relaxed);
+        let orders = takes
+            .then(|| self.begin(account.id, "", false, false, None, Some(room)))
+            .flatten()
+            .ok_or(ErrorCode::Rejected)?;
+        let mut course = Course::new(self, account, session, "", orders);
+        course.called = Some(called);
+        tokio::spawn(course.run(None));
+        Ok(())
+    }
+
     /// Something has come over the socket of an account.
     pub(crate) fn hear(self: &Arc<Self>, account: &Arc<Account>, news: CallNews) {
         let CallNews::Invited(invitation) = news else {
@@ -538,6 +565,25 @@ fn call_of(news: &CallNews) -> u32 {
     }
 }
 
+/// A group that we want to call, and who of it.
+pub(crate) struct GroupToCall {
+    pub(crate) group: String,
+    pub(crate) name: String,
+    pub(crate) avatar: String,
+    pub(crate) people: Vec<String>,
+}
+
+impl GroupToCall {
+    fn as_called(&self) -> Called<'_> {
+        Called {
+            group: &self.group,
+            name: &self.name,
+            avatar: &self.avatar,
+            people: &self.people,
+        }
+    }
+}
+
 /// Everything about one call that nobody else needs to know.
 struct Course {
     calls: Weak<Calls>,
@@ -556,6 +602,8 @@ struct Course {
     /// Only in a group, with everybody that we have heard of.
     room: Option<Room>,
     meeting: Option<Meeting>,
+    /// Only for one that we have begun.
+    called: Option<GroupToCall>,
 }
 
 impl Course {
@@ -579,19 +627,25 @@ impl Course {
             busy_there: false,
             room: None,
             meeting: None,
+            called: None,
         }
     }
 
     async fn run(mut self, invitation: Option<Box<Invitation>>) {
         let end = match &invitation {
+            None if self.called.is_some() => self.call_room().await,
             None => self.call().await,
             Some(invitation) => self.be_called(invitation).await,
         };
         log::info!("a call has ended: {end:?}");
         let mut report = None;
+        let mut began_ms = 0;
         self.change(|active| {
             if let Some(since) = active.since {
                 active.state.talked = since.elapsed();
+                let began = SystemTime::now().checked_sub(active.state.talked);
+                let began = began.and_then(|began| began.duration_since(UNIX_EPOCH).ok());
+                began_ms = began.map_or(0, |began| u64::try_from(began.as_millis()).unwrap_or(0));
             }
             report = active.call.zip(self.result(active, end));
             active.state.sight = None;
@@ -602,8 +656,16 @@ impl Course {
             let (http, session) = (&self.http, &self.session);
             let mut waits = REPORT_AGAIN.iter();
             loop {
-                let told =
-                    im_chat::report_call(http, session, &self.person, call, by_us, result).await;
+                let told = match self.room.as_ref().zip(self.called.as_ref()) {
+                    Some((room, called)) => {
+                        let people = &called.people;
+                        im_chat::report_room(http, session, call, room, people, result, began_ms)
+                            .await
+                    }
+                    None => {
+                        im_chat::report_call(http, session, &self.person, call, by_us, result).await
+                    }
+                };
                 match (told, waits.next()) {
                     (Err(ErrorCode::Network | ErrorCode::Timeout), Some(seconds)) => {
                         sleep(Duration::from_secs(*seconds)).await;
@@ -620,7 +682,7 @@ impl Course {
 
     /// What the service is told of it. `None` if there was nothing to speak of, or another device does it.
     fn result(&self, active: &Active, end: CallEnd) -> Option<CallResult> {
-        if self.room.is_some() {
+        if self.room.is_some() && self.called.is_none() {
             return None; // Whoever calls a group writes that down.
         }
         if active.since.is_some() {
@@ -725,6 +787,71 @@ impl Course {
             }
         };
         let _ = im_chat::give_up_call(&self.http, &self.session, &self.person, call).await;
+        end
+    }
+
+    async fn call_room(&mut self) -> CallEnd {
+        let Ok(speech) = load_speech().await else {
+            return CallEnd::NoDevice;
+        };
+        let (http, session) = (self.http.clone(), self.session.clone());
+        let Some(called) = self.called.as_ref() else {
+            return CallEnd::Refused;
+        };
+        let invited = called.people.len();
+        let asked = im_chat::ask_for_room(&http, &session, called.as_called(), new_number()).await;
+        let (meeting, room) = match asked {
+            Ok(asked) => asked,
+            Err(ErrorCode::Rejected) => return CallEnd::Refused,
+            Err(_) => return CallEnd::Lost,
+        };
+        let (call, us) = (meeting.call, meeting.us);
+        self.change(|active| active.call = Some(call));
+        self.room = Some(room);
+        self.meeting = Some(meeting.clone());
+        let Some(way) = Way::reach(&meeting, true, true, self.through).await else {
+            return CallEnd::Lost;
+        };
+        if self.has_hung_up() {
+            return CallEnd::GivenUp;
+        }
+        let Some((room, called)) = self.room.as_ref().zip(self.called.as_ref()) else {
+            return CallEnd::Refused;
+        };
+        let called = called.as_called();
+        match im_chat::invite_to_room(&http, &session, called, &meeting, room, way.relay).await {
+            Ok(()) => {}
+            Err(ErrorCode::Rejected) => return CallEnd::Refused,
+            Err(_) => return CallEnd::Lost,
+        }
+        let deadline = tokio::time::Instant::now() + RINGS_FOR;
+        let mut pings = every(PING_EVERY);
+        let end = loop {
+            tokio::select! {
+                order = self.orders.recv() => match order {
+                    None | Some(Order::HangUp) => break CallEnd::GivenUp,
+                    Some(Order::Mute(muted)) => self.change(|active| active.state.muted = muted),
+                    Some(Order::News(CallNews::Rings(_))) => self.step(CallStep::Ringing),
+                    Some(Order::News(CallNews::Partners { people, .. })) => {
+                        if self.meet(people, us) > 0 {
+                            return self.talk(speech, way, call, false).await;
+                        }
+                        let known = self.room.iter().flat_map(|room| &room.people);
+                        let refused = known.filter(|partner| partner.takes_part == Some(false));
+                        if refused.count() >= invited {
+                            break CallEnd::Declined;
+                        }
+                    }
+                    Some(Order::News(CallNews::Over(_))) => return CallEnd::Declined,
+                    Some(_) => {}
+                },
+                () = sleep_until(deadline) => break CallEnd::NoAnswer,
+                _ = pings.tick() => way.keep_open().await,
+            }
+        };
+        if let Some(room) = &self.room {
+            let _ = im_chat::give_up_room(&http, &session, call, room).await;
+        }
         end
     }
 

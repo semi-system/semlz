@@ -1,0 +1,18 @@
+{
+  "what": "Gives up the call of a group before anybody has come",
+  "seen": null,
+  "request": {
+    "method": "GET",
+    "params": {
+      "callId": 100000002,
+      "hostCall": 100000001,
+      "data": "{\"extraData\":\"\",\"duration\":0,\"callType\":0,\"groupId\":100000003}"
+    },
+    "path": "/api/voicecall/group/cancel",
+    "service": "voice_call"
+  },
+  "response": {},
+  "notes": [
+    "Read in the official client for computers. Not tried with the service yet."
+  ]
+}

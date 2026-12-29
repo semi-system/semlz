@@ -333,7 +333,7 @@ pub enum CallResult {
 
 impl CallResult {
     /// See "The report" in docs/protocol/calls.md.
-    fn status(self) -> u32 {
+    pub(crate) fn status(self) -> u32 {
         match self {
             Self::Talked(_) => 50,
             Self::Unreached => 103,
@@ -344,6 +344,13 @@ impl CallResult {
             Self::Missed => 159,
             Self::DeclinedHere => 160,
             Self::Failed => 162,
+        }
+    }
+
+    pub(crate) fn seconds(self) -> u32 {
+        match self {
+            Self::Talked(seconds) => seconds,
+            _ => 0,
         }
     }
 }
@@ -357,12 +364,8 @@ pub async fn report_call(
     by_us: bool,
     result: CallResult,
 ) -> Result<(), ErrorCode> {
-    let seconds = match result {
-        CallResult::Talked(seconds) => seconds,
-        _ => 0,
-    };
     let body = json!({
-        "call_id": call, "partner_id": person, "status": result.status(), "logdata": "{}", "duration": seconds,
+        "call_id": call, "partner_id": person, "status": result.status(), "logdata": "{}", "duration": result.seconds(),
         "role": by_us, "imei": session.identity.device_id,
     });
     ask(http, session, "/api/voicecall/logendcall", &body).await?;

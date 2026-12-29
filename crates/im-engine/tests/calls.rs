@@ -819,3 +819,79 @@ fn groups_only_ring_for_those_who_want_it() {
     assert_eq!(state(&world).room, None);
     assert_eq!(asked(&world, "group/answer"), 0);
 }
+
+#[test]
+fn we_call_a_group() {
+    let world = World::new();
+    let account = world.sign_in(ME);
+    world
+        .server
+        .add_group(ME, GROUP, "Nhóm", &[(ANH, "Ánh"), (OTHER, "Phượng")]);
+    let both = || vec![ANH.to_owned(), OTHER.to_owned()];
+    let call =
+        |people: Vec<String>| world.answer(world.engine().call_group(&account, GROUP, people));
+    assert_eq!(
+        call(both()),
+        Err(ErrorCode::Rejected),
+        "nobody has allowed it"
+    );
+    world.engine().take_group_calls(true);
+    assert_eq!(call(Vec::new()), Err(ErrorCode::NotFound));
+    assert_eq!(call(vec![ANH.to_owned(); 5]), Err(ErrorCode::NotFound));
+    let event = |act: &str, who: u32, status: i32| {
+        let data = json!({"id": OURS, "fromId": who, "status": status});
+        world.server.tell_of_call(ME, act, &data);
+    };
+    let ends = |end: CallEnd| {
+        until(&world, CallStep::Over(end));
+        world.engine().dismiss_call();
+    };
+
+    call(both()).unwrap();
+    until(&world, CallStep::Ringing);
+    let room = state(&world).room.expect("a room");
+    assert_eq!((&*room.group, room.others.len()), (GROUP, 0));
+    event("group_answer", 33, 3);
+    event("group_answer", 22, 0);
+    until(&world, CallStep::Talking);
+    assert_eq!(others(&world), [anh()]);
+    let relay = world.server.relay();
+    wait("sound", || relay.sounds.load(SeqCst) > 20);
+    world.engine().hang_up_call();
+    ends(CallEnd::HungUp);
+    let last = |path: &str| {
+        let requests = world.server.requests();
+        let path = format!("/api/voicecall/group/{path}");
+        let found = requests.iter().rfind(|r| r.path == path);
+        found.map(|r| r.body.clone())
+    };
+    wait("the report", || {
+        last("finish").is_some_and(|told| told["status"] == 50)
+    });
+    assert!(last("finish").unwrap()["joinTime"].as_u64() > Some(1_700_000_000_000));
+    assert_eq!(
+        (
+            asked(&world, "group/endcall"),
+            asked(&world, "group/cancel")
+        ),
+        (1, 0)
+    );
+
+    call(both()).unwrap();
+    until(&world, CallStep::Ringing);
+    event("group_answer", 22, 3);
+    event("group_answer", 33, 3);
+    ends(CallEnd::Declined);
+    wait("the report", || last("finish").unwrap()["status"] == 106);
+    call(both()).unwrap();
+    until(&world, CallStep::Ringing);
+    world.engine().hang_up_call();
+    ends(CallEnd::GivenUp);
+    wait("the report", || last("finish").unwrap()["status"] == 104);
+    assert_eq!(asked(&world, "group/cancel"), 2);
+    assert_eq!(asked(&world, "logendcall"), 0);
+
+    world.server.refuse_calls(ME);
+    call(both()).unwrap();
+    ends(CallEnd::Refused);
+}

@@ -203,6 +203,23 @@ pub(crate) fn answer(user: &mut User, path: &str, body: &Value) -> Option<Value>
             json!({"status": if user.refuses_calls { 4 } else { 0 }, "id": 4711, "fromId": 11, "toId": 22,
                 "sessId": SESSION, "servers": servers})
         }
+        "/api/voicecall/group/requestcall" => {
+            let servers =
+                RELAYS.map(|address| json!({"rtpaddr": address, "rtcpaddr": address, "tpType": 0}));
+            // Whoever is asked gets 22, 33 and so on for a short id.
+            let people: Vec<String> = serde_json::from_str(body["partners"].as_str()?).ok()?;
+            let names = people.iter().enumerate();
+            let names = names.map(|(n, person)| ((22 + 11 * n).to_string(), json!(person)));
+            json!({"status": if user.refuses_calls { 4 } else { 0 }, "callId": 4711, "hostCall": 11, "groupId": 900,
+                "callSetting": {"session": SESSION, "servers": servers}, "noise": Value::from_iter(names)})
+        }
+        "/api/voicecall/group/request" => {
+            user.tell_of_call(
+                "group_ring_ring",
+                &json!({"id": body["callId"], "fromId": 22}),
+            );
+            json!({"status": 0})
+        }
         "/api/voicecall/request" => {
             user.tell_of_call("ring_ring", &json!({"callId": body["callId"]}));
             json!({"status": 0})

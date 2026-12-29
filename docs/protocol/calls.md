@@ -80,8 +80,8 @@ So Semlz sends silence and no picture meanwhile, plays nothing, tells with `conf
 
 ## In a group
 
-**Everything here was read in the official client for computers, and nothing of it was tried with the service.** Semlz can take part in such a call and hear and be heard; it cannot begin one, and shows no pictures.
-It only rings when `groupCalls=true` stands under `[choices]` in `interface.ini`.
+**Everything here was read in the official client for computers, and nothing of it was tried with the service.** Semlz can begin such a call or take part in one, hear and be heard, but shows no pictures.
+All of it is only there when `groupCalls=true` stands under `[choices]` in `interface.ini`.
 
 One relay passes on what each one sends, so everybody has an RTP source of their own. Semlz decodes each of up to 16 and plays them together, which would also be right for one voice that was mixed before.
 
@@ -109,7 +109,10 @@ What cannot be known without a real call: the unit of `interval` (we take second
 the relay wants to be told when somebody goes. Command 32 with part 9, which ends a call between two, is therefore **not** sent: it might end the call for everybody. The first 20 packets that make no sense are described
 in the log by their kind and length, without what is in them.
 
-To begin one there are `requestcall`, `request`, `adduser` and `finish`. The service has to allow it with `enable_group_call_for_user` in the answer to signing in, which the test account does not have.
+To begin one: `requestcall` with the people to be asked, register at the relays of the answer with command 11, `request`, and wait for the first `group_answer` with status 0. `cancel` gives up before that, and
+`finish` tells how it went, with the numbers of [the report](#the-report). That client asks at most `group_call_max_users` people with us, 5 if nothing else is said, and only offers it with
+`enable_group_call_for_user` in the answer to signing in, which was not in the one that we have recorded. Semlz asks anyway, and tells the person if the service refuses. Where the answer to `requestcall` has our own short id
+is not certain: we try `fromId`, `hostCall`, `callerId` and `ownerId`, and log the names of the fields if none is there. Asking further people in (`adduser`) is not written.
 
 ## The report
 

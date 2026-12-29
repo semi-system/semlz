@@ -235,6 +235,16 @@ void CallController::call(const QString &account, const QString &conversationKey
         m_request = m_core->startCall(account, conversationKey.sliced(2), shows);
 }
 
+void CallController::callGroup(const QString &account, const QString &conversationKey, const QStringList &people)
+{
+    if (!m_core || busy() || !conversationKey.startsWith(u"g:"))
+        return;
+    QStringList ids;
+    for (const QString &key : people)
+        ids.append(key.sliced(2));
+    m_request = m_core->startGroupCall(account, conversationKey.sliced(2), ids);
+}
+
 void CallController::show(bool shows)
 {
     if (m_core)

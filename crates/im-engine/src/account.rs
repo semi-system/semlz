@@ -60,6 +60,8 @@ pub enum AccountStatus {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AccountInfo {
     pub id: AccountId,
+    /// By what others know the person, or empty while nobody is signed in.
+    pub person: String,
     pub display_name: String,
     /// The address of a picture, or empty.
     pub avatar: String,
@@ -257,9 +259,11 @@ impl Account {
     }
 
     pub(crate) fn info(&self) -> AccountInfo {
+        let session = self.session();
         let state = self.lock();
         AccountInfo {
             id: self.id,
+            person: session.map_or_else(|_| String::new(), |session| session.remote_uid.clone()),
             display_name: state.name.clone(),
             avatar: state.avatar.clone(),
             status: state.status,

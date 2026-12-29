@@ -2,6 +2,8 @@
 
 #include "Names.h"
 
+using namespace Qt::StringLiterals;
+
 RecipientModel::RecipientModel(QObject *parent) : RowModel(parent)
 {
 }
@@ -38,6 +40,13 @@ void RecipientModel::setWithout(const QStringList &keys)
     emit sourcesChanged();
 }
 
+void RecipientModel::setMembers(const QVariantList &members)
+{
+    m_members = members;
+    select();
+    emit sourcesChanged();
+}
+
 void RecipientModel::setFilter(const QString &filter)
 {
     if (filter == m_filter)
@@ -60,6 +69,10 @@ void RecipientModel::select()
         if (std::ranges::all_of(words, [&](const QString &word) { return plain.contains(word); }))
             rows.append({key, name, avatar});
     };
+    for (const QVariant &member : std::as_const(m_members)) {
+        const QVariantMap person = member.toMap();
+        offer(u"d:"_s + person[u"id"_s].toString(), person[u"name"_s].toString(), person[u"avatar"_s].toString());
+    }
     if (m_conversations) {
         for (const QString &key : m_conversations->allKeys())
             offer(key, m_conversations->titleOf(key), m_conversations->avatarOf(key));
@@ -74,7 +87,7 @@ void RecipientModel::select()
 void RecipientModel::toggle(const QString &key)
 {
     if (!m_chosen.removeOne(key)) {
-        if (m_chosen.size() >= Most)
+        if (m_chosen.size() >= m_most)
             return;
         m_chosen.append(key);
     }

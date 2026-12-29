@@ -14,6 +14,7 @@ struct AccountRow
     enum Status { Connecting, Online, Offline, Expired, Unavailable };
 
     QString id;
+    QString person; // by what others know them, or empty
     QString name;
     QString avatar; // the address of a picture, or empty
     Status status = Connecting;
@@ -594,6 +595,8 @@ public:
     quint64 tellTyping(const QString &account, const QString &conversationKey);
     // Done as soon as it has begun. `call` tells how it goes on, and `callChanged` when.
     quint64 startCall(const QString &account, const QString &person, bool shows);
+    // Calls these people of a group.
+    quint64 startGroupCall(const QString &account, const QString &group, const QStringList &people);
     CallRow call() const;
     // The picture of the other side to be seen now, or none if it is still the last one.
     QImage takeCallPicture();

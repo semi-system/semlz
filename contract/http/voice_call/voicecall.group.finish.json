@@ -1,0 +1,24 @@
+{
+  "what": "Tells how the call of a group went, from whoever has begun it",
+  "seen": null,
+  "request": {
+    "method": "GET",
+    "params": {
+      "callId": 100000002,
+      "callType": 0,
+      "data": "",
+      "duration": 12,
+      "hostCall": 100000001,
+      "partners": "[\"1000000000000000002\",\"1000000000000000003\"]",
+      "status": 50,
+      "joinTime": 1700000000000
+    },
+    "path": "/api/voicecall/group/finish",
+    "service": "voice_call"
+  },
+  "response": {},
+  "notes": [
+    "Read in the official client for computers. Not tried with the service yet.",
+    "`status` has the numbers of `logendcall`. That `duration` is in seconds and `joinTime` in ms is a guess."
+  ]
+}

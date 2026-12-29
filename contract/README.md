@@ -352,8 +352,12 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 | [GET /api/voicecall/endcall](http/voice_call/voicecall.endcall.json) | Hangs up | 2026-12-28 | [calls.rs](../crates/im-chat/src/calls.rs) |
 | [GET /api/voicecall/group/answer](http/voice_call/voicecall.group.answer.json) | Goes into the call of a group, or declines | no | [rooms.rs](../crates/im-chat/src/rooms.rs) |
 | [GET /api/voicecall/group/broadcast](http/voice_call/voicecall.group.broadcast.json) | Tells the others in the call of a group that our microphone or camera is on or off | no | [rooms.rs](../crates/im-chat/src/rooms.rs) |
+| [GET /api/voicecall/group/cancel](http/voice_call/voicecall.group.cancel.json) | Gives up the call of a group before anybody has come | no | [rooms.rs](../crates/im-chat/src/rooms.rs) |
 | [GET /api/voicecall/group/endcall](http/voice_call/voicecall.group.endcall.json) | Leaves the call of a group | no | [rooms.rs](../crates/im-chat/src/rooms.rs) |
+| [GET /api/voicecall/group/finish](http/voice_call/voicecall.group.finish.json) | Tells how the call of a group went, from whoever has begun it | no | [rooms.rs](../crates/im-chat/src/rooms.rs) |
 | [GET /api/voicecall/group/ping](http/voice_call/voicecall.group.ping.json) | Tells the service that we are still in the call of a group | no | [rooms.rs](../crates/im-chat/src/rooms.rs) |
+| [GET /api/voicecall/group/request](http/voice_call/voicecall.group.request.json) | Lets the call of a group ring at those who were chosen | no | [rooms.rs](../crates/im-chat/src/rooms.rs) |
+| [GET /api/voicecall/group/requestcall](http/voice_call/voicecall.group.requestcall.json) | Asks for a call in a group, before anything rings | no | [rooms.rs](../crates/im-chat/src/rooms.rs) |
 | [GET /api/voicecall/group/ringring](http/voice_call/voicecall.group.ringring.json) | Tells a group that its call rings here | no | [rooms.rs](../crates/im-chat/src/rooms.rs) |
 | [GET /api/voicecall/holdreq](http/voice_call/voicecall.holdreq.json) | Puts a call on hold | no | [calls.rs](../crates/im-chat/src/calls.rs) |
 | [GET /api/voicecall/logendcall](http/voice_call/voicecall.logendcall.json) | Tells the service how a call went | no | [calls.rs](../crates/im-chat/src/calls.rs) |

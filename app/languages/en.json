@@ -425,6 +425,7 @@
     "call.accept": "Answer",
     "call.someone": "Somebody",
     "call.group.incoming": "{name} is calling this group",
+    "call.group.choose": "Who to call (up to 4)",
     "call.group.others.one": "{count} other: {names}",
     "call.group.others.other": "{count} others: {names}",
     "call.group.silent": "{name} (microphone off)",

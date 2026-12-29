@@ -107,6 +107,10 @@ public:
     // `shows` whether they are to see us.
     QString account() const { return m_call.account; }
     Q_INVOKABLE void call(const QString &account, const QString &conversationKey, bool shows = false);
+    // The keys of those in the group who are to be called.
+    Q_INVOKABLE void callGroup(const QString &account, const QString &conversationKey, const QStringList &people);
+    // With us, there may be no more in one call.
+    static constexpr int MostInGroup = 5;
     Q_INVOKABLE void show(bool shows);
     // Counted as in `screens`.
     Q_INVOKABLE void showScreen(int index);
