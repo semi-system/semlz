@@ -2,6 +2,7 @@
 
 #include "ContentText.h"
 #include "Language.h"
+#include "Names.h"
 #include "PictureProvider.h"
 #include "Preferences.h"
 
@@ -9,7 +10,9 @@
 #include <QDesktopServices>
 #include <QFile>
 #include <QFileInfo>
+#include <QFontMetrics>
 #include <QGuiApplication>
+#include <QPainter>
 #include <QRegularExpression>
 #include <QScreen>
 #include <QUrl>
@@ -84,6 +87,7 @@ CallController::CallController(CoreClient *core, QObject *parent) : QObject(pare
             m_members = group.members;
             m_name = nameText(group.name);
             m_avatar = PictureProvider::source(m_call.account, group.avatar);
+            dress(); // Their names are known now.
             emit changed();
         } else if (request == m_person) {
             m_person = 0;
@@ -117,6 +121,7 @@ void CallController::refresh()
     }
     if (m_call.person != before.person || m_call.account != before.account || m_call.group != before.group)
         findName();
+    dress();
     if (m_call.level != before.level)
         emit levelChanged();
     if (step() == Talking)
@@ -134,6 +139,49 @@ void CallController::refresh()
         same.talked = m_call.talked;
     if (!(same == m_call) || !sameRinging)
         emit changed();
+}
+
+void CallController::dress()
+{
+    if (std::exchange(m_dressedFor, m_call.number) != m_call.number)
+        m_dressed.clear();
+    for (const CallPartner &one : std::as_const(m_call.others)) {
+        const QString name = nameOf(one.person);
+        if (m_dressed.value(one.id) == name)
+            continue;
+        m_dressed.insert(one.id, name);
+        // As in Theme.qml and Avatar.qml.
+        static const QColor tints[]{0xb4552d, 0x5a7d2a, 0x23788a, 0x4763b8, 0x8a4fa3, 0xa8456b};
+        QFont font = QGuiApplication::font();
+        QImage card(480, 360, QImage::Format_RGBA8888);
+        card.fill(QColor(0x16191d));
+        {
+            QPainter painter(&card);
+            painter.setRenderHint(QPainter::Antialiasing);
+            const QRectF face(180, 110, 120, 120);
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(tints[Names::tint(name, int(std::size(tints)))]);
+            painter.drawEllipse(face);
+            font.setPixelSize(48);
+            font.setWeight(QFont::DemiBold);
+            painter.setFont(font);
+            painter.setPen(Qt::white);
+            painter.drawText(face, Qt::AlignCenter, Names::initial(name));
+        }
+        font.setPixelSize(16);
+        font.setWeight(QFont::Normal);
+        const QFontMetrics metrics(font);
+        const QString shown = metrics.elidedText(name, Qt::ElideRight, 280);
+        QImage label((metrics.horizontalAdvance(shown) + 24 + 1) & ~1, 32, QImage::Format_RGBA8888);
+        label.fill(QColor(0x16191d));
+        {
+            QPainter painter(&label);
+            painter.setFont(font);
+            painter.setPen(Qt::white);
+            painter.drawText(label.rect(), Qt::AlignCenter, shown);
+        }
+        m_core->dressPartner(one.id, card, label);
+    }
 }
 
 void CallController::look(const QString &account, const QString &key)

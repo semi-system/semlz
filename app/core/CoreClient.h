@@ -601,6 +601,8 @@ public:
     quint64 startCall(const QString &account, const QString &person, bool shows);
     // Calls these people of a group.
     quint64 startGroupCall(const QString &account, const QString &group, const QStringList &people, bool shows);
+    // How somebody there looks in a recording while they are not seen, and their name. Neither may be transparent.
+    void dressPartner(quint32 partner, const QImage &card, const QImage &label);
     // Asks further people of the group into the call that goes on.
     void addToCall(const QStringList &people);
     // Of somebody in the call of a group.
