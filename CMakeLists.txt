@@ -229,7 +229,7 @@ qt_add_executable(${APP_ID} WIN32 MACOSX_BUNDLE app/main.cpp app/Bench.cpp app/B
   app/platform/AppIcon.cpp app/platform/AppIcon.h app/platform/AutoStart.cpp app/platform/AutoStart.h
   app/platform/CrashNotes.cpp app/platform/CrashNotes.h app/platform/Steps.cpp app/platform/Steps.h
   app/platform/FramePacing.cpp app/platform/FramePacing.h app/platform/Front.cpp app/platform/Front.h
-  app/platform/Tray.cpp app/platform/Tray.h)
+  app/platform/Tray.cpp app/platform/Tray.h app/platform/WindowPlace.cpp app/platform/WindowPlace.h)
 target_include_directories(${APP_ID} PRIVATE app/platform)
 target_link_libraries(${APP_ID} PRIVATE app_models Qt6::GuiPrivate Qt6::Network)
 # Qt is linked dynamically, so there are no static QML plugins to look for.
@@ -291,7 +291,7 @@ add_dependencies(tst_crash crasher)
 app_test(tst_pdf app_models)
 app_test(tst_models app_models)
 app_test(tst_ui app_models)
-target_sources(tst_ui PRIVATE app/platform/Front.cpp app/platform/Front.h)
+target_sources(tst_ui PRIVATE app/platform/Front.cpp app/platform/Front.h app/platform/WindowPlace.cpp app/platform/WindowPlace.h)
 target_include_directories(tst_ui PRIVATE app/platform)
 target_link_libraries(tst_ui PRIVATE Qt6::GuiPrivate)
 # The application itself, from the command line to the first picture of its window.
