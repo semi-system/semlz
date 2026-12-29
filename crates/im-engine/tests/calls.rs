@@ -380,7 +380,7 @@ fn many_call_at_once_and_one_is_picked() {
         (state(&world).account, &*state(&world).person),
         (shop, OTHER)
     );
-    assert_eq!(ringing(&world), [anh.clone()]);
+    assert_eq!(ringing(&world), std::slice::from_ref(&anh));
     assert_eq!((answers(61).len(), answers(62)), (0, vec![json!(0)]));
 
     // A third one, who is not wanted, and a fourth one, who gives up.
