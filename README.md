@@ -21,13 +21,14 @@ The project is under development. Versions are on the [page with the releases](h
 - Marking and copying the text in pictures, which are read on this computer: by a button, or by themselves
 - Seeing what a recalled message said, if it had reached this computer
 - Friends and groups: finding, asking, approving, roles, blocking, invitations, settings and links; polls and notes
-- Older messages from the phone, after someone agrees there; the history in one file that opens with a password; messages back to the phone
+- Older messages from the phone, after someone agrees there; the history in one file that opens with a password; messages back to the phone; everything straight to another computer in the same network
 - Search that ignores accents; labels, two boxes, pinned and silenced conversations; messages pinned for everyone
-- Calls with one person, with sound and video, which stand in the conversation afterwards; showing the screen in them (not on Wayland); keeping a call in a file
+- Calls with one person, with sound and video, which stand in the conversation afterwards; showing the screen in them (not on Wayland); putting one on hold; several calls ringing at once; keeping a call in a file
+- Calls in groups, with sound and video, and asking further people in
 - Staying in the system tray; light and dark
 
-Not yet: calls in groups. End-to-end encrypted conversations are there for texts and answers between two people, but switched off, because they have not been tried
-on the real service.
+Calls in groups, putting a call on hold and moving to another computer are new and have not been tried on the real service yet. End-to-end encrypted conversations
+between two people (texts, answers, pictures, files, recordings, contact cards) are there, but switched off, for the same reason.
 
 ## Privacy
 
