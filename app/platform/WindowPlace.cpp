@@ -53,10 +53,11 @@ void WindowPlace::follow(QWindow *window)
     connect(window, &QWindow::heightChanged, this, moved);
     connect(window, &QWindow::windowStateChanged, this, moved);
     connect(window, &QWindow::visibleChanged, this, [this](bool visible) {
-        if (!visible && m_settled.isActive()) {
-            m_settled.stop();
-            look();
-        }
+        if (visible)
+            return;
+        // The last movement may not even have been told yet.
+        m_settled.stop();
+        look();
     });
     connect(window, &QObject::destroyed, this, [this, window] {
         if (m_window == window)
