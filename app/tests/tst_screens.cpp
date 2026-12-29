@@ -709,14 +709,14 @@ private slots:
         world.core->tellFakeServer(u"write to other"_s, u"cho shop"_s);
         QTRY_COMPARE(world.conversations.rowCount(), 1);
         world.picture(u"two-accounts"_s);
-        // The other one is not in the bar, but what waits there is told.
+        // The other one is not in the bar. What waits there is told where it is chosen.
         QVERIFY(!world.find(u"other"_s));
-        const int elsewhere = world.find(u"unreadElsewhere"_s)->property("count").toInt();
-        const QVariantList all = world.accounts.all();
-        QCOMPARE(elsewhere, all[all[0].toMap()[u"account"_s] == first ? 0 : 1].toMap()[u"unread"_s].toInt());
-        QVERIFY(elsewhere > 0);
         QVERIFY(world.click(u"me"_s));
         QTRY_VERIFY(world.find(u"other"_s) && world.find(u"current"_s));
+        const QVariantList all = world.accounts.all();
+        const int there = all[all[0].toMap()[u"account"_s] == first ? 0 : 1].toMap()[u"unread"_s].toInt();
+        QVERIFY(there > 0 && world.find(u"unreadThere"_s));
+        QCOMPARE(world.find(u"unreadThere"_s)->property("count").toInt(), there);
         world.picture(u"switch-account"_s);
         QVERIFY(world.click(u"other"_s));
         QTRY_VERIFY(world.find(u"conversations"_s));
@@ -3126,6 +3126,22 @@ private slots:
         QVERIFY(world.click(u"personWrite"_s));
         QTRY_VERIFY(!world.find(u"personName"_s));
         QCOMPARE(world.messages.conversationKey(), u"d:1000002"_s);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void somebodyWhoIsNoFriendHasANameInTheConversation()
+    {
+        World world;
+        world.core->tellFakeServer(u"stranger"_s, u"1000009:0900000009:Bùi Gia Hân"_s);
+        QVERIFY(world.open());
+        QMetaObject::invokeMethod(world.view.rootObject()->findChild<People *>(), "show", Q_ARG(QString, u"1000009"_s));
+        QVERIFY(world.click(u"personWrite"_s));
+        QTRY_COMPARE(world.messages.conversationKey(), u"d:1000009"_s);
+        QTRY_COMPARE(world.text(u"title"_s), u"Bùi Gia Hân"_s);
+        // We write first, so that no message tells their name.
+        world.messages.send(u"Chào bạn"_s);
+        QTRY_COMPARE(world.conversations.titleOf(u"d:1000009"_s), u"Bùi Gia Hân"_s);
+        world.picture(u"stranger-named"_s);
         QCOMPARE(world.warnings, QStringList());
     }
 

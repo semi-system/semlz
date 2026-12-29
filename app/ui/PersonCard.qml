@@ -13,7 +13,8 @@ Popup {
     // "ask" while words for a request are written, "rename" for a name of our own.
     property string mode
     property bool showsGroups
-    signal writeChosen(string key)
+    // Without a name and a picture if it is a group.
+    signal writeChosen(string key, string name, string face)
     signal shareChosen(string id)
     // The second one is shown if the first cannot be had.
     signal pictureChosen(string source, string otherwise)
@@ -272,9 +273,9 @@ Popup {
                     kind: card.person.isFriend ? "main" : ""
                     text: Words.of("person.write")
                     onClicked: {
-                        const key = card.person.key;
+                        const person = card.person;
                         card.close();
-                        card.writeChosen(key);
+                        card.writeChosen(person.key, person.name, person.avatar);
                     }
                 }
                 Deed {
@@ -347,7 +348,7 @@ Popup {
                         onClicked: {
                             const key = modelData;
                             card.close();
-                            card.writeChosen(key);
+                            card.writeChosen(key, "", "");
                         }
                         background: Rectangle {
                             anchors { fill: parent; leftMargin: 40; rightMargin: 10 }
