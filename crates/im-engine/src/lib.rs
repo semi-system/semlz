@@ -1202,6 +1202,13 @@ impl Engine {
         }
     }
 
+    /// Neither side hears or sees the other until it is taken back. Only for a call that has begun.
+    pub fn hold_call(&self, held: bool) {
+        if let Some(live) = self.live() {
+            let _ = live.calls().hold(held);
+        }
+    }
+
     /// Forgets a call that is over.
     pub fn dismiss_call(&self) {
         if let Some(live) = self.live() {

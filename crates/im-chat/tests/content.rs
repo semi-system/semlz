@@ -1,7 +1,7 @@
 //! What messages of each type turn into: see docs/protocol/media.md.
 
 use im_chat::{parse_messages, parse_stored};
-use im_model::{MessageKind, StickerId, Style};
+use im_model::{MessageKind, StickerId, Style, VANISHED};
 use im_store::IncomingMessage;
 use serde_json::{Value, json};
 
@@ -414,4 +414,110 @@ fn styled_text_says_which_part_looks_how() {
     assert_eq!(styled(nonsense), []);
     let many = Value::from_iter((0..500).map(|n| json!({"start": n, "len": 1, "st": "b"})));
     assert_eq!(styled(many).len(), 200);
+}
+
+#[test]
+fn a_task_is_shown_with_what_is_to_be_done() {
+    let task = |action: &str, params: Value| {
+        read("chat.todo", json!({"action": action, "params": params}))
+    };
+    let params =
+        json!({"id": 7, "content": "Gửi báo cáo\ncho Ánh", "creator": "1000002", "assignees": []});
+    let message = task("todo.create", json!(params.to_string()));
+    assert_eq!(message.kind, MessageKind::Notice);
+    assert_eq!(message.body, "☑ Gửi báo cáo\ncho Ánh");
+    assert_eq!(
+        task("todo.remind", params.clone()).body,
+        "☑ Gửi báo cáo\ncho Ánh"
+    );
+    assert_eq!(task("todo.delete", params).body, "🗑 Gửi báo cáo\ncho Ánh");
+    assert_eq!(
+        task("todo.create", json!({"content": " "})).kind,
+        MessageKind::Unsupported
+    );
+}
+
+#[test]
+fn a_message_that_vanished_says_so() {
+    let message = read("chat.vanish", json!({}));
+    assert_eq!(
+        (message.kind, &*message.body),
+        (MessageKind::Unsupported, VANISHED)
+    );
+}
+
+#[test]
+fn a_post_of_a_page_is_a_link_with_what_belongs_to_it() {
+    let head = json!({"type": "l.a.header.full", "title": "Tin trong ngày", "description": "Ba mục", "thumb": "https://p.zdn.vn/t.jpg",
+        "href": "https://oa.zalo.me/a", "action": "action.open.inapp"});
+    let child =
+        |title: &str, href: &str| json!({"type": "l.a.child.full", "title": title, "href": href});
+    let post = json!([
+        head,
+        child("Thời tiết", "https://oa.zalo.me/b"),
+        child("Lạ", "javascript:x"),
+        child("", "https://oa.zalo.me/c")
+    ]);
+    for content in [post.clone(), json!(post.to_string())] {
+        let message = read("chat.list.action", content);
+        assert_eq!(message.kind, MessageKind::Link);
+        assert_eq!(message.body, "Ba mục\nThời tiết: https://oa.zalo.me/b\nLạ");
+        let link = message.attachment.unwrap();
+        assert_eq!(
+            (&*link.name, &*link.url, &*link.thumb),
+            (
+                "Tin trong ngày",
+                "https://oa.zalo.me/a",
+                "https://p.zdn.vn/t.jpg"
+            )
+        );
+    }
+    let message = read(
+        "chat.list.action",
+        json!([{"type": "l.a.header.only", "title": "Chào bạn"}]),
+    );
+    assert_eq!(
+        (message.kind, &*message.body),
+        (MessageKind::Notice, "Chào bạn"),
+        "nothing to open"
+    );
+    assert_eq!(
+        read("chat.list.action", json!([])).kind,
+        MessageKind::Unsupported
+    );
+}
+
+#[test]
+fn cards_of_pages_and_sticker_packs_are_recognized() {
+    let card = json!({"action": "recommened.vip", "title": "Cửa hàng", "href": "https://zalo.me/123", "params": "{\"mediaTitle\":\"x\"}"});
+    let message = read("chat.recommended", card);
+    assert_eq!(
+        (message.kind, &*message.body),
+        (MessageKind::Contact, "Cửa hàng")
+    );
+    assert_eq!(message.attachment.unwrap().url, "https://zalo.me/123");
+    let pack = json!({"action": "recommened.stickerset", "title": "Mèo", "href": "https://zalo.me/s/1", "params": "{\"id\":1}"});
+    let message = read("chat.recommended", pack);
+    assert_eq!((message.kind, &*message.body), (MessageKind::Link, "Mèo"));
+}
+
+#[test]
+fn the_newer_drawings_keep_their_words_elsewhere() {
+    let written =
+        json!({"customMsg": {"msg": {"vi": "Đơn hàng %1$s"}, "highLightsV2": [{"dpn": "A1"}]}});
+    for content in [
+        json!({"params": written.to_string()}),
+        json!({"zinstant_data": written}),
+        json!({"zinstant_data": written.to_string()}),
+    ] {
+        let message = read("chat.webcontent.v2", content);
+        assert_eq!(
+            (message.kind, &*message.body),
+            (MessageKind::Drawn, "Đơn hàng A1")
+        );
+    }
+    assert_eq!(
+        read("chat.webcontent.v2", json!({"zinstant_data": {}})).kind,
+        MessageKind::Unsupported
+    );
 }

@@ -41,6 +41,8 @@ class CallController : public QObject
     // What is happening, in words, or how long they have been talking.
     Q_PROPERTY(QString status READ status NOTIFY changed)
     Q_PROPERTY(bool muted READ muted NOTIFY changed)
+    // Neither side hears or sees the other until it is taken back.
+    Q_PROPERTY(bool held READ held NOTIFY changed)
     // Nobody hears us, because there is no microphone.
     Q_PROPERTY(bool deaf READ deaf NOTIFY changed)
     // The other side has turned its microphone off.
@@ -86,6 +88,7 @@ public:
     QString avatar() const { return m_discreet ? QString() : m_avatar; }
     QString status() const;
     bool muted() const { return m_call.muted; }
+    bool held() const { return m_call.held; }
     bool deaf() const { return m_call.deaf; }
     bool silentThere() const { return m_call.silentThere; }
     bool weak() const { return m_call.weak; }
@@ -114,6 +117,7 @@ public:
     // Also gives up or declines.
     Q_INVOKABLE void hangUp();
     Q_INVOKABLE void setMuted(bool muted);
+    Q_INVOKABLE void hold(bool held);
     // Takes the end away.
     Q_INVOKABLE void dismiss();
 

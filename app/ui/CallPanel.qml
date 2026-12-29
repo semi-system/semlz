@@ -40,7 +40,7 @@ Rectangle {
         property bool turned
         // Cannot be used now. It still tells why, which a disabled button would not.
         property bool barred
-        width: panel.asked ? 60 : 48
+        width: panel.asked ? 60 : 44
         height: width
         background: Rectangle {
             radius: width / 2
@@ -114,7 +114,7 @@ Rectangle {
                 width: 96 + 34 * Math.min(1, panel.call.level * 2)
                 height: width
                 radius: width / 2
-                visible: panel.call.step === CallController.Talking && !panel.call.muted
+                visible: panel.call.step === CallController.Talking && !panel.call.muted && !panel.call.held
                 color: Theme.accent
                 opacity: 0.22
                 Behavior on width { NumberAnimation { duration: 90 } }
@@ -209,7 +209,7 @@ Rectangle {
     }
     Row {
         anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: panel.sees ? 18 : 34 }
-        spacing: panel.asked ? 34 : 12
+        spacing: panel.asked ? 34 : 8
         visible: panel.call.busy
 
         Round {
@@ -262,6 +262,15 @@ Rectangle {
                     name: "screen " + index, icon: "screen", text: name, run: () => panel.call.showScreen(index)
                 }))
             }
+        }
+        Round {
+            objectName: "callHold"
+            visible: panel.call.step === CallController.Talking
+            drawing: panel.call.held ? "play" : "pause"
+            fill: panel.call.held ? Theme.text : Theme.field
+            ink: panel.call.held ? Theme.card : Theme.text
+            text: Words.of(panel.call.held ? "call.goOn" : "call.hold")
+            onClicked: panel.call.hold(!panel.call.held)
         }
         Round {
             objectName: "callTape"

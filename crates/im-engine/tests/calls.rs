@@ -74,6 +74,19 @@ fn a_friend_is_called_and_talks() {
         state(&world).muted && state(&world).level == 0
     });
     assert_eq!(asked(&world, "answerack"), 1);
+    world.engine().mute_call(false);
+    wait("our voice", || state(&world).level > 0);
+    world.engine().hold_call(true);
+    wait("it to be on hold", || {
+        state(&world).held
+            && !state(&world).muted
+            && state(&world).level == 0
+            && asked(&world, "holdreq") == 1
+    });
+    world.engine().hold_call(false);
+    wait("it to go on", || {
+        !state(&world).held && state(&world).level > 0 && asked(&world, "unholdreq") == 1
+    });
 
     world.engine().hang_up_call();
     until(&world, CallStep::Over(CallEnd::HungUp));

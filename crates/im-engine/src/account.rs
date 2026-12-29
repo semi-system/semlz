@@ -42,7 +42,7 @@ const LATE_MS: i64 = 5 * 60 * 1000;
 /// While something waits for its time. A computer that has slept may have missed it.
 const LOOK_AT_CLOCK: Duration = Duration::from_secs(20);
 /// To be raised whenever messages can be shown that an earlier version could not.
-const READER: u32 = 6;
+const READER: u32 = 7;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AccountStatus {

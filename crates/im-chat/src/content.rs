@@ -1,5 +1,6 @@
 use im_model::{
-    Attachment, Content, END_TO_END, Mention, MessageKind, Quote, StickerId, Style, clean_name,
+    Attachment, Content, END_TO_END, Mention, MessageKind, Quote, StickerId, Style, VANISHED,
+    clean_name,
 };
 use im_transport::shape;
 use serde_json::Value;
@@ -32,6 +33,8 @@ pub(crate) fn read(entry: &Value) -> Content {
     let content = if body["action"] == "msginfo.actionlist" {
         // Such as that a reminder was removed. It comes as an ordinary message.
         notice(body["title"].as_str().unwrap_or_default())
+    } else if kind == "chat.vanish" {
+        Some(unsupported(VANISHED))
     } else if matches!(kind, "webchat" | "chat.text") {
         // With a quote or a mention the text moves into `title`.
         let text = body.as_str().or_else(|| body["title"].as_str());
@@ -239,7 +242,10 @@ fn rich(kind: &str, content: &Value, who: &str) -> Option<Content> {
             attachment.url = url?;
             (MessageKind::Gif, String::new())
         }
-        "chat.recommended" if content["action"] == "recommened.user" => {
+        // The second one is that of a page.
+        "chat.recommended"
+            if content["action"] == "recommened.user" || content["action"] == "recommened.vip" =>
+        {
             attachment.name = Some(text("title")).filter(|name| !name.is_empty())?;
             let mut url = url.unwrap_or_else(|| "https://zalo.me/".into());
             if let Some(uid) =
@@ -260,7 +266,7 @@ fn rich(kind: &str, content: &Value, who: &str) -> Option<Content> {
         "chat.link" | "chat.recommended" => {
             let action = content["action"].as_str().unwrap_or_default();
             // The same type also carries contact cards and more.
-            if !matches!(action, "" | "recommened.link") {
+            if !matches!(action, "" | "recommened.link" | "recommened.stickerset") {
                 return None;
             }
             attachment.url = url?;
@@ -304,8 +310,10 @@ fn rich(kind: &str, content: &Value, who: &str) -> Option<Content> {
             attachment.url = bank_card(content, &params)?;
             (MessageKind::BankCard, String::new())
         }
-        "chat.webcontent" => {
-            let written = &params["customMsg"];
+        "chat.webcontent" | "chat.webcontent.v2" => {
+            let data = unfold(&content["zinstant_data"]);
+            let written = Some(&params["customMsg"]).filter(|written| !written.is_null());
+            let written = written.unwrap_or(&data["customMsg"]);
             let words = &written["msg"];
             let what = words["vi"].as_str().or_else(|| words["en"].as_str())?;
             let mut marked = ["highLightsV2", "highLights"].iter();
@@ -330,6 +338,14 @@ fn rich(kind: &str, content: &Value, who: &str) -> Option<Content> {
                 ..content
             });
         }
+        // What is to be done. The signs need no translation.
+        "chat.todo" => {
+            let words =
+                Some(params["content"].as_str()?.trim()).filter(|words| !words.is_empty())?;
+            let is_gone = content["action"] == "todo.delete";
+            return notice(&format!("{} {words}", if is_gone { "🗑" } else { "☑" }));
+        }
+        "chat.list.action" => return post(content),
         "chat.location.new" | "chat.location" => {
             let degrees = |names: [&str; 2], limit: f64| {
                 let value = names.iter().find_map(|name| {
@@ -354,6 +370,41 @@ fn rich(kind: &str, content: &Value, who: &str) -> Option<Content> {
         kind,
         body,
         attachment: Some(attachment),
+        ..Content::default()
+    })
+}
+
+/// What a page writes to those who follow it: a head, and maybe more to open.
+fn post(content: &Value) -> Option<Content> {
+    let parts = content.as_array()?;
+    let text = |part: &Value, name: &str| part[name].as_str().unwrap_or_default().trim().to_owned();
+    let is_head = |part: &&Value| text(part, "type").starts_with("l.a.header");
+    let head = parts.iter().find(is_head)?;
+    let others = parts.iter().filter(|part| !is_head(part));
+    let others = others.filter_map(|part| {
+        let title = Some(text(part, "title")).filter(|title| !title.is_empty())?;
+        Some(match address(&part["href"]) {
+            Some(url) => format!("{title}: {url}"),
+            None => title,
+        })
+    });
+    let words: Vec<_> = std::iter::once(text(head, "description"))
+        .chain(others)
+        .filter(|line| !line.is_empty())
+        .collect();
+    let (title, words) = (text(head, "title"), words.join("\n"));
+    let Some(url) = address(&head["href"]) else {
+        return notice(format!("{title}\n{words}").trim());
+    };
+    Some(Content {
+        kind: MessageKind::Link,
+        body: if words.is_empty() { url.clone() } else { words },
+        attachment: Some(Attachment {
+            thumb: address(&head["thumb"]).unwrap_or_default(),
+            name: title,
+            url,
+            ..Attachment::default()
+        }),
         ..Content::default()
     })
 }

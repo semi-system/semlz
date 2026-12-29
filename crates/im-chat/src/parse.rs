@@ -1,6 +1,6 @@
 use im_model::{ConversationId, ConversationKind, MessageKind, clean_name};
 use im_store::{IncomingMessage, Recalled};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::content;
 
@@ -9,7 +9,10 @@ use crate::content;
 pub fn parse_messages(data: &Value, self_uid: &str, live: bool) -> Vec<IncomingMessage> {
     let list = |name: &str, kind| {
         let entries = data[name].as_array().into_iter().flatten();
-        entries.filter_map(move |entry| parse(entry, kind, self_uid, live))
+        entries.flat_map(move |entry| match entry["msgType"].as_str() {
+            Some("chat.delete") => deleted(entry, kind, self_uid, live),
+            _ => parse(entry, kind, self_uid, live).into_iter().collect(),
+        })
     };
     let messages: Vec<_> = list("msgs", ConversationKind::Direct)
         .chain(list("groupMsgs", ConversationKind::Group))
@@ -29,9 +32,6 @@ fn parse(
     live: bool,
 ) -> Option<IncomingMessage> {
     let server_id = id(&entry["msgId"])?;
-    if entry["msgType"] == "chat.delete" {
-        return None; // Something was hidden on another device of ours.
-    }
     // The service itself sends what happens to a poll, and says inside who did it.
     let who = (entry["msgType"] == "group.poll")
         .then(|| content::unfold(&content::unfold(&entry["content"])["params"])["uid"].take());
@@ -72,10 +72,36 @@ fn parse(
     })
 }
 
+/// Messages that were deleted for everyone, by who wrote them or by an administrator, are the same to us as recalled
+/// ones: see "Recalling" in docs/protocol/messages.md. What was deleted on another device of ours stays here.
+fn deleted(
+    entry: &Value,
+    kind: ConversationKind,
+    self_uid: &str,
+    live: bool,
+) -> Vec<IncomingMessage> {
+    let list = content::unfold(&entry["content"]);
+    let list = list.as_array().into_iter().flatten();
+    // The other types empty a conversation.
+    let is_single = |one: &&Value| matches!(number(&one["type"]), Some(1 | 3));
+    let is_for_all = |one: &&Value| number(&one["actionType"]) == Some(1);
+    list.filter(is_single)
+        .filter(is_for_all)
+        .filter_map(|one| {
+            let recall = json!({
+                "msgType": "chat.undo", "msgId": entry["msgId"], "ts": entry["ts"],
+                "uidFrom": one["uidFrom"], "idTo": one["uidTo"],
+                "content": {"globalMsgId": one["globalDelMsgId"], "cliMsgId": one["clientDelMsgId"]},
+            });
+            // One that names nothing would be shown as a message.
+            parse(&recall, kind, self_uid, live).filter(|message| message.recalls.is_some())
+        })
+        .collect()
+}
+
 /// See "Recalling" in docs/protocol/messages.md.
 fn recalls(entry: &Value) -> Option<Recalled> {
-    // The official client treats a deletion for everyone the same as a recall: both take the message back.
-    if entry["msgType"] != "chat.undo" && entry["msgType"] != "chat.delete.everyone" {
+    if entry["msgType"] != "chat.undo" {
         return None;
     }
     let content = content::unfold(&entry["content"]);

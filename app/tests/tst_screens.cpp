@@ -2006,6 +2006,12 @@ private slots:
         picture(u"call-talking"_s);
         world.core->tellFakeServer(u"call act"_s, u"mute_audio:4711:0"_s);
         QTRY_VERIFY(!world.call.silentThere());
+        press(u"callHold"_s);
+        QTRY_VERIFY(world.call.held());
+        QTRY_VERIFY(text(u"callStatus"_s).startsWith(u"Đang giữ máy · 00:0"_s));
+        picture(u"call-held"_s);
+        press(u"callHold"_s);
+        QTRY_VERIFY(!world.call.held());
         press(u"callMute"_s);
         QTRY_VERIFY(world.call.muted());
         QTRY_COMPARE(world.call.level(), 0.0);
