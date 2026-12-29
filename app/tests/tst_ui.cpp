@@ -387,9 +387,9 @@ private slots:
                                                {u"messages"_s, QVariant::fromValue(&messages)},
                                                {u"call"_s, QVariant::fromValue(&call)}});
         QVERIFY(view);
-        QCOMPARE(view->rootObject()->property("title"), u"Nhóm 1 · Lê Hoàng Phượng"_s);
+        QCOMPARE(view->rootObject()->property("title"), u"Nhóm 1 · Phạm Quỳnh Như"_s);
 
-        messages.setConversationKey(u"d:2"_s);
+        messages.setConversationKey(u"d:13"_s);
         QCOMPARE(view->rootObject()->property("title"), u"Người dùng không tên"_s);
     }
 

@@ -14,15 +14,23 @@ use crate::{Change, ChangeSet, PAGE_SIZE, Paging, WINDOW_MAX};
 const NOW_MS: i64 = 1_766_700_000_000;
 const MINUTE_MS: i64 = 60_000;
 
-const NAMES: [&str; 8] = [
+const NAMES: [&str; 16] = [
     "Trần Thị Mỹ Duyên",
     "Nguyễn Đức 👨‍👩‍👧",
-    "", // Deleted accounts really come without a name.
     "Lê Hoàng Phượng",
     "Phạm Quỳnh Như",
     "Đỗ Ngọc Ánh",
     "Võ Tường Vy",
     "Bùi Khắc Huy",
+    "Hoàng Minh Châu",
+    "Lớp yoga sáng",
+    "Phan Gia Bảo",
+    "Dự án vườn rau",
+    "Đặng Thu Hà",
+    "Vũ Quốc Anh",
+    "", // Deleted accounts really come without a name.
+    "Cô Lan tầng 3",
+    "Trương Hải Yến",
 ];
 
 const PHRASES: [&str; 8] = [
