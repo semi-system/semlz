@@ -1,7 +1,7 @@
 mod common;
 
 use common::{direct, echo, fixture, group, message, person, text};
-use im_model::{MessageKind, MessageState};
+use im_model::{END_TO_END, MessageKind, MessageState};
 use im_store::{Cursor, IncomingMessage, Recalled};
 
 fn cursor(last_id: &str) -> Cursor {
@@ -879,4 +879,32 @@ async fn a_message_without_a_number_of_the_server_comes_only_once() {
         .map(|row| (&*row.body, row.is_at_server()))
         .collect();
     assert_eq!(texts, [("một", true), ("hai", false)]);
+}
+
+#[tokio::test]
+async fn a_sealed_message_that_is_sent_again_takes_the_place_of_the_first() {
+    let f = fixture();
+    let a = direct("1000002");
+    let sealed = IncomingMessage {
+        client_id: Some(77),
+        kind: MessageKind::Unsupported,
+        raw: Some("{}".into()),
+        ..message(&a, "1", 10, END_TO_END)
+    };
+    let again = |id: &str, client_id| IncomingMessage {
+        client_id: Some(client_id),
+        ..message(&a, id, 30, "bí mật")
+    };
+    let later = message(&a, "2", 20, "sau");
+    f.store.apply(vec![sealed, later], None).await.unwrap();
+    let changed = f.store.apply(vec![again("3", 77)], None).await.unwrap();
+    assert_eq!(changed, std::slice::from_ref(&a));
+    let rows = f.store.window(&a, None, 10).await.unwrap();
+    let seen: Vec<_> = rows.iter().map(|row| (&*row.body, row.ts_ms)).collect();
+    assert_eq!(seen, [("bí mật", 10), ("sau", 20)]);
+    assert_eq!(f.store.conversations().await.unwrap()[0].unread, 2);
+    // One that was read already is not touched, and neither is that of somebody else.
+    f.store.apply(vec![again("4", 77)], None).await.unwrap();
+    f.store.apply(vec![again("5", 78)], None).await.unwrap();
+    assert_eq!(f.store.window(&a, None, 10).await.unwrap().len(), 4);
 }

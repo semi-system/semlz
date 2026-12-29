@@ -203,7 +203,7 @@
     "encryption.start": "Encrypt end to end",
     "encryption.on": "Encrypted end to end: only the devices of both of you can read it",
     "encryption.title": "Encrypt the conversation with {name}?",
-    "encryption.message": "From now on, texts can only be read on the devices of both of you. Pictures, files and stickers cannot be sent there yet. It cannot be switched off from here.",
+    "encryption.message": "From now on, what you write and send can only be read on the devices of both of you. Recordings and contact cards cannot be sent there. It cannot be switched off from here.",
     "encryption.doubt": "{name} has other keys than before. That is so with a new device, but also if somebody else is between you. Compare the code to be sure.",
     "encryption.compare": "Compare the code",
     "encryption.fine": "It is fine",

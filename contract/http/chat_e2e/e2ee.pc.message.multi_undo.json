@@ -1,0 +1,28 @@
+{
+  "what": "Takes back several messages of an encrypted conversation",
+  "seen": null,
+  "request": {
+    "service": "chat_e2e",
+    "method": "POST",
+    "path": "/api/e2ee/pc/message/multi_undo",
+    "params": {
+      "destType": 3,
+      "msgs": [
+        {
+          "cliMsgId": 1700000000001,
+          "cliMsgIdUndo": 1700000000000,
+          "globalMsgId": 1000000000001
+        }
+      ],
+      "toid": "1000000000000000001"
+    }
+  },
+  "response": {
+    "data": {
+      "1700000000001": "1000000000002"
+    }
+  },
+  "notes": [
+    "Read in the official client for computers. Not tried by us yet. The answer is assumed to be that of `/api/message/multi_undo`."
+  ]
+}

@@ -8,12 +8,12 @@
     "params": {
       "clientId": 1700000000000,
       "destType": 3,
-      "listParams": "[{\"toId\":\"1000000000000000001\",\"platform\":0,\"message\":\"<sealed>\",\"textProperties\":\"<sealed>\",\"qmsg\":\"<sealed>\",\"qmsgOwnerDName\":\"<sealed>\",\"qmsgOwner\":\"<sealed>\",\"qmsgAttach\":\"<sealed>\",\"qmsgId\":\"1000000000002\",\"qmsgCliId\":\"1700000000001\",\"qmsgType\":32,\"qmsgTs\":1700000000001,\"clientId\":1700000000000,\"imei\":\"<text 69>\",\"e2eeExt\":\"{\\\"version\\\":1,\\\"sender_iid\\\":1,\\\"iid\\\":1}\"}]",
+      "listParams": "[{\"toId\":\"1000000000000000001\",\"platform\":0,\"message\":\"<sealed>\",\"textProperties\":\"<sealed>\",\"qmsg\":\"<sealed>\",\"qmsgOwnerDName\":\"<sealed>\",\"qmsgOwner\":\"<sealed>\",\"qmsgAttach\":\"<sealed>\",\"qmsgId\":\"1000000000002\",\"qmsgCliId\":\"1700000000001\",\"qmsgType\":32,\"qmsgTs\":1700000000001,\"clientId\":1700000000000,\"imei\":\"<text 69>\",\"e2eeExt\":\"{\\\"version\\\":0,\\\"compat_version\\\":0,\\\"sender_iid\\\":1,\\\"iid\\\":1}\"}]",
       "threadId": "1000000000000000001"
     }
   },
   "response": {
-    "msgId": "1000000000001"
+    "minGlobalMsgId": "1000000000001"
   },
   "notes": [
     "The names are those of the official client for computers. Not tried by us yet.",

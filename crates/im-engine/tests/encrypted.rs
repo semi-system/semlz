@@ -3,8 +3,8 @@
 mod common;
 
 use common::{ANH, World, bodies, wait, with};
-use im_engine::AccountStatus;
-use im_model::{AccountId, ErrorCode, MessageKind, MessageState, Style};
+use im_engine::{AccountStatus, Frame};
+use im_model::{AccountId, ErrorCode, MessageKind, MessageRow, MessageState, StickerId, Style};
 
 const ME: &str = "1000001";
 const OTHER: &str = "2000001";
@@ -149,19 +149,136 @@ fn an_answer_and_how_it_looks_are_sealed_as_well() {
     }
 }
 
+fn rows(world: &World, account: AccountId, who: &str) -> Vec<MessageRow> {
+    // Only one conversation is looked at.
+    world.open(account, &with(who));
+    world.engine().message_window(&account, &with(who)).to_vec()
+}
+
+fn of(world: &World, account: AccountId, who: &str, kind: MessageKind) -> Option<MessageRow> {
+    let rows = rows(world, account, who);
+    rows.into_iter().find(|row| row.kind == kind)
+}
+
 #[test]
-fn what_cannot_be_sealed_is_not_sent_in_the_open() {
+fn pictures_files_and_stickers_are_sealed_before_they_leave() {
     let (world, me, other) = two();
     let folder = tempfile::tempdir().unwrap();
-    let file = folder.path().join("a.txt");
-    std::fs::write(&file, "x").unwrap();
-    let sent = world
-        .engine()
-        .send_files(&me, &with(OTHER), vec![file], String::new());
-    world.answer(sent).unwrap();
-    world.open(me, &with(OTHER));
+    let place = |name: &str| folder.path().join(name);
+    image::RgbImage::from_pixel(900, 600, image::Rgb([200, 0, 0]))
+        .save(place("biển.png"))
+        .unwrap();
+    std::fs::write(place("hợp đồng.txt"), "điều một".repeat(1000)).unwrap();
+    std::fs::copy(
+        concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../im-codec/tests/data/film.mp4"
+        ),
+        place("chuyến đi.mp4"),
+    )
+    .unwrap();
+    let engine = world.engine();
+    let send = |name: &str, words: &str| {
+        let sent = engine.send_files(&me, &with(OTHER), vec![place(name)], words.into());
+        world.answer(sent).unwrap();
+    };
+    send("biển.png", "Đẹp không");
+    send("hợp đồng.txt", "");
+    send("chuyến đi.mp4", "");
+    let sticker = StickerId {
+        id: 70_000,
+        category: 10,
+        style: 7,
+    };
+    world
+        .answer(engine.send_sticker(&me, &with(OTHER), sticker))
+        .unwrap();
+    wait("all to be sent", || {
+        let rows = rows(&world, me, OTHER);
+        rows.len() == 4 && rows.iter().all(|row| row.state == MessageState::Sent)
+    });
+    wait("all to arrive", || rows(&world, other, ME).len() == 4);
+
+    let photo = of(&world, other, ME, MessageKind::Photo).unwrap();
+    let picture = photo.attachment.unwrap();
+    assert_eq!(
+        (&*photo.body, picture.width, picture.height),
+        ("Đẹp không", 900, 600)
+    );
+    for (url, width) in [(&picture.url, 900), (&picture.thumb, 900)] {
+        let request = engine.load_picture(&other, url, Frame::default());
+        world.answer(request).unwrap();
+        assert_eq!(engine.take_picture(request).unwrap().width, width);
+    }
+    let file = of(&world, other, ME, MessageKind::File).unwrap();
+    let file = file.attachment.unwrap();
+    assert_eq!(file.name, "hợp đồng.txt");
+    let saved = engine.save_file(&other, &file.url, &place("đã lưu"), &file.name);
+    world.answer(saved).unwrap();
+    let whole = |path: &std::path::Path| std::fs::read(path).unwrap();
+    assert_eq!(
+        whole(&place("đã lưu/hợp đồng.txt")),
+        whole(&place("hợp đồng.txt"))
+    );
+    let film = of(&world, other, ME, MessageKind::Video).unwrap();
+    let film = film.attachment.unwrap();
+    assert!(film.duration_ms > 0 && film.width > 0, "{film:?}");
+    let request = engine.load_picture(&other, &film.thumb, Frame::default());
+    world.answer(request).unwrap();
+    let there = of(&world, other, ME, MessageKind::Sticker).unwrap();
+    assert_eq!(there.attachment.unwrap().sticker, Some(sticker));
+
+    // The service has nothing that it could read: neither the content nor names nor keys.
+    let shown = |bytes: &[u8], what: &[u8]| bytes.windows(what.len()).any(|part| part == what);
+    for bytes in world.server.files() {
+        for what in [&b"PNG"[..], b"JFIF", b"ftyp", "điều một".as_bytes()] {
+            assert!(!shown(&bytes, what));
+        }
+    }
+    let key = picture.url.split_once("e2esession=").unwrap().1;
+    for request in world.server.requests() {
+        let whole = request.body.to_string();
+        for what in ["Đẹp không", "hợp đồng", "chuyến đi", "biển", key] {
+            assert!(!whole.contains(what), "{}: {whole}", request.path);
+        }
+    }
+
+    // Nobody else gets the key.
+    let mine = of(&world, me, OTHER, MessageKind::Photo).unwrap();
+    let passed = engine.forward(&me, vec![mine.local_id], vec![with(ANH)]);
+    let _ = world.answer(passed);
     wait("it to fail", || {
-        let rows = world.engine().message_window(&me, &with(OTHER));
+        let rows = rows(&world, me, ANH);
+        rows.iter().all(|row| row.state == MessageState::Failed)
+    });
+    let requests = world.server.requests();
+    let mut paths = requests.iter().map(|request| &*request.path);
+    assert!(!paths.any(|path| path == "/api/message/photo_original/send"));
+
+    world
+        .answer(engine.recall(&me, vec![mine.local_id]))
+        .unwrap();
+    wait("it to be taken back there", || {
+        rows(&world, other, ME).iter().any(|row| row.recalled)
+    });
+    let paths: Vec<_> = world
+        .server
+        .requests()
+        .into_iter()
+        .map(|r| r.path)
+        .collect();
+    assert!(paths.contains(&"/api/e2ee/pc/message/undo".to_owned()));
+    assert!(!paths.contains(&"/api/message/undo".to_owned()));
+}
+
+#[test]
+fn what_cannot_be_sealed_does_not_leave_at_all() {
+    let (world, me, other) = two();
+    world.open(me, &with(OTHER));
+    let sent = world.engine().send_contact(&me, &with(OTHER), ANH);
+    world.answer(sent).unwrap();
+    wait("it to fail", || {
+        let rows = rows(&world, me, OTHER);
         !rows.is_empty() && rows.iter().all(|row| row.state == MessageState::Failed)
     });
     assert_eq!(world.info(other).unread, 0);

@@ -105,8 +105,16 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 
 | Sample | What for | Seen for real | Code |
 |---|---|---|---|
+| [POST /api/e2ee/pc/message/file](http/chat_e2e/e2ee.pc.message.file.json) | Sends a file of an encrypted conversation | no | [encrypted.rs](../crates/im-chat/src/encrypted.rs) |
+| [POST /api/e2ee/pc/message/forward](http/chat_e2e/e2ee.pc.message.forward.json) | Sends a film of an encrypted conversation | no | [encrypted.rs](../crates/im-chat/src/encrypted.rs) |
+| [POST /api/e2ee/pc/message/gif](http/chat_e2e/e2ee.pc.message.gif.json) | Sends a moving picture of an encrypted conversation | no | [encrypted.rs](../crates/im-chat/src/encrypted.rs) |
+| [POST /api/e2ee/pc/message/link](http/chat_e2e/e2ee.pc.message.link.json) | Sends a link of an encrypted conversation | no | [encrypted.rs](../crates/im-chat/src/encrypted.rs) |
+| [POST /api/e2ee/pc/message/multi_undo](http/chat_e2e/e2ee.pc.message.multi_undo.json) | Takes back several messages of an encrypted conversation | no | [remove.rs](../crates/im-chat/src/remove.rs) |
+| [POST /api/e2ee/pc/message/photo](http/chat_e2e/e2ee.pc.message.photo.json) | Sends a picture of an encrypted conversation | no | [encrypted.rs](../crates/im-chat/src/encrypted.rs) |
 | [POST /api/e2ee/pc/message/quote](http/chat_e2e/e2ee.pc.message.quote.json) | Sends an answer in an encrypted conversation, sealed once for each device | no | [encrypted.rs](../crates/im-chat/src/encrypted.rs) |
 | [POST /api/e2ee/pc/message/sms](http/chat_e2e/e2ee.pc.message.sms.json) | Sends a text of an encrypted conversation, sealed once for each device | no | [encrypted.rs](../crates/im-chat/src/encrypted.rs) |
+| [POST /api/e2ee/pc/message/sticker](http/chat_e2e/e2ee.pc.message.sticker.json) | Sends a sticker of an encrypted conversation | no | [encrypted.rs](../crates/im-chat/src/encrypted.rs) |
+| [POST /api/e2ee/pc/message/undo](http/chat_e2e/e2ee.pc.message.undo.json) | Takes back a message of an encrypted conversation | no | [remove.rs](../crates/im-chat/src/remove.rs) |
 
 ### HTTP, service `conversation`
 

@@ -129,6 +129,7 @@ async fn a_large_file_goes_in_pieces_that_make_up_the_whole() {
         &to(ConversationKind::Group),
         99,
         &file,
+        None,
         |bytes| heard.push(bytes),
     )
     .await
@@ -175,6 +176,7 @@ async fn a_picture_gets_its_addresses() {
         &to(ConversationKind::Direct),
         99,
         &file,
+        None,
         |_| {},
     )
     .await
@@ -206,6 +208,7 @@ async fn a_piece_is_tried_again_but_not_for_ever() {
         &to(ConversationKind::Direct),
         1,
         &file,
+        None,
         |_| {},
     )
     .await
@@ -218,6 +221,7 @@ async fn a_piece_is_tried_again_but_not_for_ever() {
         &to(ConversationKind::Direct),
         1,
         &file,
+        None,
         |_| {},
     )
     .await;
@@ -234,6 +238,7 @@ async fn refusals_and_changes_are_errors() {
         &to(ConversationKind::Direct),
         1,
         &file,
+        None,
         |_| {},
     )
     .await;
@@ -245,6 +250,7 @@ async fn refusals_and_changes_are_errors() {
         &to(ConversationKind::Direct),
         1,
         &file,
+        None,
         |_| {},
     )
     .await;
@@ -256,6 +262,7 @@ async fn refusals_and_changes_are_errors() {
         &to(ConversationKind::Direct),
         1,
         &file,
+        None,
         |_| {},
     )
     .await;

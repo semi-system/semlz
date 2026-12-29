@@ -401,7 +401,7 @@ async fn several_are_recalled_with_one_request() {
         (&group, "/api/group/multi_undomsg", "grid"),
     ] {
         fake.answer(path, Answer::Data(answer.clone()));
-        let gone = recall_all(&client(), &session, place, &list).await;
+        let gone = recall_all(&client(), &session, place, &list, false).await;
         assert_eq!(gone.unwrap(), [true, false]);
         let msgs = json!([
             {"cliMsgId": 5, "cliMsgIdUndo": 6000, "globalMsgId": 6001},
@@ -423,10 +423,10 @@ async fn recalling_and_hiding_name_the_message() {
         fake.answer(path, Answer::Data(json!({})));
     }
     let (direct, group) = (to(ConversationKind::Direct), to(ConversationKind::Group));
-    recall(&client(), &session, &direct, 5, "6001", 6000)
+    recall(&client(), &session, &direct, 5, "6001", 6000, false)
         .await
         .unwrap();
-    recall(&client(), &session, &group, 6, "6001", 6000)
+    recall(&client(), &session, &group, 6, "6001", 6000, false)
         .await
         .unwrap();
     assert_eq!(

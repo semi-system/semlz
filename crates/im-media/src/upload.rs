@@ -60,12 +60,14 @@ impl LocalFile {
 
 /// Hands a file to the service. The message that shows it is sent afterwards, so whatever goes
 /// wrong here, nobody has received anything. `progress` hears how many bytes have arrived.
+/// `sealed` is what goes instead of the content if only two people can read it. It is as long as that.
 pub async fn upload(
     http: &HttpClient,
     session: &AuthorizedSession,
     to: &ConversationId,
     client_id: u64,
     file: &LocalFile,
+    sealed: Option<Bytes>,
     mut progress: impl FnMut(u64) + Send,
 ) -> Result<Upload, ErrorCode> {
     let direct = to.kind == ConversationKind::Direct;
@@ -80,24 +82,30 @@ pub async fn upload(
     let mut hash = Md5::new();
     let mut answer = Value::Null;
     for number in 0..pieces {
-        let bytes = read_piece(file.path.clone(), number * PIECE, file.size).await?;
+        let bytes = match &sealed {
+            Some(sealed) => {
+                let from = usize::try_from(number * PIECE).map_err(|_| ErrorCode::Internal)?;
+                sealed.slice(from..sealed.len().min(from + PIECE as usize))
+            }
+            None => {
+                let piece = read_piece(file.path.clone(), number * PIECE, file.size);
+                Bytes::from(piece.await?)
+            }
+        };
         hash.update(&bytes);
         let mut params = json!({
             "totalChunk": pieces, "fileName": file.name, "clientId": client_id, "totalSize": file.size,
-            "imei": session.identity.device_id, "isE2EE": 0, "jxl": 0, "chunkId": number + 1,
+            "imei": session.identity.device_id, "isE2EE": u8::from(sealed.is_some()), "jxl": 0, "chunkId": number + 1,
         });
+        if sealed.is_some() && file.picture.is_some() {
+            params["eeType"] = json!("HD");
+        }
         params[if direct { "toid" } else { "grid" }] = json!(to.remote_id);
         let sent = (number * PIECE + bytes.len() as u64).min(file.size);
-        let bytes = Bytes::from(bytes);
         answer = send_piece(http, session, &path, kind, &params, &file.name, bytes).await?;
         progress(sent);
     }
-    let checksum = hash
-        .finalize()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
-    read_answer(&answer, file.picture.is_some(), checksum).ok_or(ErrorCode::Rejected)
+    read_answer(&answer, file.picture.is_some(), in_letters(hash)).ok_or(ErrorCode::Rejected)
 }
 
 /// Hands over a small picture that is not a file, in one piece.
@@ -107,14 +115,18 @@ pub async fn upload_picture(
     to: &ConversationId,
     client_id: u64,
     jpeg: Vec<u8>,
+    is_sealed: bool,
 ) -> Result<Upload, ErrorCode> {
     let direct = to.kind == ConversationKind::Direct;
     let (kind, base) = place(direct);
     let name = format!("{client_id}.jpg");
     let mut params = json!({
         "totalChunk": 1, "fileName": name, "clientId": client_id, "totalSize": jpeg.len(),
-        "imei": session.identity.device_id, "isE2EE": 0, "jxl": 0, "chunkId": 1,
+        "imei": session.identity.device_id, "isE2EE": u8::from(is_sealed), "jxl": 0, "chunkId": 1,
     });
+    if is_sealed {
+        params["eeType"] = json!("normal");
+    }
     params[if direct { "toid" } else { "grid" }] = json!(to.remote_id);
     let path = format!("/api/{base}/photo_original/upload");
     let answer = send_piece(http, session, &path, kind, &params, &name, jpeg.into()).await?;
@@ -154,6 +166,16 @@ pub async fn upload_voice(
             ..Upload::default()
         })
         .ok_or(ErrorCode::Rejected)
+}
+
+fn in_letters(hash: Md5) -> String {
+    let hash = hash.finalize();
+    hash.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// What the other side can check a file with.
+pub fn checksum(bytes: &[u8]) -> String {
+    in_letters(Md5::new_with_prefix(bytes))
 }
 
 /// The kind that goes beside the parameters, and the part of the address.

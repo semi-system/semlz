@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 
+use im_crypto::attached::{open_file, take_apart};
 use im_media::{Frame, MediaCache, Picture, decode, free_path};
 use im_model::{AccountId, ErrorCode};
 use im_transport::{HttpClient, NetError};
@@ -20,7 +21,7 @@ const CACHE_LIMIT: u64 = 500 << 20;
 const PICTURE_LIMIT: usize = 40 << 20;
 
 /// Films that a server only gives as a whole are held in memory as well, but one at a time. Longer ones can be saved.
-const FILM_LIMIT: usize = 120 << 20;
+pub(crate) const FILM_LIMIT: usize = 120 << 20;
 
 /// Begins the address of a recording of our own that is still being sent. It is only on this
 /// machine, encrypted among the pictures.
@@ -143,7 +144,8 @@ impl Media {
         progress: impl FnMut(u64, u64) + Send,
     ) -> Result<Show, ErrorCode> {
         let url = Url::parse(&address).map_err(|_| ErrorCode::NotFound)?;
-        if matches!(url.scheme(), "http" | "https") {
+        // One that is sealed can only be opened as a whole.
+        if matches!(url.scheme(), "http" | "https") && take_apart(&address).is_none() {
             let (media, name) = (self.clone(), address.clone());
             let kept = spawn_blocking(move || media.cache.get(&name)).await;
             if let Ok(Some(bytes)) = kept {
@@ -177,7 +179,10 @@ impl Media {
         limit: usize,
         mut progress: impl FnMut(u64, u64) + Send,
     ) -> Result<Vec<u8>, ErrorCode> {
-        let url = Url::parse(&address).map_err(|_| ErrorCode::NotFound)?;
+        let sealed = take_apart(&address);
+        let key = sealed.map(|(_, key)| key.to_owned());
+        let url = Url::parse(sealed.map_or(&*address, |(address, _)| address))
+            .map_err(|_| ErrorCode::NotFound)?;
         if url.scheme() == "file" {
             // One of our own that is still being sent. Addresses from others are never like this.
             let path = url.to_file_path().map_err(|()| ErrorCode::NotFound)?;
@@ -213,12 +218,15 @@ impl Media {
         outcome(status.await)?;
         let media = self.clone();
         let stored = spawn_blocking(move || {
+            if let Some(key) = key {
+                open_file(&mut bytes, &key).map_err(|_| ErrorCode::Rejected)?;
+            }
             if media.cache.put(&address, &bytes).is_err() {
                 log::info!("a picture could not be kept");
             }
-            bytes
+            Ok(bytes)
         });
-        stored.await.map_err(|_| ErrorCode::Internal)
+        stored.await.map_err(|_| ErrorCode::Internal)?
     }
 
     /// How many bytes are kept on this machine.
@@ -239,15 +247,23 @@ impl Media {
     /// Writes the file at the address into a folder, under its name or a similar one that is
     /// free. `progress` hears how much there is so far, and how much there will be, or 0.
     pub(crate) async fn save(
-        &self,
+        self: Arc<Self>,
         address: &str,
         folder: &Path,
         name: &str,
-        mut progress: impl FnMut(u64, u64),
+        mut progress: impl FnMut(u64, u64) + Send,
     ) -> Result<PathBuf, ErrorCode> {
         let url = Url::parse(address).map_err(|_| ErrorCode::NotFound)?;
         std::fs::create_dir_all(folder).map_err(|_| ErrorCode::Unavailable)?;
         let unfinished = Unfinished::create(folder, name).ok_or(ErrorCode::Unavailable)?;
+        if take_apart(address).is_some() {
+            let bytes = self.film(address.to_owned(), progress).await?;
+            let written = (&unfinished.file).write_all(&bytes);
+            written.map_err(|_| ErrorCode::Unavailable)?;
+            return unfinished
+                .finish(folder, name)
+                .ok_or(ErrorCode::Unavailable);
+        }
         let mut file = &unfinished.file;
         let (mut done, mut full) = (0, false);
         let status = self.http.download(url, |piece, size| {

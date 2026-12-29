@@ -1,0 +1,22 @@
+{
+  "what": "Sends a sticker of an encrypted conversation",
+  "seen": null,
+  "request": {
+    "service": "chat_e2e",
+    "method": "POST",
+    "path": "/api/e2ee/pc/message/sticker",
+    "params": {
+      "clientId": 1700000000000,
+      "destType": 3,
+      "listParams": "[{\"toId\":\"1000000000000000001\",\"platform\":0,\"clientId\":1700000000000,\"imei\":\"<text 69>\",\"e2eeExt\":\"{\\\"version\\\":0,\\\"compat_version\\\":0,\\\"sender_iid\\\":1,\\\"iid\\\":1}\",\"stickerId\":\"<sealed>\",\"cateId\":\"<sealed>\",\"type\":\"<sealed>\"}]",
+      "threadId": "1000000000000000001"
+    }
+  },
+  "response": {
+    "minGlobalMsgId": "1000000000001"
+  },
+  "notes": [
+    "Read in the official client for computers. Not tried by us yet.",
+    "Each number is sealed as four bytes, the lowest first."
+  ]
+}

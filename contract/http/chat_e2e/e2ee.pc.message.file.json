@@ -1,0 +1,22 @@
+{
+  "what": "Sends a file of an encrypted conversation",
+  "seen": null,
+  "request": {
+    "service": "chat_e2e",
+    "method": "POST",
+    "path": "/api/e2ee/pc/message/file",
+    "params": {
+      "clientId": 1700000000000,
+      "destType": 3,
+      "listParams": "[{\"toId\":\"1000000000000000001\",\"platform\":0,\"clientId\":1700000000000,\"imei\":\"<text 69>\",\"e2eeExt\":\"{\\\"version\\\":0,\\\"compat_version\\\":0,\\\"sender_iid\\\":1,\\\"iid\\\":1}\",\"fileUrl\":\"https://example.com/a?e2esession=<sealed>\",\"prmE2EE\":\"<sealed>\",\"fileName\":\"<sealed>\",\"fileId\":\"1\"}]",
+      "threadId": "1000000000000000001"
+    }
+  },
+  "response": {
+    "minGlobalMsgId": "1000000000001"
+  },
+  "notes": [
+    "Read in the official client for computers. Not tried by us yet.",
+    "`prmE2EE` is JSON with `fileSize`, `fileExt` and the MD5 of what is inside as `checksum`."
+  ]
+}

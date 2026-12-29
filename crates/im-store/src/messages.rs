@@ -1,6 +1,6 @@
 use im_model::{
-    Attachment, Content, ConversationId, ConversationKind, MessageKind, MessageRow, MessageState,
-    ONLY_NUMBERED_HERE, Reached,
+    Attachment, Content, ConversationId, ConversationKind, END_TO_END, MessageKind, MessageRow,
+    MessageState, ONLY_NUMBERED_HERE, Reached,
 };
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
@@ -80,6 +80,12 @@ pub(crate) fn apply(
             }
             continue;
         }
+        if replace_unreadable(db, conversation, &message)? {
+            if !changed.contains(&message.conversation) {
+                changed.push(message.conversation);
+            }
+            continue;
+        }
         if confirm(db, conversation, &message)? {
             find_latest(db, conversation)?;
             mark_unread(db, conversation, &message)?;
@@ -92,6 +98,53 @@ pub(crate) fn apply(
         }
     }
     Ok(changed)
+}
+
+/// Whoever wrote in secret sends it again if we could not open it, under a new id. It goes where the first one stands.
+fn replace_unreadable(
+    db: &Connection,
+    conversation: i64,
+    message: &IncomingMessage,
+) -> Result<bool, StoreError> {
+    let Some(client_id) = message
+        .client_id
+        .filter(|_| message.kind != MessageKind::Unsupported)
+    else {
+        return Ok(false);
+    };
+    let first: Option<i64> = db
+        .prepare_cached(
+            "SELECT id FROM messages WHERE conversation = ?1 AND client_id = ?2 AND sender_id = ?3 AND kind = ?4
+                 AND body = ?5 AND recalled = 0 LIMIT 1",
+        )?
+        .query_row(
+            params![
+                conversation,
+                client_id.cast_signed(),
+                message.sender_id,
+                kind_number(MessageKind::Unsupported),
+                END_TO_END
+            ],
+            |row| row.get(0),
+        )
+        .optional()?;
+    let Some(row) = first else {
+        return Ok(false);
+    };
+    db.prepare_cached(
+        "UPDATE messages SET server_id = ?1, kind = ?2, body = ?3, raw = NULL WHERE id = ?4",
+    )?
+    .execute(params![
+        message.server_id,
+        kind_number(message.kind),
+        message.body,
+        row
+    ])?;
+    index_text(db, row, &message.body)?;
+    save_extras(db, row, message)?;
+    db.prepare_cached("UPDATE conversations SET preview = ?1 WHERE last_message = ?2")?
+        .execute(params![message.body, row])?;
+    Ok(true)
 }
 
 /// Whether the message, or the one it takes back, was removed here by the person.

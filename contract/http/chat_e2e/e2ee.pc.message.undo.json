@@ -1,0 +1,20 @@
+{
+  "what": "Takes back a message of an encrypted conversation",
+  "seen": null,
+  "request": {
+    "service": "chat_e2e",
+    "method": "POST",
+    "path": "/api/e2ee/pc/message/undo",
+    "params": {
+      "cliMsgIdUndo": "1700000000000",
+      "clientId": 1700000000001,
+      "destType": 3,
+      "msgId": "1000000000001",
+      "toid": "1000000000000000001"
+    }
+  },
+  "response": {},
+  "notes": [
+    "Read in the official client for computers. Not tried by us yet."
+  ]
+}

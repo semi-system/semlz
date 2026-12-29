@@ -4,16 +4,18 @@
 //! A message is sealed once for every device: those of the other person, and our own others.
 
 use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
+use im_crypto::attached::{put_together, take_apart};
 use im_crypto::signal::{Bundle, Identity, Kind, PreKey, Sealed};
-use im_model::{Content, ErrorCode, MessageKind, MessageRow, Quote};
+use im_model::{Attachment, Content, ErrorCode, MessageKind, Upload};
 use im_transport::{AuthorizedSession, HttpClient, Method, Service};
 use serde_json::{Value, json};
 
 use crate::SendOutcome;
 use crate::content::{kind_number, parse_stored, unfold};
+use crate::links::site;
 use crate::parse::{id, number};
 use crate::phone_backup::global_ids;
-use crate::send::{looks, small_picture};
+use crate::send::{Outgoing, add, at_the_server, looks, small_picture, wire_id};
 
 /// How the service numbers the devices of a person.
 pub const PHONE: u32 = 0;
@@ -26,17 +28,14 @@ pub const BEGIN: u16 = 543;
 pub const ACKNOWLEDGE: u16 = 544;
 pub const PROCESSED: u16 = 545;
 
-/// Which version of texts we write.
-const TEXT_VERSION: u32 = 1;
-
-/// Words that were sealed for one device.
+/// Everything of a message that was sealed for one device.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ForDevice {
     pub person: String,
     pub device: u32,
     /// Of that device, when the session began.
     pub registration: u32,
-    /// Each sealed by itself, in the order of the [`words`]. An empty one stays empty.
+    /// Each word sealed by itself, in their order. An empty one stays empty.
     pub texts: Vec<String>,
 }
 
@@ -51,6 +50,16 @@ pub struct Begun {
     pub text: String,
 }
 
+/// How something sealed stands in its place.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum How {
+    Whole,
+    /// Only the key behind the address is sealed.
+    Key,
+    /// Four bytes, the lowest first.
+    Number,
+}
+
 /// What a sealed message says about itself.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SealedEntry {
@@ -60,7 +69,7 @@ pub struct SealedEntry {
     /// Each of them sealed by itself.
     pub texts: Vec<String>,
     /// Where in the entry they stand.
-    places: Vec<&'static str>,
+    places: Vec<(&'static str, How)>,
     entry: Value,
 }
 
@@ -185,28 +194,109 @@ pub fn unwrap(text: &str) -> Option<Sealed> {
     })
 }
 
+/// What is sealed of each kind of message, the most important first.
+fn places(entry: &Value) -> Option<&'static [(&'static str, How)]> {
+    use How::{Key, Number, Whole};
+    Some(match entry["msgType"].as_str()? {
+        // The text is inside if parts of it look different.
+        "webchat" => &[
+            ("/content", Whole),
+            ("/content/title", Whole),
+            ("/content/params", Whole),
+            ("/quote/msg", Whole),
+            ("/quote/fromD", Whole),
+            ("/quote/attach", Whole),
+        ],
+        "chat.photo" => &[
+            ("/content/href", Key),
+            ("/content/params", Whole),
+            ("/content/thumb", Key),
+            ("/content/title", Whole),
+            ("/content/description", Whole),
+        ],
+        "share.file" => &[
+            ("/content/href", Key),
+            ("/content/params", Whole),
+            ("/content/title", Whole),
+            ("/content/thumb", Key),
+        ],
+        "chat.video.msg" => &[
+            ("/content/href", Key),
+            ("/content/params", Whole),
+            ("/content/thumb", Key),
+            ("/content/title", Whole),
+        ],
+        "chat.voice" | "chat.doodle" => &[("/content/href", Key), ("/content/params", Whole)],
+        "chat.gif" => &[
+            ("/content/href", Whole),
+            ("/content/params", Whole),
+            ("/content/title", Whole),
+            ("/content/thumb", Whole),
+        ],
+        "chat.sticker" => &[
+            ("/content/id", Number),
+            ("/content/catId", Number),
+            ("/content/type", Number),
+        ],
+        "chat.location.new" => &[
+            ("/content/params", Whole),
+            ("/content/description", Whole),
+            ("/content/title", Whole),
+        ],
+        "chat.recommended" if entry["content"]["action"] == "recommened.link" => &[
+            ("/content/href", Whole),
+            ("/content/params", Whole),
+            ("/content/title", Whole),
+            ("/content/thumb", Whole),
+            ("/content/description", Whole),
+        ],
+        "chat.recommended" => &[
+            ("/content/title", Whole),
+            ("/content/thumb", Whole),
+            ("/content/href", Whole),
+            ("/content/description", Whole),
+        ],
+        _ => return None,
+    })
+}
+
+/// Some of the sealed words went through an address and were written for one.
+fn from_address(text: &str) -> String {
+    let text = text.replace("%2B", "+").replace("%2F", "/");
+    text.replace("%2b", "+")
+        .replace("%2f", "/")
+        .replace("%3D", "=")
+        .replace("%3d", "=")
+}
+
 /// Reads the original of a message that is sealed. `None` if it is of a kind that we cannot open.
 pub fn read_sealed(raw: &str) -> Option<SealedEntry> {
     let mut entry: Value = serde_json::from_str(raw).ok()?;
-    if entry["msgType"] != "webchat" {
+    // Whoever writes in a form that we cannot know yet says so.
+    if number(&unfold(&entry["e2eeExt"])["compat_version"]).is_some_and(|version| version > 0) {
         return None;
     }
-    entry["quote"] = unfold(&entry["quote"]);
-    // The text comes first. It is inside if parts of it look different.
-    let places = [
-        "/content",
-        "/content/title",
-        "/content/params",
-        "/quote/msg",
-        "/quote/fromD",
-        "/quote/attach",
-    ];
-    let sealed = |place: &&'static str| {
-        let text = entry.pointer(place)?.as_str()?;
-        (!text.is_empty()).then(|| (*place, text.to_owned()))
+    entry["content"] = match entry["content"].take() {
+        Value::String(text) if text.starts_with('{') => unfold(&json!(text)),
+        content => content,
     };
+    entry["quote"] = unfold(&entry["quote"]);
+    let sealed = |(place, how): &(&'static str, How)| {
+        let text = entry.pointer(place)?.as_str()?;
+        let key = take_apart(text).filter(|_| *how == How::Key);
+        let (text, how) = match key {
+            Some((_, key)) => (key, How::Key),
+            // The address itself is sealed if it does not look like one.
+            None if text.starts_with("http") => return None,
+            None if *how == How::Key => (text, How::Whole),
+            None => (text, *how),
+        };
+        (!text.is_empty()).then(|| ((*place, how), from_address(text)))
+    };
+    let places = places(&entry)?;
+    let main = places[0].0;
     let (places, texts): (Vec<_>, Vec<_>) = places.iter().filter_map(sealed).unzip();
-    if !places.first()?.starts_with("/content") {
+    if !places.first()?.0.starts_with(main) {
         return None;
     }
     let from = id(&entry["uidFrom"]);
@@ -221,15 +311,51 @@ pub fn read_sealed(raw: &str) -> Option<SealedEntry> {
 }
 
 impl SealedEntry {
-    /// The message as if it had come in the open. What could not be opened is `None` in `plain`; only the text is
+    /// The message as if it had come in the open. What could not be opened is `None` in `plain`; only the first is
     /// needed.
-    pub fn with(mut self, plain: &[Option<String>]) -> Option<Content> {
+    pub fn with(mut self, plain: &[Option<Vec<u8>>]) -> Option<Content> {
         plain.first()?.as_ref()?;
-        for (place, plain) in self.places.iter().zip(plain) {
-            *self.entry.pointer_mut(place)? = json!(plain);
+        for ((place, how), plain) in self.places.iter().zip(plain) {
+            let place = self.entry.pointer_mut(place)?;
+            let text = plain
+                .as_deref()
+                .and_then(|plain| str::from_utf8(plain).ok());
+            *place = match how {
+                How::Whole => json!(text),
+                How::Key => {
+                    let address = place
+                        .as_str()
+                        .and_then(take_apart)
+                        .map(|(address, _)| address);
+                    json!(
+                        address
+                            .zip(text)
+                            .map(|(address, key)| put_together(address, key))
+                    )
+                }
+                How::Number => {
+                    let bytes = plain.as_deref().and_then(|plain| plain.try_into().ok());
+                    json!(bytes.map(u32::from_le_bytes))
+                }
+            };
         }
         if self.entry["quote"]["msg"].is_null() {
             self.entry["quote"] = Value::Null;
+        }
+        let is_film = self.entry["msgType"] == "chat.video.msg";
+        let content = &mut self.entry["content"];
+        if is_film && content["description"].is_null() {
+            content["description"] = content["title"].take();
+        }
+        let action = self.entry["content"]["action"].as_str().unwrap_or_default();
+        let is_person = !matches!(
+            action,
+            "recommened.link" | "recommened.vip" | "recommened.stickerset"
+        );
+        if self.entry["msgType"] == "chat.recommended" && is_person {
+            self.entry["content"]["action"] = json!("recommened.user");
+            // The person is named by a global id, which means nothing here.
+            self.entry["content"]["params"] = Value::Null;
         }
         self.entry["isE2EE"] = json!(0);
         // What else was sealed is not opened yet.
@@ -240,78 +366,259 @@ impl SealedEntry {
     }
 }
 
-/// What has to be sealed of a text: its letters, how they look, and of the message it answers the letters, the
-/// name and the global id of who wrote it, and its small picture. Nothing is left out, so that each has its place.
-pub async fn words(
-    http: &HttpClient,
-    session: &AuthorizedSession,
-    content: &Content,
-    quoted: Option<&MessageRow>,
-) -> Result<Vec<String>, ErrorCode> {
-    let mut words = vec![content.body.clone(), looks(content).unwrap_or_default()];
-    if let Some(quote) = &content.quote {
-        let who = std::slice::from_ref(&quote.sender_id);
-        let who = global_ids(http, session, who).await?.remove(0);
-        let picture = small_picture(quote, quoted).filter(|_| quote.kind != MessageKind::Text);
-        words.extend([
-            quote.text.clone(),
-            quote.sender_name.clone(),
-            who,
-            picture.unwrap_or_default(),
-        ]);
-    }
-    Ok(words)
+/// Something of a message that is sealed by itself.
+struct Word {
+    name: &'static str,
+    plain: Vec<u8>,
+    /// The address that the sealed key goes behind.
+    address: Option<String>,
 }
 
-/// Sends a text whose [`words`] were sealed for each device.
-#[allow(clippy::too_many_arguments)] // Bundling them would only move the list elsewhere.
+/// A message before it is sealed for each device.
+pub struct Parcel {
+    /// The end of the address it goes to.
+    kind: &'static str,
+    words: Vec<Word>,
+    /// What everybody may see.
+    open: Value,
+    /// The number of its kind, if it is one that is passed on. Then everything else goes inside.
+    passed_on: Option<u32>,
+}
+
+impl Parcel {
+    fn new(kind: &'static str, open: Value) -> Self {
+        Self {
+            kind,
+            words: Vec::new(),
+            open,
+            passed_on: None,
+        }
+    }
+
+    fn with(mut self, name: &'static str, plain: impl Into<Vec<u8>>) -> Self {
+        self.words.push(Word {
+            name,
+            plain: plain.into(),
+            address: None,
+        });
+        self
+    }
+
+    /// `None` if the file behind it is not sealed: then everybody could read it.
+    fn with_key(mut self, name: &'static str, address: &str) -> Option<Self> {
+        let (address, key) = take_apart(address)?;
+        self.words.push(Word {
+            name,
+            plain: key.into(),
+            address: Some(address.to_owned()),
+        });
+        Some(self)
+    }
+
+    /// What has to be sealed, in this order.
+    pub fn words(&self) -> impl Iterator<Item = &[u8]> {
+        self.words.iter().map(|word| &*word.plain)
+    }
+
+    /// `None` if it is of a kind that cannot be sealed.
+    pub async fn pack(
+        http: &HttpClient,
+        session: &AuthorizedSession,
+        message: &Outgoing<'_>,
+    ) -> Result<Option<Self>, ErrorCode> {
+        let (content, quoted) = (message.content, message.quoted);
+        let words = &*content.body;
+        let Some(file) = &content.attachment else {
+            if content.kind != MessageKind::Text {
+                return Ok(None);
+            }
+            let looks = looks(content).unwrap_or_default();
+            let Some(quote) = &content.quote else {
+                let text = Self::new("sms", json!({}));
+                return Ok(Some(
+                    text.with("message", words).with("textProperties", looks),
+                ));
+            };
+            let who = std::slice::from_ref(&quote.sender_id);
+            let who = global_ids(http, session, who).await?.remove(0);
+            let picture = small_picture(quote, quoted).filter(|_| quote.kind != MessageKind::Text);
+            let known = Some(quote.server_id.as_str()).filter(|id| !id.is_empty());
+            let open = json!({
+                "qmsgId": known.unwrap_or("1"), "qmsgCliId": quote.client_id, "qmsgType": kind_number(quote.kind),
+                "qmsgTs": quoted.map_or(0, |row| row.ts_ms),
+            });
+            let answer = Self::new("quote", open).with("message", words);
+            return Ok(Some(
+                answer
+                    .with("textProperties", looks)
+                    .with("qmsg", &*quote.text)
+                    .with("qmsgOwnerDName", &*quote.sender_name)
+                    .with("qmsgOwner", who)
+                    .with("qmsgAttach", picture.unwrap_or_default()),
+            ));
+        };
+        let served = message.upload.cloned().or_else(|| at_the_server(message));
+        Ok(Self::pack_file(content, file, served.as_ref()))
+    }
+
+    fn pack_file(content: &Content, file: &Attachment, served: Option<&Upload>) -> Option<Self> {
+        let words = &*content.body;
+        let size = json!({"width": file.width, "height": file.height});
+        Some(match content.kind {
+            MessageKind::Sticker => {
+                let sticker = file.sticker?;
+                Self::new("sticker", json!({}))
+                    .with("stickerId", sticker.id.to_le_bytes())
+                    .with("cateId", sticker.category.to_le_bytes())
+                    .with("type", sticker.style.to_le_bytes())
+            }
+            MessageKind::Gif => {
+                let mut open = json!({"msg": "", "type": 0, "action": "recommend.gif"});
+                add(&mut open, size.clone());
+                Self::new("gif", open)
+                    .with("href", &*file.url)
+                    .with("prmE2EE", size.to_string())
+                    .with("thumb", &*file.thumb)
+            }
+            MessageKind::Link => Self::new("link", json!({"type": 0, "mentionInfo": ""}))
+                .with("msg", words)
+                .with("href", &*file.url)
+                .with("src", site(&file.url))
+                .with("title", &*file.name)
+                .with("thumb", &*file.thumb)
+                .with(
+                    "prmE2EE",
+                    json!({"mediaTitle": file.name, "src": site(&file.url)}).to_string(),
+                ),
+            MessageKind::Photo => {
+                let served = served?;
+                let together = file.album_count > 1;
+                let mut inside = size.clone();
+                add(
+                    &mut inside,
+                    json!({"hd": served.best, "hdUrl": served.best, "rawUrl": served.url}),
+                );
+                let mut open = json!({
+                    "photoId": wire_id(&served.id), "hdSize": file.size.to_string(), "zsource": -1, "ttl": 0,
+                });
+                add(&mut open, size);
+                if together {
+                    add(
+                        &mut inside,
+                        json!({
+                            "is_group_layout": 1, "group_layout_id": file.album, "id_in_group": file.album_place,
+                            "total_item_in_group": file.album_count,
+                        }),
+                    );
+                    let group = json!({"groupMediaMsg": {"groupLayoutId": file.album}});
+                    add(
+                        &mut open,
+                        json!({
+                            "isGroupLayout": 1, "groupLayoutId": file.album, "idInGroup": file.album_place,
+                            "totalItemInGroup": file.album_count, "extMsgProp": group.to_string(),
+                        }),
+                    );
+                }
+                Self::new("photo", open)
+                    // Words that belong to several pictures are a message of their own.
+                    .with("desc", if together { "" } else { words })
+                    .with("prmE2EE", inside.to_string())
+                    .with_key("thumbUrl", &served.thumb)?
+                    .with_key("normalUrl", &served.url)?
+                    .with_key("hdUrl", &served.best)?
+                    .with_key("rawUrl", &served.url)?
+            }
+            MessageKind::File => {
+                let served = served?;
+                let ending = file.name.rsplit_once('.').map_or("", |(_, ending)| ending);
+                let inside = json!({
+                    "fileSize": file.size, "checksum": served.checksum, "checksumSha": "",
+                    "fileExt": ending.to_lowercase(), "fdata": "{}", "fType": 1,
+                });
+                Self::new(
+                    "file",
+                    json!({"fileId": served.id, "zsource": -1, "ttl": 0}),
+                )
+                .with_key("fileUrl", &served.url)?
+                .with("prmE2EE", inside.to_string())
+                .with("fileName", &*file.name)
+            }
+            MessageKind::Video => {
+                let served = served?;
+                let inside = json!({
+                    "video_width": file.width, "video_height": file.height, "duration": file.duration_ms,
+                    "fileSize": file.size, "video_rotation": 0,
+                });
+                let film = Self::new("forward", json!({}))
+                    .with("title", words)
+                    .with_key("videoUrl", &served.url)?
+                    .with_key("thumbUrl", &served.thumb)?
+                    .with("prmE2EE", inside.to_string());
+                Self {
+                    passed_on: Some(5),
+                    ..film
+                }
+            }
+            // A recording is made ready by the service, which must not hear it.
+            _ => return None,
+        })
+    }
+}
+
+/// Sends a message whose words were sealed for each device.
 pub async fn send_sealed(
     http: &HttpClient,
     session: &AuthorizedSession,
     person: &str,
     client_id: u64,
     registration: u32,
-    texts: &[ForDevice],
-    quote: Option<&Quote>,
-    quoted: Option<&MessageRow>,
+    parcel: &Parcel,
+    sealed: &[ForDevice],
 ) -> SendOutcome {
-    if texts.is_empty() {
+    if sealed.is_empty() {
         return SendOutcome::Rejected(ErrorCode::Rejected);
     }
-    let list = texts.iter().map(|one| {
+    let list = sealed.iter().map(|one| {
         let about = json!({
-            "version": TEXT_VERSION, "sender_iid": registration, "iid": one.registration,
+            "version": 0, "compat_version": 0, "sender_iid": registration, "iid": one.registration,
         });
-        let word = |place: usize| one.texts.get(place).filter(|word| !word.is_empty());
+        let mut inside = parcel.open.clone();
+        for (word, sealed) in parcel.words.iter().zip(&one.texts) {
+            if !sealed.is_empty() {
+                inside[word.name] = json!(match &word.address {
+                    Some(address) => put_together(address, sealed),
+                    None => sealed.clone(),
+                });
+            }
+        }
         let mut item = json!({
-            "toId": one.person, "platform": one.device, "message": word(0), "clientId": client_id,
+            "toId": one.person, "platform": one.device, "clientId": client_id,
             "imei": session.identity.device_id, "e2eeExt": about.to_string(),
         });
-        let mut put = |name: &str, place| {
-            if let Some(word) = word(place) {
-                item[name] = json!(word);
-            }
-        };
-        put("textProperties", 1);
-        put("qmsg", 2);
-        put("qmsgOwnerDName", 3);
-        put("qmsgOwner", 4);
-        put("qmsgAttach", 5);
-        if let Some(quote) = quote {
-            let known = Some(quote.server_id.as_str()).filter(|id| !id.is_empty());
-            item["qmsgId"] = json!(known.unwrap_or("1"));
-            item["qmsgCliId"] = json!(quote.client_id);
-            item["qmsgType"] = json!(kind_number(quote.kind));
-            item["qmsgTs"] = json!(quoted.map_or(0, |row| row.ts_ms));
+        match parcel.passed_on {
+            Some(kind) => add(
+                &mut item,
+                json!({"msgType": kind, "msgInfo": inside.to_string()}),
+            ),
+            None => add(&mut item, inside),
         }
         item
     });
-    let body = json!({
+    let mut body = json!({
         "listParams": Value::from_iter(list).to_string(), "destType": 3, "threadId": person, "clientId": client_id,
     });
-    let path = match quote {
-        None => "/api/e2ee/pc/message/sms",
-        Some(_) => "/api/e2ee/pc/message/quote",
+    if let Some(kind) = parcel.passed_on {
+        body["msgType"] = json!(kind);
+    }
+    let path = match parcel.kind {
+        "sms" => "/api/e2ee/pc/message/sms",
+        "quote" => "/api/e2ee/pc/message/quote",
+        "link" => "/api/e2ee/pc/message/link",
+        "gif" => "/api/e2ee/pc/message/gif",
+        "sticker" => "/api/e2ee/pc/message/sticker",
+        "photo" => "/api/e2ee/pc/message/photo",
+        "file" => "/api/e2ee/pc/message/file",
+        _ => "/api/e2ee/pc/message/forward",
     };
     let sent = http.call(session, Service::Sealed, Method::Post, path, Some(&body));
     SendOutcome::of(sent.await)
@@ -403,7 +710,7 @@ mod tests {
         let words = |words: &[&str]| {
             words
                 .iter()
-                .map(|word| Some((*word).to_owned()))
+                .map(|word| Some(word.as_bytes().to_vec()))
                 .collect::<Vec<_>>()
         };
         let content = sealed.clone().with(&words(&["chào", "hỏi"])).unwrap();
@@ -422,7 +729,121 @@ mod tests {
         let sealed = read_sealed(&raw.to_string()).unwrap();
         let content = sealed.with(&words(&["chào", &looks])).unwrap();
         assert_eq!((&*content.body, content.styles.len()), ("chào", 1));
-        let photo = json!({"msgType": "chat.photo", "content": {"href": "x"}});
-        assert_eq!(read_sealed(&photo.to_string()), None);
+        let strange = json!({"msgType": "chat.todo", "content": {"href": "x"}});
+        assert_eq!(read_sealed(&strange.to_string()), None);
+    }
+
+    /// Opens what was sealed by putting a sign before it.
+    fn opened(raw: &Value) -> Option<Content> {
+        let sealed = read_sealed(&raw.to_string())?;
+        let open = |text: &String| Some(text.strip_prefix('A')?.replace('_', " ").into_bytes());
+        let plain: Vec<_> = sealed.texts.iter().map(open).collect();
+        sealed.with(&plain)
+    }
+
+    #[test]
+    fn sealed_pictures_and_files_carry_the_key_of_their_content() {
+        let entry = |kind: &str, content: Value| {
+            json!({"msgType": kind, "uidFrom": "2", "idTo": "1", "isE2EE": 1, "paramsExt": {"platformType": 0},
+                "content": content})
+        };
+        let params = r#"A{"width":4,"height":3,"hd":"https://f.zdn.vn/h.jpg?e2esession=HH"}"#;
+        let photo = entry(
+            "chat.photo",
+            json!({
+                "href": "https://f.zdn.vn/a.jpg?e2esession=AK1", "thumb": "https://f.zdn.vn/t.jpg?e2esession=AK2",
+                "title": "AĐà_Lạt", "params": params, "description": "",
+            }),
+        );
+        let content = opened(&photo).unwrap();
+        let file = content.attachment.unwrap();
+        assert_eq!(
+            (content.kind, &*content.body),
+            (MessageKind::Photo, "Đà Lạt")
+        );
+        assert_eq!(file.url, "https://f.zdn.vn/h.jpg?e2esession=HH");
+        assert_eq!(
+            (file.thumb.as_str(), file.width),
+            ("https://f.zdn.vn/a.jpg?e2esession=K1", 4)
+        );
+
+        let file = entry(
+            "share.file",
+            json!({
+                "href": "https://f.zdn.vn/f?e2esession=AK%2B", "thumb": "", "title": "Ahợp_đồng.pdf",
+                "params": r#"A{"fileSize":"9","fileExt":"pdf"}"#,
+            }),
+        );
+        // What was written for an address is read as it was.
+        let content = opened(&file).unwrap();
+        let file = content.attachment.unwrap();
+        assert_eq!((&*file.name, file.size), ("hợp đồng.pdf", 9));
+        assert_eq!(file.url, "https://f.zdn.vn/f?e2esession=K+");
+
+        let link = entry(
+            "chat.recommended",
+            json!({
+                "action": "recommened.link", "href": "Ahttps://a.vn/", "title": "Axem", "params": r#"A{"mediaTitle":"Trang"}"#,
+            }),
+        );
+        let content = opened(&link).unwrap();
+        assert_eq!(
+            (content.kind, &*content.attachment.unwrap().url),
+            (MessageKind::Link, "https://a.vn/")
+        );
+        let person = entry(
+            "chat.recommended",
+            json!({"title": "AÁnh", "href": "Ahttps://qr.zalo.me/x", "description": "A{}"}),
+        );
+        assert_eq!(opened(&person).unwrap().kind, MessageKind::Contact);
+
+        let newer = |version: u32| {
+            let mut entry = entry("webchat", json!("Achào"));
+            entry["e2eeExt"] = json!(json!({"compat_version": version}).to_string());
+            opened(&entry).map(|content| content.body)
+        };
+        assert_eq!(newer(0).as_deref(), Some("chào"));
+        assert_eq!(newer(1), None);
+    }
+
+    #[test]
+    fn numbers_of_a_sticker_are_sealed_as_bytes() {
+        let raw = json!({"msgType": "chat.sticker", "uidFrom": "2", "idTo": "1", "isE2EE": 1,
+            "content": {"id": "AA", "catId": "AB", "type": "AC"}});
+        let sealed = read_sealed(&raw.to_string()).unwrap();
+        let bytes = |number: u32| Some(number.to_le_bytes().to_vec());
+        let content = sealed.with(&[bytes(70_000), bytes(10), bytes(7)]).unwrap();
+        let sticker = content.attachment.unwrap().sticker.unwrap();
+        assert_eq!(
+            (sticker.id, sticker.category, sticker.style),
+            (70_000, 10, 7)
+        );
+    }
+
+    #[test]
+    fn what_lies_open_at_the_service_is_not_sent_as_sealed() {
+        let photo = Content {
+            kind: MessageKind::Photo,
+            ..Content::default()
+        };
+        let file = Attachment::default();
+        let served = |url: &str| Upload {
+            url: url.into(),
+            best: url.into(),
+            thumb: url.into(),
+            ..Upload::default()
+        };
+        let pack = |url: &str| Parcel::pack_file(&photo, &file, Some(&served(url)));
+        assert!(pack("https://f.zdn.vn/a.jpg").is_none());
+        let parcel = pack("https://f.zdn.vn/a.jpg?e2esession=KEY").unwrap();
+        assert_eq!(parcel.words().filter(|word| *word == b"KEY").count(), 4);
+        assert!(!parcel.open.to_string().contains("KEY"));
+        let voice = Content {
+            kind: MessageKind::Voice,
+            ..Content::default()
+        };
+        assert!(
+            Parcel::pack_file(&voice, &file, Some(&served("https://a.vn/?e2esession=K"))).is_none()
+        );
     }
 }
