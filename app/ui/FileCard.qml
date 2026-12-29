@@ -10,6 +10,7 @@ Item {
     property string face
     // A small picture instead of the drawing, for a page.
     property string picture
+    // In one line, whatever a page may have put into it.
     property string title
     property string detail
     property real room
@@ -69,10 +70,12 @@ Item {
 
         Text {
             id: titleText
+            objectName: "cardTitle"
             width: parent.width
-            text: card.title
+            text: card.title.replace(/\s+/g, " ").trim()
+            maximumLineCount: 1
             textFormat: Text.PlainText
-            elide: Text.ElideMiddle
+            elide: card.icon === "file" ? Text.ElideMiddle : Text.ElideRight
             color: Theme.text
             font { pixelSize: 15; weight: Font.DemiBold }
         }

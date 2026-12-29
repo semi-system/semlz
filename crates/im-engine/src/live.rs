@@ -1167,11 +1167,12 @@ impl Live {
         request: RequestId,
         account: &AccountId,
         local_id: i64,
+        part: String,
         into: String,
     ) {
         self.start_job(request, account, async move |_, account| {
             Ok(Fetched::Translation(
-                account.translate(local_id, &into).await?,
+                account.translate(local_id, &part, &into).await?,
             ))
         });
     }

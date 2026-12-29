@@ -19,6 +19,7 @@
 | `chat.location.new` | place | |
 | `chat.ecard` | reminder or another notice | |
 | `chat.webcontent`, `chat.webcontent.v2` | drawn by the service, such as a bank card | |
+| the same with `action` = `zinstant.split_bill_card` | a bill that a group is asked to split | `params.pcItem.bundle_data`, a text with `{"card_info": {card_id, group_id, reason, money}}`, where `money` is what each one pays, in dong. Its page only has made-up values in these places, and paying or confirming is for the phone (seen 2026-12-29) |
 | `chat.list.action` | post of a page: an array of parts with `type`, `title`, `description`, `thumb` and `href`; the head has a `type` that begins with `l.a.header` **[official client]** | |
 | `chat.todo` | task: `params.content` is what to do, `action` such as `todo.create` or `todo.delete` **[official client]** | |
 | `chat.vanish` | was allowed to be read once and is gone **[official client]** | |

@@ -484,10 +484,18 @@ impl Engine {
         self.command(|live, request| live.send(request, account, to, content, None))
     }
 
-    /// Has the service translate a message into the language with this code. Nothing of it is kept. Collect it
+    /// Has the service translate a message, or only `part` of it unless that is empty, into the language with this code. Nothing of it is kept. Collect it
     /// with [`Self::take_translation`]. Fails with `Rejected` in encrypted conversations.
-    pub fn translate(&self, account: &AccountId, local_id: i64, into: &str) -> RequestId {
-        self.command(|live, request| live.translate(request, account, local_id, into.to_owned()))
+    pub fn translate(
+        &self,
+        account: &AccountId,
+        local_id: i64,
+        part: &str,
+        into: &str,
+    ) -> RequestId {
+        self.command(|live, request| {
+            live.translate(request, account, local_id, part.to_owned(), into.to_owned())
+        })
     }
 
     pub fn take_translation(&self, request: RequestId) -> Option<String> {

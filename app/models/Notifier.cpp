@@ -2,6 +2,7 @@
 
 #include "ContentText.h"
 #include "Language.h"
+#include "Names.h"
 
 #include <QDateTime>
 
@@ -16,6 +17,17 @@ Notifier::Notifier(CoreClient *core, QObject *parent) : QObject(parent), m_core(
     m_together.setSingleShot(true);
     m_together.setInterval(400);
     connect(&m_together, &QTimer::timeout, this, &Notifier::tell);
+    // News are worth more than a picture.
+    m_patience.setSingleShot(true);
+    m_patience.setInterval(1500);
+    connect(&m_patience, &QTimer::timeout, this, [this] {
+        m_core->cancel(m_ready.request);
+        send({});
+    });
+    connect(core, &CoreClient::commandDone, this, [this](quint64 request, int errorCode) {
+        if (request == m_ready.request && request != 0)
+            send(errorCode ? QImage() : m_core->takePicture(request));
+    });
     connect(core, &CoreClient::conversationsChanged, this, &Notifier::look);
     for (const AccountRow &account : core->accounts())
         look(account.id);
@@ -54,15 +66,29 @@ void Notifier::tell()
     const QList<News> news = std::exchange(m_news, {});
     if (news.isEmpty())
         return;
+    if (m_ready.request) // Its picture takes too long.
+        send({});
     const News &latest = *std::ranges::max_element(news, {}, [](const News &one) { return one.row.timestamp; });
     const ConversationRow &row = latest.row;
     if (row.hidden) {
-        emit arrived(latest.account, row.key, {}, words(u"news.hidden"_s), int(news.size()) - 1);
+        emit arrived(latest.account, row.key, {}, words(u"news.hidden"_s), int(news.size()) - 1, {});
         return;
     }
     const QString text = row.previewRecalled ? words(u"content.recalled"_s) : contentText(row.previewKind, row.preview).simplified();
     const bool group = row.key.startsWith(u"g:") && !row.previewSender.isEmpty();
-    emit arrived(latest.account, row.key, nameText(row.title), group ? row.previewSender + u": "_s + text : text, int(news.size()) - 1);
+    m_ready = {latest.account, row.key, nameText(row.title), group ? row.previewSender + u": "_s + text : text, int(news.size()) - 1};
+    if (row.avatar.isEmpty())
+        return send({});
+    constexpr int side = 256; // As large as a system may want it.
+    m_ready.request = m_core->loadPicture(latest.account, row.avatar, {.size = {side, side}, .fill = true, .radius = side});
+    m_patience.start();
+}
+
+void Notifier::send(const QImage &face)
+{
+    m_patience.stop();
+    const Ready ready = std::exchange(m_ready, {});
+    emit arrived(ready.account, ready.key, ready.title, ready.text, ready.others, face.isNull() ? Names::face(ready.title, 256) : face);
 }
 
 int Notifier::unread() const

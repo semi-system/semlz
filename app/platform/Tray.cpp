@@ -73,8 +73,8 @@ void Tray::setUnread(int count)
     m_icon->updateToolTip(count > 0 ? words(u"tray.unread"_s, {{u"count"_s, count}}) : QGuiApplication::applicationDisplayName());
 }
 
-void Tray::notify(const QString &title, const QString &text)
+void Tray::notify(const QString &title, const QString &text, const QImage &picture)
 {
     if (m_icon && m_icon->supportsMessages())
-        m_icon->showMessage(title, text, appIcon(), QPlatformSystemTrayIcon::NoIcon, 6000);
+        m_icon->showMessage(title, text, picture.isNull() ? appIcon() : QIcon(QPixmap::fromImage(picture)), QPlatformSystemTrayIcon::NoIcon, 6000);
 }

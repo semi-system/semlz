@@ -1528,23 +1528,21 @@ impl Account {
     }
 
     /// The text of a message in another language. What only two people can read is not shown to the service.
-    pub(crate) async fn translate(&self, local_id: i64, into: &str) -> Result<String, ErrorCode> {
+    pub(crate) async fn translate(
+        &self,
+        local_id: i64,
+        part: &str,
+        into: &str,
+    ) -> Result<String, ErrorCode> {
         let session = self.session()?;
         let (_, conversation, row) = self.message(local_id).await?;
         let is_text = matches!(row.kind, MessageKind::Text | MessageKind::Link);
         if !is_text || row.recalled || self.secrets_with(&conversation).is_some() {
             return Err(ErrorCode::Rejected);
         }
+        let words = if part.is_empty() { &row.body } else { part };
         let request = self.client_ids.next();
-        im_chat::translate(
-            &self.http,
-            &session,
-            &conversation,
-            request,
-            &row.body,
-            into,
-        )
-        .await
+        im_chat::translate(&self.http, &session, &conversation, request, words, into).await
     }
 
     /// Asks what was said in a voice message and keeps it with the message.

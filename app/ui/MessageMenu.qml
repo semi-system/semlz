@@ -25,9 +25,18 @@ Popup {
     signal folderChosen()
     // Among our own notes.
     signal keepChosen()
+    // With the part that is marked in it.
+    signal partCopyChosen()
+    signal partForwardChosen()
+    signal partTranslateChosen()
 
-    readonly property bool settled: ready && message.onServer && !message.recalled
-    readonly property var actions: [
+    readonly property bool parted: message.part !== ""
+    readonly property bool settled: ready && message.onServer && !message.recalled && !parted
+    readonly property var actions: (parted ? [
+        { name: "copyPart", icon: "copy", text: Words.of("message.part.copy"), shown: true, run: menu.partCopyChosen },
+        { name: "translatePart", icon: "globe", text: Words.of("message.part.translate"), shown: ready && message.translatable, run: menu.partTranslateChosen },
+        { name: "forwardPart", icon: "forward", text: Words.of("message.part.forward"), shown: ready, run: menu.partForwardChosen }
+    ] : [
         { name: "reply", icon: "reply", text: Words.of("message.answer"), shown: settled && message.answerable, run: menu.replyChosen },
         { name: "forward", icon: "forward", text: Words.of("message.forward"), shown: ready && message.forwardable, run: menu.forwardChosen },
         { name: "save", icon: "save", text: Words.of("message.save"), shown: message.savable, run: menu.saveChosen },
@@ -42,7 +51,7 @@ Popup {
         { name: "hide", icon: "trash", text: Words.of("message.hide"), danger: true, shown: (ready || !message.onServer) && !message.sending && !message.removed, run: menu.hideChosen },
         { name: "bringBack", icon: "undo", text: Words.of("message.bringBack"), shown: message.removed, run: menu.bringBackChosen },
         { name: "several", icon: "tick", text: Words.of("message.several"), shown: ready, run: menu.severalChosen }
-    ].filter(action => action.shown)
+    ]).filter(action => action.shown)
     // The same codes as in the engine.
     readonly property var icons: [["/-heart", "❤️"], ["/-strong", "👍"], [":>", "😆"], [":o", "😮"], [":-((", "😭"], [":-h", "😡"]]
 

@@ -566,9 +566,9 @@ QList<StickerRef> CoreClient::takeStickers(quint64 request)
     return stickers;
 }
 
-quint64 CoreClient::translate(const QString &account, qint64 localId, const QString &into)
+quint64 CoreClient::translate(const QString &account, qint64 localId, const QString &part, const QString &into)
 {
-    return (*d->core)->translate(Utf8(account), localId, Utf8(into));
+    return (*d->core)->translate(Utf8(account), localId, Utf8(part), Utf8(into));
 }
 
 QString CoreClient::takeTranslation(quint64 request)

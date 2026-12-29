@@ -2,6 +2,7 @@
 
 #include "Looks.h"
 
+#include <QColor>
 #include <QPointer>
 #include <QQuickTextDocument>
 #include <QSyntaxHighlighter>
@@ -27,6 +28,9 @@ class Formatter : public QSyntaxHighlighter
     Q_PROPERTY(QStringList colors READ colors CONSTANT)
     // In pixels, of plain text.
     Q_PROPERTY(int pixelSize MEMBER m_pixelSize NOTIFY changed)
+    // Whose names were chosen after an @. They look as they will in the message, unlike an @ that calls nobody.
+    Q_PROPERTY(QVariantList people MEMBER m_people WRITE setPeople NOTIFY changed)
+    Q_PROPERTY(QColor nameColor MEMBER m_nameColor WRITE setNameColor NOTIFY changed)
 
 public:
     enum What { Bold = Look::Bold, Italic = Look::Italic, Underline = Look::Underline, Strike = Look::Strike };
@@ -39,6 +43,8 @@ public:
     void setOf(QQuickTextDocument *of);
     void setFrom(int from);
     void setTo(int to);
+    void setPeople(const QVariantList &people);
+    void setNameColor(const QColor &color);
     bool bold() const { return current().flags & Look::Bold; }
     bool italic() const { return current().flags & Look::Italic; }
     bool underline() const { return current().flags & Look::Underline; }
@@ -75,6 +81,8 @@ private:
     int m_from = 0;
     int m_to = 0;
     int m_pixelSize = 15;
+    QVariantList m_people;
+    QColor m_nameColor;
     // Chosen while nothing is selected.
     Look m_next;
     bool m_hasNext = false;

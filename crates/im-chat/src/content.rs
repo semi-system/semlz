@@ -82,6 +82,17 @@ fn bank_card(content: &Value, params: &Value) -> Option<String> {
     (content["action"] == "zinstant.bankcard").then(|| address(page))?
 }
 
+/// What everybody in the group is asked to pay for, and how much each. The page only has made-up values in their place.
+fn bill(content: &Value, params: &Value) -> Option<(String, u64)> {
+    let is_bill = content["action"] == "zinstant.split_bill_card";
+    let about = is_bill.then(|| unfold(&params["pcItem"]["bundle_data"]))?;
+    let about = &about["card_info"];
+    let reason = about["reason"].as_str().unwrap_or_default();
+    let reason = reason.split_whitespace().collect::<Vec<_>>().join(" ");
+    let each = number(&about["money"]).and_then(|money| u64::try_from(money).ok());
+    Some((reason, each.filter(|money| *money > 0)?))
+}
+
 /// See [`MessageKind::Call`].
 fn call_words(content: &Value, params: &Value) -> Option<String> {
     let action = content["action"].as_str()?.strip_prefix("recommened.")?;
@@ -339,6 +350,18 @@ fn rich(kind: &str, content: &Value, who: &str) -> Option<Content> {
             } else {
                 what.to_owned()
             };
+            if let Some((reason, each)) = bill(content, &params) {
+                return Some(Content {
+                    kind: MessageKind::Drawn,
+                    body: format!("{}\n{reason}", filled(&what, &values)),
+                    attachment: Some(Attachment {
+                        name: "bill".into(),
+                        size: each,
+                        ..Attachment::default()
+                    }),
+                    ..Content::default()
+                });
+            }
             return notice(&filled(&what, &values)).map(|content| Content {
                 kind: MessageKind::Drawn,
                 attachment: is_due.then(|| Attachment {

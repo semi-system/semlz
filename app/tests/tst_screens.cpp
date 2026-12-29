@@ -32,6 +32,7 @@
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQmlApplicationEngine>
+#include <QQuickTextDocument>
 #include <QQuickView>
 #include <QPainter>
 #include <QSignalSpy>
@@ -39,6 +40,9 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTextBlock>
+#include <QTextDocument>
+#include <QTextLayout>
 #include <QUrlQuery>
 
 using namespace Qt::StringLiterals;
@@ -983,6 +987,124 @@ private slots:
         QTRY_COMPARE(world.text(u"personName"_s), u"Lê Phượng"_s);
         QVERIFY(world.click(u"personWrite"_s));
         QTRY_COMPARE(world.messages.conversationKey(), u"d:1000003"_s);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void aPartOfAMessageCanBeMarkedAndUsed()
+    {
+        World world;
+        QVERIFY(world.open());
+        world.core->tellFakeServer(u"write"_s, u"1000002:The meeting is moved to nine, see https://example.com/plan for the rest of the plan and bring your notes please"_s);
+        QTRY_COMPARE(world.messages.rowCount(), 2);
+        const auto words = [&]() -> QQuickItem * {
+            QList<QQuickItem *> items{world.view.contentItem()};
+            while (!items.isEmpty()) {
+                QQuickItem *item = items.takeLast();
+                if (item->isVisible() && item->objectName() == u"words" && item->property("text").toString().startsWith(u"The meeting"_s))
+                    return item;
+                items.append(item->childItems());
+            }
+            return nullptr;
+        };
+        QTRY_VERIFY(words());
+        QTest::qWait(100);
+        QVERIFY(words()->property("lineCount").toInt() > 1);
+        const auto drag = [&](QPointF from, QPointF to) {
+            const QPoint first = words()->mapToScene(from).toPoint(), last = words()->mapToScene(to).toPoint();
+            QTest::mousePress(&world.view, Qt::LeftButton, {}, first);
+            for (int step = 1; step <= 6; ++step)
+                QTest::mouseMove(&world.view, first + (last - first) * step / 6, 10);
+            QTest::mouseRelease(&world.view, Qt::LeftButton, {}, last);
+        };
+        const QQuickItem *list = world.find(u"messageList"_s);
+        const qreal before = list->property("contentY").toReal();
+        drag({0, 8}, {words()->width() / 2, words()->height() - 8});
+        const QString marked = list->property("marked").toString();
+        QVERIFY2(marked.startsWith(u"The meeting is moved to nine, see https://example.com/plan"_s) && !marked.endsWith(u"please"_s), qPrintable(marked));
+        QCOMPARE(list->property("contentY").toReal(), before); // The list has not moved along.
+        // What stands in for the text looks the same.
+        const QQuickItem *marks = world.find(u"marks"_s);
+        QVERIFY(marks);
+        QCOMPARE(marks->property("lineCount").toInt(), words()->property("lineCount").toInt());
+        QVERIFY(qAbs(marks->property("contentHeight").toReal() - words()->height()) <= 1);
+        world.press(Qt::Key_C, Qt::ControlModifier);
+        QCOMPARE(QGuiApplication::clipboard()->text(), marked);
+        // Seen, though the input keeps the focus. Between the lines there is no letter.
+        const QImage seen = world.view.grabWindow();
+        if (const QString target = qEnvironmentVariable("SCREENSHOTS"); !target.isEmpty())
+            seen.save(QDir(target).filePath(u"marked.png"_s));
+        const QPoint inside = words()->mapToScene({30, 1}).toPoint(), outside = words()->mapToScene({words()->property("contentWidth").toReal() - 4, words()->height() - 1}).toPoint();
+        QVERIFY(seen.pixelColor(inside * seen.devicePixelRatio()) != seen.pixelColor(outside * seen.devicePixelRatio()));
+
+        // Only what can be done with a part.
+        const auto menuAt = [&](QPointF place) { QTest::mouseClick(&world.view, Qt::RightButton, {}, words()->mapToScene(place).toPoint()); };
+        QTest::mouseDClick(&world.view, Qt::LeftButton, {}, words()->mapToScene({50, 8}).toPoint());
+        QCOMPARE(list->property("marked").toString(), u"meeting"_s);
+        menuAt({50, 8});
+        QTRY_VERIFY(world.find(u"menu copyPart"_s));
+        QVERIFY(!world.find(u"menu reply"_s));
+        QTest::qWait(100);
+        world.picture(u"marked-menu"_s);
+        QVERIFY(world.click(u"menu copyPart"_s));
+        QCOMPARE(QGuiApplication::clipboard()->text(), u"meeting"_s);
+        QTest::mouseDClick(&world.view, Qt::LeftButton, {}, words()->mapToScene({50, 8}).toPoint());
+        menuAt({50, 8});
+        QVERIFY(world.click(u"menu translatePart"_s));
+        QTRY_COMPARE(world.text(u"translated"_s), u"vi: meeting"_s);
+        QTest::mouseDClick(&world.view, Qt::LeftButton, {}, words()->mapToScene({50, 8}).toPoint());
+        menuAt({50, 8});
+        QVERIFY(world.click(u"menu forwardPart"_s));
+        QTRY_VERIFY(world.find(u"recipientSearch"_s));
+        world.press(Qt::Key_Escape);
+
+        QTRY_VERIFY(!world.find(u"recipientSearch"_s));
+        // A click takes the marks away, and the menu is that of the whole message again.
+        QTest::qWait(300);
+        QTest::mouseClick(&world.view, Qt::LeftButton, {}, words()->mapToScene({50, 8}).toPoint());
+        QCOMPARE(list->property("marked").toString(), QString());
+        QVERIFY(!world.find(u"marks"_s));
+        menuAt({50, 8});
+        QTRY_VERIFY(world.find(u"menu reply"_s));
+        world.press(Qt::Key_Escape);
+        QTRY_VERIFY(!world.find(u"menu reply"_s));
+        // Also a click beside the words.
+        QTest::mouseDClick(&world.view, Qt::LeftButton, {}, words()->mapToScene({50, 8}).toPoint());
+        QVERIFY(world.find(u"marks"_s));
+        QTest::mouseClick(&world.view, Qt::LeftButton, {}, list->mapToScene({list->width() - 60, 40}).toPoint());
+        QVERIFY(!world.find(u"marks"_s));
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void aBillToSplitSaysWhatEachPays()
+    {
+        World world;
+        QVERIFY(world.open());
+        const auto text = [](const QJsonObject &object) { return QString::fromUtf8(QJsonDocument(object).toJson(QJsonDocument::Compact)); };
+        const QJsonObject about{{u"reason"_s, u"Trà sữa chiều nay"_s}, {u"money"_s, 166667}};
+        const QJsonObject params{{u"customMsg"_s, QJsonObject{{u"msg"_s, QJsonObject{{u"vi"_s, u"[Yêu cầu chia tiền nhóm]"_s}}}}},
+                                 {u"pcItem"_s, QJsonObject{{u"bundle_data"_s, text({{u"card_info"_s, about}})}}}};
+        world.core->tellFakeServer(u"send other"_s, u"chat.webcontent:"_s + text({{u"action"_s, u"zinstant.split_bill_card"_s}, {u"params"_s, text(params)}}));
+        QTRY_COMPARE(world.text(u"bannerTitle"_s), u"Đỗ Ngọc Ánh yêu cầu chia tiền nhóm"_s);
+        QVERIFY2(world.text(u"bannerDetail"_s).startsWith(u"Mỗi người trả 166.667 ₫\nTrà sữa chiều nay\n"_s), qPrintable(world.text(u"bannerDetail"_s)));
+        QTest::qWait(100);
+        world.picture(u"bill"_s);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void aPageWithATitleOfSeveralLinesStaysInItsCard()
+    {
+        World world;
+        QVERIFY(world.open());
+        const QJsonObject params{{u"mediaTitle"_s, u"\"Việc của em, ai làm mà chẳng được!\"\n\nSếp nói vậy lúc ký đơn nghỉ việc của một người rất chăm"_s}};
+        const QJsonObject content{{u"title"_s, u"https://example.com/share/v/1"_s}, {u"href"_s, u"https://example.com/share/v/1"_s},
+                                  {u"params"_s, QString::fromUtf8(QJsonDocument(params).toJson(QJsonDocument::Compact))}};
+        world.core->tellFakeServer(u"send other"_s, u"chat.link:"_s + QString::fromUtf8(QJsonDocument(content).toJson(QJsonDocument::Compact)));
+        QTRY_VERIFY(world.find(u"cardTitle"_s));
+        QTest::qWait(100);
+        world.picture(u"link-lines"_s);
+        const QQuickItem *title = world.find(u"cardTitle"_s);
+        QCOMPARE(title->property("lineCount").toInt(), 1);
+        QVERIFY(title->height() < 30);
         QCOMPARE(world.warnings, QStringList());
     }
 
@@ -3734,6 +3856,19 @@ private slots:
         QTRY_VERIFY(world.find(u"mentions"_s));
         world.press(Qt::Key_Return);
         QTRY_COMPARE(input(), u"@Trần Quang va @Tất cả "_s);
+        // A name that was only typed calls nobody, and does not look as if it did.
+        world.type(u"@Quang "_s);
+        const auto *document = world.find(u"input"_s)->property("textDocument").value<QQuickTextDocument *>()->textDocument();
+        const auto isMarked = [&](int at) {
+            const auto ranges = document->firstBlock().layout()->formats();
+            return std::ranges::any_of(ranges, [&](const QTextLayout::FormatRange &range) {
+                return at >= range.start && at < range.start + range.length && range.format.fontUnderline() && range.format.fontWeight() == QFont::Bold;
+            });
+        };
+        QVERIFY(isMarked(0) && isMarked(10) && !isMarked(12) && isMarked(16) && !isMarked(24));
+        world.picture(u"mentions-written"_s);
+        for (int n = 0; n < 7; ++n)
+            world.press(Qt::Key_Backspace);
         world.type(u"3 gio & 5 phut"_s);
         QTRY_VERIFY(!world.find(u"mentions"_s));
         world.press(Qt::Key_Return);

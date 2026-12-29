@@ -672,6 +672,8 @@ Rectangle {
                 onReactionChosen: (localId, icon) => view.messages.react(localId, icon)
                 onCopyChosen: localId => view.messages.copy([localId])
                 onTranslateChosen: localId => view.messages.translate(localId)
+                onPartTranslateChosen: (localId, part) => view.messages.translate(localId, part)
+                onPartForwardChosen: part => forwardDialog.choose([], part)
                 onPinChosen: localId => pinBoard.pin(localId)
                 onQuoteChosen: localId => view.messages.openQuoted(localId)
                 onRecallChosen: localId => view.messages.recall([localId])
@@ -834,6 +836,7 @@ Rectangle {
                     if (due === 0)
                         list.jumpToNewest();
                 }
+                onCopyWanted: if (list.marked !== "") view.messages.copyWords(list.marked)
                 onLaterWanted: laterDialog.active = true
             }
         }
@@ -1243,8 +1246,11 @@ Rectangle {
     Loader {
         id: forwardDialog
         property var localIds: []
-        function choose(ids) {
+        // Of one message, instead of whole ones.
+        property string part
+        function choose(ids, words = "") {
             localIds = ids;
+            part = words;
             active = true;
             item.open();
         }
@@ -1255,7 +1261,10 @@ Rectangle {
             title: Words.of("forward.title")
             confirm: Words.of("app.send")
             onDecided: keys => {
-                view.messages.forward(forwardDialog.localIds, keys);
+                if (forwardDialog.part !== "")
+                    view.messages.forwardWords(forwardDialog.part, keys);
+                else
+                    view.messages.forward(forwardDialog.localIds, keys);
                 list.stopChoosing();
             }
             onClosed: forwardDialog.active = false

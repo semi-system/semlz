@@ -3,8 +3,10 @@
 #include "Language.h"
 #include "LoginController.h"
 #include "MessageModel.h"
+#include "Names.h"
 #include "Notifier.h"
 
+#include <QImage>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -119,6 +121,34 @@ private slots:
         QCOMPARE(notifier.unread(), before - 1);
     }
 
+    void newsShowWhoTheyAreFrom()
+    {
+        World world;
+        const QString path = world.folder.filePath(u"face.png"_s);
+        QImage face(300, 300, QImage::Format_RGB32);
+        face.fill(Qt::green);
+        QVERIFY(face.save(path));
+        world.core->tellFakeServer(u"avatar"_s, path); // Of all friends. The group has none.
+        QVERIFY(world.open());
+        Notifier notifier(world.core.get());
+        QSignalSpy arrived(&notifier, &Notifier::arrived);
+        const auto middle = [&](int n) {
+            const QImage shown = arrived[n][5].value<QImage>();
+            return shown.pixelColor(shown.width() / 2, shown.height() / 8);
+        };
+        // Wait until the friend's picture is known, so that it is not the first letter.
+        QTRY_VERIFY(!world.core->conversations(world.accounts.current()).first().avatar.isEmpty());
+        world.core->tellFakeServer(u"write"_s, u"một"_s);
+        QTRY_COMPARE(arrived.size(), 1);
+        QCOMPARE(middle(0), QColor(Qt::green));
+        QCOMPARE(arrived[0][5].value<QImage>().pixelColor(0, 0).alpha(), 0); // It is round.
+
+        world.core->tellFakeServer(u"write in group"_s, u"hai"_s);
+        QTRY_COMPARE(arrived.size(), 2);
+        QCOMPARE(middle(1), Names::face(arrived[1][2].toString(), 256).pixelColor(128, 32));
+        QVERIFY(middle(1) != QColor(Qt::green));
+    }
+
     void newsFromAHiddenConversationSayNothingAboutIt()
     {
         World world;
@@ -144,6 +174,7 @@ private slots:
         QCOMPARE(arrived[0][1].toString(), u"d:1000003"_s);
         QCOMPARE(arrived[0][2].toString(), QString());
         QCOMPARE(arrived[0][3].toString(), words(u"news.hidden"_s));
+        QVERIFY(arrived[0][5].value<QImage>().isNull());
         QCOMPARE(notifier.unread(), before - 1);
     }
 
@@ -300,5 +331,5 @@ private slots:
     }
 };
 
-QTEST_GUILESS_MAIN(LiveTest)
+QTEST_MAIN(LiveTest)
 #include "tst_live.moc"

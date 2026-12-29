@@ -29,6 +29,9 @@ struct WebLink
 };
 // Addresses of pages in a text, in their order.
 QList<WebLink> linksIn(const QString &text);
+// Where those are named in a text whose names were chosen while writing it: each of `people` with `id` and `name`. A name counts
+// only as long as it stands there as it was chosen. The same person may be named several times.
+QList<Mention> mentionsIn(const QString &text, const QVariantList &people);
 // For an element that shows Qt's small set of tags. Numbers of accounts lead to bank:<bank>:<number>, where <bank> is the
 // number of the bank between banks, or empty if it is not certain. Empty if there is nothing special about the text.
 QString styledText(const QString &text, const QList<Mention> &mentions, const QList<Style> &styles);

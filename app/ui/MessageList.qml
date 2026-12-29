@@ -53,6 +53,21 @@ ListView {
     // What belongs to everyone here, such as reminders.
     signal boardChosen()
 
+    signal partForwardChosen(string part)
+    signal partTranslateChosen(var localId, string part)
+
+    // The message in which a part is marked, and that part.
+    property var markedId
+    property string marked
+    function unmark() {
+        markedId = undefined;
+        marked = "";
+    }
+    PointHandler {
+        acceptedButtons: Qt.LeftButton
+        onActiveChanged: if (active) list.unmark()
+    }
+
     // Several messages are being chosen, instead of using them one by one.
     property bool choosing: false
     // Each with `row`, the `ids` in it, and what can be done: `words`, `forwardable`, `hideable`.
@@ -245,6 +260,7 @@ ListView {
             // Of an album, only the picture that was pointed at.
             const target = part ?? localId;
             menu.message = {
+                part: list.markedId === localId ? list.marked : "",
                 localId: target, row: localId, outgoing: outgoing, onServer: onServer, answerable: answerable, forwardable: forwardable, recalled: recalled, removed: removed,
                 savable: !hidden && messageState !== MessageList.Sending && [MessageModel.File, MessageModel.Photo, MessageModel.Video, MessageModel.Gif, MessageModel.Voice].includes(kind),
                 isFile: kind === MessageModel.File, isPicture: kind === MessageModel.Photo, keepable: list.canKeep,
@@ -257,6 +273,7 @@ ListView {
             menu.active = true;
         }
 
+        ListView.onPooled: if (list.markedId === localId) list.unmark()
         width: ListView.view.width
         height: foot.visible ? foot.y + foot.height : bubble.y + bubble.height + below
 
@@ -430,7 +447,7 @@ ListView {
                 id: bannerCard
                 BannerCard {
                     readonly property bool isReminder: row.kind === MessageModel.Reminder || row.isDue
-                    emoji: isReminder ? "\u23f0" : ""
+                    emoji: isReminder ? "\u23f0" : row.kind === MessageModel.Drawn && row.attachmentName === "bill" ? "\ud83d\udcb8" : ""
                     icon: row.kind === MessageModel.Drawn ? "phone" : "bell"
                     title: row.kind === MessageModel.Reminder ? Words.of("reminder.named", { title: row.attachmentName }) : row.lines[0] ?? ""
                     detail: row.kind === MessageModel.Reminder ? row.moment.when ?? "" : row.lines.slice(1).join("\n")
@@ -546,6 +563,7 @@ ListView {
                 id: bodyText
                 objectName: "words"
                 visible: text !== "" && !row.hasBanner
+                opacity: marks.active ? 0 : 1
                 x: 14
                 y: row.edge + quote.height + (picture.active ? picture.height + 8 : 0)
                 width: row.isRemark ? Math.min(implicitWidth, bubble.room) : bubble.room
@@ -565,6 +583,66 @@ ListView {
                 horizontalAlignment: row.isRemark ? Text.AlignHCenter : Text.AlignLeft
                 color: row.supported && !row.hidden && !row.isRemark ? Theme.text : Theme.dim
                 font { pixelSize: row.isRemark ? 13 : Preferences.textSize; italic: !row.supported || row.hidden }
+            }
+            // Text cannot be marked, and what can be is too heavy for every row. So it only takes its place meanwhile.
+            Loader {
+                id: marks
+                active: list.markedId !== undefined && list.markedId === row.localId && marker.enabled
+                anchors.fill: bodyText
+                sourceComponent: TextEdit {
+                    objectName: "marks"
+                    readOnly: true
+                    activeFocusOnPress: false
+                    // shortcut: pictures of faces turn into their signs while something is marked, because a picture cannot be copied.
+                    readonly property bool plain: row.styled === "" || row.styled.includes("<img")
+                    readonly property string link: "<a style='color:" + Theme.accent + "' "
+                    text: plain ? row.body : row.styled.replace(/<a /g, link)
+                    textFormat: plain ? TextEdit.PlainText : TextEdit.RichText
+                    wrapMode: TextEdit.Wrap
+                    color: bodyText.color
+                    selectionColor: Theme.accent
+                    selectedTextColor: Theme.accentText
+                    font: bodyText.font
+                    onSelectedTextChanged: list.marked = selectedText
+                }
+            }
+            MouseArea {
+                id: marker
+                objectName: "marker"
+                property point start
+                property bool moved: false
+                function reach(mouse) {
+                    list.markedId = row.localId;
+                    marks.item.select(marks.item.positionAt(start.x, start.y), marks.item.positionAt(mouse.x, mouse.y));
+                }
+
+                enabled: bodyText.visible && row.body !== "" && row.supported && !row.hidden && !row.central && !list.choosing
+                anchors { left: bodyText.left; top: bodyText.top; bottom: bodyText.bottom }
+                width: Math.min(bodyText.width, bodyText.contentWidth)
+                cursorShape: bodyText.hoveredLink ? Qt.PointingHandCursor : Qt.IBeamCursor
+                preventStealing: true
+                onPressed: mouse => {
+                    // A finger moves the list.
+                    mouse.accepted = mouse.source === Qt.MouseEventNotSynthesized;
+                    list.unmark();
+                    start = Qt.point(mouse.x, mouse.y);
+                    moved = false;
+                }
+                onPositionChanged: mouse => {
+                    moved = moved || Math.hypot(mouse.x - start.x, mouse.y - start.y) > 4;
+                    if (moved)
+                        reach(mouse);
+                }
+                onReleased: if (list.marked === "") list.unmark()
+                onClicked: mouse => {
+                    const url = moved ? "" : bodyText.linkAt(mouse.x, mouse.y);
+                    if (url)
+                        bodyText.linkActivated(url);
+                }
+                onDoubleClicked: mouse => {
+                    reach(mouse);
+                    marks.item.selectWord();
+                }
             }
         }
         Loader {
@@ -738,6 +816,9 @@ ListView {
             onCopyChosen: list.copyChosen(menu.message.localId)
             onCopyPictureChosen: list.model.copyPicture(menu.message.localId)
             onTranslateChosen: list.translateChosen(menu.message.row)
+            onPartCopyChosen: list.wordsCopied(menu.message.part)
+            onPartForwardChosen: list.partForwardChosen(menu.message.part)
+            onPartTranslateChosen: list.partTranslateChosen(menu.message.row, menu.message.part)
             onPinChosen: list.pinChosen(menu.message.localId)
             onForwardChosen: list.forwardChosen(menu.message.localId)
             onSaveChosen: list.saveChosen(menu.message.localId)

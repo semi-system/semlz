@@ -3,6 +3,7 @@
 #include "CoreClient.h"
 
 #include <QHash>
+#include <QImage>
 #include <QPointer>
 #include <QTimer>
 
@@ -21,14 +22,17 @@ public:
 
 signals:
     // The latest message, and the conversation it is in. `others` counts further ones that came with it.
-    // Of a hidden conversation it says nothing, and the title is empty.
+    // `face` is the picture of the group or of whoever wrote.
+    // Of a hidden conversation it says nothing: the title is empty, and there is no picture.
     void arrived(const QString &account, const QString &conversationKey, const QString &title,
-                 const QString &text, int others);
+                 const QString &text, int others, const QImage &face);
     void unreadChanged();
 
 private:
     void look(const QString &account);
     void tell();
+    // Without a picture it gets the first letter.
+    void send(const QImage &face);
 
     struct Known
     {
@@ -42,7 +46,19 @@ private:
         QString account;
         ConversationRow row;
     };
+    // Waits for its picture.
+    struct Ready
+    {
+        QString account;
+        QString key;
+        QString title;
+        QString text;
+        int others = 0;
+        quint64 request = 0; // for the picture, or 0 if nothing waits
+    };
     QPointer<CoreClient> m_core;
+    Ready m_ready;
+    QTimer m_patience;
     QHash<QString, QHash<QString, Known>> m_known;
     QList<News> m_news;
     QTimer m_together;

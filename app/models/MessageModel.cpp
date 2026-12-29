@@ -390,24 +390,7 @@ void MessageModel::send(const QString &text, qint64 replyTo, const QVariantList 
     const QString trimmed = text.trimmed();
     if (!m_core || trimmed.isEmpty() || m_conversationKey.isEmpty())
         return;
-    // A name counts as a call only as long as it stands in the text as it was chosen. The same person
-    // may be called several times.
-    QList<Mention> mentions;
-    for (const QVariant &entry : people) {
-        const QVariantMap person = entry.toMap();
-        const QString name = u'@' + person[u"name"_s].toString();
-        const auto taken = [&](qsizetype start) {
-            return std::ranges::any_of(mentions, [&](const Mention &known) {
-                return start < known.start + known.length && known.start < start + name.size();
-            });
-        };
-        qsizetype start = trimmed.indexOf(name);
-        while (start >= 0 && taken(start))
-            start = trimmed.indexOf(name, start + 1);
-        if (start >= 0)
-            mentions.append({.userId = person[u"id"_s].toString(), .start = quint32(start), .length = quint32(name.size())});
-    }
-    std::ranges::sort(mentions, {}, &Mention::start);
+    const QList<Mention> mentions = mentionsIn(trimmed, people);
     QList<Style> looks;
     const qsizetype before = text.indexOf(trimmed);
     for (const QVariant &entry : styles) {
@@ -558,12 +541,12 @@ void MessageModel::react(qint64 localId, const QString &icon)
     m_actions.insert(m_core->react(m_account, localId, again ? QString() : icon), Reacting);
 }
 
-void MessageModel::translate(qint64 localId)
+void MessageModel::translate(qint64 localId, const QString &part)
 {
-    if (m_translated.contains(localId))
+    if (part.isEmpty() && m_translated.contains(localId))
         showTranslation(localId, {});
     else if (m_core && !m_translations.values().contains(localId))
-        m_translations.insert(m_core->translate(m_account, localId, Language::instance().code()), localId);
+        m_translations.insert(m_core->translate(m_account, localId, part, Language::instance().code()), localId);
 }
 
 void MessageModel::showTranslation(qint64 localId, const QString &text)
@@ -640,7 +623,7 @@ void MessageModel::goOnTranslating()
 {
     while (m_batchLeft > 0 && !m_batchQueue.isEmpty() && m_batchRequests.size() < TogetherAtMost) {
         const qint64 localId = m_batchQueue.takeFirst();
-        const quint64 request = m_core->translate(m_account, localId, Language::instance().code());
+        const quint64 request = m_core->translate(m_account, localId, {}, Language::instance().code());
         m_translations.insert(request, localId);
         m_batchRequests.insert(request);
         --m_batchLeft;
@@ -703,6 +686,14 @@ void MessageModel::forward(const QVariantList &localIds, const QStringList &conv
 {
     if (m_core && !localIds.isEmpty() && !conversationKeys.isEmpty())
         m_actions.insert(m_core->forward(m_account, oldestFirst(localIds), conversationKeys), Forwarding);
+}
+
+void MessageModel::forwardWords(const QString &words, const QStringList &conversationKeys)
+{
+    if (!m_core || words.trimmed().isEmpty())
+        return;
+    for (const QString &key : conversationKeys)
+        m_actions.insert(m_core->sendText(m_account, key, words), Forwarding);
 }
 
 void MessageModel::sendContacts(const QStringList &personKeys)
@@ -787,6 +778,11 @@ QString MessageModel::textOf(const MessageRow &row) const
     case MessageKind::Video:
         return withFaces(row.body);
     case MessageKind::Drawn:
+        if (row.attachment.name == u"bill") {
+            const QString each = Language::instance().locale().toString(row.attachment.size);
+            return QStringList{row.outgoing ? words(u"bill.askedByMe"_s) : words(u"bill.asked"_s, {{u"name"_s, row.senderName}}),
+                               words(u"bill.each"_s, {{u"amount"_s, each}}), row.body.section(u'\n', 1), words(u"bill.onThePhone"_s)}.join(u'\n');
+        }
         return row.attachment.name == u"reminder" ? row.body : row.body + u'\n' + words(u"content.onThePhone"_s);
     default:
         return contentText(row.kind, row.body);

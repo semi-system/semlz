@@ -13,7 +13,7 @@ The project is under development. Versions are on the [page with the releases](h
 - Conversations and groups: text, pictures, files, parts of the screen with drawings on them, stickers, replies, mentions, reactions, recalling
 - Voice messages: recording, listening, and turning them into text; videos and GIFs inside the application; finding GIFs
 - What is behind a link, before it is sent: Zalo visits the page, not your computer
-- Translating messages; choosing several of them to copy, pass on, recall or delete
+- Translating messages; choosing several of them to copy, pass on, recall or delete; marking a part of one to copy, translate or pass on
 - Passing messages on; contact cards, places and bank accounts; making reminders; sending a text later
 - An interface in English or Vietnamese, or in a language of your own
 - Received, seen and typing, in groups with who has seen; what others learn can be switched off
@@ -21,13 +21,14 @@ The project is under development. Versions are on the [page with the releases](h
 - Marking and copying the text in pictures, which are read on this computer: by a button, or by themselves
 - Seeing what a recalled message said, if it had reached this computer
 - Friends and groups: finding, asking, approving, roles, blocking, invitations, settings and links; polls and notes
-- Older messages from the phone, after someone agrees there; the history in one file that opens with a password; messages back to the phone
+- Older messages from the phone, after someone agrees there; the history in one file that opens with a password; messages back to the phone; everything straight to another computer in the same network
 - Search that ignores accents; labels, two boxes, pinned and silenced conversations; messages pinned for everyone
-- Calls with one person, with sound and video, which stand in the conversation afterwards; showing the screen in them (not on Wayland); keeping a call in a file
+- Calls with one person, with sound and video, which stand in the conversation afterwards; showing the screen in them (not on Wayland); putting one on hold; several calls ringing at once; keeping a call in a file
+- Calls in groups, with sound and video, and asking further people in
 - Staying in the system tray; light and dark
 
-Not yet: calls in groups. End-to-end encrypted conversations are there for texts and answers between two people, but switched off, because they have not been tried
-on the real service.
+Calls in groups, putting a call on hold and moving to another computer are new and have not been tried on the real service yet. End-to-end encrypted conversations
+between two people (texts, answers, pictures, files, recordings, contact cards) are there, but switched off, for the same reason.
 
 ## Privacy
 
