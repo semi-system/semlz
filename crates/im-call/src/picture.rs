@@ -51,6 +51,7 @@ pub struct Sender {
     packets: u32,
     bytes: u32,
     timestamp: u32,
+    is_marked: bool,
 }
 
 impl Sender {
@@ -62,6 +63,15 @@ impl Sender {
             packets: 0,
             bytes: 0,
             timestamp: 0,
+            is_marked: false,
+        }
+    }
+
+    /// The relay of a room wants to know more about each packet.
+    pub fn for_room(self) -> Self {
+        Self {
+            is_marked: true,
+            ..self
         }
     }
 
@@ -87,7 +97,11 @@ impl Sender {
             };
             let kind = 97 + u8::from(is_whole);
             let mut packet = rtp::begin(kind, is_last, self.sequence, timestamp, self.source);
-            sound.count(&mut packet);
+            if self.is_marked {
+                sound.count_marked(&mut packet, self.sequence);
+            } else {
+                sound.count(&mut packet);
+            }
             packet.extend(mark);
             packet.extend(part);
             self.sequence = self.sequence.wrapping_add(1);
