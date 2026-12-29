@@ -150,26 +150,11 @@ void CallController::dress()
         if (m_dressed.value(one.id) == name)
             continue;
         m_dressed.insert(one.id, name);
-        // As in Theme.qml and Avatar.qml.
-        static const QColor tints[]{0xb4552d, 0x5a7d2a, 0x23788a, 0x4763b8, 0x8a4fa3, 0xa8456b};
         QFont font = QGuiApplication::font();
         QImage card(480, 360, QImage::Format_RGBA8888);
         card.fill(QColor(0x16191d));
-        {
-            QPainter painter(&card);
-            painter.setRenderHint(QPainter::Antialiasing);
-            const QRectF face(180, 110, 120, 120);
-            painter.setPen(Qt::NoPen);
-            painter.setBrush(tints[Names::tint(name, int(std::size(tints)))]);
-            painter.drawEllipse(face);
-            font.setPixelSize(48);
-            font.setWeight(QFont::DemiBold);
-            painter.setFont(font);
-            painter.setPen(Qt::white);
-            painter.drawText(face, Qt::AlignCenter, Names::initial(name));
-        }
+        QPainter(&card).drawImage(180, 110, Names::face(name, 120));
         font.setPixelSize(16);
-        font.setWeight(QFont::Normal);
         const QFontMetrics metrics(font);
         const QString shown = metrics.elidedText(name, Qt::ElideRight, 280);
         QImage label((metrics.horizontalAdvance(shown) + 24 + 1) & ~1, 32, QImage::Format_RGBA8888);

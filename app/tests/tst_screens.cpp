@@ -986,6 +986,39 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void aBillToSplitSaysWhatEachPays()
+    {
+        World world;
+        QVERIFY(world.open());
+        const auto text = [](const QJsonObject &object) { return QString::fromUtf8(QJsonDocument(object).toJson(QJsonDocument::Compact)); };
+        const QJsonObject about{{u"reason"_s, u"Trà sữa chiều nay"_s}, {u"money"_s, 166667}};
+        const QJsonObject params{{u"customMsg"_s, QJsonObject{{u"msg"_s, QJsonObject{{u"vi"_s, u"[Yêu cầu chia tiền nhóm]"_s}}}}},
+                                 {u"pcItem"_s, QJsonObject{{u"bundle_data"_s, text({{u"card_info"_s, about}})}}}};
+        world.core->tellFakeServer(u"send other"_s, u"chat.webcontent:"_s + text({{u"action"_s, u"zinstant.split_bill_card"_s}, {u"params"_s, text(params)}}));
+        QTRY_COMPARE(world.text(u"bannerTitle"_s), u"Đỗ Ngọc Ánh yêu cầu chia tiền nhóm"_s);
+        QVERIFY2(world.text(u"bannerDetail"_s).startsWith(u"Mỗi người trả 166.667 ₫\nTrà sữa chiều nay\n"_s), qPrintable(world.text(u"bannerDetail"_s)));
+        QTest::qWait(100);
+        world.picture(u"bill"_s);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void aPageWithATitleOfSeveralLinesStaysInItsCard()
+    {
+        World world;
+        QVERIFY(world.open());
+        const QJsonObject params{{u"mediaTitle"_s, u"\"Việc của em, ai làm mà chẳng được!\"\n\nSếp nói vậy lúc ký đơn nghỉ việc của một người rất chăm"_s}};
+        const QJsonObject content{{u"title"_s, u"https://example.com/share/v/1"_s}, {u"href"_s, u"https://example.com/share/v/1"_s},
+                                  {u"params"_s, QString::fromUtf8(QJsonDocument(params).toJson(QJsonDocument::Compact))}};
+        world.core->tellFakeServer(u"send other"_s, u"chat.link:"_s + QString::fromUtf8(QJsonDocument(content).toJson(QJsonDocument::Compact)));
+        QTRY_VERIFY(world.find(u"cardTitle"_s));
+        QTest::qWait(100);
+        world.picture(u"link-lines"_s);
+        const QQuickItem *title = world.find(u"cardTitle"_s);
+        QCOMPARE(title->property("lineCount").toInt(), 1);
+        QVERIFY(title->height() < 30);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
     void whatHappenedToEveryoneStandsInTheMiddle()
     {
         World world;

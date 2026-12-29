@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QImage>
 #include <QObject>
 
 #include <memory>
@@ -19,7 +20,8 @@ public:
     // False where the desktop has no such place.
     bool available() const;
     void setUnread(int count);
-    void notify(const QString &title, const QString &text);
+    // With the application's own picture if there is no other.
+    void notify(const QString &title, const QString &text, const QImage &picture = {});
 
 signals:
     void openChosen();

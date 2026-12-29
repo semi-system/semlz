@@ -787,6 +787,11 @@ QString MessageModel::textOf(const MessageRow &row) const
     case MessageKind::Video:
         return withFaces(row.body);
     case MessageKind::Drawn:
+        if (row.attachment.name == u"bill") {
+            const QString each = Language::instance().locale().toString(row.attachment.size);
+            return QStringList{row.outgoing ? words(u"bill.askedByMe"_s) : words(u"bill.asked"_s, {{u"name"_s, row.senderName}}),
+                               words(u"bill.each"_s, {{u"amount"_s, each}}), row.body.section(u'\n', 1), words(u"bill.onThePhone"_s)}.join(u'\n');
+        }
         return row.attachment.name == u"reminder" ? row.body : row.body + u'\n' + words(u"content.onThePhone"_s);
     default:
         return contentText(row.kind, row.body);

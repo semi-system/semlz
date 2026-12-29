@@ -521,3 +521,26 @@ fn the_newer_drawings_keep_their_words_elsewhere() {
         MessageKind::Unsupported
     );
 }
+
+#[test]
+fn a_bill_to_split_says_what_for_and_how_much() {
+    let card = |about: serde_json::Value| {
+        let params = json!({
+            "customMsg": {"msg": {"vi": "[Yêu cầu chia tiền nhóm]", "en": "[Bill split request]"}},
+            "pcItem": {"bundle_data": json!({"card_info": about}).to_string(), "data_url": "https://z.zadn.vn/x"}
+        });
+        read(
+            "chat.webcontent",
+            json!({"action": "zinstant.split_bill_card", "params": params.to_string()}),
+        )
+    };
+    let bill = card(json!({"card_id": "x", "reason": "Trà sữa\n chiều nay", "money": 166_667}));
+    assert_eq!(bill.kind, MessageKind::Drawn);
+    assert_eq!(bill.body, "[Yêu cầu chia tiền nhóm]\nTrà sữa chiều nay");
+    let about = bill.attachment.unwrap();
+    assert_eq!((&*about.name, about.size), ("bill", 166_667));
+    // Without an amount it is only named.
+    let unknown = card(json!({"reason": "Trà sữa"}));
+    assert_eq!(unknown.body, "[Yêu cầu chia tiền nhóm]");
+    assert_eq!(unknown.attachment, None);
+}

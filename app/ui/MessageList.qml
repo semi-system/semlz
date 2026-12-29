@@ -430,7 +430,7 @@ ListView {
                 id: bannerCard
                 BannerCard {
                     readonly property bool isReminder: row.kind === MessageModel.Reminder || row.isDue
-                    emoji: isReminder ? "\u23f0" : ""
+                    emoji: isReminder ? "\u23f0" : row.kind === MessageModel.Drawn && row.attachmentName === "bill" ? "\ud83d\udcb8" : ""
                     icon: row.kind === MessageModel.Drawn ? "phone" : "bell"
                     title: row.kind === MessageModel.Reminder ? Words.of("reminder.named", { title: row.attachmentName }) : row.lines[0] ?? ""
                     detail: row.kind === MessageModel.Reminder ? row.moment.when ?? "" : row.lines.slice(1).join("\n")

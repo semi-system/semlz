@@ -1,5 +1,7 @@
 #include "Names.h"
 
+#include <QGuiApplication>
+#include <QPainter>
 #include <QTextBoundaryFinder>
 
 QString Names::initial(const QString &name)
@@ -33,4 +35,24 @@ QString Names::plain(const QString &text)
             result.append(character == u'đ' ? QChar(u'd') : character);
     }
     return result;
+}
+
+QImage Names::face(const QString &name, int side)
+{
+    // As in Theme.qml.
+    static const QColor tints[]{0xb4552d, 0x5a7d2a, 0x23788a, 0x4763b8, 0x8a4fa3, 0xa8456b};
+    QImage picture(side, side, QImage::Format_ARGB32_Premultiplied);
+    picture.fill(Qt::transparent);
+    QPainter painter(&picture);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(tints[tint(name, int(std::size(tints)))]);
+    painter.drawEllipse(picture.rect());
+    QFont font = QGuiApplication::font();
+    font.setPixelSize(side * 2 / 5);
+    font.setWeight(QFont::DemiBold);
+    painter.setFont(font);
+    painter.setPen(Qt::white);
+    painter.drawText(picture.rect(), Qt::AlignCenter, initial(name));
+    return picture;
 }

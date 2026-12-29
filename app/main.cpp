@@ -360,14 +360,14 @@ int main(int argc, char *argv[])
         QObject::connect(&notifier, &Notifier::unreadChanged, tray.get(), [&] { tray->setUnread(notifier.unread()); });
         QObject::connect(&Language::instance(), &Language::changed, tray.get(), [&] { tray->setUnread(notifier.unread()); });
         QObject::connect(&notifier, &Notifier::arrived, tray.get(),
-                         [&](const QString &account, const QString &key, const QString &title, const QString &text, int others) {
+                         [&](const QString &account, const QString &key, const QString &title, const QString &text, int others, const QImage &face) {
                              newsAccount = account;
                              newsKey = key;
                              if (!choices.choiceOf(account, "notify").toBool())
                                  return;
                              const QString more = others > 0 ? u'\n' + words(u"news.more"_s, {{u"count"_s, others}}) : QString();
                              if (choices.choiceOf(account, "notifyContent").toBool() && appLock.known() && !appLock.locked())
-                                 tray->notify(title.isEmpty() ? app.applicationDisplayName() : title, text + more);
+                                 tray->notify(title.isEmpty() ? app.applicationDisplayName() : title, text + more, face);
                              else
                                  tray->notify(app.applicationDisplayName(), words(u"news.hidden"_s));
                          });
