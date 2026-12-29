@@ -28,11 +28,11 @@ private slots:
 
     void unicodeSurvives()
     {
-        const auto core = CoreClient::demo(3, 10);
+        const auto core = CoreClient::demo(14, 10);
         const auto rows = core->conversations(core->accounts().first().id);
 
         QCOMPARE(rows[1].title, u"Nguyễn Đức 👨‍👩‍👧"_s);
-        QCOMPARE(rows[2].title, QString());
+        QCOMPARE(rows[13].title, QString());
     }
 
     void openEmitsMessagesChanged()
