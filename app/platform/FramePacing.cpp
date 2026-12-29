@@ -13,6 +13,7 @@
 
 #if defined(Q_OS_WIN)
 #include <qt_windows.h>
+#include <private/qdxgivsyncservice_p.h>
 #ifndef CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
 #define CREATE_WAITABLE_TIMER_HIGH_RESOLUTION 0x00000002
 #endif
@@ -58,12 +59,33 @@ struct Pace
     }
 };
 
+// Qt asks for each frame on the vertical blank of the window's own display, which is the pace we want, but since 6.12
+// not for windows without a swap interval. Ours have none, because waiting again when presenting ties the window to
+// the primary display instead: 60 frames per second on a 120 Hz screen next to a 60 Hz one. The desktop compositor
+// still prevents tearing. Qt looks at the interval only while it takes the window in.
+void keepTime([[maybe_unused]] QQuickWindow *window)
+{
+#if defined(Q_OS_WIN)
+    QDxgiVSyncService *displays = QDxgiVSyncService::instance();
+    if (displays->supportsWindow(window))
+        return;
+    const QSurfaceFormat own = window->requestedFormat();
+    QSurfaceFormat timed = own;
+    timed.setSwapInterval(1);
+    window->setFormat(timed);
+    displays->registerWindow(window);
+    window->setFormat(own);
+#endif
+}
+
 void limitFrameRate(QQuickWindow *window, const std::function<int()> &chosen)
 {
     const auto pace = std::make_shared<Pace>();
     // Everything else stands still at this moment, so the window can be asked from the thread that draws.
     QObject::connect(window, &QQuickWindow::beforeSynchronizing, window, [window, pace, chosen] {
         pace->ceiling = frameCeiling(chosen(), window->screen() ? window->screen()->refreshRate() : 0);
+        if (pace->ceiling > 0)
+            keepTime(window);
     }, Qt::DirectConnection);
     QObject::connect(window, &QQuickWindow::afterFrameEnd, window, [pace] {
         if (pace->ceiling <= 0)
@@ -90,18 +112,6 @@ public:
         if (!window)
             return false;
         const bool created = static_cast<QPlatformSurfaceEvent *>(event)->surfaceEventType() == QPlatformSurfaceEvent::SurfaceCreated;
-#if defined(Q_OS_WIN)
-        // Qt asks for each frame on the vertical blank of the window's own display, which is the pace we want, but
-        // since 6.12 only for windows made with a swap interval. Waiting again when presenting ties the window to the
-        // primary display instead: 60 frames per second on a 120 Hz screen next to a 60 Hz one. So the window is made
-        // with the interval, and what presents its frames, which is made later, finds none. The desktop compositor
-        // still prevents tearing.
-        if (!qEnvironmentVariableIsSet("QSG_NO_VSYNC")) {
-            QSurfaceFormat format = window->requestedFormat();
-            format.setSwapInterval(created ? 0 : 1);
-            window->setFormat(format);
-        }
-#endif
         if (created && !window->property("isPaced").toBool()) {
             window->setProperty("isPaced", true);
             limitFrameRate(window, m_chosen);
@@ -118,7 +128,8 @@ private:
 void followDisplayRefreshRate()
 {
 #if defined(Q_OS_WIN)
-    // Without the wait when presenting, Qt would drive animations from a 16 ms timer, so they are driven by
+    setDefault("QSG_NO_VSYNC", "1"); // See keepTime.
+    // Without that wait Qt would drive animations from a 16 ms timer, so they are driven by
     // elapsed time.
     setDefault("QSG_USE_SIMPLE_ANIMATION_DRIVER", "1");
 #endif
