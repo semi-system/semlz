@@ -2134,7 +2134,12 @@ private slots:
 
     void aGroupCalls()
     {
+        qputenv("SEMLZ_TEST_OPENH264", "1");
         World world;
+        qunsetenv("SEMLZ_TEST_OPENH264");
+        const QTemporaryDir kept;
+        Preferences::instance().setFolder(u"recordings"_s, QUrl::fromLocalFile(kept.path()));
+        const auto usual = qScopeGuard([] { Preferences::instance().setFolder(u"recordings"_s, {}); });
         QVERIFY(world.open());
         world.core->takeGroupCalls(true);
         QQuickView window;
@@ -2197,6 +2202,15 @@ private slots:
         QCOMPARE(world.call.partners().size(), 2);
         QTest::qWait(300);
         picture(u"call-group-faces"_s);
+        // A recording shows what the window does: whoever is seen, and the others with their names.
+        world.call.tape(true);
+        QTRY_VERIFY(world.call.taping() && world.call.tapeTime() == u"00:02"_s);
+        world.call.tape(false);
+        QTRY_VERIFY(world.call.tapeName().endsWith(u".mp4"));
+        if (const QString target = qEnvironmentVariable("SCREENSHOTS"); !target.isEmpty()) {
+            QFile::remove(QDir(target).filePath(u"group.mp4"_s));
+            QFile::copy(kept.filePath(world.call.tapeName()), QDir(target).filePath(u"group.mp4"_s));
+        }
         world.core->tellFakeServer(u"camera off"_s);
         QTRY_VERIFY(!world.call.seesPartners());
         for (const QString &who : {u"22"_s, u"33"_s})

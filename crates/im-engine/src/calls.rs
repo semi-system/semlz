@@ -1,7 +1,7 @@
 //! The course of a call, from the first ring to the end. Several may ring at once, for all accounts together, but
 //! people only talk in one of them.
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -33,7 +33,7 @@ use crate::bell::{Bell, Ring};
 use crate::faces::{Faces, Windows, our_quality};
 use crate::sight::{Sight, Window};
 use crate::studio::{NotShown, Studio, nothing};
-use crate::tape::{Ours, Recorder, Taping};
+use crate::tape::{Dress, Ours, Recorder, Taping, Theirs, Tile};
 use crate::{Change, ChangeSet};
 
 /// Longer than the service lets it ring anywhere.
@@ -212,6 +212,8 @@ pub(crate) struct Calls {
     window: Mutex<Window>,
     /// Those of everybody in a room.
     faces: Windows,
+    /// How they look without a picture, for a recording.
+    dresses: Mutex<HashMap<u32, Arc<Dress>>>,
     /// Our own picture, while there is one.
     own_window: Arc<Mutex<Option<Window>>>,
     taping: Arc<Mutex<Taping>>,
@@ -239,6 +241,7 @@ impl Calls {
             known: Mutex::default(),
             window: Mutex::default(),
             faces: Windows::default(),
+            dresses: Mutex::default(),
             own_window: Arc::default(),
             taping: Arc::default(),
             openh264,
@@ -306,6 +309,23 @@ impl Calls {
 
     pub(crate) fn take_partner_picture(&self, partner: u32) -> Option<FilmPicture> {
         self.faces.of(partner)?.take()
+    }
+
+    /// `card` stands for somebody in a room who is not seen, and `label` is their name.
+    pub(crate) fn dress(&self, partner: u32, card: FilmPicture, label: FilmPicture) {
+        let dress = Arc::new(Dress { card, label });
+        lock(&self.dresses).insert(partner, dress);
+    }
+
+    /// Everybody in the room, in the order of the window.
+    fn tiles(&self) -> Vec<Tile> {
+        let room = self.state().and_then(|state| state.room);
+        let others = room.map_or_else(Vec::new, |room| room.others);
+        let tile = |id: u32| Tile {
+            seen: self.faces.of(id).and_then(|window| window.look()),
+            dress: lock(&self.dresses).get(&id).cloned(),
+        };
+        others.iter().map(|partner| tile(partner.id)).collect()
     }
 
     pub(crate) fn take_own_picture(&self) -> Option<FilmPicture> {
@@ -537,6 +557,7 @@ impl Calls {
         }
         if all.is_empty() {
             *lock(&self.taping) = Taping::default();
+            lock(&self.dresses).clear();
         }
         let number = self.begun.fetch_add(1, Ordering::Relaxed) + 1;
         all.push(Active {
@@ -1589,7 +1610,14 @@ impl Course {
             waiting.set(loaded.ok()?.ok()?).ok()
         });
         let (own, told) = (calls.own_window.clone(), calls.taping.clone());
-        let recorder = Recorder::start(base, coder, theirs.clone(), own, told);
+        let theirs = if self.room.is_some() {
+            let calls = self.calls.clone();
+            let look = move || calls.upgrade().map_or_else(Vec::new, |calls| calls.tiles());
+            Theirs::Group(Box::new(look))
+        } else {
+            Theirs::One(theirs.clone())
+        };
+        let recorder = Recorder::start(base, coder, theirs, own, told);
         self.mark();
         recorder
     }

@@ -165,6 +165,8 @@ private:
     const ContactRow *contactOf(const QString &person) const;
     QString nameOf(const QString &person) const;
 
+    // Gives everybody in a group a face and a name for a recording, once they are known.
+    void dress();
     // Asks who it is unless that is known. `key` is that of a conversation.
     void look(const QString &account, const QString &key);
 
@@ -183,6 +185,9 @@ private:
     quint64 m_group = 0;
     // Of those in a group. Friends come first.
     QList<GroupMember> m_members;
+    // Who has which name in a recording, and of which call.
+    QHash<quint32, QString> m_dressed;
+    quint64 m_dressedFor = 0;
     QList<ContactRow> m_contacts;
     quint64 m_search = 0;
     QVariantMap m_devices;

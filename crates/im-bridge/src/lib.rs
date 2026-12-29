@@ -10,9 +10,9 @@ use std::sync::{Arc, Once};
 
 use cxx::UniquePtr;
 use im_engine::{
-    BoardAct, DeviceKind, Engine, EngineConfig, Frame, FriendAct, FriendRequest, GroupAct,
-    GroupSetting, LabelChange, LoginId, OwnChange, PhoneLogin, PollRules, Repeat, RequestId,
-    Shared, StickerChoice, TransferStep, Waker, keep_log, sticker_url,
+    BoardAct, DeviceKind, Engine, EngineConfig, FilmPicture, Frame, FriendAct, FriendRequest,
+    GroupAct, GroupSetting, LabelChange, LoginId, OwnChange, PhoneLogin, PollRules, Repeat,
+    RequestId, Shared, StickerChoice, TransferStep, Waker, keep_log, sticker_url,
 };
 use im_model::{
     AccountId, ConversationId, ErrorCode, Gender, Gif, Label, LinkPreview, Mention, PinKind,
@@ -1064,6 +1064,8 @@ mod ffi {
             people: Vec<String>,
             shows: bool,
         ) -> u64;
+        /// How somebody there looks in a recording while they are not seen, and their name. Four bytes for each pixel.
+        fn dress_partner(self: &Core, partner: u32, card: PictureItem, label: PictureItem);
         /// Asks further people of the group into the call that goes on.
         fn add_to_call(self: &Core, people: Vec<String>);
         /// Like `take_call_picture`, of somebody in the call of a group.
@@ -2335,6 +2337,21 @@ impl Core {
         self.account_command(account, |engine, account| {
             engine.call_group(account, group, people, shows)
         })
+    }
+
+    fn dress_partner(&self, partner: u32, card: ffi::PictureItem, label: ffi::PictureItem) {
+        let whole = |item: ffi::PictureItem| {
+            let size = item.width as usize * item.height as usize * 4;
+            (size > 0 && item.pixels.len() == size).then_some(FilmPicture {
+                ms: 0,
+                width: item.width,
+                height: item.height,
+                pixels: item.pixels,
+            })
+        };
+        if let Some((card, label)) = whole(card).zip(whole(label)) {
+            guard(|| self.engine.dress_partner(partner, card, label));
+        }
     }
 
     fn add_to_call(&self, people: Vec<String>) {

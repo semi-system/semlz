@@ -1051,6 +1051,23 @@ quint64 CoreClient::startGroupCall(const QString &account, const QString &group,
     return (*d->core)->start_group_call(Utf8(account), Utf8(group), toRust(people), shows);
 }
 
+static ffi::PictureItem toItem(const QImage &image)
+{
+    const QImage plain = image.convertToFormat(QImage::Format_RGBA8888);
+    ffi::PictureItem item{uint32_t(plain.width()), uint32_t(plain.height()), {}};
+    item.pixels.reserve(size_t(plain.width()) * size_t(plain.height()) * 4);
+    for (int y = 0; y < plain.height(); ++y) {
+        for (const uchar *at = plain.constScanLine(y), *end = at + qsizetype(plain.width()) * 4; at != end; ++at)
+            item.pixels.push_back(*at);
+    }
+    return item;
+}
+
+void CoreClient::dressPartner(quint32 partner, const QImage &card, const QImage &label)
+{
+    (*d->core)->dress_partner(partner, toItem(card), toItem(label));
+}
+
 void CoreClient::addToCall(const QStringList &people)
 {
     (*d->core)->add_to_call(toRust(people));

@@ -173,13 +173,15 @@ pub(crate) fn mark_read(
 
 pub(crate) fn list(db: &Connection) -> Result<Vec<ConversationSummary>, StoreError> {
     let mut query = db.prepare_cached(
+        // Friends under the names that were given to them here.
         "SELECT c.kind, c.remote_id, iif(c.title <> '', c.title, c.peer_name), c.preview, c.last_ts_ms,
-                c.unread, m.outgoing, m.sender_name, m.recalled, iif(m.removed, 0, m.kind), c.avatar, c.pinned, c.muted_until_ms, c.label, c.marked,
+                c.unread, m.outgoing, iif(f.title <> '', f.title, m.sender_name), m.recalled, iif(m.removed, 0, m.kind), c.avatar, c.pinned, c.muted_until_ms, c.label, c.marked,
                 c.hidden, c.lifetime_ms, c.aside
          FROM conversations c JOIN messages m ON m.id = c.last_message
+         LEFT JOIN conversations f ON f.kind = ?1 AND f.remote_id = m.sender_id AND f.listed = 1
          ORDER BY c.pinned = 0, c.pinned, c.last_ts_ms DESC, c.id DESC",
     )?;
-    let rows = query.query_map([], |row| {
+    let rows = query.query_map([kind_number(ConversationKind::Direct)], |row| {
         let kind = kind_from(row.get(0)?);
         let preview_kind = crate::content::kind_from(row.get(9)?);
         let preview_sender: String = row.get(7)?;

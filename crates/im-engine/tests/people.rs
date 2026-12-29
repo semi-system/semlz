@@ -148,6 +148,15 @@ fn a_friend_is_renamed_blocked_and_removed() {
         let names = rows.iter().map(|row| &*row.sender_name);
         rows.len() == 2 && names.eq(["Cô Ánh"; 2])
     });
+    // In the list as well, where only the latest of a group is seen.
+    world
+        .server
+        .push_in_group(ME, "9000001", ANH, "Chào cả nhóm");
+    wait("the group in the list", || {
+        let list = world.engine().conversations(&account);
+        let group = list.iter().find(|one| one.id.remote_id == "9000001");
+        group.is_some_and(|group| group.preview_sender == "Cô Ánh")
+    });
     let shown = person(&world, account, ANH);
     assert_eq!((&*shown.name, &*shown.own_name), ("Cô Ánh", "Đỗ Ngọc Ánh"));
     act(FriendAct::Rename(String::new()));
@@ -169,11 +178,8 @@ fn a_friend_is_renamed_blocked_and_removed() {
     act(FriendAct::Remove);
     assert!(!names(&world, account).contains(&"Đỗ Ngọc Ánh".into()));
     let list = world.engine().conversations(&account);
-    assert_eq!(
-        (list[0].id.clone(), &*list[0].title),
-        (with(ANH), "Đỗ Ngọc Ánh"),
-        "the messages stay"
-    );
+    let anh = list.iter().find(|one| one.id == with(ANH));
+    assert_eq!(anh.expect("the messages stay").title, "Đỗ Ngọc Ánh");
 }
 
 #[test]

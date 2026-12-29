@@ -1148,6 +1148,14 @@ impl Engine {
         self.live()?.calls().take_partner_picture(partner)
     }
 
+    /// How somebody in the call of a group looks in a recording while they are not seen, for a tile 480 by 360 large, and
+    /// their name, which stands in its lower left corner. Both without anything to see through.
+    pub fn dress_partner(&self, partner: u32, card: FilmPicture, label: FilmPicture) {
+        if let Some(live) = self.live() {
+            live.calls().dress(partner, card, label);
+        }
+    }
+
     /// Asks further people of the group into the call that goes on. [`CallRoom::could_not_add`] tells if that was refused.
     pub fn add_to_call(&self, people: Vec<String>) {
         if let Some(live) = self.live() {
