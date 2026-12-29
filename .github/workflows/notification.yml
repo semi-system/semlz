@@ -1,0 +1,37 @@
+# Clicks on real notifications of Windows, which nothing but Windows can tell about. Only when this part changes.
+name: notification
+
+on:
+  pull_request:
+    paths: [app/platform/Front.*, app/platform/Tray.*, app/tests/notification/**, .github/workflows/notification.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  click:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    env:
+      QT: 6.12.1/msvc2022_64
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+
+      # Kept by build.yml.
+      - uses: actions/cache/restore@v6
+        with:
+          path: qt
+          key: qt-6.12.1-win64_msvc2022_64-qtbase qtdeclarative qttools d3dcompiler_47
+          fail-on-cache-miss: true
+
+      - run: |
+          cmake -S app/tests/notification -B out -G "Visual Studio 17 2022" -DCMAKE_PREFIX_PATH="$PWD/qt/$env:QT"
+          cmake --build out --config Release
+
+      - run: |
+          $env:PATH = "$PWD/qt/$env:QT/bin;$env:PATH"
+          ./app/tests/notification/click.ps1 "$PWD/out/Release/notification.exe"
