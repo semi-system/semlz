@@ -12,6 +12,7 @@ mod history;
 mod live;
 mod logbook;
 mod media;
+mod moving;
 mod reel;
 mod registry;
 mod sight;
@@ -1248,6 +1249,31 @@ impl Engine {
     /// is, [`Self::cancel`] ends it, and [`Self::take_size`] tells how many messages it has.
     pub fn back_up(&self, account: &AccountId, to: &Path, password: &str) -> RequestId {
         self.command(|live, request| live.back_up(request, account, to, password))
+    }
+
+    /// Gives the history to another computer in the same network that says this code, once. [`Self::progress`] tells how
+    /// far it is: from a fifth on, the other one can come. `Unavailable` means that this computer cannot be reached, because
+    /// another application, or this one for another account, is in the way. `Timeout` means that nobody came.
+    pub fn offer_history(&self, account: &AccountId, code: &str) -> RequestId {
+        self.command(|live, request| live.offer_history(request, account, code))
+    }
+
+    /// The other side of [`Self::offer_history`]. `address` can be empty; it helps if the other computer is not found, which
+    /// is `NotFound`. `Rejected` is a wrong code. [`Self::take_size`] tells how many messages it had.
+    pub fn fetch_history(&self, account: &AccountId, code: &str, address: &str) -> RequestId {
+        self.command(|live, request| live.fetch_history(request, account, code, address))
+    }
+
+    /// A new code for [`Self::offer_history`], in parts that can be read out. Empty if there is no chance to be had.
+    pub fn new_moving_code() -> String {
+        moving::new_code().unwrap_or_default()
+    }
+
+    /// Where other computers in the network can reach this one, or empty.
+    pub fn own_address() -> String {
+        moving::own_address()
+            .map(|address| address.to_string())
+            .unwrap_or_default()
     }
 
     /// Encrypts a conversation with one person, so that only the devices of both can read what is written from then

@@ -10,6 +10,9 @@ Semlz has no servers of its own. It collects nothing, counts nothing and shows n
 | GitHub | Once a day, and when you look for a new version | That a computer with your internet address asks for the newest version. Can be switched off under About. |
 | Cisco | Once, at the first start | That a computer with your internet address fetches OpenH264, which makes your picture in calls. Can be switched off under Calls. |
 
+Moving your messages to another computer goes straight from one to the other in your own network. For that, Semlz can be reached there for at most twenty minutes, and only answers whoever knows the
+code. Everything that is sent is encrypted with it.
+
 Links, places and most files open in your browser or another program, which then have rules of their own. PDFs are shown by Semlz itself. Calls go through relays of Zalo, not directly from one person
 to the other.
 

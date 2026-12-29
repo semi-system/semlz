@@ -28,9 +28,9 @@ impl Drop for Stop {
 }
 
 /// Files that go away in the end, whatever happens.
-struct Leftovers([PathBuf; 3]);
+pub(crate) struct Leftovers<const N: usize>(pub(crate) [PathBuf; N]);
 
-impl Drop for Leftovers {
+impl<const N: usize> Drop for Leftovers<N> {
     fn drop(&mut self) {
         for file in &self.0 {
             let _ = std::fs::remove_file(file);

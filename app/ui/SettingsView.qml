@@ -12,6 +12,7 @@ Item {
     required property ConversationModel conversations
     required property HistoryFile historyFile
     required property HistoryFile phoneBackup
+    required property HistoryFile moving
     required property CallController call
     // Of the account that is shown.
     property string face
@@ -725,6 +726,11 @@ Item {
             HistoryCard {
                 messages: settings.messages
                 ready: settings.accounts.status === AccountController.Online
+            }
+            MovingCard {
+                keeper: settings.moving
+                ready: settings.accounts.status === AccountController.Online
+                canOffer: ready || settings.accounts.status === AccountController.Offline
             }
             HistoryFileCard {
                 objectName: "historyFileCard"
