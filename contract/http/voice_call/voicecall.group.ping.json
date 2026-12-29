@@ -1,0 +1,22 @@
+{
+  "what": "Tells the service that we are still in the call of a group",
+  "seen": null,
+  "request": {
+    "method": "GET",
+    "params": {
+      "callId": 100000002,
+      "hostCall": 100000001,
+      "userId": 100000004,
+      "callstate": 7,
+      "audiostate": 0,
+      "videostate": 1
+    },
+    "path": "/api/voicecall/group/ping",
+    "service": "voice_call"
+  },
+  "response": {},
+  "notes": [
+    "Read in the official client for computers. Not tried with the service yet.",
+    "Every `interval` of the invitation. `userId` is our short id, `callstate` 7 for somebody who takes part, and `audiostate` and `videostate` 0 for on. A field `params` is left out by that client as well."
+  ]
+}

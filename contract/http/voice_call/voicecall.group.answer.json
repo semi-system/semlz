@@ -1,0 +1,19 @@
+{
+  "what": "Goes into the call of a group, or declines",
+  "seen": null,
+  "request": {
+    "method": "GET",
+    "params": {
+      "callId": 100000002,
+      "hostCall": 100000001,
+      "data": "{\"extendData\":\"\",\"codec\":\"\",\"status\":0,\"callType\":0,\"groupId\":100000003}"
+    },
+    "path": "/api/voicecall/group/answer",
+    "service": "voice_call"
+  },
+  "response": {},
+  "notes": [
+    "Read in the official client for computers. Not tried with the service yet.",
+    "`status`: 0 goes in, 3 declines. `groupId` is the short one of the invitation."
+  ]
+}

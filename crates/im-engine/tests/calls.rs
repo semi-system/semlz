@@ -6,7 +6,8 @@ use std::sync::atomic::Ordering::SeqCst;
 
 use common::{ANH, World, wait};
 use im_engine::{
-    CallEnd, CallState, CallStep, DeviceKind, NotShown, Output, ScreenPlace, Showing, choose_device,
+    CallEnd, CallPartner, CallState, CallStep, DeviceKind, NotShown, Output, ScreenPlace, Showing,
+    choose_device,
 };
 use im_model::{AccountId, ErrorCode};
 use serde_json::json;
@@ -665,4 +666,156 @@ fn openh264_is_there_before_anybody_needs_it() {
     world.restart();
     std::thread::sleep(std::time::Duration::from_secs(9));
     assert_eq!(reads(&world), 1, "once is enough");
+}
+
+const GROUP: &str = "5000001";
+
+fn group_calls(world: &World, call: u32) {
+    world.server.call_group(ME, GROUP, [ANH, OTHER], call);
+}
+
+fn others(world: &World) -> Vec<(String, bool)> {
+    let room = state(world).room.expect("a room");
+    let told = |partner: CallPartner| (partner.person, partner.is_silent);
+    room.others.into_iter().map(told).collect()
+}
+
+fn anh() -> (String, bool) {
+    (ANH.into(), false)
+}
+
+#[test]
+fn a_group_calls_and_everybody_is_heard() {
+    let world = World::new();
+    world.sign_in(ME);
+    world.engine().take_group_calls(true);
+    group_calls(&world, 31);
+    until(&world, CallStep::Ringing);
+    let room = state(&world).room.expect("a room");
+    assert_eq!((&*room.group, &*state(&world).person), (GROUP, ANH));
+    wait("whoever calls to be there", || others(&world) == [anh()]);
+    wait("it to be told", || asked(&world, "group/ringring") == 1);
+    let relay = world.server.relay();
+    assert_eq!(
+        relay.registered.load(SeqCst),
+        0,
+        "nobody learns where we are"
+    );
+
+    let event = |act: &str, data: serde_json::Value| world.server.tell_of_call(ME, act, &data);
+    event(
+        "group_answer",
+        json!({"id": 31, "fromId": 33, "status": 0, "audioState": 1}),
+    );
+    wait("a third", || {
+        others(&world) == [anh(), (OTHER.into(), true)]
+    });
+    world.engine().accept_call();
+    until(&world, CallStep::Talking);
+    assert!(relay.is_room.load(SeqCst));
+    wait("sound", || relay.sounds.load(SeqCst) > 20);
+    wait("our signs", || asked(&world, "group/ping") > 1);
+    assert_eq!(
+        (asked(&world, "group/answer"), asked(&world, "answer")),
+        (1, 0)
+    );
+
+    world.engine().mute_call(true);
+    wait("the others to know", || {
+        asked(&world, "group/broadcast") == 1
+    });
+    world.engine().mute_call(false);
+    // What only two can do does nothing here.
+    world.engine().hold_call(true);
+    world.engine().show_in_call(true);
+
+    relay.tell_room(11, &[11, 33]);
+    wait("the one who called to go", || {
+        others(&world) == [(OTHER.into(), true)]
+    });
+    relay.tell_room(11, &[11, 22, 33, 44]);
+    wait("somebody unknown", || {
+        others(&world) == [anh(), (OTHER.into(), true), (String::new(), false)]
+    });
+    relay.tell_left(44, 0);
+    event("group_end_call", json!({"id": 31, "fromId": 33}));
+    wait("both to go", || others(&world) == [anh()]);
+    let state_now = state(&world);
+    assert!(!state_now.held && state_now.showing == Showing::Off);
+
+    world.engine().hang_up_call();
+    until(&world, CallStep::Over(CallEnd::HungUp));
+    wait("it to be told", || asked(&world, "group/endcall") == 1);
+    // Whoever calls a group writes it down, and the relay is not told to end it for all.
+    assert_eq!(
+        (asked(&world, "logendcall"), asked(&world, "endcall")),
+        (0, 0)
+    );
+    assert_eq!(relay.left.load(SeqCst), 0);
+}
+
+#[test]
+fn a_call_in_a_group_ends_for_many_reasons() {
+    let world = World::new();
+    world.sign_in(ME);
+    world.engine().take_group_calls(true);
+    let event = |act: &str, data: serde_json::Value| world.server.tell_of_call(ME, act, &data);
+    let ends = |end: CallEnd| {
+        until(&world, CallStep::Over(end));
+        world.engine().dismiss_call();
+    };
+    let rings = |call: u32| {
+        group_calls(&world, call);
+        until(&world, CallStep::Ringing);
+        wait("whoever calls", || others(&world) == [anh()]);
+    };
+    rings(41);
+    world.engine().hang_up_call();
+    ends(CallEnd::Declined);
+    wait("a no", || asked(&world, "group/answer") == 1);
+    rings(42);
+    event("group_cancel", json!({"id": 42, "fromId": 22}));
+    ends(CallEnd::GivenUp);
+    rings(43);
+    event("group_end_call", json!({"id": 43, "fromId": 22}));
+    ends(CallEnd::GivenUp);
+    rings(44);
+    event("group_answer", json!({"id": 44, "fromId": 11, "status": 0}));
+    ends(CallEnd::Elsewhere);
+
+    let relay = world.server.relay();
+    let talks = |call: u32| {
+        rings(call);
+        world.engine().accept_call();
+        until(&world, CallStep::Talking);
+    };
+    talks(45);
+    relay.tell_left(22, 1);
+    ends(CallEnd::HungUp);
+    talks(46);
+    relay.tell_left(11, 2);
+    ends(CallEnd::HungUp);
+    assert_eq!(asked(&world, "group/endcall"), 0);
+    relay.refuses.store(true, SeqCst);
+    rings(47);
+    world.engine().accept_call();
+    ends(CallEnd::Lost);
+}
+
+#[test]
+fn groups_only_ring_for_those_who_want_it() {
+    let world = World::new();
+    world.sign_in(ME);
+    group_calls(&world, 51);
+    world.server.call(ME, ANH, 52);
+    until(&world, CallStep::Ringing);
+    assert_eq!(state(&world).room, None);
+    assert_eq!(asked(&world, "group/ringring"), 0);
+    // And a call between two is not disturbed by one.
+    world.engine().take_group_calls(true);
+    group_calls(&world, 53);
+    world.engine().accept_call();
+    until(&world, CallStep::Talking);
+    assert_eq!(state(&world).room, None);
+    assert_eq!(asked(&world, "group/answer"), 0);
 }

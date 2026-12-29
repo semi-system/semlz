@@ -10,6 +10,7 @@ const WHO: Parties<'_> = Parties {
     call: 0x1112_1314,
     session: "ab",
     we_called: true,
+    is_room: false,
 };
 
 /// What the relay answers, by the notes of other projects.
@@ -33,6 +34,38 @@ fn registering_says_who_calls_whom() {
         ..WHO
     });
     assert_eq!(called[18], 12);
+}
+
+#[test]
+fn a_room_is_entered_without_naming_anybody() {
+    let packet = relay::register(&Parties {
+        we_called: false,
+        is_room: true,
+        ..WHO
+    });
+    let mut expected = vec![4, 3, 2, 1, 0, 0, 0, 0, 12, 0, 4];
+    expected.extend([0, 0, 0, 0, 0, 0, 0, 0, 2, 0, b'a', b'b']);
+    assert_eq!(packet[10..], expected);
+}
+
+#[test]
+fn the_relay_tells_who_is_in_the_room() {
+    let told = |command: u8, part: u8, body: &[u8]| {
+        let mut packet = vec![2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 7, 0, 0, 0, 0, 0, 0, 0];
+        packet.extend([command, 0, part]);
+        packet.extend(body);
+        packet
+    };
+    let people = told(50, 0, &[7, 0, 0, 0, 1, 2, 0, 0]);
+    assert_eq!(relay::read(&people), Some(FromRelay::Room(vec![7, 0x0201])));
+    let nobody = told(50, 0, &[]);
+    assert_eq!(relay::read(&nobody), Some(FromRelay::Room(vec![])));
+    assert_eq!(relay::read(&told(50, 0, &[7, 0, 0])), None);
+    for why in [0, 98, 2] {
+        assert_eq!(relay::read(&told(3, why, &[])), Some(FromRelay::Left(7)));
+    }
+    assert_eq!(relay::read(&told(3, 1, &[])), Some(FromRelay::Ended));
+    assert_eq!(relay::read(&told(3, 5, &[])), None);
 }
 
 #[test]

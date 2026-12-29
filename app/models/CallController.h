@@ -38,6 +38,10 @@ class CallController : public QObject
     // Empty as long as nobody knows, or if nobody may see it.
     Q_PROPERTY(QString name READ name NOTIFY changed)
     Q_PROPERTY(QString avatar READ avatar NOTIFY changed)
+    // It is the call of a group: `name` and `avatar` are those of the group.
+    Q_PROPERTY(bool inGroup READ inGroup NOTIFY changed)
+    // Who takes part in it beside us, in words.
+    Q_PROPERTY(QString others READ others NOTIFY changed)
     // What is happening, in words, or how long they have been talking.
     Q_PROPERTY(QString status READ status NOTIFY changed)
     Q_PROPERTY(bool muted READ muted NOTIFY changed)
@@ -86,6 +90,8 @@ public:
     bool tapeFailed() const { return m_call.tapeFailed; }
     QString name() const { return m_discreet ? QString() : m_name; }
     QString avatar() const { return m_discreet ? QString() : m_avatar; }
+    bool inGroup() const { return m_call.inGroup; }
+    QString others() const;
     QString status() const;
     bool muted() const { return m_call.muted; }
     bool held() const { return m_call.held; }
@@ -132,6 +138,9 @@ signals:
 private:
     void refresh();
     void findName();
+    // What is known of somebody without asking.
+    const ContactRow *contactOf(const QString &person) const;
+    QString nameOf(const QString &person) const;
 
     QPointer<CoreClient> m_core;
     CallRow m_call;
@@ -140,6 +149,10 @@ private:
     bool m_discreet = false;
     quint64 m_request = 0;
     quint64 m_person = 0;
+    quint64 m_group = 0;
+    // Of those in a group. Friends come first.
+    QHash<QString, QString> m_members;
+    QList<ContactRow> m_contacts;
     quint64 m_search = 0;
     QVariantMap m_devices;
     QTimer m_clock;

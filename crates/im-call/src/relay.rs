@@ -11,13 +11,22 @@ const PLAIN: u8 = 1;
 const HEADER: usize = 21;
 
 const PING: u16 = 2;
+/// Somebody is no longer in the room, or nobody is.
+const LEFT: u16 = 3;
 const ECHO: u16 = 5;
 const CALLER: u16 = 11;
 const CALLED: u16 = 12;
 const DURING_CALL: u16 = 32;
+const ROOM: u16 = 50;
 const HANG_UP: u8 = 9;
 /// Asks for our address as the relay sees it.
 const WITH_ADDRESS: u8 = 2;
+/// The same for a room, where no other person is named.
+const INTO_ROOM: u8 = 4;
+
+/// Why somebody is no longer there: by themselves, put out, or their connection is gone. Otherwise the call is over for all.
+const WENT: [u8; 3] = [0, 2, 98];
+const ENDED: u8 = 1;
 
 /// An echo belongs to no call, so it carries these two instead.
 const ECHO_FROM: u32 = 0x003E_9765;
@@ -42,6 +51,8 @@ pub struct Parties<'a> {
     /// The secret that both sides show to the relay.
     pub session: &'a str,
     pub we_called: bool,
+    /// There may be more than two. `them` and `call` mean nothing to the relay then.
+    pub is_room: bool,
 }
 
 fn request(kind: u8, number: u32, from: u32, token: u32, command: u16, part: u8) -> Vec<u8> {
@@ -65,9 +76,14 @@ fn add_text(packet: &mut Vec<u8>, text: &str) {
 /// Tells the relay that we take part in the call. To be repeated until it answers.
 pub fn register(who: &Parties<'_>) -> Vec<u8> {
     let command = if who.we_called { CALLER } else { CALLED };
-    let mut packet = request(REGISTER[0], 0, who.us, 0, command, WITH_ADDRESS);
-    packet.extend(who.call.to_le_bytes());
-    packet.extend(who.them.to_le_bytes());
+    let (part, call, them) = if who.is_room {
+        (INTO_ROOM, 0, 0)
+    } else {
+        (WITH_ADDRESS, who.call, who.them)
+    };
+    let mut packet = request(REGISTER[0], 0, who.us, 0, command, part);
+    packet.extend(call.to_le_bytes());
+    packet.extend(them.to_le_bytes());
     add_text(&mut packet, who.session);
     packet
 }
@@ -145,6 +161,12 @@ pub enum FromRelay<'a> {
     /// Sound or a picture.
     Media(&'a [u8]),
     Report(&'a [u8]),
+    /// Everybody who is in the room now.
+    Room(Vec<u32>),
+    /// One of them went, or was put out.
+    Left(u32),
+    /// The call is over for all.
+    Ended,
 }
 
 /// `None` for what we do not know, and for whatever strangers may send us.
@@ -190,6 +212,18 @@ fn read_answer(packet: &[u8]) -> Option<FromRelay<'_>> {
     let command = u16::from_le_bytes([packet[18], packet[19]]);
     if command == ECHO && packet[1] == PLAIN {
         return Some(FromRelay::Echo { number: number(6)? });
+    }
+    if packet[0] == ANSWER && command == ROOM {
+        let (people, rest) = packet[HEADER..].as_chunks();
+        let people = people.iter().map(|id| u32::from_le_bytes(*id));
+        return rest.is_empty().then(|| FromRelay::Room(people.collect()));
+    }
+    if packet[0] == ANSWER && command == LEFT {
+        return match packet[20] {
+            ENDED => Some(FromRelay::Ended),
+            why if WENT.contains(&why) => Some(FromRelay::Left(number(10)?)),
+            _ => None,
+        };
     }
     if !REGISTER.contains(&packet[1]) || ![CALLER, CALLED].contains(&command) {
         return None;

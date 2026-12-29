@@ -2045,6 +2045,51 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void aGroupCalls()
+    {
+        World world;
+        QVERIFY(world.open());
+        world.core->takeGroupCalls(true);
+        QQuickView window;
+        window.engine()->addImageProvider(u"media"_s, new PictureProvider(world.core.get()));
+        window.setInitialProperties({{u"call"_s, QVariant::fromValue(&world.call)}});
+        window.loadFromModule("App", "CallPanel");
+        window.show();
+        const auto in = [&](const QString &name) { return window.rootObject()->findChild<QQuickItem *>(name); };
+        const auto text = [&](const QString &name) { return in(name)->property("text").toString(); };
+        const auto press = [&](const QString &name) {
+            QTest::mouseClick(&window, Qt::LeftButton, {}, in(name)->mapToScene({30, 30}).toPoint());
+        };
+        const auto picture = [&](const QString &name) {
+            if (const QString target = qEnvironmentVariable("SCREENSHOTS"); !target.isEmpty())
+                window.grabWindow().save(QDir(target).filePath(name + u".png"_s));
+        };
+        world.core->tellFakeServer(u"group call"_s, u"1000002"_s);
+        QTRY_COMPARE(world.call.step(), CallController::Ringing);
+        QTRY_COMPARE(text(u"callName"_s), u"Nhóm Dự án"_s);
+        QCOMPARE(text(u"callStatus"_s), u"Đỗ Ngọc Ánh đang gọi nhóm"_s);
+        picture(u"call-group-incoming"_s);
+        world.call.setDiscreet(true);
+        QCOMPARE(text(u"callStatus"_s), u"Có người đang gọi nhóm"_s);
+        QCOMPARE(text(u"callName"_s), u"Có người"_s);
+        world.call.setDiscreet(false);
+        press(u"callAccept"_s);
+        QTRY_COMPARE(world.call.step(), CallController::Talking);
+        QTRY_COMPARE(text(u"callOthers"_s), u"1 người khác: Đỗ Ngọc Ánh"_s);
+        world.core->tellFakeServer(u"group call act"_s, u"group_answer:33:0"_s);
+        QTRY_COMPARE(text(u"callOthers"_s), u"2 người khác: Đỗ Ngọc Ánh, Trần Quang (tắt micro)"_s);
+        // Nothing of this is known for groups.
+        for (const QString &name : {u"callShow"_s, u"callScreen"_s, u"callHold"_s})
+            QVERIFY(!in(name)->isVisible());
+        picture(u"call-group-talking"_s);
+        for (const QString &who : {u"22"_s, u"33"_s})
+            world.core->tellFakeServer(u"group call act"_s, u"group_end_call:"_s + who + u":0"_s);
+        QTRY_COMPARE(text(u"callOthers"_s), u"Hiện không có ai khác trong cuộc gọi."_s);
+        press(u"callEnd"_s);
+        QTRY_COMPARE(world.call.step(), CallController::HungUp);
+        QCOMPARE(world.warnings, QStringList());
+    }
+
     void whoeverShowsThemselvesIsSeen()
     {
         qputenv("SEMLZ_TEST_OPENH264", "1");

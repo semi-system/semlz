@@ -126,6 +126,7 @@ async fn whoever_is_called_answers_or_not() {
         caller: "1000002".into(),
         is_video: false,
         meeting: meeting(),
+        room: None,
     };
     tell_ringing(&http, &session, "1000002", 77).await.unwrap();
     let chosen = relay("171.244.0.2:4200");

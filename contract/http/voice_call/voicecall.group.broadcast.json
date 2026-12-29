@@ -1,0 +1,22 @@
+{
+  "what": "Tells the others in the call of a group that our microphone or camera is on or off",
+  "seen": null,
+  "request": {
+    "method": "GET",
+    "params": {
+      "callId": 100000002,
+      "hostCall": 100000001,
+      "userId": 100000004,
+      "callstate": 7,
+      "audiostate": 0,
+      "videostate": 1
+    },
+    "path": "/api/voicecall/group/broadcast",
+    "service": "voice_call"
+  },
+  "response": {},
+  "notes": [
+    "Read in the official client for computers. Not tried with the service yet.",
+    "The same fields as `ping`."
+  ]
+}

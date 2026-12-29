@@ -43,6 +43,8 @@ class Preferences : public QObject
     Q_PROPERTY(bool encryption MEMBER m_encryption NOTIFY changed)
     // Whether calls to us ring here, or only on the phone.
     Q_PROPERTY(bool takeCalls MEMBER m_takeCalls NOTIFY changed)
+    // Whether calls in groups ring here. Not in the settings yet, because nobody has tried it with the real service.
+    Q_PROPERTY(bool groupCalls MEMBER m_groupCalls READ groupCalls NOTIFY changed)
     // As the system knows them, or empty for those that it prefers.
     Q_PROPERTY(QString microphone MEMBER m_microphone READ microphone NOTIFY changed)
     Q_PROPERTY(QString loudspeaker MEMBER m_loudspeaker READ loudspeaker NOTIFY changed)
@@ -117,6 +119,7 @@ public:
     QString loudspeaker() const { return m_loudspeaker; }
     QString camera() const { return m_camera; }
     bool openH264() const { return m_openH264; }
+    bool groupCalls() const { return m_groupCalls; }
     bool startWithSystem() const { return m_startWithSystem; }
     bool stayInTray() const { return m_stayInTray; }
     bool lookForUpdates() const { return m_lookForUpdates; }
@@ -149,6 +152,7 @@ private:
     QStringList m_recentFaces;
     bool m_encryption = false;
     bool m_takeCalls = true;
+    bool m_groupCalls = false;
     QString m_microphone;
     QString m_loudspeaker;
     QString m_camera;

@@ -112,7 +112,16 @@ pub(crate) fn tell(server: &TestServer, action: &str, argument: &str) {
         }
         // Somebody calls: `<id of a friend>`, and what happens to the call: `<act>:<number>:<status>`.
         "call" => server.call(ME, argument, 9),
-        // The same, and they show themselves.
+        // Whoever is named calls the group, where a third one can come in as well.
+        "group call" => server.call_group(ME, "9000001", [argument, "1000005"], 9),
+        // `<act>:<short id of who it is about>:<status>`
+        "group call act" => {
+            let parts: Vec<_> = argument.split(':').collect();
+            let number = |n: usize| parts[n].parse::<i64>().expect("a number");
+            let about = serde_json::json!({"id": 9, "fromId": number(1), "status": number(2), "audioState": 1});
+            server.tell_of_call(ME, parts[0], &about);
+        }
+        // The same as "call", and they show themselves.
         "video call" => {
             let film = include_bytes!("../../im-codec/tests/data/camera.h264");
             let begins = |at: &usize| film[*at..].starts_with(&[0, 0, 0, 1, 9]);

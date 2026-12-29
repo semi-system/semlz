@@ -287,10 +287,22 @@ mod ffi {
         NoScreen,
     }
 
+    /// Somebody in the call of a group.
+    struct CallPartnerItem {
+        /// Empty if nobody knows them.
+        person: String,
+        silent: bool,
+    }
+
     /// Empty with the step `None`.
     struct CallItem {
         account: String,
+        /// The other side, or whoever calls a group.
         person: String,
+        /// Whether it is the call of a group, in which conversation if anybody knows, and who takes part beside us.
+        in_group: bool,
+        group: String,
+        others: Vec<CallPartnerItem>,
         incoming: bool,
         /// Whoever calls wants to be seen as well.
         video: bool,
@@ -1046,6 +1058,8 @@ mod ffi {
         fn fetch_ahead(self: &Core, account: &str, ahead: bool);
         /// Whether calls to this account ring here, or only on the phone.
         fn take_calls(self: &Core, account: &str, are_taken: bool);
+        /// Whether calls in groups ring here.
+        fn take_group_calls(self: &Core, are_taken: bool);
         /// What is plugged in.
         fn find_devices(self: &Core) -> u64;
         fn take_devices(self: &Core, request: u64) -> Vec<DeviceItem>;
@@ -2318,6 +2332,10 @@ impl Core {
                 self.engine.fetch_ahead(&account, ahead);
             }
         });
+    }
+
+    fn take_group_calls(&self, are_taken: bool) {
+        guard(|| self.engine.take_group_calls(are_taken));
     }
 
     fn take_calls(&self, account: &str, are_taken: bool) {
