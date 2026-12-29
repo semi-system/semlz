@@ -17,6 +17,7 @@ use ruzstd::encoding::{CompressionLevel, compress_to_vec};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
+use crate::encrypted::GLOBAL;
 use crate::parse::id;
 use crate::realtime::Outbox;
 
@@ -49,6 +50,25 @@ pub(crate) async fn global_ids(
         .iter()
         .map(|one| found(one).unwrap_or_default())
         .collect())
+}
+
+/// The id that this account knows somebody by, whom a card of an encrypted conversation names for everyone. Any other id is
+/// that already.
+pub async fn person_behind(
+    http: &HttpClient,
+    session: &AuthorizedSession,
+    who: &str,
+) -> Result<String, ErrorCode> {
+    let Some(global) = who.strip_prefix(GLOBAL) else {
+        return Ok(who.to_owned());
+    };
+    let asked = json!({"globalUids": json!([global]).to_string()});
+    let path = "/api/gid/decrypt";
+    let answer = http
+        .call(session, Service::Profile, Method::Get, path, Some(&asked))
+        .await?;
+    let found = id(&answer["data"][global]).or_else(|| id(&answer[global]));
+    found.ok_or(ErrorCode::NotFound)
 }
 
 /// A backup that is being made.

@@ -28,6 +28,10 @@ pub const BEGIN: u16 = 543;
 pub const ACKNOWLEDGE: u16 = 544;
 pub const PROCESSED: u16 = 545;
 
+/// Stands before an id that means the same person for everyone, and nothing to the rest of the service.
+/// [`person_behind`](crate::person_behind) finds out who it is.
+pub(crate) const GLOBAL: &str = "global:";
+
 /// Everything of a message that was sealed for one device.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ForDevice {
@@ -353,9 +357,10 @@ impl SealedEntry {
             "recommened.link" | "recommened.vip" | "recommened.stickerset"
         );
         if self.entry["msgType"] == "chat.recommended" && is_person {
-            self.entry["content"]["action"] = json!("recommened.user");
-            // The person is named by a global id, which means nothing here.
-            self.entry["content"]["params"] = Value::Null;
+            let content = &mut self.entry["content"];
+            let who = id(&unfold(&content["description"])["gUid"]);
+            content["action"] = json!("recommened.user");
+            content["params"] = json!(who.map(|who| format!("{GLOBAL}{who}")));
         }
         self.entry["isE2EE"] = json!(0);
         // What else was sealed is not opened yet.
@@ -392,6 +397,13 @@ impl Parcel {
             words: Vec::new(),
             open,
             passed_on: None,
+        }
+    }
+
+    fn passed_on(number: u32, open: Value) -> Self {
+        Self {
+            passed_on: Some(number),
+            ..Self::new("forward", open)
         }
     }
 
@@ -458,6 +470,19 @@ impl Parcel {
             ));
         };
         let served = message.upload.cloned().or_else(|| at_the_server(message));
+        if let (MessageKind::Contact, Some(card)) = (content.kind, &served) {
+            let who = std::slice::from_ref(&card.id);
+            let who = global_ids(http, session, who).await?.remove(0);
+            let about = json!({"gUid": who, "qrCodeUrl": card.url}).to_string();
+            let open = json!({"action": "recommened.user"});
+            return Ok(Some(
+                Self::passed_on(6, open)
+                    .with("title", words)
+                    .with("thumb", &*file.thumb)
+                    .with("desc", about)
+                    .with("href", &*card.url),
+            ));
+        }
         Ok(Self::pack_file(content, file, served.as_ref()))
     }
 
@@ -549,17 +574,21 @@ impl Parcel {
                     "video_width": file.width, "video_height": file.height, "duration": file.duration_ms,
                     "fileSize": file.size, "video_rotation": 0,
                 });
-                let film = Self::new("forward", json!({}))
+                Self::passed_on(5, json!({}))
                     .with("title", words)
                     .with_key("videoUrl", &served.url)?
                     .with_key("thumbUrl", &served.thumb)?
-                    .with("prmE2EE", inside.to_string());
-                Self {
-                    passed_on: Some(5),
-                    ..film
-                }
+                    .with("prmE2EE", inside.to_string())
             }
-            // A recording is made ready by the service, which must not hear it.
+            MessageKind::Voice => {
+                let served = served?;
+                let inside = json!({
+                    "m4a": served.best, "duration": file.duration_ms, "fileSize": file.size,
+                });
+                Self::passed_on(3, json!({}))
+                    .with_key("voiceUrl", &served.url)?
+                    .with("prmE2EE", inside.to_string())
+            }
             _ => return None,
         })
     }
@@ -838,12 +867,28 @@ mod tests {
         let parcel = pack("https://f.zdn.vn/a.jpg?e2esession=KEY").unwrap();
         assert_eq!(parcel.words().filter(|word| *word == b"KEY").count(), 4);
         assert!(!parcel.open.to_string().contains("KEY"));
-        let voice = Content {
-            kind: MessageKind::Voice,
-            ..Content::default()
-        };
-        assert!(
-            Parcel::pack_file(&voice, &file, Some(&served("https://a.vn/?e2esession=K"))).is_none()
+    }
+
+    #[test]
+    fn recordings_and_cards_are_read() {
+        let entry = |kind: &str, content: Value| json!({"msgType": kind, "uidFrom": "2", "idTo": "1", "isE2EE": 1, "content": content});
+        let voice = entry(
+            "chat.voice",
+            json!({"href": "https://f.zdn.vn/v?e2esession=AK", "params": r#"A{"m4a":"https://f.zdn.vn/v?e2esession=K","duration":900}"#}),
         );
+        let voice = opened(&voice).unwrap();
+        let file = voice.attachment.unwrap();
+        assert_eq!(
+            (voice.kind, &*file.url),
+            (MessageKind::Voice, "https://f.zdn.vn/v?e2esession=K")
+        );
+        assert_eq!(file.duration_ms, 900);
+        let card = entry(
+            "chat.recommended",
+            json!({"action": "recommened.user", "title": "AÁnh", "href": "Ahttps://qr.zalo.me/x",
+                "description": r#"A{"gUid":"ab12"}"#}),
+        );
+        let url = opened(&card).unwrap().attachment.unwrap().url;
+        assert_eq!(url, "https://qr.zalo.me/x#uid=global:ab12");
     }
 }

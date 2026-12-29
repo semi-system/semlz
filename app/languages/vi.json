@@ -203,7 +203,7 @@
     "encryption.start": "Bật mã hóa đầu cuối",
     "encryption.on": "Mã hóa đầu cuối đang bật: chỉ thiết bị của hai người đọc được",
     "encryption.title": "Mã hóa trò chuyện với {name}?",
-    "encryption.message": "Từ giờ, những gì hai bạn viết và gửi chỉ đọc được trên thiết bị của hai người. Không gửi được ghi âm và danh thiếp ở đó. Không tắt được từ đây.",
+    "encryption.message": "Từ giờ, những gì hai bạn viết và gửi chỉ đọc được trên thiết bị của hai người. Không tắt được từ đây.",
     "encryption.doubt": "Khóa của {name} vừa đổi. Thường là do đổi máy, nhưng cũng có thể có người chen giữa. Muốn chắc thì so mã an toàn.",
     "encryption.compare": "So mã an toàn",
     "encryption.fine": "Đã rõ",

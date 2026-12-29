@@ -6,6 +6,7 @@ use im_transport::shape;
 use serde_json::Value;
 use url::Url;
 
+use crate::encrypted::GLOBAL;
 use crate::parse::{id, number};
 
 /// Nobody writes more by hand.
@@ -248,9 +249,15 @@ fn rich(kind: &str, content: &Value, who: &str) -> Option<Content> {
         {
             attachment.name = Some(text("title")).filter(|name| !name.is_empty())?;
             let mut url = url.unwrap_or_else(|| "https://zalo.me/".into());
-            if let Some(uid) =
-                id(&content["params"]).filter(|uid| uid.bytes().all(|b| b.is_ascii_digit()))
-            {
+            let is_id = |uid: &String| {
+                let global = uid.strip_prefix(GLOBAL);
+                let is_plain = |b: u8| {
+                    b.is_ascii_digit()
+                        || global.is_some() && (b.is_ascii_alphanumeric() || b == b'-')
+                };
+                global.unwrap_or(uid).bytes().all(is_plain)
+            };
+            if let Some(uid) = id(&content["params"]).filter(is_id) {
                 url += &format!("#uid={uid}");
             }
             attachment.url = url;

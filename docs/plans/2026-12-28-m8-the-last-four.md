@@ -36,7 +36,7 @@ it at once, in a message of the service, with its size, its time and `Semlz` as 
 
 ## 3. End-to-end encrypted conversations
 
-Everything between two people is done but recordings and contact cards, and works between two accounts of Semlz with a stand-in for the service. **Nothing of it has been tried on the real service**, so it
+Everything between two people is done, and works between two accounts of Semlz with a stand-in for the service. **Nothing of it has been tried on the real service**, so it
 is only offered when `encryption=true` stands under `[choices]` in `interface.ini`.
 
 - The protocol is Signal's, in version 3, with other names for the purposes of its keys: `ZaloText`, `ZaloRatchet` and `ZaloMessageKeys`. `im_crypto::signal` is written
@@ -54,9 +54,14 @@ is only offered when `encryption=true` stands under `[choices]` in `interface.in
 - What is sealed of each kind stands in `im_chat::encrypted`, and what is sent in `contract/http/chat_e2e`.
 - If a device could not open a message, the sender sends it again with the same `cliMsgId` and another `msgId`. It takes the place of the first (`chat.e2ee.replace` is only a
   name inside of the official client).
-- **Groups are left out:** the official client for computers 26.12.20 has encryption of groups switched off for good and refuses it, so nobody could read what we send there.
+- **Groups are left out:** the official client for computers 26.12.20 has encryption of groups switched off for good and refuses it, so nobody could read what we send there. The answer to signing in agrees: `features.e2ee`
+  has `enable`, but nothing that switches groups on, and every group has `e2ee` 0 (2026-12-27).
 
-Still missing: trying it with two test accounts and a phone; recordings, which the service makes ready and would have to hear; asking for a message again that we could not open, and
+- A recording goes out as AAC and stays that, because the service cannot make another form of what it cannot hear. The official client has an address for sealed recordings among its
+  uploads, but only ever passes them on, so whether a phone plays ours is open.
+- A contact card names the person by the id that means the same for everyone, which `/api/gid/decrypt` turns into the usual one when somebody opens it.
+
+Still missing: trying it with two test accounts and a phone; asking for a message again that we could not open, and
 sending one again that they could not; switching it off; what a device does after it was set up again. **Care:** once a computer has keys at the service, others seal for it as well.
 
 ## 4. Calls in groups

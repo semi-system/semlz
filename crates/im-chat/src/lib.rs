@@ -39,7 +39,7 @@ pub use gifs::find_gifs;
 pub use history::preload;
 pub use links::look_at_link;
 pub use parse::parse_messages;
-pub use phone_backup::{ForPhone, Packed};
+pub use phone_backup::{ForPhone, Packed, person_behind};
 pub use pins::{pin, pin_item, pin_order, pins, unpin};
 pub use quick::{quick_messages, remove_quick_message, save_quick_message};
 pub use reactions::{parse_reactions, send_reaction};

@@ -299,6 +299,7 @@ async fn a_recording_goes_in_one_piece() {
         99,
         vec![7; 300],
         1_200,
+        false,
     )
     .await
     .unwrap();
@@ -324,6 +325,7 @@ async fn a_recording_goes_in_one_piece() {
         99,
         vec![7],
         10,
+        false,
     )
     .await
     .unwrap();
@@ -334,6 +336,6 @@ async fn a_recording_goes_in_one_piece() {
     assert_eq!(fake.pieces.lock().unwrap()[1].0, "/api/group/voice/upload");
     *fake.answer.lock().unwrap() = json!({});
     let group = to(ConversationKind::Group);
-    let refused = upload_voice(&http, &session, &group, 99, vec![7], 10);
+    let refused = upload_voice(&http, &session, &group, 99, vec![7], 10, false);
     assert_eq!(refused.await, Err(ErrorCode::Rejected));
 }

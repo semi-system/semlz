@@ -285,7 +285,7 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 
 | Sample | What for | Seen for real | Code |
 |---|---|---|---|
-| [GET /api/gid/decrypt](http/profile/gid.decrypt.json) | Turns ids that the phone uses back into the usual ones | 2026-12-27 | [transfer.rs](../crates/im-chat/src/transfer.rs) |
+| [GET /api/gid/decrypt](http/profile/gid.decrypt.json) | Turns ids that the phone uses back into the usual ones | 2026-12-27 | [phone_backup.rs](../crates/im-chat/src/phone_backup.rs), [transfer.rs](../crates/im-chat/src/transfer.rs) |
 | [GET /api/gid/encrypt](http/profile/gid.encrypt.json) | Turns the usual ids into those that the phone uses | 2026-12-28 | [phone_backup.rs](../crates/im-chat/src/phone_backup.rs) |
 | [GET /api/social/avatar-list](http/profile/social.avatar-list.json) | Our own pictures, the present one first | 2026-12-28 | [own.rs](../crates/im-contacts/src/own.rs) |
 | [GET /api/social/del-avatars](http/profile/social.del-avatars.json) | Deletes some of our pictures for good | 2026-12-28 | [own.rs](../crates/im-contacts/src/own.rs) |

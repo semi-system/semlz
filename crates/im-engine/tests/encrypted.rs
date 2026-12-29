@@ -272,16 +272,59 @@ fn pictures_files_and_stickers_are_sealed_before_they_leave() {
 }
 
 #[test]
-fn what_cannot_be_sealed_does_not_leave_at_all() {
+fn recordings_and_cards_are_sealed_as_well() {
     let (world, me, other) = two();
-    world.open(me, &with(OTHER));
-    let sent = world.engine().send_contact(&me, &with(OTHER), ANH);
-    world.answer(sent).unwrap();
-    wait("it to fail", || {
-        let rows = rows(&world, me, OTHER);
-        !rows.is_empty() && rows.iter().all(|row| row.state == MessageState::Failed)
-    });
-    assert_eq!(world.info(other).unread, 0);
+    let engine = world.engine();
+    world.answer(engine.start_recording()).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    world
+        .answer(engine.send_recording(&me, &with(OTHER)))
+        .unwrap();
+    world
+        .answer(engine.send_contact(&me, &with(OTHER), ANH))
+        .unwrap();
+    wait("both to arrive", || rows(&world, other, ME).len() == 2);
+    let voice = of(&world, other, ME, MessageKind::Voice).unwrap();
+    let recording = voice.attachment.unwrap();
+    assert!(recording.duration_ms >= 290, "{recording:?}");
+    world
+        .answer(engine.play_voice(&other, &recording.url))
+        .unwrap();
+    assert!(engine.voice_state().duration_ms > 200);
+    // The service would have to hear it for that.
+    let read = engine.read_voice(&other, voice.local_id);
+    assert_eq!(world.answer(read), Err(ErrorCode::Rejected));
+
+    let card = of(&world, other, ME, MessageKind::Contact).unwrap();
+    assert_eq!(card.body, "Đỗ Ngọc Ánh");
+    let url = card.attachment.unwrap().url;
+    let who = url.split_once("#uid=").unwrap().1;
+    let request = engine.load_person(&other, who);
+    world.answer(request).unwrap();
+    assert_eq!(engine.take_person(request).unwrap().unwrap().id, ANH);
+
+    // What is sent is as it is written: AAC begins with FF F1 or FF F9.
+    for bytes in world.server.files() {
+        assert!(
+            !(bytes[0] == 0xFF && bytes[1] & 0xF0 == 0xF0),
+            "a recording"
+        );
+    }
+    for request in world.server.requests() {
+        let whole = request.body.to_string();
+        let is_sending = request.path.contains("message");
+        assert!(
+            !is_sending || !whole.contains(ANH),
+            "{}: {whole}",
+            request.path
+        );
+        assert!(!whole.contains("Đỗ Ngọc Ánh"), "{}: {whole}", request.path);
+    }
+}
+
+#[test]
+fn other_conversations_stay_as_they_are() {
+    let (world, me, _) = two();
     assert!(!world.engine().is_encrypted(&me, &with(ANH)));
     say(&world, me, ANH, "chữ thường");
     wait("it to be sent", || {

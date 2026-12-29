@@ -7,7 +7,7 @@ Item {
     // Which conversation the text belongs to. Every one keeps its own unfinished text.
     property string conversation
     property bool ready: true
-    // Recordings and cards of people cannot be encrypted, and the service is not asked about what is written.
+    // In an encrypted conversation the service is not asked about what is written.
     property bool sealed
     property string placeholder
     // Keeps the unfinished texts, also while this view is gone.
@@ -285,7 +285,6 @@ Item {
         }
         IconButton {
             objectName: "record"
-            visible: !composer.sealed
             drawing: "microphone"
             text: Words.of("voice.record")
             ink: composer.recording ? Theme.accent : Theme.dim
