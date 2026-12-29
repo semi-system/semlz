@@ -352,6 +352,7 @@
     "people.title": "Friends",
     "people.search": "Search by name",
     "people.searchOrPhone": "Name or phone number",
+    "phone.copy": "Copy {phone}",
     "people.findPhone": "Look for {phone} on Zalo",
     "people.nobody": "Nobody was found by this number.",
     "people.lookingFailed": "This person could not be looked up. Try again.",

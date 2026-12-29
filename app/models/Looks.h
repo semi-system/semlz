@@ -33,5 +33,5 @@ QList<WebLink> linksIn(const QString &text);
 // only as long as it stands there as it was chosen. The same person may be named several times.
 QList<Mention> mentionsIn(const QString &text, const QVariantList &people);
 // For an element that shows Qt's small set of tags. Numbers of accounts lead to bank:<bank>:<number>, where <bank> is the
-// number of the bank between banks, or empty if it is not certain. Empty if there is nothing special about the text.
+// number of the bank between banks, or empty if it is not certain, and those of phones to phone:<number>. Empty if there is nothing special about the text.
 QString styledText(const QString &text, const QList<Mention> &mentions, const QList<Style> &styles);

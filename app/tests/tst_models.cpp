@@ -22,6 +22,7 @@
 #include <QSettings>
 #include <QSignalSpy>
 #include <QTemporaryDir>
+#include <QRegularExpression>
 #include <QTest>
 
 using namespace Qt::StringLiterals;
@@ -158,6 +159,32 @@ private slots:
 
         QCOMPARE(styledText(u"vcb 0123456789 nhé"_s, {}, {}), u"vcb <a href=\"bank:970436:0123456789\">0123456789</a> nhé"_s);
         QCOMPARE(styledText(u"www.b.vn/vcb-0123456789"_s, {}, {}).count(u"<a "_s), 1);
+    }
+
+    void numbersOfPhonesAreFoundInTexts()
+    {
+        const auto found = [](const QString &text) {
+            static const QRegularExpression link(u"<a href=\"([^\"]*)\">([^<]*)</a>"_s);
+            QStringList links;
+            for (auto one = link.globalMatch(styledText(text, {}, {})); one.hasNext();) {
+                const QRegularExpressionMatch match = one.next();
+                links.append(match.captured(2) + u" → "_s + match.captured(1));
+            }
+            return links.join(u", "_s);
+        };
+        for (const auto &[text, expected] : std::initializer_list<std::pair<QString, QString>>{
+                 {u"gọi 0912345678."_s, u"0912345678 → phone:0912345678"_s},
+                 {u"SĐT:0912 345 678, 0387.654.321"_s, u"0912 345 678 → phone:0912345678, 0387.654.321 → phone:0387654321"_s},
+                 {u"+84 912-345-678 (An)"_s, u"+84 912-345-678 → phone:0912345678"_s},
+                 {u"84912345678"_s, u"84912345678 → phone:0912345678"_s},
+                 {u"bàn 02838123456"_s, u"02838123456 → phone:02838123456"_s},
+                 {u"stk vcb 0912345678"_s, u"0912345678 → bank:970436:0912345678"_s},
+             })
+            QCOMPARE(found(text), expected);
+        for (const QString &text : {u"09123456789"_s, u"091234567"_s, u"CCCD 012345678901"_s, u"0112345678"_s, u"09-12-2026 15:30"_s, u"1.091.234.567.8"_s,
+                                    u"SPX0912345678"_s, u"0912345678@example.com"_s, u"1912345678"_s})
+            QVERIFY2(!found(text).contains(u"phone:"), qPrintable(text));
+        QCOMPARE(found(u"https://example.com/0912345678"_s), u"https://example.com/0912345678 → https://example.com/0912345678"_s);
     }
 
     void theLogHearsOfTroubleButNotOfWords()

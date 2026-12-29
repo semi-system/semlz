@@ -126,6 +126,20 @@ QList<WebLink> linksIn(const QString &text)
     return links;
 }
 
+// Numbers of phones in Vietnam, without what groups the digits.
+static QList<WebLink> phonesIn(const QString &text)
+{
+    static const QRegularExpression phone(uR"((?<![\p{L}\p{N}_@./+-])(?:\+?84[ .-]?|0)((?:[35789]\d|2\d{2})(?:[ .-]?\d){7})(?![\p{L}\p{N}_@]|[ .-]?\d))"_s);
+    QList<WebLink> phones;
+    for (auto found = phone.globalMatch(text); found.hasNext();) {
+        const QRegularExpressionMatch match = found.next();
+        QString number = match.captured(1);
+        number.removeIf([](QChar letter) { return !letter.isDigit(); });
+        phones.append({match.capturedStart(), match.capturedLength(), u"phone:0"_s + number});
+    }
+    return phones;
+}
+
 // With those that are written as themselves, if there are pictures for them.
 static QList<Face> allFacesIn(const QString &text)
 {
@@ -219,6 +233,7 @@ QString styledText(const QString &text, const QList<Mention> &mentions, const QL
     for (const BankNumber &account : bankNumbersIn(text))
         accounts.append({account.start, account.length, u"bank:"_s + account.bin + u':' + account.number});
     add(accounts);
+    add(phonesIn(text));
     QList<WebLink> &links = names;
     std::ranges::sort(links, {}, &WebLink::start);
     const QList<Face> faces = allFacesIn(text);
