@@ -1,6 +1,6 @@
 # The website of Semlz
 
-Source of https://semi-system.github.io/semlz/, built by Jekyll with nothing but the plugins that GitHub Pages has. The way of working and the look are those of
+Source of https://semlz.hainth.edu.vn, built by Jekyll with nothing but the plugins that GitHub Pages has. The way of working and the look are those of
 [Broom](https://github.com/semi-system/broom/tree/main/docs). Not part of the site itself.
 
 - Vietnamese pages lie here, English ones with the same content in `en/`. `other:` names the counterpart.
