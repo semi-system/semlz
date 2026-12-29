@@ -58,10 +58,19 @@ struct Roll {
 }
 
 impl FakeRelay {
+    /// Said before anybody can ask for it, which may be sooner than [`Self::run`] gets its turn.
+    pub(crate) fn is_at(&self, address: SocketAddr) {
+        *self.address.lock().unwrap() = Some(address);
+    }
+
     pub(crate) async fn run(self: Arc<Self>, socket: UdpSocket) {
-        *self.address.lock().unwrap() = socket.local_addr().ok();
         let mut buffer = [0; 2048];
-        while let Ok((length, from)) = socket.recv_from(&mut buffer).await {
+        loop {
+            // Windows tells here that something sent before could not be delivered.
+            let Ok((length, from)) = socket.recv_from(&mut buffer).await else {
+                tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+                continue;
+            };
             let answer = self.answer(&buffer[..length]);
             let is_sound = answer.as_ref().is_some_and(|answer| answer[0] == 4);
             let mut pictures = if is_sound { self.film() } else { Vec::new() };

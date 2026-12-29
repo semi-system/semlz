@@ -205,6 +205,7 @@ impl TestServer {
             relay: Arc::default(),
         });
         let relay = runtime.block_on(UdpSocket::bind("127.0.0.1:0")).unwrap();
+        shared.relay.is_at(relay.local_addr().unwrap());
         runtime.spawn(shared.relay.clone().run(relay));
         let catalog = json!([{"id": 11, "name": "Gấu vui vẻ"}, {"id": 12, "name": "Mèo lười"}, {"id": 13, "name": "Thỏ"}]);
         let files = [("catalog".to_owned(), catalog.to_string().into_bytes())];
