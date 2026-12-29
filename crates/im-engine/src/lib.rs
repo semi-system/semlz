@@ -37,7 +37,7 @@ use im_transport::{HttpClient, SessionProfile};
 use url::Url;
 
 pub use account::{AccountInfo, AccountStatus};
-pub use calls::{CallEnd, CallState, CallStep, Showing};
+pub use calls::{CallEnd, CallPartner, CallRoom, CallState, CallStep, Showing};
 pub use changes::{Change, ChangeSet, LoginId, RequestId, Waker};
 use demo::DemoSource;
 pub use im_auth::{AccountSettings, FileSecrets, LoginState, PhoneLogin};
@@ -1152,6 +1152,13 @@ impl Engine {
     pub fn take_calls(&self, account: &AccountId, are_taken: bool) {
         if let Some(live) = self.live() {
             live.calls().take(account, are_taken);
+        }
+    }
+
+    /// Whether calls in groups ring here. Not from the start: they have not been tried with the real service yet.
+    pub fn take_group_calls(&self, are_taken: bool) {
+        if let Some(live) = self.live() {
+            live.calls().take_rooms(are_taken);
         }
     }
 

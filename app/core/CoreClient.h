@@ -72,10 +72,21 @@ struct VoiceState
 };
 
 // The same steps as in CallController. None if there is no call.
+struct CallPartner
+{
+    QString person; // empty if nobody knows them
+    bool silent = false;
+
+    bool operator==(const CallPartner &) const = default;
+};
+
 struct CallRow
 {
     QString account;
-    QString person;
+    QString person; // the other side, or whoever calls a group
+    bool inGroup = false;
+    QString group; // empty if nobody knows which one
+    QList<CallPartner> others; // who takes part in the call of a group beside us
     bool incoming = false;
     bool video = false; // Whoever calls wants to be seen as well.
     QSize sight; // of the picture of the other side, or empty if there is none
@@ -598,6 +609,8 @@ public:
     void fetchAhead(const QString &account, bool ahead);
     // Whether calls to this account ring here, or only on the phone.
     void takeCalls(const QString &account, bool taken);
+    // Whether calls in groups ring here.
+    void takeGroupCalls(bool taken);
     // What is plugged in. Collect the answer with the same request number.
     quint64 findDevices();
     QList<DeviceRow> takeDevices(quint64 request);

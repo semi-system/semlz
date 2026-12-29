@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 
 use crate::content::unfold;
 use crate::parse::{id, number};
+use crate::rooms::{Partner, Room, room_news};
 
 const CODEC: &str = r#"[{"dynamicFptime":0,"frmPtime":20,"name":"opus/16000/1","payload":112}]"#;
 const VOICE: u8 = 1;
@@ -85,6 +86,11 @@ pub enum CallNews {
         call: u32,
         on: bool,
     },
+    /// Something about those in a call of a group.
+    Partners {
+        call: u32,
+        people: Vec<Partner>,
+    },
 }
 
 /// Somebody calls us.
@@ -95,6 +101,8 @@ pub struct Invitation {
     /// The addresses of the relays come from whoever calls. Nothing may be sent there before the
     /// person has picked up, or anyone could learn where we are by calling.
     pub meeting: Meeting,
+    /// Only for a call in a group. `caller` is empty there if nobody knows them.
+    pub room: Option<Room>,
 }
 
 /// Asks for a call without letting it ring. `number` has to be new.
@@ -361,7 +369,7 @@ pub async fn report_call(
     Ok(())
 }
 
-async fn ask(
+pub(crate) async fn ask(
     http: &HttpClient,
     session: &AuthorizedSession,
     path: &'static str,
@@ -420,18 +428,15 @@ pub(crate) fn call_news(content: &Value, own_id: &str, now_ms: i64) -> Option<Ca
     }
     let act = content["act"].as_str()?;
     let data = unfold(&content["data"]);
+    if act.starts_with("group_") {
+        return room_news(act, &data, own_id, now_ms);
+    }
     let params = unfold(&data["params"]);
     let call = first(&data, &["callId", "id"])?;
     match act {
         "request" => {
             let caller = id(&data["uidN"]).filter(|caller| caller != own_id)?;
-            let sent = number(&data["ts"])?;
-            let sent_ms = if sent < 10_000_000_000 {
-                sent * 1000
-            } else {
-                sent
-            };
-            if (now_ms - sent_ms).abs() > RINGS_FOR_MS {
+            if !is_recent(&data["ts"], now_ms) {
                 return None;
             }
             let session =
@@ -452,6 +457,7 @@ pub(crate) fn call_news(content: &Value, own_id: &str, now_ms: i64) -> Option<Ca
                     session,
                     relays: relays(&params),
                 },
+                room: None,
             })))
         }
         "ring_ring" => Some(CallNews::Rings(call)),
@@ -481,19 +487,34 @@ pub(crate) fn call_news(content: &Value, own_id: &str, now_ms: i64) -> Option<Ca
         }
         _ => {
             // Such as when they put us on hold: nobody knows its name yet.
-            let is_name =
-                act.len() < 40 && act.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
-            log::info!(
-                "call: an event of an unknown kind, {}",
-                if is_name { act } else { "?" }
-            );
+            log_unknown(act);
             None
         }
     }
 }
 
+pub(crate) fn log_unknown(act: &str) {
+    let is_name = act.len() < 40 && act.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
+    log::info!(
+        "call: an event of an unknown kind, {}",
+        if is_name { act } else { "?" }
+    );
+}
+
+/// Whether whoever calls is likely to be still there. The service tells seconds or milliseconds.
+pub(crate) fn is_recent(sent: &Value, now_ms: i64) -> bool {
+    number(sent).is_some_and(|sent| {
+        let sent_ms = if sent < 10_000_000_000 {
+            sent.saturating_mul(1000)
+        } else {
+            sent
+        };
+        now_ms.saturating_sub(sent_ms).saturating_abs() <= RINGS_FOR_MS
+    })
+}
+
 /// Every one only once, the one that was chosen first.
-fn relays(data: &Value) -> Vec<Relay> {
+pub(crate) fn relays(data: &Value) -> Vec<Relay> {
     let abilities = unfold(&data["extendData"]);
     let lists = [
         &data["servers"],
@@ -540,16 +561,16 @@ fn relay_address(text: &str) -> Option<SocketAddr> {
     (is_public && address.port() != 0).then_some(address)
 }
 
-fn first(data: &Value, names: &[&str]) -> Option<u32> {
+pub(crate) fn first(data: &Value, names: &[&str]) -> Option<u32> {
     names.iter().find_map(|name| short(&data[*name]))
 }
 
-fn short(value: &Value) -> Option<u32> {
+pub(crate) fn short(value: &Value) -> Option<u32> {
     let number = number(value).and_then(|number| u32::try_from(number).ok());
     number.filter(|number| *number != 0)
 }
 
-fn text(data: &Value, names: &[&str]) -> Option<String> {
+pub(crate) fn text(data: &Value, names: &[&str]) -> Option<String> {
     names.iter().find_map(|name| {
         let text = data[*name].as_str()?.trim();
         (!text.is_empty()).then(|| text.to_owned())

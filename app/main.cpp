@@ -220,6 +220,7 @@ int main(int argc, char *argv[])
         core->chooseDevice(DeviceRow::Loudspeaker, choices.loudspeaker());
         core->chooseDevice(DeviceRow::Camera, choices.camera());
         core->allowOpenH264(choices.openH264());
+        core->takeGroupCalls(choices.groupCalls());
         core->limitPictures(choices.pictureRoom());
         core->limitLog(choices.logDays(), choices.logSize());
     };

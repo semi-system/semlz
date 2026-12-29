@@ -1,0 +1,19 @@
+{
+  "what": "Tells a group that its call rings here",
+  "seen": null,
+  "request": {
+    "method": "GET",
+    "params": {
+      "callId": 100000002,
+      "hostCall": 100000001,
+      "data": "{\"extraData\":\"\",\"status\":0,\"callType\":0}"
+    },
+    "path": "/api/voicecall/group/ringring",
+    "service": "voice_call"
+  },
+  "response": {},
+  "notes": [
+    "Read in the official client for computers. Not tried with the service yet.",
+    "`hostCall` is that of the invitation. `callType` is 0 without pictures and 1 with them."
+  ]
+}

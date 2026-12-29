@@ -61,6 +61,18 @@ CallController::CallController(CoreClient *core, QObject *parent) : QObject(pare
                                     {u"camera"_s, sorts[DeviceRow::Camera]}};
             if (std::exchange(m_devices, found) != found)
                 emit devicesChanged();
+        } else if (request == m_group) {
+            m_group = 0;
+            if (errorCode)
+                return;
+            const Group group = m_core->takeGroup(request);
+            if (group.id != m_call.group)
+                return;
+            for (const GroupMember &member : group.members)
+                m_members.insert(member.id, member.name);
+            m_name = nameText(group.name);
+            m_avatar = PictureProvider::source(m_call.account, group.avatar);
+            emit changed();
         } else if (request == m_person) {
             m_person = 0;
             if (errorCode)
@@ -79,7 +91,7 @@ CallController::CallController(CoreClient *core, QObject *parent) : QObject(pare
 void CallController::refresh()
 {
     const CallRow before = std::exchange(m_call, m_core->call());
-    if (m_call.person != before.person || m_call.account != before.account)
+    if (m_call.person != before.person || m_call.account != before.account || m_call.group != before.group)
         findName();
     if (m_call.level != before.level)
         emit levelChanged();
@@ -105,16 +117,51 @@ void CallController::findName()
     m_name.clear();
     m_avatar.clear();
     m_person = 0;
+    m_group = 0;
+    m_members.clear();
+    m_contacts.clear();
     if (!active())
         return;
-    const QList<ContactRow> contacts = m_core->contacts(m_call.account);
-    const auto known = std::ranges::find(contacts, u"d:"_s + m_call.person, &ContactRow::key);
-    if (known == contacts.end()) {
+    m_contacts = m_core->contacts(m_call.account);
+    if (inGroup()) {
+        if (!m_call.group.isEmpty())
+            m_group = m_core->loadGroup(m_call.account, m_call.group);
+        return;
+    }
+    const ContactRow *known = contactOf(m_call.person);
+    if (!known) {
         m_person = m_core->loadPerson(m_call.account, m_call.person);
         return;
     }
     m_name = nameText(known->name);
     m_avatar = PictureProvider::source(m_call.account, known->avatar);
+}
+
+const ContactRow *CallController::contactOf(const QString &person) const
+{
+    const auto known = std::ranges::find(m_contacts, u"d:"_s + person, &ContactRow::key);
+    return known == m_contacts.end() ? nullptr : &*known;
+}
+
+QString CallController::nameOf(const QString &person) const
+{
+    const ContactRow *known = contactOf(person);
+    const QString name = known ? known->name : m_members.value(person);
+    return name.isEmpty() ? words(u"person.unnamed"_s) : nameText(name);
+}
+
+QString CallController::others() const
+{
+    if (!inGroup() || m_discreet || step() != Talking)
+        return {};
+    if (m_call.others.isEmpty())
+        return words(u"call.group.alone"_s);
+    QStringList names;
+    for (const CallPartner &partner : m_call.others) {
+        const QString name = nameOf(partner.person);
+        names.append(partner.silent ? words(u"call.group.silent"_s, {{u"name"_s, name}}) : name);
+    }
+    return words(u"call.group.others"_s, {{u"count"_s, names.size()}, {u"names"_s, names.join(u", "_s)}});
 }
 
 void CallController::setDiscreet(bool discreet)
@@ -150,6 +197,8 @@ QString CallController::status() const
     case Calling:
         return words(u"call.calling"_s);
     case Ringing:
+        if (inGroup())
+            return words(u"call.group.incoming"_s, {{u"name"_s, m_discreet ? words(u"call.someone"_s) : nameOf(m_call.person)}});
         return words(!incoming() ? u"call.ringing"_s : video() ? u"call.incomingVideo"_s : u"call.incoming"_s);
     case Connecting:
         return words(u"call.connecting"_s);

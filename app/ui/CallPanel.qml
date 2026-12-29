@@ -152,9 +152,22 @@ Rectangle {
             width: parent.width
             visible: panel.call.video && panel.asked
             horizontalAlignment: Text.AlignHCenter
-            text: Words.of("call.unseen")
+            text: Words.of(panel.call.inGroup ? "call.group.onlySound" : "call.unseen")
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
+            color: Theme.dim
+            font.pixelSize: 13
+        }
+        Text {
+            objectName: "callOthers"
+            width: parent.width
+            visible: text !== ""
+            horizontalAlignment: Text.AlignHCenter
+            text: panel.call.others
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+            maximumLineCount: 3
+            elide: Text.ElideRight
             color: Theme.dim
             font.pixelSize: 13
         }
@@ -226,7 +239,7 @@ Rectangle {
         Round {
             objectName: "callShow"
             readonly property bool shows: panel.shows && !panel.call.showsScreen
-            visible: !panel.asked
+            visible: !panel.asked && !panel.call.inGroup
             drawing: shows ? "camera" : "cameraOff"
             fill: shows ? Theme.text : Theme.field
             ink: shows ? Theme.card : Theme.text
@@ -237,7 +250,7 @@ Rectangle {
             id: screenButton
             objectName: "callScreen"
             readonly property bool shows: panel.shows && panel.call.showsScreen
-            visible: panel.talks && panel.call.screens.length > 0
+            visible: panel.talks && panel.call.screens.length > 0 && !panel.call.inGroup
             drawing: "screen"
             fill: shows ? Theme.text : Theme.field
             ink: shows ? Theme.card : Theme.text
@@ -265,7 +278,7 @@ Rectangle {
         }
         Round {
             objectName: "callHold"
-            visible: panel.call.step === CallController.Talking
+            visible: panel.call.step === CallController.Talking && !panel.call.inGroup
             drawing: panel.call.held ? "play" : "pause"
             fill: panel.call.held ? Theme.text : Theme.field
             ink: panel.call.held ? Theme.card : Theme.text
@@ -301,7 +314,7 @@ Rectangle {
         }
         Round {
             objectName: "callAcceptVideo"
-            visible: panel.asked && panel.call.video
+            visible: panel.asked && panel.call.video && !panel.call.inGroup
             drawing: "camera"
             fill: "#1f8a4c"
             ink: "#ffffff"

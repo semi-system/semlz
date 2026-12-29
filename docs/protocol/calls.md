@@ -78,6 +78,39 @@ with `group_` before them, `group_add_user`, `group_notify`, `group_broadcast` a
 So Semlz sends silence and no picture meanwhile, plays nothing, tells with `conf` that microphone and camera are off, and sends `holdreq` as well. Whether a phone shows anything for that is
 **[unclear]**; events that we do not know are named in the log.
 
+## In a group
+
+**Everything here was read in the official client for computers, and nothing of it was tried with the service.** Semlz can take part in such a call and hear and be heard; it cannot begin one, and shows no pictures.
+It only rings when `groupCalls=true` stands under `[choices]` in `interface.ini`.
+
+One relay passes on what each one sends, so everybody has an RTP source of their own. Semlz decodes each of up to 16 and plays them together, which would also be right for one voice that was mixed before.
+
+The events have `act_type: "voip"` as well:
+
+| `act` | Means |
+|---|---|
+| `group_request` | A group calls. `id` is the call, `hostCall` the short id of whose call it is, `fromId` and `receiverId` are short ids, `groupNoiseId` is the conversation and `groupId` its short id. `callSetting` has the session and the servers, `partnerInfo` everybody, and `mapNoiseId` tells which usual id belongs to a short one. `interval` tells how often one has to say that one is there |
+| `group_answer` | `fromId` has answered, with the same `status` as between two |
+| `group_end_call` | `fromId` has gone |
+| `group_cancel` | It is over before anybody has answered |
+| `group_add_user`, `group_notify`, `group_broadcast` | Something new about somebody: `partnerInfo` has `userId`, `audioState`, `videoState` (0 is on) and `callState` (7 takes part) |
+
+`GET /api/voicecall/group/…` answers: `ringring`, `answer` and `endcall` with `callId`, `hostCall` and `data`, which is JSON in a text; `ping` every `interval`, and `broadcast` when the microphone goes on or
+off. See `contract/http/voice_call`.
+
+At the relay one registers with command 12 and **part 4**, and call and other id stay 0. Sound, reports, echoes and pings are those of a call between two. The relay tells:
+
+| Command of an answer | Behind the header |
+|---|---|
+| 50 | The short ids of everybody who is there, four bytes each |
+| 3 | Nothing. Part 0 or 98: the one in bytes 10–13 has gone; 2: was put out; 1: the call is over for all |
+
+What cannot be known without a real call: the unit of `interval` (we take seconds, and milliseconds from 1000 on), which way round `mapNoiseId` is (we take both), whether each voice really comes by itself, and whether
+the relay wants to be told when somebody goes. Command 32 with part 9, which ends a call between two, is therefore **not** sent: it might end the call for everybody. The first 20 packets that make no sense are described
+in the log by their kind and length, without what is in them.
+
+To begin one there are `requestcall`, `request`, `adduser` and `finish`. The service has to allow it with `enable_group_call_for_user` in the answer to signing in, which the test account does not have.
+
 ## The report
 
 When it is over, each side sends `GET /api/voicecall/logendcall`: `{call_id, partner_id, status, logdata, duration, role, imei}`. `role` is true for whoever called, `duration` is in seconds, and

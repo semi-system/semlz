@@ -41,6 +41,10 @@ pub struct FakeRelay {
     pub camera_is_on: AtomicBool,
     /// Asks for a whole picture with the next packet of sound.
     pub wants_whole: AtomicBool,
+    /// The user has come into a room, where two others say back whatever is said.
+    pub is_room: AtomicBool,
+    /// What the relay sends next, before anything else.
+    says: Mutex<Vec<Vec<u8>>>,
     eyes: Mutex<picture::Assembler>,
     film: Mutex<Option<Roll>>,
 }
@@ -66,10 +70,37 @@ impl FakeRelay {
                 let us = u32::from_be_bytes(buffer[13..17].try_into().unwrap());
                 pictures.push([&[0x0F][..], &rtcp::ask_for_whole(6, us)].concat());
             }
-            for packet in answer.into_iter().chain(pictures) {
+            let mut answers: Vec<_> = answer.into_iter().chain(pictures).collect();
+            if is_sound && self.is_room.load(Ordering::SeqCst) {
+                // Everybody has a source of their own.
+                let mut another = answers[0].clone();
+                another[9..13].copy_from_slice(&[0, 0, 0, 33]);
+                answers.push(another);
+            }
+            answers.append(&mut self.says.lock().unwrap());
+            for packet in answers {
                 let _ = socket.send_to(&packet, from).await;
             }
         }
+    }
+
+    /// Tells who is in the room: with the next packet that comes from there.
+    pub fn tell_room(&self, us: u32, people: &[u32]) {
+        let people: Vec<u8> = people.iter().flat_map(|id| id.to_le_bytes()).collect();
+        self.say(us, 50, 0, &people);
+    }
+
+    /// Why is 0 for somebody who went, 1 for the end of the call, 2 for somebody who was put out.
+    pub fn tell_left(&self, who: u32, why: u8) {
+        self.say(who, 3, why, &[]);
+    }
+
+    fn say(&self, about: u32, command: u8, part: u8, body: &[u8]) {
+        let mut packet = vec![2, 1, 0, 0, 0, 0, 0, 0, 0, 0];
+        packet.extend(about.to_le_bytes());
+        packet.extend([0, 0, 0, 0, command, 0, part]);
+        packet.extend(body);
+        self.says.lock().unwrap().push(packet);
     }
 
     /// A picture with every third packet of sound.
@@ -104,6 +135,7 @@ impl FakeRelay {
             [1, 0x7E, ..] => {
                 assert!(packet.ends_with(SESSION.as_bytes()), "without the session");
                 count(&self.registered);
+                self.is_room.store(packet[20] == 4, Ordering::SeqCst);
                 let refuses = self.refuses.load(Ordering::SeqCst);
                 let mut answer = [&[2, 0x7E][..], &packet[2..21]].concat();
                 answer.extend((if refuses { -106_i32 } else { 0 }).to_le_bytes());
@@ -211,6 +243,20 @@ impl TestServer {
     /// Somebody calls the user and shows their picture.
     pub fn call_with_picture(&self, uid: &str, from: &str, call: u32) {
         self.let_call(uid, from, call, true);
+    }
+
+    /// Somebody calls a group. The short ids are 11 for the user, 22 for whoever calls and 33 for a third.
+    pub fn call_group(&self, uid: &str, group: &str, [from, third]: [&str; 2], call: u32) {
+        let now = std::time::UNIX_EPOCH.elapsed().unwrap().as_millis();
+        let servers =
+            RELAYS.map(|address| json!({"rtpaddr": address, "rtcpaddr": address, "tpType": 0}));
+        let data = json!({"id": call, "fromId": 22, "receiverId": 11, "hostCall": 22, "groupId": 900,
+            "groupNoiseId": group, "callType": 0, "interval": 2, "ts": u64::try_from(now).unwrap(),
+            "callSetting": {"session": SESSION, "servers": servers},
+            "partnerInfo": [{"userId": 22, "audioState": 0, "videoState": 1, "callState": 7},
+                {"userId": 33, "audioState": 0, "videoState": 1, "callState": 1}],
+            "mapNoiseId": {"22": from, "33": third}});
+        self.tell_of_call(uid, "group_request", &data);
     }
 
     fn let_call(&self, uid: &str, from: &str, call: u32, is_video: bool) {

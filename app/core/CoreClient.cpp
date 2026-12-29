@@ -780,8 +780,14 @@ quint64 CoreClient::startCall(const QString &account, const QString &person, boo
 CallRow CoreClient::call() const
 {
     const ffi::CallItem item = (*d->core)->call_state();
+    QList<CallPartner> others;
+    for (const ffi::CallPartnerItem &partner : item.others)
+        others.append({.person = toQt(partner.person), .silent = partner.silent});
     return {.account = toQt(item.account),
             .person = toQt(item.person),
+            .inGroup = item.in_group,
+            .group = toQt(item.group),
+            .others = others,
             .incoming = item.incoming,
             .video = item.video,
             .sight = item.width ? QSize(int(item.width), int(item.height)) : QSize(),
@@ -1554,6 +1560,11 @@ void CoreClient::fetchAhead(const QString &account, bool ahead)
 void CoreClient::takeCalls(const QString &account, bool taken)
 {
     (*d->core)->take_calls(Utf8(account), taken);
+}
+
+void CoreClient::takeGroupCalls(bool taken)
+{
+    (*d->core)->take_group_calls(taken);
 }
 
 quint64 CoreClient::findDevices()
