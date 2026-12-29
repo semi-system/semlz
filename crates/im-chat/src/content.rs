@@ -7,6 +7,7 @@ use serde_json::Value;
 use url::Url;
 
 use crate::encrypted::GLOBAL;
+use crate::encrypted::looks_sealed;
 use crate::parse::{id, number};
 
 /// Nobody writes more by hand.
@@ -23,7 +24,9 @@ pub(crate) fn read(entry: &Value) -> Content {
         log::info!("an answer names nothing: {}", shape(&unfold(quoted)));
     }
     let mentions = mentions(&entry["mentions"]);
-    if number(&entry["isE2EE"]).unwrap_or(0) != 0 {
+    let words = &entry["content"];
+    let words = words.as_str().or_else(|| words["title"].as_str());
+    if number(&entry["isE2EE"]).unwrap_or(0) != 0 || words.is_some_and(looks_sealed) {
         return Content {
             quote,
             ..unsupported(END_TO_END)

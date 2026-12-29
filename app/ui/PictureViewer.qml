@@ -158,6 +158,12 @@ Popup {
                 }
             }
             OverlayButton {
+                objectName: "copyPicture"
+                drawing: "copy"
+                text: Words.of("message.copyPicture")
+                onClicked: viewer.keeper.copyShown(viewer.shown)
+            }
+            OverlayButton {
                 objectName: "savePicture"
                 drawing: "save"
                 text: Words.of("picture.save")

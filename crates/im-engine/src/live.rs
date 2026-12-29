@@ -313,7 +313,11 @@ impl Live {
         account: &AccountId,
         id: &ConversationId,
     ) -> Arc<Vec<MessageRow>> {
-        self.shared.view.rows(account, id)
+        let rows = self.shared.view.rows(account, id);
+        match self.account(account) {
+            Some(account) => account.with_own_names_in(rows),
+            None => rows,
+        }
     }
 
     pub(crate) fn page(
@@ -1751,7 +1755,10 @@ impl Live {
         self.start_job(request, account, async move |_, account| {
             let store = account.store().ok_or(ErrorCode::Unavailable)?;
             let rows = store.shared(&id, what, limit).await;
-            Ok(Fetched::Shared(rows.map_err(|_| ErrorCode::Internal)?))
+            let rows = Arc::new(rows.map_err(|_| ErrorCode::Internal)?);
+            Ok(Fetched::Shared(Arc::unwrap_or_clone(
+                account.with_own_names_in(rows),
+            )))
         });
     }
 

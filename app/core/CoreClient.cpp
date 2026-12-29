@@ -1696,7 +1696,7 @@ void CoreClient::deliverChanges()
             emit messagesChanged(toQt(change.account), toQt(change.conversation));
             break;
         case ffi::ChangeKind::Typing:
-            emit typing(toQt(change.account), toQt(change.conversation));
+            emit typing(toQt(change.account), toQt(change.conversation), toQt(change.person));
             break;
         case ffi::ChangeKind::Later:
             emit laterChanged(toQt(change.account));

@@ -30,7 +30,8 @@ a number or text. **[agreed]**
 A `webchat` whose `content` is an object (with a quote or a mention) has its text in `content.title`. **[one source]**
 
 Kinds other than `webchat` that we do not know are kept as they came and shown as a line that says so. The same goes for messages whose
-`isE2EE` is not 0, with a line of their own for end-to-end encryption.
+`isE2EE` is not 0, with a line of their own for end-to-end encryption. Messages that come with the commands 535, 551 and 552, or from the queues 513, 514, 515, 713 and 715, are sealed without saying so
+themselves. **[official client]** A text that has got here in another way is known by its first bytes, see "Encrypted conversations" in the plan of M8.
 
 ## Styled text
 

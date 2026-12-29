@@ -19,8 +19,8 @@ pub enum Change {
     Conversations(AccountId),
     Contacts(AccountId),
     Messages(AccountId, ConversationId),
-    /// Someone is writing there.
-    Typing(AccountId, ConversationId),
+    /// Someone is writing there, by their id. What they write is told to nobody.
+    Typing(AccountId, ConversationId, String),
     /// Somewhere there is a reminder or a pinned message more or less, or a poll or a note has changed.
     Reminders(AccountId),
     /// Texts that are to be sent later have come or gone.

@@ -5,6 +5,7 @@
 #include "ConversationModel.h"
 #include "MessageModel.h"
 #include "Preferences.h"
+#include "Front.h"
 #include "RegisterTypes.h"
 
 #include <QPainter>
@@ -86,6 +87,19 @@ class UiTest : public QObject
     }
 
 private slots:
+    void aWindowComesBackAsLargeAsItWas()
+    {
+        QWindow window;
+        for (const Qt::WindowState before : {Qt::WindowMaximized, Qt::WindowNoState}) {
+            window.setWindowState(before);
+            window.setVisible(true);
+            window.setWindowStates(window.windowStates() | Qt::WindowMinimized);
+            bringToFront(&window);
+            QVERIFY(window.isVisible());
+            QCOMPARE(window.windowStates(), Qt::WindowStates(before));
+        }
+    }
+
     void initTestCase()
     {
         Preferences::instance().setProperty("language", u"vi"_s);

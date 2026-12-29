@@ -44,7 +44,7 @@ const LATE_MS: i64 = 5 * 60 * 1000;
 /// While something waits for its time. A computer that has slept may have missed it.
 const LOOK_AT_CLOCK: Duration = Duration::from_secs(20);
 /// To be raised whenever messages can be shown that an earlier version could not.
-const READER: u32 = 7;
+const READER: u32 = 8;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AccountStatus {
@@ -593,16 +593,37 @@ impl Account {
         Ok(())
     }
 
+    /// Rows with the names that we gave to people. What stands in them depends on where they came from.
+    pub(crate) fn with_own_names_in(&self, rows: Arc<Vec<MessageRow>>) -> Arc<Vec<MessageRow>> {
+        let contacts = self.contacts();
+        let known = own_names(&contacts);
+        let is_wrong = |id: &str, name: &str| known.get(id).is_some_and(|known| *known != name);
+        let is_right = rows.iter().all(|row| {
+            let quote = row.quote.as_ref();
+            (row.outgoing || !is_wrong(&row.sender_id, &row.sender_name))
+                && !quote.is_some_and(|quote| is_wrong(&quote.sender_id, &quote.sender_name))
+        });
+        if is_right {
+            return rows;
+        }
+        let mut rows = Arc::unwrap_or_clone(rows);
+        for row in &mut rows {
+            if let Some(name) = known.get(&*row.sender_id).filter(|_| !row.outgoing) {
+                row.sender_name.clone_from(name);
+            }
+            if let Some(quote) = &mut row.quote
+                && let Some(name) = known.get(&*quote.sender_id)
+            {
+                quote.sender_name.clone_from(name);
+            }
+        }
+        Arc::new(rows)
+    }
+
     /// Members under the names that we gave them.
     pub(crate) fn with_own_names(&self, mut group: GroupInfo) -> GroupInfo {
         let contacts = self.contacts();
-        let known: HashMap<_, _> = contacts
-            .iter()
-            .filter(|contact| {
-                contact.id.kind == ConversationKind::Direct && contact.name != OWN_NOTES
-            })
-            .map(|contact| (&*contact.id.remote_id, &contact.name))
-            .collect();
+        let known = own_names(&contacts);
         for member in &mut group.members {
             if let Some(name) = known.get(&*member.id) {
                 member.name.clone_from(name);
@@ -963,8 +984,8 @@ impl Account {
                     }
                     RealtimeEvent::Rearranged => self.rearranged.notify_one(),
                     RealtimeEvent::Typing(places) => {
-                        for (place, _) in places {
-                            self.changes.mark(Change::Typing(self.id, place));
+                        for (place, person) in places {
+                            self.changes.mark(Change::Typing(self.id, place, person));
                         }
                     }
                     RealtimeEvent::FileReady(file) => self.ready.send_modify(|ready| {
@@ -1035,10 +1056,19 @@ impl Account {
         is_whole
     }
 
-    /// The picture may have been changed on the phone.
+    /// The picture may have been changed on the phone. And the name may be missing: not every answer to signing in has it.
     async fn look_at_ourselves(&self, session: &AuthorizedSession, cancel: &CancellationToken) {
         let me = im_contacts::me(&self.http, session);
         if let Some(Ok(me)) = cancel.run_until_cancelled(me).await {
+            let name = if me.own_name.is_empty() {
+                &me.name
+            } else {
+                &me.own_name
+            };
+            if !name.is_empty() && self.info().display_name != *name {
+                self.set_name(name);
+                self.changes.mark(Change::Accounts);
+            }
             self.set_avatar(&me.avatar).await;
         }
     }
@@ -2140,4 +2170,15 @@ fn now_ms() -> i64 {
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Friends by their ids, under the names that we gave them.
+fn own_names(contacts: &[Contact]) -> HashMap<&str, &String> {
+    let people = contacts.iter().filter(|contact| {
+        contact.id.kind == ConversationKind::Direct
+            && contact.name != OWN_NOTES
+            && !contact.name.is_empty()
+    });
+    let named = people.map(|contact| (&*contact.id.remote_id, &contact.name));
+    named.collect()
 }

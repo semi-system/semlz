@@ -459,7 +459,7 @@ Rectangle {
                 Text {
                     id: name
                     objectName: "title"
-                    anchors { left: parent.left; leftMargin: 72; right: translateAll.visible ? translateAll.left : sealing.visible ? sealing.left : ringWithPicture.visible ? ringWithPicture.left : ring.visible ? ring.left : details.left; rightMargin: 12; verticalCenter: parent.verticalCenter; verticalCenterOffset: view.messages.typing || lifetime.visible || here.visible ? -9 : 0 }
+                    anchors { left: parent.left; leftMargin: 72; right: translateAll.visible ? translateAll.left : sealing.visible ? sealing.left : ringWithPicture.visible ? ringWithPicture.left : ring.visible ? ring.left : details.left; rightMargin: 12; verticalCenter: parent.verticalCenter; verticalCenterOffset: lifetime.visible || here.visible ? -9 : 0 }
                     text: view.title
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
@@ -467,18 +467,10 @@ Rectangle {
                     font { pixelSize: 17; weight: Font.DemiBold }
                 }
                 Text {
-                    objectName: "typing"
-                    visible: view.messages.typing
-                    anchors { left: name.left; top: name.bottom }
-                    text: Words.of("chat.typing")
-                    color: Theme.dim
-                    font.pixelSize: 13
-                }
-                Text {
                     id: lifetime
                     objectName: "lifetime"
                     readonly property int days: view.conversations.revision >= 0 ? view.conversations.lifetimeOf(view.messages.conversationKey) : 0
-                    visible: days > 0 && !view.messages.typing
+                    visible: days > 0
                     anchors { left: here.visible ? here.right : name.left; leftMargin: here.visible ? 8 : 0; top: name.bottom }
                     text: Words.of("chat.lifetime", { count: days })
                     color: Theme.dim
@@ -488,7 +480,7 @@ Rectangle {
                     id: here
                     objectName: "presence"
                     text: view.presence.revision >= 0 ? view.presence.text(view.messages.conversationKey) : ""
-                    visible: text !== "" && !view.messages.typing
+                    visible: text !== ""
                     anchors { left: name.left; top: name.bottom }
                     color: Theme.dim
                     font.pixelSize: 13
@@ -668,7 +660,7 @@ Rectangle {
             }
             MessageList {
                 id: list
-                anchors { left: parent.left; right: parent.right; top: strip.bottom; bottom: laterStrip.top; bottomMargin: 8 }
+                anchors { left: parent.left; right: parent.right; top: strip.bottom; bottom: laterStrip.top; bottomMargin: 22 }
                 model: view.messages
                 contacts: view.contacts
                 voices: voicePlayer
@@ -724,6 +716,20 @@ Rectangle {
                     checkQuestion.item.open();
                 }
             }
+            // In the room below the list that is always there, so that nothing moves when somebody begins.
+            Text {
+                objectName: "typing"
+                readonly property var names: view.messages.conversationKey.startsWith("d:") && view.messages.typing ? [view.title] : view.messages.writers
+                visible: names.length > 0
+                anchors { left: list.left; right: list.right; leftMargin: 24; rightMargin: 24; top: list.bottom; topMargin: 2 }
+                text: names.length > 2 ? Words.of("chat.typing.many", { count: names.length })
+                      : names.includes("") ? Words.of("chat.typing.someone")
+                      : Words.of("chat.typing", { name: names.join(", ") })
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                color: Theme.dim
+                font.pixelSize: 13
+            }
             Text {
                 anchors.centerIn: list
                 visible: list.count === 0 && !view.messages.loading
@@ -732,7 +738,7 @@ Rectangle {
                 font.pixelSize: 14
             }
             Skeleton {
-                anchors { fill: list; bottomMargin: 8 }
+                anchors.fill: list
                 messages: true
                 waiting: list.count === 0 && view.messages.loading
             }

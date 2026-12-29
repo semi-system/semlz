@@ -2459,6 +2459,13 @@ private slots:
         QTRY_COMPARE(world.find(u"viewed"_s)->property("source").toString(), all[0].toMap()[u"source"_s].toString());
         QVERIFY(!world.find(u"previousPicture"_s));
 
+        QGuiApplication::clipboard()->clear();
+        QVERIFY(world.click(u"copyPicture"_s));
+        QTRY_COMPARE(QGuiApplication::clipboard()->image().size(), QSize(600, 900));
+        QGuiApplication::clipboard()->clear();
+        world.messages.copyPicture(all[0].toMap()[u"localId"_s].toLongLong());
+        QTRY_COMPARE(QGuiApplication::clipboard()->image().size(), QSize(600, 900));
+
         QStandardPaths::setTestModeEnabled(true);
         QSignalSpy saved(&world.messages, &MessageModel::fileSaved);
         QVERIFY(world.click(u"savePicture"_s));
@@ -3643,6 +3650,14 @@ private slots:
         QVERIFY(world.open());
         world.core->tellFakeServer(u"write slowly"_s);
         QTRY_VERIFY(world.find(u"typing"_s));
+        QCOMPARE(world.text(u"typing"_s), u"Đỗ Ngọc Ánh đang nhập…"_s);
+        // Right above where one writes oneself.
+        const auto edge = [&](const QString &name, qreal part) {
+            const QQuickItem *item = world.find(name);
+            return item->mapToScene({0, item->height() * part}).y();
+        };
+        QVERIFY(edge(u"typing"_s, 1) <= edge(u"composer"_s, 0));
+        QVERIFY(edge(u"composer"_s, 0) - edge(u"typing"_s, 1) < 12);
         world.type(u"ok"_s);
         world.press(Qt::Key_Return);
         QTRY_COMPARE(world.messages.rowCount(), 2);
@@ -3654,6 +3669,28 @@ private slots:
         // What was being written has arrived.
         world.core->tellFakeServer(u"write"_s, u"xong"_s);
         QTRY_VERIFY(!world.messages.typing());
+        QCOMPARE(world.warnings, QStringList());
+    }
+
+    void itIsToldWhoWritesInAGroup()
+    {
+        World world;
+        QVERIFY(world.open());
+        world.messages.setConversationKey(u"g:9000001"_s);
+        const auto writes = [&](const QString &who) { world.core->tellFakeServer(u"write slowly in group"_s, who); };
+        writes(u"1000005"_s);
+        QTRY_VERIFY(world.find(u"typing"_s));
+        QTRY_COMPARE(world.text(u"typing"_s), u"Trần Quang đang nhập…"_s);
+        writes(u"1000002"_s);
+        QTRY_COMPARE(world.text(u"typing"_s), u"Trần Quang, Đỗ Ngọc Ánh đang nhập…"_s);
+        world.picture(u"typing-in-group"_s);
+        writes(u"1000006"_s);
+        QTRY_COMPARE(world.text(u"typing"_s), u"3 người đang nhập…"_s);
+        // Whoever has sent something is no longer writing it. The others go on.
+        world.core->tellFakeServer(u"write in group"_s, u"xong"_s);
+        QTRY_COMPARE(world.text(u"typing"_s), u"Trần Quang, Lê Phúc đang nhập…"_s);
+        world.messages.setConversationKey(u"d:1000002"_s);
+        QTRY_VERIFY(!world.find(u"typing"_s));
         QCOMPARE(world.warnings, QStringList());
     }
 

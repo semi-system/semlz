@@ -12,6 +12,7 @@ Popup {
     signal replyChosen()
     signal reactionChosen(string icon)
     signal copyChosen()
+    signal copyPictureChosen()
     signal pinChosen()
     signal forwardChosen()
     signal recallChosen()
@@ -34,6 +35,7 @@ Popup {
         { name: "showInFolder", icon: "folder", text: Words.of("message.showInFolder"), shown: message.savable, run: menu.folderChosen },
         { name: "keep", icon: "note", text: Words.of("message.keep", { place: Words.of("person.ownNotes") }), shown: ready && message.forwardable && message.keepable, run: menu.keepChosen },
         { name: "copy", icon: "copy", text: Words.of("message.copy"), shown: message.words, run: menu.copyChosen },
+        { name: "copyPicture", icon: "image", text: Words.of("message.copyPicture"), shown: message.savable && message.isPicture, run: menu.copyPictureChosen },
         { name: "translate", icon: "globe", text: message.translated ? Words.of("message.untranslate") : Words.of("message.translate"), shown: message.translated || (ready && message.translatable), run: menu.translateChosen },
         { name: "pin", icon: "pin", text: Words.of("message.pin"), shown: settled && message.answerable, run: menu.pinChosen },
         { name: "recall", icon: "undo", text: Words.of("message.recall"), danger: true, shown: settled && message.outgoing && message.answerable, run: menu.recallChosen },

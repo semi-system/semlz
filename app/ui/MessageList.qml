@@ -247,7 +247,7 @@ ListView {
             menu.message = {
                 localId: target, row: localId, outgoing: outgoing, onServer: onServer, answerable: answerable, forwardable: forwardable, recalled: recalled, removed: removed,
                 savable: !hidden && messageState !== MessageList.Sending && [MessageModel.File, MessageModel.Photo, MessageModel.Video, MessageModel.Gif, MessageModel.Voice].includes(kind),
-                isFile: kind === MessageModel.File, keepable: list.canKeep,
+                isFile: kind === MessageModel.File, isPicture: kind === MessageModel.Photo, keepable: list.canKeep,
                 translatable: translatable, translated: translated !== "",
                 sending: messageState === MessageList.Sending, words: body !== "" && !hidden && supported,
                 mine: reactions.filter(reaction => reaction.mine).map(reaction => reaction.icon)
@@ -736,6 +736,7 @@ ListView {
             onReplyChosen: list.replyChosen(menu.message.localId)
             onReactionChosen: icon => list.reactionChosen(menu.message.localId, icon)
             onCopyChosen: list.copyChosen(menu.message.localId)
+            onCopyPictureChosen: list.model.copyPicture(menu.message.localId)
             onTranslateChosen: list.translateChosen(menu.message.row)
             onPinChosen: list.pinChosen(menu.message.localId)
             onForwardChosen: list.forwardChosen(menu.message.localId)
@@ -780,7 +781,7 @@ ListView {
     AbstractButton {
         objectName: "toNewest"
         parent: list
-        visible: list.toNewest > list.height
+        visible: list.toNewest > Math.min(200, list.height)
         z: 2
         anchors { right: parent.right; rightMargin: 24; bottom: parent.bottom; bottomMargin: 16 }
         width: 42

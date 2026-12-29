@@ -489,6 +489,7 @@ pub(crate) fn change_item(change: Change) -> ffi::ChangeItem {
         kind: ffi::ChangeKind::Accounts,
         account: String::new(),
         conversation: String::new(),
+        person: String::new(),
         request: 0,
         error: 0,
     };
@@ -511,9 +512,10 @@ pub(crate) fn change_item(change: Change) -> ffi::ChangeItem {
             item.account = account.to_string();
             item.conversation = key(&conversation);
         }
-        Change::Typing(account, conversation) => {
+        Change::Typing(account, conversation, person) => {
             item.kind = ffi::ChangeKind::Typing;
             item.account = account.to_string();
+            item.person = person;
             item.conversation = key(&conversation);
         }
         Change::Reminders(account) => {

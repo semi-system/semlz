@@ -644,6 +644,8 @@ mod ffi {
         kind: ChangeKind,
         account: String,
         conversation: String,
+        /// Who is writing there.
+        person: String,
         request: u64,
         error: u8,
     }

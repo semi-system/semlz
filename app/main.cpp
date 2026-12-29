@@ -9,6 +9,7 @@
 #include "ConversationModel.h"
 #include "FaceSheet.h"
 #include "FramePacing.h"
+#include "Front.h"
 #include "Language.h"
 #include "LoginController.h"
 #include "MessageModel.h"
@@ -264,11 +265,16 @@ int main(int argc, char *argv[])
     };
     QObject::connect(&call, &CallController::changed, &app, showCall);
 
+    // How the last window was when it went away, so that the next one is the same.
+    struct
+    {
+        QRect frame;
+        bool maximized = false;
+        bool isKnown = false;
+    } place;
     const auto show = [&] {
         if (QQuickWindow *shown = window()) {
-            shown->show();
-            shown->raise();
-            shown->requestActivate();
+            bringToFront(shown);
             return true;
         }
         if (steps)
@@ -294,9 +300,24 @@ int main(int argc, char *argv[])
             frame.moveCenter(target->availableGeometry().center());
             created->setGeometry(frame);
         }
-        QObject::connect(created, &QQuickWindow::visibleChanged, &app, [&](bool visible) {
+        if (place.isKnown) {
+            // The display that it was on may be gone.
+            if (app.screenAt(place.frame.center()))
+                created->setGeometry(place.frame);
+            if (place.maximized)
+                created->showMaximized();
+            bringToFront(created);
+        }
+        QObject::connect(created, &QQuickWindow::windowStateChanged, &app, [&, created](Qt::WindowState state) {
+            if (state != Qt::WindowMinimized)
+                place.maximized = state == Qt::WindowMaximized;
+        });
+        QObject::connect(created, &QQuickWindow::visibleChanged, &app, [&, created](bool visible) {
             if (visible || !tray)
                 return;
+            place.isKnown = true;
+            if (!place.maximized || place.frame.isNull())
+                place.frame = created->geometry();
             if (!choices.stayInTray() || !tray->available())
                 return app.quit();
             appLock.lock();

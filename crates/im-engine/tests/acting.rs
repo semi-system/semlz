@@ -388,11 +388,11 @@ fn writing_is_noticed_and_told() {
     let (account, _) = written_to(&world, "x");
     let engine = world.engine();
     engine.take_changes();
-    world.server.write_slowly(ME, ANH);
+    world.server.write_slowly(ME, ANH, None);
     wait("the notice", || {
         engine
             .take_changes()
-            .contains(&im_engine::Change::Typing(account, with(ANH)))
+            .contains(&im_engine::Change::Typing(account, with(ANH), ANH.into()))
     });
     world
         .answer(engine.tell_typing(&account, &with(ANH)))
