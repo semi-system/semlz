@@ -143,6 +143,8 @@ struct User {
     /// What was changed of `contract/http/auth/setting.me.json`.
     settings: serde_json::Map<String, Value>,
     refuses_calls: bool,
+    /// The answer to signing in does not tell the name.
+    is_nameless: bool,
     /// Whether conversations have two boxes, and those in the second one, as in
     /// `contract/http/label/archivedchat.list.json`.
     two_boxes: bool,
@@ -425,6 +427,11 @@ impl TestServer {
     pub fn set_large_avatar(&self, uid: &str, url: &str) {
         let mut state = self.shared.lock();
         state.users.get_mut(uid).unwrap().large_avatar = Some(url.into());
+    }
+
+    /// The name of the user is only told to who asks for their profile.
+    pub fn hide_name_at_login(&self, uid: &str) {
+        self.shared.lock().users.get_mut(uid).unwrap().is_nameless = true;
     }
 
     pub fn set_avatar(&self, uid: &str, url: &str) {
@@ -1160,7 +1167,7 @@ async fn login_info(
     sealed(
         &cipher,
         &json!({"error_code": 0, "data": {
-            "uid": uid, "display_name": state.users[&uid].name, "send2me_id": "1000999", "zpw_enk": key_of(&uid), "zpw_ws": [socket],
+            "uid": uid, "display_name": (!state.users[&uid].is_nameless).then(|| state.users[&uid].name.clone()), "send2me_id": "1000999", "zpw_enk": key_of(&uid), "zpw_ws": [socket],
             "zpw_service_map_v3": services,
         }}),
     )

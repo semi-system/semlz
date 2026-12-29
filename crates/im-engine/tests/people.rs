@@ -120,6 +120,15 @@ fn a_request_arrives_and_is_accepted() {
 }
 
 #[test]
+fn our_own_name_is_learned_if_signing_in_does_not_tell_it() {
+    let world = World::new();
+    world.server.hide_name_at_login(ME);
+    // Waits until the account is there under its name.
+    let account = world.sign_in(ME);
+    assert_eq!(world.info(account).display_name, "An");
+}
+
+#[test]
 fn a_friend_is_renamed_blocked_and_removed() {
     let (world, account) = start();
     world.server.push(ME, ANH, "chào");
