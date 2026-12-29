@@ -2318,7 +2318,10 @@ impl Core {
 
     fn ringing_calls(&self) -> Vec<ffi::CallItem> {
         let calls = guard(|| self.engine.ringing_calls()).unwrap_or_default();
-        calls.into_iter().map(|call| call_item(Some(call))).collect()
+        calls
+            .into_iter()
+            .map(|call| call_item(Some(call)))
+            .collect()
     }
 
     fn pick_call(&self, number: u64) {
