@@ -1,4 +1,4 @@
-# Builds the website and looks through it. What is on main is published at https://semi-system.github.io/semlz/.
+# Builds the website and looks through it. What is on main is published at https://semlz.hainth.edu.vn/.
 name: website
 
 on:
