@@ -20,10 +20,13 @@ Item {
     property bool ended
     signal profileChosen()
     signal newAccountChosen()
+    // Another account is shown from now on.
+    signal accountPicked()
     signal signOutChosen()
     property string page: "account"
     readonly property var pages: [
-        { name: "account", icon: "people", title: Words.of("settings.account"), body: account },
+        { name: "account", icon: "card", title: Words.of("settings.account"), body: account },
+        { name: "accounts", icon: "people", title: Words.of("settings.accounts"), body: accountList },
         { name: "looks", icon: "palette", title: Words.of("settings.looks"), body: looks },
         { name: "calls", icon: "call", title: Words.of("settings.calls"), body: calls },
         { name: "privacy", icon: "lock", title: Words.of("lock.setting"), body: privacy },
@@ -282,6 +285,74 @@ Item {
         font { pixelSize: 13; weight: Font.DemiBold }
     }
 
+    Component {
+        id: accountList
+
+        Column {
+            spacing: 8
+
+            Repeater {
+                model: settings.accounts.all
+
+                AbstractButton {
+                    id: person
+                    required property var modelData
+                    readonly property bool current: modelData.account === settings.accounts.current
+
+                    objectName: current ? "current" : "other"
+                    width: parent.width
+                    height: 60
+                    text: modelData.name || Theme.unnamed
+                    Accessible.role: Accessible.RadioButton
+                    Accessible.checked: current
+                    onClicked: {
+                        settings.accounts.current = modelData.account;
+                        settings.accountPicked();
+                    }
+                    background: Rectangle {
+                        radius: 11
+                        color: person.hovered ? Theme.hover : Theme.sidebar
+                        border { width: person.visualFocus || person.current ? 2 : 1; color: person.visualFocus || person.current ? Theme.accent : Theme.line }
+                    }
+                    Avatar {
+                        x: 14
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 38
+                        height: 38
+                        name: person.text
+                        source: person.modelData.avatar
+                    }
+                    contentItem: Text {
+                        leftPadding: 60
+                        rightPadding: 56
+                        verticalAlignment: Text.AlignVCenter
+                        text: person.text
+                        textFormat: Text.PlainText
+                        elide: Text.ElideRight
+                        color: Theme.text
+                        font { pixelSize: 15; weight: person.current ? Font.DemiBold : Font.Normal }
+                    }
+                    Icon {
+                        anchors { right: parent.right; rightMargin: 18; verticalCenter: parent.verticalCenter }
+                        visible: person.current
+                        name: "tick"
+                        size: 20
+                        color: Theme.accent
+                    }
+                    Badge {
+                        anchors { right: parent.right; rightMargin: 18; verticalCenter: parent.verticalCenter }
+                        count: person.current ? 0 : person.modelData.unread
+                    }
+                }
+            }
+            ActionButton {
+                objectName: "addAccount"
+                implicitHeight: 34
+                text: Words.of("account.add")
+                onClicked: settings.newAccountChosen()
+            }
+        }
+    }
     Component {
         id: account
 

@@ -197,7 +197,7 @@ Rectangle {
         requests: view.finder.received.length + view.finder.invitations.length
         accounts: view.accounts
         onAccountChosen: {
-            view.settingsPage = "account";
+            view.settingsPage = view.accounts.all.length > 1 ? "accounts" : "account";
             section = "settings";
         }
     }
@@ -381,6 +381,7 @@ Rectangle {
             statusText: rail.statusText
             ended: rail.ended
             onNewAccountChosen: view.newAccountChosen()
+            onAccountPicked: rail.section = "chats"
             onProfileChosen: ownProfile.active = true
             onSignOutChosen: {
                 signOutQuestion.active = true;
