@@ -1,10 +1,13 @@
 name: build
 
 on:
+  # The website has a workflow of its own.
   pull_request:
+    paths-ignore: [website/**]
   # Pull requests can only use what was cached here, and not what others have cached.
   push:
     branches: [main]
+    paths-ignore: [website/**]
   workflow_call:
   workflow_dispatch:
 
