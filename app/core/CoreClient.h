@@ -744,6 +744,12 @@ public:
     QString takeSafetyCode(quint64 request);
     // Hands the messages that are here to the phone, where somebody has to agree in the end.
     quint64 backUpForPhone(const QString &account);
+    // Both sides of moving the history to another computer in the same network. `address` can be empty.
+    quint64 offerHistory(const QString &account, const QString &code);
+    quint64 fetchHistory(const QString &account, const QString &code, const QString &address);
+    static QString newMovingCode();
+    // Where other computers can reach this one, or empty.
+    static QString ownAddress();
     quint64 takeIn(const QString &account, const QString &path, const QString &password);
     // Polls and notes of a group.
     quint64 loadBoard(const QString &account, const QString &group);

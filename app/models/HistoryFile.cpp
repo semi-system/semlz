@@ -35,6 +35,19 @@ void HistoryFile::setMessages(MessageModel *messages)
                     : errorCode == CoreClient::RejectedError ? Refused
                                                              : NotGiven,
                 errorCode ? 0 : int(core()->takeSize(request)));
+        else if (m_act == Offering)
+            end(!errorCode                                     ? Moved
+                    : errorCode == CoreClient::NotFoundError    ? NothingToGive
+                    : errorCode == CoreClient::TimeoutError     ? NobodyCame
+                    : errorCode == CoreClient::UnavailableError ? InTheWay
+                                                                : NotMoved,
+                errorCode ? 0 : int(core()->takeSize(request)));
+        else if (m_act == Fetching && errorCode)
+            end(errorCode == CoreClient::RejectedError           ? WrongCode
+                    : errorCode == CoreClient::NotFoundError     ? NotFound
+                    : errorCode == CoreClient::WrongAccountError ? OtherAccount
+                    : errorCode == CoreClient::UnavailableError  ? Unreadable
+                                                                 : NotFetched);
         else if (!errorCode)
             end(writing ? Written : TakenIn, int(core()->takeSize(request)));
         else
@@ -68,6 +81,21 @@ void HistoryFile::giveToPhone()
 {
     if (core() && m_act == Nothing)
         begin(Giving, core()->backUpForPhone(m_messages->account()));
+}
+
+void HistoryFile::offer()
+{
+    if (!core() || m_act != Nothing)
+        return;
+    m_code = CoreClient::newMovingCode();
+    m_address = CoreClient::ownAddress();
+    begin(Offering, core()->offerHistory(m_messages->account(), m_code));
+}
+
+void HistoryFile::fetch(const QString &code, const QString &address)
+{
+    if (core() && m_act == Nothing)
+        begin(Fetching, core()->fetchHistory(m_messages->account(), code, address));
 }
 
 void HistoryFile::stop()

@@ -3175,6 +3175,34 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void theHistoryMovesToAnotherComputer()
+    {
+        World world;
+        QVERIFY(world.open());
+        QVERIFY(world.click(u"section-settings"_s));
+        QVERIFY(world.click(u"page data"_s));
+        QVERIFY(world.clickSetting(u"offerHistory"_s));
+        QTRY_VERIFY(world.find(u"movingCode"_s));
+        const QString code = world.find(u"movingCode"_s)->property("text").toString();
+        QCOMPARE(code.size(), 19);
+        world.picture(u"moving-code"_s);
+        // Here it is this computer again that comes for it.
+        const quint64 taken = world.core->fetchHistory(world.messages.account(), code, u"127.0.0.1"_s);
+        QTRY_VERIFY(world.text(u"movingState"_s).startsWith(u"Xong: máy kia đã có 2"));
+        QVERIFY(QTest::qWaitFor([&] { return world.core->takeSize(taken) == 2; })); // It can only be asked once.
+        QVERIFY(world.clickSetting(u"askForHistory"_s));
+        QTRY_VERIFY(world.view.focusObject() == world.find(u"enterMovingCode"_s));
+        QVERIFY(!world.find(u"fetchHistory"_s)->isEnabled());
+        world.type(u"abcd"_s);
+        world.picture(u"moving-enter"_s);
+        QVERIFY(world.clickSetting(u"fetchHistory"_s));
+        QTRY_COMPARE(world.text(u"movingState"_s), u"Mã không đúng."_s);
+        QVERIFY(world.clickSetting(u"offerHistory"_s));
+        QVERIFY(world.clickSetting(u"stopMoving"_s));
+        QTRY_VERIFY(world.find(u"offerHistory"_s));
+        QCOMPARE(world.warnings, QStringList());
+    }
+
     void aGroupIsMade()
     {
         World world;

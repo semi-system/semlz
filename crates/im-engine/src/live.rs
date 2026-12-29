@@ -1273,6 +1273,30 @@ impl Live {
         });
     }
 
+    pub(crate) fn offer_history(&self, request: RequestId, account: &AccountId, code: &str) {
+        let code = Zeroizing::new(code.to_owned());
+        self.start_job(request, account, async move |shared, account| {
+            let progressed = move |done, all| shared.progressed(request, done, all);
+            let count = account.offer_history(&code, progressed).await?;
+            Ok(Fetched::Size(count))
+        });
+    }
+
+    pub(crate) fn fetch_history(
+        &self,
+        request: RequestId,
+        account: &AccountId,
+        code: &str,
+        address: &str,
+    ) {
+        let (code, address) = (Zeroizing::new(code.to_owned()), address.to_owned());
+        self.start_job(request, account, async move |shared, account| {
+            let progressed = move |done, all| shared.progressed(request, done, all);
+            let count = account.fetch_history(&code, &address, progressed).await?;
+            Ok(Fetched::Size(count))
+        });
+    }
+
     pub(crate) fn encrypt(&self, request: RequestId, account: &AccountId, id: &ConversationId) {
         let id = id.clone();
         self.with_account(request, account, async move |_, account| {

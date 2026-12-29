@@ -3,6 +3,7 @@
 mod common;
 
 use common::{ANH, World, bodies, wait, with};
+use im_engine::Engine;
 use im_model::{AccountId, ErrorCode};
 
 const ME: &str = "1000001";
@@ -86,4 +87,59 @@ fn the_phone_gets_what_is_here() {
     world.server.refuse_backups(ME);
     let refused = world.engine().back_up_for_phone(&account);
     assert_eq!(world.answer(refused), Err(ErrorCode::Rejected));
+}
+
+#[test]
+fn the_history_moves_straight_to_another_computer() {
+    let old = World::new();
+    let account = old.sign_in(ME);
+    old.server.push(ME, ANH, "một");
+    old.server.push(ME, ANH, "hai");
+    wait("both", || old.info(account).unread == 2);
+    let code = Engine::new_moving_code();
+    let offered = old.engine().offer_history(&account, &code);
+    wait("it to be ready", || {
+        old.engine()
+            .progress(offered)
+            .is_some_and(|(done, all)| done * 5 >= all && all > 0)
+    });
+
+    let new = World::new();
+    let account = new.sign_in(ME);
+    new.open(account, &with(ANH));
+    let fetch = |code: &str, address: &str| new.engine().fetch_history(&account, code, address);
+    let wrong = fetch(&Engine::new_moving_code(), "127.0.0.1");
+    assert_eq!(new.answer(wrong), Err(ErrorCode::Rejected));
+    assert_eq!(new.answer(fetch("abc", "")), Err(ErrorCode::Rejected));
+    assert_eq!(
+        new.answer(fetch(&code, "8.8.8.8")),
+        Err(ErrorCode::NotFound)
+    );
+    let taken = fetch(&code.to_lowercase(), "127.0.0.1");
+    new.answer(taken).unwrap();
+    assert_eq!(new.engine().take_size(taken), Some(2));
+    wait("them in the window", || {
+        texts(&new, account) == ["một", "hai"]
+    });
+    old.answer(offered).unwrap();
+    assert_eq!(old.engine().take_size(offered), Some(2));
+    for world in [&old, &new] {
+        let folder = std::fs::read_dir(world.folder_of(account))
+            .into_iter()
+            .flatten();
+        let mut names = folder.map(|file| file.unwrap().file_name());
+        assert!(!names.any(|name| name.to_string_lossy().contains("another-computer")));
+    }
+
+    // It can be given up while nobody comes.
+    let offered = new.engine().offer_history(&account, &code);
+    wait("it to be ready again", || {
+        new.engine()
+            .progress(offered)
+            .is_some_and(|(done, _)| done >= 200)
+    });
+    new.engine().cancel(offered);
+    wait("the door to be closed", || {
+        std::net::TcpListener::bind(("0.0.0.0", 47_653)).is_ok()
+    });
 }

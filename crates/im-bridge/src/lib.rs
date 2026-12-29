@@ -966,6 +966,12 @@ mod ffi {
         fn take_safety_code(self: &Core, request: u64) -> String;
         /// Hands the messages that are here to the phone, where somebody has to agree in the end.
         fn back_up_for_phone(self: &Core, account: &str) -> u64;
+        /// Both sides of moving the history to another computer in the same network. `address` can be empty.
+        fn offer_history(self: &Core, account: &str, code: &str) -> u64;
+        fn fetch_history(self: &Core, account: &str, code: &str, address: &str) -> u64;
+        fn new_moving_code() -> String;
+        /// Where other computers can reach this one, or empty.
+        fn own_address() -> String;
         fn take_in(self: &Core, account: &str, from: &str, password: &str) -> u64;
         fn load_board(self: &Core, account: &str, group: &str) -> u64;
         fn take_board(self: &Core, request: u64) -> Vec<BoardEntry>;
@@ -1196,6 +1202,14 @@ fn new_demo_core(
 
 fn note_trouble(what: &str) {
     log::warn!(target: "im_interface", "{what}");
+}
+
+fn new_moving_code() -> String {
+    Engine::new_moving_code()
+}
+
+fn own_address() -> String {
+    Engine::own_address()
 }
 
 fn new_core(
@@ -2152,6 +2166,18 @@ impl Core {
 
     fn back_up_for_phone(&self, account: &str) -> RequestId {
         self.account_command(account, Engine::back_up_for_phone)
+    }
+
+    fn offer_history(&self, account: &str, code: &str) -> RequestId {
+        self.account_command(account, |engine, account| {
+            engine.offer_history(account, code)
+        })
+    }
+
+    fn fetch_history(&self, account: &str, code: &str, address: &str) -> RequestId {
+        self.account_command(account, |engine, account| {
+            engine.fetch_history(account, code, address)
+        })
     }
 
     fn back_up(&self, account: &str, to: &str, password: &str) -> RequestId {

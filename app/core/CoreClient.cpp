@@ -1192,6 +1192,26 @@ quint64 CoreClient::backUpForPhone(const QString &account)
     return (*d->core)->back_up_for_phone(Utf8(account));
 }
 
+quint64 CoreClient::offerHistory(const QString &account, const QString &code)
+{
+    return (*d->core)->offer_history(Utf8(account), Utf8(code));
+}
+
+quint64 CoreClient::fetchHistory(const QString &account, const QString &code, const QString &address)
+{
+    return (*d->core)->fetch_history(Utf8(account), Utf8(code), Utf8(address));
+}
+
+QString CoreClient::newMovingCode()
+{
+    return toQt(ffi::new_moving_code());
+}
+
+QString CoreClient::ownAddress()
+{
+    return toQt(ffi::own_address());
+}
+
 quint64 CoreClient::backUp(const QString &account, const QString &path, const QString &password)
 {
     return (*d->core)->back_up(Utf8(account), Utf8(path), Utf8(password));
