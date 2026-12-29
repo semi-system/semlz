@@ -104,6 +104,16 @@ private slots:
         QCOMPARE(found(u"(http://vi.wikipedia.org/wiki/Hà_Nội_(tỉnh))"_s).size(), 1);
         QVERIFY(found(u"(http://vi.wikipedia.org/wiki/Hà_Nội_(tỉnh))"_s).first().startsWith(u"http://vi.wikipedia.org/wiki/Hà_Nội_(tỉnh) "));
         QCOMPARE(found(u"zalo.me/g/abc123"_s), QStringList(u"zalo.me/g/abc123 → https://zalo.me/g/abc123"_s));
+        // Also without anything before the name, as people write it.
+        QCOMPARE(found(u"Vào 123chothue.example.com.vn/gia?x=1, hoặc Example.VN."_s),
+                 QStringList({u"123chothue.example.com.vn/gia?x=1 → https://123chothue.example.com.vn/gia?x=1"_s, u"Example.VN → https://example.vn"_s}));
+        QCOMPARE(found(u"httpbin.org và may-chu.net:8080/a"_s),
+                 QStringList({u"httpbin.org → https://httpbin.org"_s, u"may-chu.net:8080/a → https://may-chu.net:8080/a"_s}));
+        QCOMPARE(found(u"youtu.be/abc t.me example.co example.ai, example.jp"_s).size(), 5);
+        // Addresses of mail, names of files, and what is no name.
+        for (const QString &text : {u"an.com@example.com"_s, u"an@example.com.vn"_s, u"bao-cao.pdf"_s,
+                                    u"example.com.xyzt"_s, u"example.community"_s, u"rồi.vn"_s, u"hỏi.com"_s, u"ftp://example.com"_s, u"C:\\example.com"_s, u"-.com"_s})
+            QVERIFY2(found(text).isEmpty(), qPrintable(text));
         // Nothing but pages is ever opened.
         for (const QString &text : {u"javascript://example.com/x"_s, u"file:///c:/x.exe"_s, u"mail@www.example.com"_s, u"http://"_s, u"a.b"_s, u"https://localhost"_s})
             QCOMPARE(found(text), QStringList());

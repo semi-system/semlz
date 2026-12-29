@@ -3,7 +3,13 @@ import unittest
 from pathlib import Path
 
 from make_installer import version
-from make_release import ffmpeg, notes, sums_of
+from make_release import ROOT, ffmpeg, notes, sums_of
+
+
+class VersionTest(unittest.TestCase):
+    def test_both_halves_name_the_same_one(self):
+        cargo = (ROOT / "Cargo.toml").read_text(encoding="utf-8")
+        self.assertIn(f'version = "{version()}"\n', cargo)
 
 
 class MakeReleaseTest(unittest.TestCase):

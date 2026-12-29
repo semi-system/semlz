@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.28)
 include(branding.cmake)
-project(${APP_ID} VERSION 26.12.31 LANGUAGES C CXX)
+project(${APP_ID} VERSION 27.1.1 LANGUAGES C CXX)
 
 option(TEST_HOOKS "Let tests trigger failures inside the engine" OFF)
 option(SYMBOLS "Keep what tells the function and the line of an address, see tools/read_crash.py" OFF)
