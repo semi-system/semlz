@@ -1,0 +1,69 @@
+{
+  "what": "Files and links that were sent to a group",
+  "seen": "2027-01-01",
+  "request": {
+    "method": "GET",
+    "optional": [
+      "last_id"
+    ],
+    "params": {
+      "group_id": "1000000000000000069",
+      "imei": "<text 69>",
+      "last_id": "1000000000070",
+      "limit": 50,
+      "media_type": "file"
+    },
+    "path": "/api/mediastore/list",
+    "service": "media_store"
+  },
+  "response": {
+    "has_more": 0,
+    "isLimitPermission": false,
+    "items": [
+      {
+        "checksum": "<text 32>",
+        "client_msg_id": 1700000000071,
+        "created_time": 1700000000071,
+        "fType": 1,
+        "fdata": "",
+        "file_name": "<text 25>",
+        "file_size": 1024,
+        "global_msg_id": 1000000000071,
+        "group_id": "1000000000000000069",
+        "id": 1000000000070,
+        "owner_id": "100000000000000068",
+        "owner_name": "<text 22>",
+        "previewThumb": null,
+        "src_url": "https://x.zdn.vn/x",
+        "tHeight": 0,
+        "tWidth": 0,
+        "thumb_url": "",
+        "type": "file"
+      },
+      {
+        "client_msg_id": 1700000000073,
+        "created_time": 1700000000073,
+        "global_msg_id": 1000000000073,
+        "group_id": "1000000000000000069",
+        "id": 1000000000072,
+        "owner_id": "100000000000000068",
+        "owner_name": "<text 13>",
+        "previewThumb": null,
+        "src_url": "https://example.com/",
+        "thumb_url": "https://x.zdn.vn/x.jpg",
+        "title": "<text 35>",
+        "type": "link"
+      }
+    ],
+    "last_id": 1000000000070
+  },
+  "errors": {
+    "114": "`media_type` is something else, such as a number"
+  },
+  "notes": [
+    "`media_type` is `file`, `link` or `media`. The sample shows an entry of each of the first two; an answer only has one kind, the latest first.",
+    "`last_id` of the answer leads to the next page, as long as `has_more` is 1.",
+    "A picture that had just been sent was not in `media`, and nothing else ever was, so its entries are unknown. Semlz does not ask for it.",
+    "What is among one's own notes would be `/api/media/oneone/list`, which answers with HTTP status 404 (2027-01-01)."
+  ]
+}

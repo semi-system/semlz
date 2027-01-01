@@ -28,10 +28,57 @@ Item {
             onTriggered: picker.search(search.text)
         }
     }
+    ListView {
+        id: topics
+        objectName: "gifTopics"
+        anchors { left: parent.left; right: parent.right; leftMargin: 14; rightMargin: 14; top: search.bottom; topMargin: 8 }
+        height: count > 0 ? 28 : 0
+        orientation: ListView.Horizontal
+        boundsBehavior: Flickable.StopAtBounds
+        clip: true
+        spacing: 6
+        model: picker.topics
+
+        // A wheel turns up and down, and the list goes sideways.
+        WheelHandler {
+            acceptedDevices: PointerDevice.Mouse
+            onWheel: event => topics.contentX = Math.max(0, Math.min(topics.contentWidth - topics.width, topics.contentX - event.angleDelta.y / 2))
+        }
+        delegate: AbstractButton {
+            id: topic
+            required property int index
+            required property var modelData
+            readonly property bool taken: search.text === modelData.words
+
+            objectName: "gifTopic " + index
+            height: 28
+            leftPadding: 11
+            rightPadding: 11
+            text: modelData.name
+            // A second time leads back to the popular ones.
+            onClicked: {
+                later.stop();
+                search.text = taken ? "" : modelData.words;
+                picker.search(search.text);
+            }
+            background: Rectangle {
+                radius: 14
+                color: topic.taken ? Theme.accent : topic.hovered ? Theme.hover : Theme.field
+                border { width: topic.visualFocus ? 2 : 0; color: Theme.text }
+            }
+            contentItem: Text {
+                text: topic.text
+                textFormat: Text.PlainText
+                verticalAlignment: Text.AlignVCenter
+                color: topic.taken ? Theme.accentText : Theme.text
+                font.pixelSize: 13
+            }
+        }
+    }
     GridView {
         id: grid
         objectName: "gifs"
-        anchors { left: parent.left; right: parent.right; leftMargin: 11; rightMargin: 5; top: search.bottom; topMargin: 8; bottom: parent.bottom; bottomMargin: 8 }
+        anchors { left: parent.left; right: parent.right; leftMargin: 11; rightMargin: 5; top: topics.bottom; topMargin: topics.count > 0 ? 8 : 0; bottom: parent.bottom; bottomMargin: 8 }
         clip: true
         cellWidth: Math.floor((width - 6) / 2)
         cellHeight: Math.round(cellWidth * 0.72)

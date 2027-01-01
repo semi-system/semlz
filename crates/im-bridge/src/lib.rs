@@ -679,6 +679,13 @@ mod ffi {
         height: u32,
     }
 
+    /// What to look for, under its names in Vietnamese and English.
+    struct GifTopicItem {
+        name: String,
+        english: String,
+        words: String,
+    }
+
     #[derive(Default)]
     struct GifPage {
         gifs: Vec<GifItem>,
@@ -818,6 +825,8 @@ mod ffi {
         /// The popular ones without words. Collected with `take_gifs`.
         fn load_gifs(self: &Core, account: &str, words: &str, from: u32) -> u64;
         fn take_gifs(self: &Core, request: u64) -> GifPage;
+        fn load_gif_topics(self: &Core, account: &str) -> u64;
+        fn take_gif_topics(self: &Core, request: u64) -> Vec<GifTopicItem>;
         fn send_gif(self: &Core, account: &str, conversation: &str, gif: GifItem) -> u64;
         /// `phone` has to be a whole number. The answer is collected with `take_person`.
         fn find_person(self: &Core, account: &str, phone: &str) -> u64;
@@ -1529,6 +1538,21 @@ impl Core {
             gifs: gifs.collect(),
             more,
         }
+    }
+
+    fn load_gif_topics(&self, account: &str) -> RequestId {
+        self.account_command(account, Engine::load_gif_topics)
+    }
+
+    fn take_gif_topics(&self, request: RequestId) -> Vec<ffi::GifTopicItem> {
+        let topics = guard(|| self.engine.take_gif_topics(request)).flatten();
+        let topics = topics.unwrap_or_default().into_iter();
+        let topics = topics.map(|topic| ffi::GifTopicItem {
+            name: topic.name,
+            english: topic.english,
+            words: topic.words,
+        });
+        topics.collect()
     }
 
     fn send_gif(&self, account: &str, conversation: &str, gif: ffi::GifItem) -> RequestId {

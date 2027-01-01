@@ -1,7 +1,7 @@
 //! Moving pictures that the service offers, from its own hosts. See
 //! `contract/http/sticker/message.giphy.search.json`.
 
-use im_model::{ErrorCode, Gif};
+use im_model::{ErrorCode, Gif, GifTopic};
 use im_transport::{AuthorizedSession, HttpClient, Method, Service};
 use serde_json::{Value, json};
 use url::Url;
@@ -32,6 +32,32 @@ pub async fn find_gifs(
     let gifs = list.filter_map(|entry| read(http, entry)).collect();
     let more = number(&data["has_more"]).is_some_and(|more: i64| more != 0);
     Ok((gifs, more))
+}
+
+/// See `contract/http/sticker/message.giphy.cates.json`.
+pub async fn gif_topics(
+    http: &HttpClient,
+    session: &AuthorizedSession,
+) -> Result<Vec<GifTopic>, ErrorCode> {
+    let body = json!({"offset": 0, "limit": 50});
+    let path = "/api/message/giphy/cates";
+    let data = http
+        .call(session, Service::Sticker, Method::Get, path, Some(&body))
+        .await?;
+    let list = data["data_list"].as_array().into_iter().flatten();
+    let topics = list.filter_map(|entry| {
+        let text =
+            |value: &Value| Some(value.as_str()?.trim().to_owned()).filter(|t| !t.is_empty());
+        let name = text(&entry["name"])?;
+        let english = text(&entry["enName"]).unwrap_or_else(|| name.clone());
+        let words = entry["keywords"].as_array()?.iter().find_map(text)?;
+        Some(GifTopic {
+            name,
+            english,
+            words,
+        })
+    });
+    Ok(topics.collect())
 }
 
 fn read(http: &HttpClient, entry: &Value) -> Option<Gif> {

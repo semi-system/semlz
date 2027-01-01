@@ -22,7 +22,7 @@ pub use conversation::{
     Label,
 };
 pub use error::ErrorCode;
-pub use gif::Gif;
+pub use gif::{Gif, GifTopic};
 pub use group::{GroupInfo, GroupSetting, Invitation, Member, Role};
 pub use later::Later;
 pub use link::LinkPreview;

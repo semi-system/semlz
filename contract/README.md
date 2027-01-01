@@ -281,6 +281,12 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 | [GET /api/convlabel/get](http/label/convlabel.get.json) | Labels and their conversations | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
 | [POST /api/convlabel/update](http/label/convlabel.update.json) | Saves all labels | 2026-12-27 | [arrangement.rs](../crates/im-contacts/src/arrangement.rs) |
 
+### HTTP, service `media_store`
+
+| Sample | What for | Seen for real | Code |
+|---|---|---|---|
+| [GET /api/mediastore/list](http/media_store/mediastore.list.json) | Files and links that were sent to a group | 2027-01-01 | [shared.rs](../crates/im-chat/src/shared.rs) |
+
 ### HTTP, service `profile`
 
 | Sample | What for | Seen for real | Code |
@@ -332,6 +338,7 @@ held real data, or if the index is old. `crates/im-chat/tests/contract.rs` reads
 
 | Sample | What for | Seen for real | Code |
 |---|---|---|---|
+| [GET /api/message/giphy/cates](http/sticker/message.giphy.cates.json) | Words under which moving pictures are offered | 2027-01-01 | [gifs.rs](../crates/im-chat/src/gifs.rs) |
 | [GET /api/message/giphy/search](http/sticker/message.giphy.search.json) | Finds moving pictures by words | 2026-12-28 | [gifs.rs](../crates/im-chat/src/gifs.rs) |
 | [GET /api/message/giphy/trending](http/sticker/message.giphy.trending.json) | The moving pictures that are popular | 2026-12-28 | [gifs.rs](../crates/im-chat/src/gifs.rs) |
 | [GET /api/message/sticker/category/list/v2](http/sticker/message.sticker.category.list.v2.json) | Sticker packs | 2026-12-27 | [stickers.rs](../crates/im-chat/src/stickers.rs) |

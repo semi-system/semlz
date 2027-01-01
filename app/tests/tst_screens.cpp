@@ -3342,6 +3342,30 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    void whatAGroupSharedBeforeIsListed()
+    {
+        World world;
+        QTemporaryDir folder;
+        QFile old(folder.filePath(u"old"_s));
+        QVERIFY(old.open(QFile::WriteOnly) && old.write("what it says") > 0);
+        old.close();
+        world.core->tellFakeServer(u"shelve"_s, u"file:Biên bản.txt:"_s + old.fileName());
+        world.core->tellFakeServer(u"shelve"_s, u"link:Một trang:https://example.com/a"_s);
+        QVERIFY(world.open());
+        world.messages.setConversationKey(u"g:9000001"_s);
+        QVERIFY(world.click(u"showDetails"_s));
+        QTRY_VERIFY(world.find(u"shared -501"_s));
+        QTRY_VERIFY(world.find(u"shared -602"_s));
+        // There is no message here that one could go to.
+        QVERIFY(!world.find(u"goTo -501"_s)->isVisible());
+        const QTemporaryDir downloads;
+        Preferences::instance().setFolder(u"downloads"_s, QUrl::fromLocalFile(downloads.path()));
+        QVERIFY(world.click(u"shared -501"_s));
+        QTRY_VERIFY(QFileInfo::exists(downloads.filePath(u"Biên bản.txt"_s)));
+        Preferences::instance().setProperty("downloads", QString());
+        QCOMPARE(world.warnings, QStringList());
+    }
+
     void aGroupIsShownAtAGlance()
     {
         World world;
@@ -4641,6 +4665,13 @@ private slots:
         QTRY_COMPARE(world.find(u"gifs"_s)->property("count").toInt(), 6);
         QTest::qWait(300);
         world.picture(u"gifs"_s);
+        // What people look for is a click away, and another one leads back.
+        QTRY_COMPARE(world.find(u"gifTopics"_s)->property("count").toInt(), 2);
+        QVERIFY(world.click(u"gifTopic 1"_s));
+        QCOMPARE(world.find(u"gifSearch"_s)->property("text").toString(), u"nothing"_s);
+        QTRY_COMPARE(world.find(u"gifs"_s)->property("count").toInt(), 0);
+        QVERIFY(world.click(u"gifTopic 1"_s));
+        QTRY_COMPARE(world.find(u"gifs"_s)->property("count").toInt(), 6);
         world.find(u"gifSearch"_s)->forceActiveFocus();
         world.insert(u"nothing"_s);
         QMetaObject::invokeMethod(world.find(u"gifSearch"_s), "textEdited");

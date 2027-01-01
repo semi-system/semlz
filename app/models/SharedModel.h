@@ -5,7 +5,8 @@
 #include <QTimer>
 #include <QVariantList>
 
-// Pictures, files or links that were sent in a conversation, the newest first.
+// Pictures, files or links that were sent in a conversation, the newest first. Files and links of a group that only the
+// service has are among them, with a negative `localId`.
 class SharedModel : public QObject
 {
     Q_OBJECT

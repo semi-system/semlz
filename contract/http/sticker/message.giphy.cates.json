@@ -1,0 +1,32 @@
+{
+  "what": "Words under which moving pictures are offered",
+  "seen": "2027-01-01",
+  "request": {
+    "method": "GET",
+    "params": {
+      "limit": 50,
+      "offset": 0
+    },
+    "path": "/api/message/giphy/cates",
+    "service": "sticker"
+  },
+  "response": {
+    "data_list": [
+      {
+        "enName": "<text 5>",
+        "icon": "https://x.zdn.vn/x.png",
+        "id": 1000000070,
+        "keywords": [
+          "<text 221>"
+        ],
+        "name": "<text 4>",
+        "type": 1
+      }
+    ],
+    "has_more": 0
+  },
+  "notes": [
+    "`keywords` are for [message.giphy.search](message.giphy.search.json), and have many blanks around them.",
+    "`/api/message/giphy/gifs` with `cate_id` only answers for those with `type` 2, and with 212 for the others."
+  ]
+}

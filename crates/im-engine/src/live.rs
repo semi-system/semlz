@@ -13,9 +13,9 @@ use im_contacts::{FriendAct, GroupAct, LabelChange, OwnChange, OwnPicture};
 use im_media::{Frame, LocalFile, Picture};
 use im_model::{
     AccountId, Attachment, BoardItem, Contact, Content, ConversationId, ConversationKind,
-    ConversationSummary, ErrorCode, FriendRequests, Gif, GroupInfo, Invitation, Label, Later,
-    LinkPreview, MessageKind, MessageRow, Person, Pin, PinKind, Poll, PollRules, QuickMessage,
-    Reminder, Repeat, StickerId, StickerPack,
+    ConversationSummary, ErrorCode, FriendRequests, Gif, GifTopic, GroupInfo, Invitation, Label,
+    Later, LinkPreview, MessageKind, MessageRow, Person, Pin, PinKind, Poll, PollRules,
+    QuickMessage, Reminder, Repeat, StickerId, StickerPack,
 };
 use im_ocr::Word;
 use im_transport::AuthorizedSession;
@@ -140,6 +140,7 @@ pub(crate) enum Fetched {
     Page(Option<LinkPreview>),
     /// And whether there are more.
     Gifs(Vec<Gif>, bool),
+    GifTopics(Vec<GifTopic>),
     Board(Vec<BoardItem>),
     Poll(Box<Poll>),
     /// How loud a recording is from beginning to end.
@@ -1191,6 +1192,14 @@ impl Live {
         });
     }
 
+    pub(crate) fn load_gif_topics(&self, request: RequestId, account: &AccountId) {
+        self.start_job(request, account, async |_, account| {
+            let session = account.session()?;
+            let topics = im_chat::gif_topics(&account.http, &session).await?;
+            Ok(Fetched::GifTopics(topics))
+        });
+    }
+
     pub(crate) fn preview_link(&self, request: RequestId, account: &AccountId, link: String) {
         self.start_job(request, account, async move |_, account| {
             let session = account.session()?;
@@ -1758,7 +1767,8 @@ impl Live {
         self.start_job(request, account, async move |_, account| {
             let store = account.store().ok_or(ErrorCode::Unavailable)?;
             let rows = store.shared(&id, what, limit).await;
-            let rows = Arc::new(rows.map_err(|_| ErrorCode::Internal)?);
+            let rows = rows.map_err(|_| ErrorCode::Internal)?;
+            let rows = Arc::new(account.with_shelf(&store, &id, what, limit, rows).await);
             Ok(Fetched::Shared(Arc::unwrap_or_clone(
                 account.with_own_names_in(rows),
             )))

@@ -149,6 +149,8 @@ struct User {
     /// `contract/http/label/archivedchat.list.json`.
     two_boxes: bool,
     aside: Vec<Value>,
+    /// What was sent to groups, the oldest first.
+    shelf: Vec<Value>,
     /// Prepared texts, and how many there have ever been.
     quick: (Vec<Value>, usize),
     /// Our own profile: birthday, gender, words and picture.
@@ -391,6 +393,22 @@ impl TestServer {
     pub fn set_labels(&self, uid: &str, labels: &Value) {
         let mut state = self.shared.lock();
         state.users.get_mut(uid).unwrap().labels = labels.to_string();
+    }
+
+    /// The service has kept something that was sent to a group, as in
+    /// `contract/http/media_store/mediastore.list.json`. Returns the id of its message.
+    pub fn shelve(&self, uid: &str, group: &str, kind: &str, name: &str, url: &str) -> String {
+        let mut state = self.shared.lock();
+        let shelf = &mut state.users.get_mut(uid).unwrap().shelf;
+        let n = i64::try_from(shelf.len()).unwrap() + 1;
+        let (title, place) = if kind == "file" {
+            ("file_name", 500 + n)
+        } else {
+            ("title", 600 + n)
+        };
+        shelf.push(json!({"id": n, "type": kind, "group_id": group, "src_url": url, "thumb_url": "", title: name, "file_size": 1024, "checksum": "",
+            "created_time": 1_600_000_000_000_i64 + n, "owner_id": "8", "owner_name": "Chi", "global_msg_id": place, "client_msg_id": place}));
+        place.to_string()
     }
 
     /// Someone writes in a group of the user.
@@ -1354,6 +1372,31 @@ fn keep_in_sight(user: &mut User, uid: &str, path: &str, body: &Value) -> Option
     Some(json!({"error_code": 0, "data": {}}))
 }
 
+/// What was sent to a group: two at a time, the latest first.
+fn look_up(user: &User, path: &str, body: &Value) -> Option<Value> {
+    if path != "/api/mediastore/list" {
+        return None;
+    }
+    let Some(code) = user.refuse else {
+        let all = user.shelf.iter().rev();
+        let all = all.filter(|entry| {
+            entry["group_id"] == body["group_id"] && entry["type"] == body["media_type"]
+        });
+        let from = body["last_id"]
+            .as_str()
+            .map(|id| id.parse::<i64>().unwrap());
+        let mut rest =
+            all.filter(|entry| from.is_none_or(|from| entry["id"].as_i64().unwrap() < from));
+        let items: Vec<_> = rest.by_ref().take(2).cloned().collect();
+        let last = items.last().map_or(json!(0), |entry| entry["id"].clone());
+        let more = u8::from(rest.next().is_some());
+        return Some(
+            json!({"error_code": 0, "data": {"items": items, "last_id": last, "has_more": more, "isLimitPermission": false}}),
+        );
+    };
+    Some(json!({"error_code": code}))
+}
+
 /// What is behind a link, moving pictures, and texts in another language. The files are there if a test has put them.
 fn look_behind(path: &str, body: &Value, files: &str) -> Option<Value> {
     if path == "/api/aifeatures/translate/v1/manual" {
@@ -1369,6 +1412,14 @@ fn look_behind(path: &str, body: &Value, files: &str) -> Option<Value> {
         return Some(
             json!({"error_code": 0, "data": {"metadata": {"immutableItems": []}, "reqId": body["reqId"], "text": text}}),
         );
+    }
+    if path == "/api/message/giphy/cates" {
+        let topic = |name: &str, english: &str, words: &str| json!({"id": 1, "type": 1, "icon": "", "name": name, "enName": english, "keywords": [format!("  {words}  ")]});
+        let list = [
+            topic("Chào", "Hello", "hello"),
+            topic("Hư không", "Void", "nothing"),
+        ];
+        return Some(json!({"error_code": 0, "data": {"data_list": list, "has_more": 0}}));
     }
     if path.starts_with("/api/message/giphy/") {
         let size =
@@ -2152,6 +2203,7 @@ async fn service(
             .or_else(|| remind(user, &path, &body))
             .or_else(|| prepare(user, &path, &body))
             .or_else(|| look_behind(&path, &body, shared.at("files/").as_ref()))
+            .or_else(|| look_up(user, &path, &body))
             .or_else(|| calls::answer(user, &path, &body))
             .or_else(|| acquaint(user, &path, &body))
             .or_else(|| gather(user, &uid, &path, &body))
