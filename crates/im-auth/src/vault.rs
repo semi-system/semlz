@@ -214,6 +214,8 @@ struct Stored {
     backup: Vec<Url>,
     #[serde(default)]
     sealed: Vec<Url>,
+    #[serde(default)]
+    media_store: Vec<Url>,
 }
 
 impl From<&AuthorizedSession> for Stored {
@@ -257,6 +259,7 @@ impl From<&AuthorizedSession> for Stored {
             numbers: urls(Service::Numbers),
             backup: urls(Service::Backup),
             sealed: urls(Service::Sealed),
+            media_store: urls(Service::MediaStore),
         }
     }
 }
@@ -282,6 +285,7 @@ impl Stored {
             (Service::Numbers, self.numbers),
             (Service::Backup, self.backup),
             (Service::Sealed, self.sealed),
+            (Service::MediaStore, self.media_store),
         ];
         // An older version did not save them all.
         let services = services.map(|(service, urls)| match urls.is_empty() {

@@ -184,6 +184,17 @@ pub(crate) fn tell(server: &TestServer, action: &str, argument: &str) {
             let content = serde_json::from_str(content).expect("JSON");
             server.push_other(ME, FRIEND, kind, content);
         }
+        // `link:<name>:<address>` or `file:<name>:<path on this machine>`, sent to the usual group before this computer knew it.
+        "shelve" => {
+            let mut parts = argument.splitn(3, ':');
+            let mut part = || parts.next().expect("three parts");
+            let (kind, name, url) = (part(), part(), part());
+            let url = match kind {
+                "file" => server.put_file("shelved", std::fs::read(url).expect("a file")),
+                _ => url.to_owned(),
+            };
+            server.shelve(ME, "9000001", kind, name, &url);
+        }
         // `<name>:<path of a file on this machine>`; the address is <server>/files/<name>.
         "offer file" => {
             let (name, path) = argument.split_once(':').expect("a name");

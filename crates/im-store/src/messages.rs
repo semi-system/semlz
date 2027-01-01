@@ -929,7 +929,7 @@ pub(crate) fn search(
 }
 
 /// What people have sent to each other, apart from words.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Shared {
     /// With videos.
     Pictures,

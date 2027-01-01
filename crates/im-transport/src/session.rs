@@ -56,6 +56,8 @@ pub enum Service {
     Friend,
     /// The names we give to friends.
     Alias,
+    /// What was sent to groups.
+    MediaStore,
     /// Turning speech into text.
     Ai,
     /// Texts that the user has prepared.
@@ -74,7 +76,7 @@ pub enum Service {
 
 impl Service {
     /// Those in the service's list of addresses, which is all but `Account`.
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 19] = [
         Self::Profile,
         Self::Conversation,
         Self::Chat,
@@ -87,6 +89,7 @@ impl Service {
         Self::FriendBoard,
         Self::Friend,
         Self::Alias,
+        Self::MediaStore,
         Self::Ai,
         Self::Quick,
         Self::Call,
@@ -110,6 +113,7 @@ impl Service {
             Self::FriendBoard => "friend_board",
             Self::Friend => "friend",
             Self::Alias => "alias",
+            Self::MediaStore => "media_store",
             Self::Ai => "ai_features",
             Self::Quick => "quick_message",
             Self::Call => "voice_call",

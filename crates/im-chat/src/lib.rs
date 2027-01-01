@@ -22,6 +22,7 @@ mod remove;
 mod rooms;
 mod secrets;
 mod send;
+mod shared;
 mod stickers;
 mod transfer;
 mod translate;
@@ -36,7 +37,7 @@ pub use calls::{
     tell_devices, tell_of_hold, tell_of_screen, tell_ringing,
 };
 pub use content::{parse_stored, sticker_url};
-pub use gifs::find_gifs;
+pub use gifs::{find_gifs, gif_topics};
 pub use history::preload;
 pub use links::look_at_link;
 pub use parse::parse_messages;
@@ -56,6 +57,7 @@ pub use rooms::{
 };
 pub use secrets::Secrets;
 pub use send::{ClientIds, Outgoing, SendOutcome, send};
+pub use shared::shared_in_group;
 pub use stickers::{search_stickers, sticker_packs, sticker_words, stickers_for, stickers_of};
 pub use transfer::{Patience, Phone, PhoneNews, TransferStep};
 pub use translate::translate;

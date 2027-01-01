@@ -35,6 +35,7 @@ pub(crate) fn fallback(service: Service) -> Url {
         Service::FriendBoard => "friendboard-wpa",
         Service::Friend => "tt-friend-wpa",
         Service::Call => "voicecall-wpa",
+        Service::MediaStore => "media-wpa",
         // There is no usual address of the others. This one says that it does not know them.
         Service::Account
         | Service::Ai

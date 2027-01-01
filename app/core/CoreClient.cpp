@@ -590,6 +590,19 @@ GifPage CoreClient::takeGifs(quint64 request)
     return page;
 }
 
+quint64 CoreClient::loadGifTopics(const QString &account)
+{
+    return (*d->core)->load_gif_topics(Utf8(account));
+}
+
+QList<GifTopic> CoreClient::takeGifTopics(quint64 request)
+{
+    QList<GifTopic> topics;
+    for (const ffi::GifTopicItem &topic : (*d->core)->take_gif_topics(request))
+        topics.append({.name = toQt(topic.name), .english = toQt(topic.english), .words = toQt(topic.words)});
+    return topics;
+}
+
 quint64 CoreClient::sendGif(const QString &account, const QString &conversationKey, const GifRef &gif)
 {
     return (*d->core)->send_gif(Utf8(account), Utf8(conversationKey),

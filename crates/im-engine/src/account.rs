@@ -30,6 +30,7 @@ use url::Url;
 use crate::calls::Calls;
 use crate::history::History;
 use crate::media::{FILM_LIMIT, Gates, Media, RECORDING};
+use crate::shelves::Shelves;
 use crate::stickers::Stickers;
 use crate::view::View;
 use crate::{Change, ChangeSet, RequestId};
@@ -87,7 +88,7 @@ pub(crate) struct Account {
     pub(crate) folder: PathBuf,
     pub(crate) vault: Vault,
     pub(crate) http: HttpClient,
-    changes: Arc<ChangeSet>,
+    pub(crate) changes: Arc<ChangeSet>,
     view: View,
     gates: Arc<Gates>,
     calls: Arc<Calls>,
@@ -126,6 +127,8 @@ pub(crate) struct Account {
     ready: watch::Sender<Vec<ReadyFile>>,
     /// What the service has made out in recordings.
     heard: watch::Sender<Vec<Heard>>,
+    /// What groups share, as the service told.
+    pub(crate) shelves: Shelves,
     state: Mutex<State>,
 }
 
@@ -254,6 +257,7 @@ impl Account {
             transfers: Mutex::default(),
             ready: watch::Sender::default(),
             heard: watch::Sender::default(),
+            shelves: Shelves::default(),
             state: Mutex::new(state),
         })
     }

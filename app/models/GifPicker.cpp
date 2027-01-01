@@ -1,13 +1,16 @@
 #include "GifPicker.h"
 
+#include "Language.h"
 #include "PictureProvider.h"
 
 using namespace Qt::StringLiterals;
 
 GifPicker::~GifPicker()
 {
-    if (core())
-        core()->cancel(m_request);
+    if (!core())
+        return;
+    core()->cancel(m_request);
+    core()->cancel(m_topicsRequest);
 }
 
 void GifPicker::setMessages(MessageModel *messages)
@@ -19,6 +22,15 @@ void GifPicker::setMessages(MessageModel *messages)
     if (!core())
         return;
     connect(core(), &CoreClient::commandDone, this, [this](quint64 request, int errorCode) {
+        if (request == m_topicsRequest) {
+            m_topicsRequest = 0;
+            // Without them there is still the field for words.
+            const bool isVietnamese = Language::instance().code() == u"vi";
+            for (const GifTopic &topic : core()->takeGifTopics(request))
+                m_topics.append(QVariantMap{{u"name"_s, isVietnamese ? topic.name : topic.english}, {u"words"_s, topic.words}});
+            emit topicsChanged();
+            return;
+        }
         if (request != m_request)
             return;
         m_request = 0;
@@ -35,6 +47,7 @@ void GifPicker::setMessages(MessageModel *messages)
         emit gifsChanged();
     });
     search({});
+    m_topicsRequest = core()->loadGifTopics(messages->account());
 }
 
 void GifPicker::search(const QString &words)

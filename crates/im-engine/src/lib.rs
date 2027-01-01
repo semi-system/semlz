@@ -16,6 +16,7 @@ mod media;
 mod moving;
 mod reel;
 mod registry;
+mod shelves;
 mod sight;
 mod stickers;
 mod studio;
@@ -31,8 +32,8 @@ use im_auth::{SecretStore, best_secret_store};
 pub use im_chat::sticker_url;
 use im_model::{
     AccountId, Attachment, Contact, Content, ConversationId, ConversationSummary, ErrorCode, Gif,
-    Label, LinkPreview, Mention, MessageKind, MessageRow, PinKind, QuickMessage, StickerId,
-    StickerPack, Style,
+    GifTopic, Label, LinkPreview, Mention, MessageKind, MessageRow, PinKind, QuickMessage,
+    StickerId, StickerPack, Style,
 };
 use im_transport::{HttpClient, SessionProfile};
 use url::Url;
@@ -231,8 +232,9 @@ impl Engine {
         self.command(|live, request| live.search(request, account, words, within))
     }
 
-    /// Pictures, files or links of a conversation on this machine, the newest first. Collect them with
-    /// [`Self::take_shared`].
+    /// Pictures, files or links of a conversation, the newest first. Collect them with [`Self::take_shared`]. Files and links
+    /// of a group that only the service has come with a negative local id: if it still has to be asked, the
+    /// conversation is told to have changed as soon as they are there.
     pub fn load_shared(
         &self,
         account: &AccountId,
@@ -515,6 +517,18 @@ impl Engine {
     pub fn take_gifs(&self, request: RequestId) -> Option<(Vec<Gif>, bool)> {
         match self.live()?.take_result(request)? {
             Fetched::Gifs(gifs, more) => Some((gifs, more)),
+            _ => None,
+        }
+    }
+
+    /// Collect them with [`Self::take_gif_topics`].
+    pub fn load_gif_topics(&self, account: &AccountId) -> RequestId {
+        self.command(|live, request| live.load_gif_topics(request, account))
+    }
+
+    pub fn take_gif_topics(&self, request: RequestId) -> Option<Vec<GifTopic>> {
+        match self.live()?.take_result(request)? {
+            Fetched::GifTopics(topics) => Some(topics),
             _ => None,
         }
     }

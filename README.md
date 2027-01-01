@@ -24,7 +24,7 @@ The project is under development. Versions are on the [page with the releases](h
 - Looking at PDFs, copying what is written in them or saving it as a text file; a program of its own reads them, with as few rights as the system allows
 - Marking and copying the text in pictures, which are read on this computer: by a button, or by themselves
 - Seeing what a recalled message said, if it had reached this computer
-- Friends and groups: finding, asking, approving, roles, blocking, invitations, settings and links; polls and notes
+- Friends and groups: finding, asking, approving, roles, blocking, invitations, settings and links; polls and notes; files and links of a group from before this computer knew it
 - Older messages from the phone, after someone agrees there; the history in one file that opens with a password; messages back to the phone; everything straight to another computer in the same network
 - Search that ignores accents; labels, two boxes, pinned and silenced conversations; messages pinned for everyone
 - Calls with one person, with sound and video, which stand in the conversation afterwards; showing the screen in them (not on Wayland); putting one on hold; several calls ringing at once; keeping a call in a file

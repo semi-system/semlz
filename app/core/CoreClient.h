@@ -456,6 +456,14 @@ struct GifRef
     quint32 height = 0;
 };
 
+struct GifTopic
+{
+    // In Vietnamese and English.
+    QString name;
+    QString english;
+    QString words;
+};
+
 struct GifPage
 {
     QList<GifRef> gifs;
@@ -560,6 +568,9 @@ public:
     // The popular ones without words. After the first `from`.
     quint64 loadGifs(const QString &account, const QString &words, quint32 from);
     GifPage takeGifs(quint64 request);
+    // Names and words of what people look for, as GifTopic.
+    quint64 loadGifTopics(const QString &account);
+    QList<GifTopic> takeGifTopics(quint64 request);
     quint64 sendGif(const QString &account, const QString &conversationKey, const GifRef &gif);
     // An empty icon takes back all of our reactions to the message.
     quint64 react(const QString &account, qint64 localId, const QString &icon);

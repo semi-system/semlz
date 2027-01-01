@@ -263,6 +263,8 @@ Rectangle {
             id: go
             objectName: "goTo " + line.modelData.localId
             opacity: lineHover.hovered || hovered || visualFocus ? 1 : 0
+            // What only the service knows is in no conversation here.
+            visible: line.modelData.localId > 0
             anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
             drawing: "chat"
             drawingSize: 17
