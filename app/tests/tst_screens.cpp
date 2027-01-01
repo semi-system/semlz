@@ -3357,7 +3357,7 @@ private slots:
         QTRY_VERIFY(world.find(u"shared -501"_s));
         QTRY_VERIFY(world.find(u"shared -602"_s));
         // There is no message here that one could go to.
-        QVERIFY(!world.find(u"goTo -501"_s)->isVisible());
+        QVERIFY(!world.find(u"goTo -501"_s));
         const QTemporaryDir downloads;
         Preferences::instance().setFolder(u"downloads"_s, QUrl::fromLocalFile(downloads.path()));
         QVERIFY(world.click(u"shared -501"_s));
