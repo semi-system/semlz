@@ -231,7 +231,13 @@ fn pictures_files_and_stickers_are_sealed_before_they_leave() {
     // The service has nothing that it could read: neither the content nor names nor keys.
     let shown = |bytes: &[u8], what: &[u8]| bytes.windows(what.len()).any(|part| part == what);
     for bytes in world.server.files() {
-        for what in [&b"PNG"[..], b"JFIF", b"ftyp", "điều một".as_bytes()] {
+        // Long enough not to turn up by chance among bytes that look random.
+        for what in [
+            &b"PNG\r\n\x1a\n"[..],
+            b"JFIF\0",
+            b"ftypisom",
+            "điều một".as_bytes(),
+        ] {
             assert!(!shown(&bytes, what));
         }
     }
