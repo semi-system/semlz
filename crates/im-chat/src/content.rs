@@ -215,9 +215,9 @@ fn rich(kind: &str, content: &Value, who: &str) -> Option<Content> {
             attachment.album_count = size("total_item_in_group");
             let words = [text("title"), text("description")];
             let is_file_name = |words: &str| url.as_ref().is_some_and(|url| url.ends_with(words));
-            let caption = words.into_iter().find(|words| {
-                !words.is_empty() && !is_file_name(words) && !is_no_caption(words)
-            });
+            let caption = words
+                .into_iter()
+                .find(|words| !words.is_empty() && !is_file_name(words) && !is_no_caption(words));
             (MessageKind::Photo, caption.unwrap_or_default())
         }
         "chat.sticker" => {
