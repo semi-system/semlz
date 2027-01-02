@@ -91,7 +91,8 @@ If it is deleted on another device, a `chat.delete` message tells: see above. Se
 ## Messages that delete themselves
 
 A conversation can have a lifetime, `/api/conv/autodelete/*` in the service `conversation`. It holds for messages sent from then on: whoever sends one repeats it as `ttl`, in ms, and the message
-is over at `ts + ttl`. We remove it then, and do not take it in if it arrives later than that. Only reading the lifetimes has been tried with the real server; see the notes in the contract.
+is over at `ts + ttl`. We remove it then, and do not take it in if it arrives later than that. It is not known how the server tells of a new lifetime, so the lifetimes are asked for again when a
+message arrives with another one than its conversation has. Only reading the lifetimes has been tried with the real server; see the notes in the contract.
 
 ## Hidden conversations
 

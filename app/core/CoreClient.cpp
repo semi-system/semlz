@@ -379,6 +379,7 @@ static QList<MessageRow> toRows(const rust::Vec<ffi::MessageItem> &items)
                      .state = toQt(item.state),
                      .recalled = item.recalled || item.removed,
                      .removed = item.removed,
+                     .passing = item.passing,
                      .onServer = item.on_server,
                      .answerable = item.answerable,
                      .reached = item.reached == ffi::Reached::Eyes     ? MessageRow::Eyes

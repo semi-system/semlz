@@ -76,6 +76,9 @@ pub enum RealtimeEvent {
     Typing(Vec<(ConversationId, String)>),
     /// Conversations at the top, silence, labels or marks are not what they were, here or on another device.
     Rearranged,
+    /// How long messages stay that have just arrived. It may show that this was changed on another device, which we are
+    /// not known to be told otherwise.
+    Lifetimes(Vec<(ConversationId, i64)>),
     /// Friends, requests or groups are not what they were.
     Acquainted,
     /// These official accounts were blocked, or let in again, here or on another device.
@@ -504,6 +507,13 @@ impl Link {
         let pull = connection.pulls.get_mut(&queue);
         let live = pull.as_ref().is_none_or(|pull| !pull.history);
         let mut messages = parse_messages(data, &self.session.remote_uid, live);
+        let new = messages.iter().filter(|m| m.live && m.recalls.is_none());
+        let lifetimes: Vec<_> = new
+            .map(|m| (m.conversation.clone(), m.lifetime_ms))
+            .collect();
+        if !lifetimes.is_empty() {
+            let _ = self.events.send(RealtimeEvent::Lifetimes(lifetimes)).await;
+        }
         messages.extend(self.group_news(data).await);
         if let Some(secrets) = &self.settings.secrets {
             secrets.open_all(&mut messages).await;

@@ -415,6 +415,7 @@ struct MessageRow
     State state = Sent;
     bool recalled = false; // then `body` is what it said, or empty if that is not known
     bool removed = false; // here, and can be brought back; then `recalled` is set as well
+    bool passing = false; // goes away by itself
     bool onServer = true;    // so that others can find it
     bool answerable = true;
     enum Reached { Server, Device, Eyes };

@@ -201,10 +201,10 @@ pub(crate) fn reparse(
         db.prepare_cached("UPDATE conversations SET preview = ?1 WHERE last_message = ?2")?
             .execute(params![content.body, row])?;
     }
-    // Earlier readers took the place of a picture on somebody's phone for its caption.
+    // Earlier readers took what applications write by mistake for the caption of a picture.
     let mut wrong = db.prepare_cached(
         "SELECT id FROM messages WHERE kind = ?1
-         AND (body GLOB 'content://*' OR body GLOB 'file://*' OR body GLOB '/storage/*')",
+         AND (body GLOB 'content://*' OR body GLOB 'file://*' OR body GLOB '/storage/*' OR body = '[Hình ảnh]')",
     )?;
     let wrong = wrong.query_map([kind_number(MessageKind::Photo)], |row| row.get(0))?;
     let wrong: Vec<i64> = wrong.collect::<Result<_, _>>()?;

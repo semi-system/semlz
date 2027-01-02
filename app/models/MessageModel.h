@@ -56,7 +56,7 @@ public:
                 OutgoingRole, StateRole, SupportedRole, FirstInGroupRole, LastInGroupRole, DayRole,
                 RecalledRole, RemovedRole, RevealedRole, RevealableRole, KindRole, NameRole, DetailRole, UrlRole, FaceRole, MomentRole, BankCardRole, PollRole, VoiceWordsRole,
                 QuoteNameRole, QuoteTextRole, PicturesRole, ReactionsRole, ProgressRole, OnServerRole, AnswerableRole, ForwardableRole,
-                ReachedRole, StyledRole, SavedRole, SeenByRole, TranslatedRole, TranslatableRole };
+                ReachedRole, StyledRole, SavedRole, SeenByRole, TranslatedRole, TranslatableRole, PassingRole };
     // The same order as MessageKind.
     enum Kind { Text, Unsupported, Photo, Sticker, File, Voice, Video, Gif, Link, Notice, Contact, Location, Reminder, BankCard, Drawn, Poll, Call };
     Q_ENUM(Kind)

@@ -257,11 +257,17 @@ async fn places_on_the_phone_leave_the_captions_that_are_kept() {
     let mut picture = message(&a, "1", 1, place);
     picture.kind = MessageKind::Photo;
     picture.attachment = Some(photo());
+    let mut named = picture.clone();
+    (named.server_id, named.body) = ("3".into(), "[Hình ảnh]".into());
     let text = message(&direct("8"), "2", 2, place);
-    f.store.apply(vec![picture, text], None).await.unwrap();
+    let all = vec![picture, named, text];
+    f.store.apply(all, None).await.unwrap();
     assert!(f.store.reparse(1, |_| None).await.unwrap());
     let kept = rows(&f.store, &a).await;
-    assert_eq!((&*kept[0].body, &kept[0].attachment), ("", &Some(photo())));
+    assert_eq!(kept.len(), 2);
+    for one in &kept {
+        assert_eq!((&*one.body, &one.attachment), ("", &Some(photo())));
+    }
     // What somebody has written stays.
     assert_eq!(rows(&f.store, &direct("8")).await[0].body, place);
     let previews = f.store.conversations().await.unwrap();

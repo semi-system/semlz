@@ -199,6 +199,8 @@ ListView {
         required property bool recalled
         // By us, here. Then it counts as recalled, too.
         required property bool removed
+        // It goes away by itself.
+        required property bool passing
         required property bool revealed
         required property bool revealable
         required property int kind
@@ -719,6 +721,20 @@ ListView {
                         seen.place = Qt.point(place.x, place.y);
                         seen.active = true;
                     }
+                }
+            }
+            Loader {
+                active: row.passing && footText.visible && !row.recalled
+                x: row.outgoing ? footText.x - width - 6 : footText.x + footText.width + 6
+                anchors.verticalCenter: footText.verticalCenter
+
+                sourceComponent: Icon {
+                    objectName: "passing"
+                    name: "clock"
+                    size: 14
+                    color: Theme.dim
+                    Accessible.role: Accessible.Graphic
+                    Accessible.name: Words.of("chats.lifetime")
                 }
             }
             Loader {

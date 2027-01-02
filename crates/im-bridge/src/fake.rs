@@ -74,6 +74,7 @@ pub(crate) fn tell(server: &TestServer, action: &str, argument: &str) {
             let (from, text) = argument.split_once(':').unwrap_or((FRIEND, argument));
             server.push(ME, from, text);
         }
+        "write for a day" => server.push_passing(ME, FRIEND, argument, 86_400_000),
         // `<id>:<phone number>:<name>`: known from the next question on.
         "stranger" => {
             let mut parts = argument.splitn(3, ':');

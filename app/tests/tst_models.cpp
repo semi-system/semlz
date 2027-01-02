@@ -812,6 +812,11 @@ private slots:
         QCOMPARE(shape(3), u"first last"_s); // More than a quarter of an hour before the next.
         QCOMPARE(shape(4), u"first last"_s);
         QCOMPARE(shape(5), u"first last"_s);
+        // What goes away by itself has a sign below it, which must not stand for others.
+        rows[1].passing = true;
+        model.setRows(rows);
+        QCOMPARE(shape(1), u"first last"_s);
+        QCOMPARE(shape(2), u"first last"_s);
         // What happened to all of us is one group, whoever did it, so that the time is not told below each line.
         QList<MessageRow> news{message(1, u"a"_s, 0), message(2, u"a"_s, 1), message(3, u"b"_s, 14), message(4, u"b"_s, 30), message(5, u"b"_s, 31)};
         for (MessageRow &one : news)
