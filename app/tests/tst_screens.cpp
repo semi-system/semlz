@@ -2197,6 +2197,32 @@ private slots:
         QCOMPARE(world.warnings, QStringList());
     }
 
+    // A driver that starts anew takes all drawings with it, and Qt only draws lines again that have changed.
+    void iconsAreDrawnAgainAfterEverythingWasLost()
+    {
+        World world;
+        QVERIFY(world.open());
+        QQmlApplicationEngine engine;
+        engine.addImageProvider(u"media"_s, new PictureProvider(world.core.get()));
+        engine.setInitialProperties({{u"call"_s, QVariant::fromValue(&world.call)}, {u"room"_s, QRectF(0, 0, 1000, 900)}});
+        world.core->tellFakeServer(u"call at"_s, u"1000001:1000002:71"_s);
+        QTRY_COMPARE(world.call.step(), CallController::Ringing);
+        engine.loadFromModule("App", "CallWindow");
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+        const auto rule = [&] {
+            for (const QObject *part : window->findChildren<QObject *>()) {
+                if (part->inherits("QQuickShapePath"))
+                    return part->property("fillRule").toInt();
+            }
+            return -1;
+        };
+        const int before = rule();
+        QVERIFY(before >= 0);
+        emit window->sceneGraphInvalidated();
+        QVERIFY(rule() != before);
+    }
+
     void severalCallAtOnce()
     {
         World world;

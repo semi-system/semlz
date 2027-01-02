@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use im_auth::{
@@ -38,7 +38,7 @@ use crate::reel::Unwatched;
 use crate::registry::Registry;
 use crate::stickers::StickerChoice;
 use crate::view::View;
-use crate::{Change, ChangeSet, EngineConfig, LoginId, Paging, RequestId};
+use crate::{Change, ChangeSet, EngineConfig, LoginId, Paging, RequestId, lock};
 
 /// Whoever looks for something finds it among the first ones or uses other words.
 const HITS: usize = 100;
@@ -404,7 +404,10 @@ impl Live {
     pub(crate) fn retry_send(&self, request: RequestId, account: &AccountId, local_id: i64) {
         let result = match self.shared.find(account) {
             None => Err(ErrorCode::NotFound),
-            Some(account) => account.send(Outgoing::Retry { request, local_id }),
+            Some(account) => account.send(Outgoing::Retry {
+                request: Some(request),
+                local_id,
+            }),
         };
         self.shared.failed(request, result);
     }
@@ -2197,11 +2200,6 @@ impl Shared {
     }
 }
 
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-/// `album` names the pictures among them, if there are several.
 /// Size and length of a film, and the address of its first picture on this machine. `None` for
 /// anything else, also for films of kinds that cannot be read: they go as files.
 async fn first_picture(account: &Account, file: &LocalFile) -> Option<Attachment> {
@@ -2234,6 +2232,7 @@ async fn first_picture(account: &Account, file: &LocalFile) -> Option<Attachment
     })
 }
 
+/// `album` names the pictures among them, if there are several.
 fn messages_with(
     files: Vec<(LocalFile, Option<Attachment>)>,
     words: &str,

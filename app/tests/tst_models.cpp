@@ -197,6 +197,7 @@ private slots:
         QCOMPARE(at(u"QML Text: Binding loop detected for property \"width\""_s), u"GroupCard.qml:12: Binding loop"_s);
         QCOMPARE(at(u"Mai gặp nhé"_s), QString());
         QCOMPARE(Support::trouble(u"https://example.com/?who=1: Error"_s), QString());
+        QCOMPARE(Support::trouble(u"Graphics device lost, cleaning up scenegraph and releasing RHI"_s), u"Graphics device lost"_s);
     }
 
     void whatIsForeignIsKnownByItsWords()

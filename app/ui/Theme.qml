@@ -4,6 +4,8 @@ import QtQuick
 QtObject {
     // "light", "dark", or anything else to follow the system.
     property string choice
+    // Changes whenever the display has lost what was drawn, such as with a new driver.
+    property bool redrawn
     readonly property bool dark: choice === "dark" || (choice !== "light" && Application.styleHints.colorScheme === Qt.ColorScheme.Dark)
 
     readonly property color rail: dark ? "#121416" : "#e9ecf0"

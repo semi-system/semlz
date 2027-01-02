@@ -9,7 +9,7 @@ use cpal::Stream;
 use crate::player::{Gone, Mixer, default_rate, open_output};
 use crate::reel::read_reel;
 use crate::tempo::Tempo;
-use crate::{NotASound, Output, Reel};
+use crate::{NotASound, Output, Reel, lock};
 
 /// Larger pictures are made smaller while they are decoded.
 const MOST_SIDE: c_int = 1920;
@@ -537,8 +537,4 @@ fn decode(mut reader: Reader, scene: &Scene) {
             Piece::End => stage.decoded = true,
         }
     }
-}
-
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }

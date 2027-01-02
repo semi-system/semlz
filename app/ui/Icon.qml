@@ -96,6 +96,8 @@ Item {
             strokeColor: icon.color
             strokeWidth: 1.8
             fillColor: ["send", "play", "tag", "record"].includes(icon.name) ? icon.color : "transparent"
+            // The same picture either way, but Qt only draws lines again that have changed, even after everything was lost.
+            fillRule: Theme.redrawn ? ShapePath.WindingFill : ShapePath.OddEvenFill
             capStyle: ShapePath.RoundCap
             joinStyle: ShapePath.RoundJoin
             PathSvg { path: icon.paths[icon.name] ?? "" }

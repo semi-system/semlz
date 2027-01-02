@@ -81,14 +81,15 @@ pub async fn profile(
     read_person(&data["changed_profiles"][id]).ok_or(ErrorCode::NotFound)
 }
 
-/// People who are no friends, as far as they can be had. Friends are known already.
+/// People who are no friends, as far as they can be had, and the ids of those who could not be asked about because there
+/// is no connection. Friends are known already.
 pub async fn strangers(
     http: &HttpClient,
     session: &AuthorizedSession,
     people: &[String],
-) -> Vec<Person> {
+) -> (Vec<Person>, Vec<String>) {
     const TOGETHER: usize = 50;
-    let mut all = Vec::new();
+    let (mut all, mut unasked) = (Vec::new(), Vec::new());
     for some in people.chunks(TOGETHER) {
         let versions: Vec<_> = some.iter().map(|id| format!("{id}_0")).collect();
         let body = json!({
@@ -97,7 +98,14 @@ pub async fn strangers(
         });
         let path = "/api/social/friend/getprofiles/v2";
         let answer = http.call(session, Service::Profile, Method::Post, path, Some(&body));
-        let data = answer.await.unwrap_or_default();
+        let data = match answer.await.map_err(ErrorCode::from) {
+            Ok(data) => data,
+            Err(ErrorCode::Network | ErrorCode::Timeout) => {
+                unasked.extend_from_slice(some);
+                continue;
+            }
+            Err(_) => continue,
+        };
         let found = some.iter();
         all.extend(found.filter_map(|id| {
             let person = read_person(&data["changed_profiles"][id])?;
@@ -107,7 +115,7 @@ pub async fn strangers(
             })
         }));
     }
-    all
+    (all, unasked)
 }
 
 /// The address of someone's picture as large as there is, or empty. It is extra as well.

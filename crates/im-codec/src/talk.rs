@@ -2,7 +2,7 @@
 
 use std::collections::VecDeque;
 use std::sync::atomic::Ordering::Relaxed;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use cpal::Stream;
@@ -11,7 +11,9 @@ use crate::devices::{DeviceKind, chosen_device, is_chosen};
 use crate::player::{Gone, Mixer, open_output};
 use crate::recorder::open_input;
 use crate::resample::Resampler;
-use crate::{Output, SPEECH_FRAME, SPEECH_RATE, Speech, SpeechCleaner, SpeechFrame, Unavailable};
+use crate::{
+    Output, SPEECH_FRAME, SPEECH_RATE, Speech, SpeechCleaner, SpeechFrame, Unavailable, lock,
+};
 
 /// How much may wait for the loudspeaker. The two sides never count time equally fast, so without a limit
 /// the voice would come later and later.
@@ -297,10 +299,6 @@ impl Talk {
             }
         }
     }
-}
-
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 #[cfg(test)]

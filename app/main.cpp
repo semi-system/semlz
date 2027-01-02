@@ -273,6 +273,9 @@ int main(int argc, char *argv[])
             bringToFront(shown);
             return true;
         }
+        // Still loading: the second click of a double click comes in the middle of it, and must not take it away.
+        if (engine)
+            return true;
         if (steps)
             steps->add(u"the window opens"_s);
         engine = std::make_unique<QQmlApplicationEngine>();
@@ -290,8 +293,10 @@ int main(int argc, char *argv[])
         engine->setInitialProperties(properties);
         engine->loadFromModule("App", "Main");
         QQuickWindow *created = window();
-        if (!created)
+        if (!created) {
+            engine.reset(); // The next click tries again.
             return false;
+        }
         if (QScreen *target = app.screens().value(parser.value(screen).toInt() - 1)) {
             created->setScreen(target);
             QRect frame = created->geometry();

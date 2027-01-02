@@ -3,7 +3,7 @@
 mod common;
 
 use common::{direct, echo, fixture, group, message, text};
-use im_model::{Arrangement, ConversationId, Hidden, Reached};
+use im_model::{Arrangement, ConversationId, Hidden, MessageState, Reached};
 use im_store::{IncomingMessage, Progress, Receipt, Store};
 
 const DAY_MS: i64 = 24 * 3600 * 1000;
@@ -131,6 +131,27 @@ async fn our_own_messages_live_as_long_as_the_conversation_says() {
 
     f.store.arrange(living(&direct("8"), DAY_MS)).await.unwrap();
     assert_eq!(f.store.conversations().await.unwrap()[0].lifetime_ms, 0);
+}
+
+#[tokio::test]
+async fn a_text_for_later_is_never_nowhere() {
+    let f = fixture();
+    let a = direct("7");
+    f.store.add_later(&a, 1_000, text("sau")).await.unwrap();
+    let id = f.store.later(&a).await.unwrap()[0].id;
+    let moved = f.store.move_later(id, 5, 2_000).await.unwrap();
+    let (to, row) = moved.unwrap();
+    assert_eq!(to, a);
+    assert!(f.store.later(&a).await.unwrap().is_empty());
+    // Should nobody get to sending it, it stands there and says so.
+    let (_, message) = f.store.message(row).await.unwrap().unwrap();
+    assert_eq!(
+        (&*message.body, message.state),
+        ("sau", MessageState::Failed)
+    );
+    assert_eq!(f.store.move_later(id, 6, 2_000).await.unwrap(), None);
+    let (_, content) = f.store.retry(row, 7).await.unwrap().unwrap();
+    assert_eq!(content.body, "sau");
 }
 
 #[tokio::test]

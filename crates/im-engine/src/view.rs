@@ -1,11 +1,11 @@
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex};
 
 use im_model::{AccountId, ConversationId, ErrorCode, MessageRow};
 use im_store::{Store, StoreError};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::sync::watch;
 
-use crate::{Change, ChangeSet, PAGE_SIZE, Paging, RequestId, WINDOW_MAX};
+use crate::{Change, ChangeSet, PAGE_SIZE, Paging, RequestId, WINDOW_MAX, lock};
 
 /// The messages on screen: a window into one conversation of one account. Nothing else of any
 /// conversation is kept in memory. Orders are carried out one by one, in the order given.
@@ -318,8 +318,4 @@ impl Worker {
 
 fn position(row: &MessageRow) -> (i64, i64) {
     (row.ts_ms, row.local_id)
-}
-
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }

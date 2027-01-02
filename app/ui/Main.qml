@@ -22,6 +22,7 @@ Window {
     color: Theme.window
     flags: passive ? Qt.Window | Qt.WindowDoesNotAcceptFocus : Qt.Window
     visible: true
+    onSceneGraphInvalidated: Theme.redrawn = !Theme.redrawn
     // The command line wins over what was chosen before.
     Binding {
         target: Theme

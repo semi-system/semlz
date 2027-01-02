@@ -15,7 +15,6 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 const REPLY_TIMEOUT: Duration = Duration::from_secs(20);
 /// For questions that the server answers only once something has happened.
 const PATIENT_TIMEOUT: Duration = Duration::from_secs(65);
-/// Large files take as long as they take, as long as something arrives.
 /// What the server says about the file that a piece belongs to.
 #[derive(Clone, Copy, Debug)]
 pub struct Part {
@@ -25,6 +24,7 @@ pub struct Part {
     pub can_begin_anywhere: bool,
 }
 
+/// Large files take as long as they take, as long as something arrives.
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(6 * 3600);
 const STALLED: Duration = Duration::from_secs(30);
 const MAX_REDIRECTS: usize = 4;
