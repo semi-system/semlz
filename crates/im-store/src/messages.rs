@@ -100,6 +100,10 @@ pub(crate) fn apply(
     Ok(changed)
 }
 
+const UNREADABLE: &str =
+    "SELECT id FROM messages WHERE conversation = ?1 AND client_id = ?2 AND sender_id = ?3 AND kind = ?4
+         AND body = ?5 AND recalled = 0 LIMIT 1";
+
 /// Whoever wrote in secret sends it again if we could not open it, under a new id. It goes where the first one stands.
 fn replace_unreadable(
     db: &Connection,
@@ -113,10 +117,7 @@ fn replace_unreadable(
         return Ok(false);
     };
     let first: Option<i64> = db
-        .prepare_cached(
-            "SELECT id FROM messages WHERE conversation = ?1 AND client_id = ?2 AND sender_id = ?3 AND kind = ?4
-                 AND body = ?5 AND recalled = 0 LIMIT 1",
-        )?
+        .prepare_cached(UNREADABLE)?
         .query_row(
             params![
                 conversation,
@@ -493,15 +494,18 @@ fn adopt_time(
     Ok(changed > 0)
 }
 
+/// What was removed only counts if there is nothing else. Both are asked for by themselves, because one order for the two
+/// would read the whole conversation.
+const LATEST: &str = "UPDATE conversations SET (last_message, last_ts_ms, preview) =
+         (SELECT m.id, coalesce(m.ts_ms, 0), iif(m.removed = 0, m.body, '') FROM (SELECT coalesce(
+              (SELECT id FROM messages WHERE conversation = ?1 AND removed = 0 ORDER BY ts_ms DESC, id DESC LIMIT 1),
+              (SELECT id FROM messages WHERE conversation = ?1 ORDER BY ts_ms DESC, id DESC LIMIT 1)) AS latest)
+          LEFT JOIN messages m ON m.id = latest)
+     WHERE id = ?1";
+
 /// Looks up which message is the latest, after one of them has moved or gone.
 fn find_latest(db: &Connection, conversation: i64) -> Result<(), StoreError> {
-    db.prepare_cached(
-        "UPDATE conversations SET (last_message, last_ts_ms, preview) =
-             (SELECT m.id, coalesce(m.ts_ms, 0), iif(m.removed = 0, m.body, '') FROM (SELECT ?1 AS c)
-              LEFT JOIN messages m ON m.conversation = c ORDER BY m.removed, m.ts_ms DESC, m.id DESC LIMIT 1)
-         WHERE id = ?1",
-    )?
-    .execute([conversation])?;
+    db.prepare_cached(LATEST)?.execute([conversation])?;
     Ok(())
 }
 
@@ -1126,4 +1130,27 @@ pub(crate) fn doubt_sends(db: &Connection) -> Result<(), StoreError> {
         ],
     )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{LATEST, UNREADABLE};
+    use crate::schema::bring_up_to_date;
+    use rusqlite::Connection;
+
+    /// Both are asked with nearly every message, so they must not take longer the more there are.
+    #[test]
+    fn a_new_message_does_not_read_the_whole_conversation() {
+        let db = Connection::open_in_memory().unwrap();
+        bring_up_to_date(&db, 0).unwrap();
+        let plan = |sql: &str| {
+            let mut query = db.prepare(&format!("EXPLAIN QUERY PLAN {sql}")).unwrap();
+            let steps = query.raw_query().mapped(|row| row.get::<_, String>(3));
+            steps.collect::<Result<Vec<_>, _>>().unwrap().join("\n")
+        };
+        let unreadable = plan(UNREADABLE);
+        assert!(unreadable.contains("client_id=?"), "{unreadable}");
+        let latest = plan(LATEST);
+        assert!(!latest.contains("TEMP B-TREE"), "{latest}");
+    }
 }

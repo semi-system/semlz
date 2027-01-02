@@ -40,6 +40,9 @@ bool Support::takeCrash()
 
 QString Support::trouble(const QString &message)
 {
+    // The words of Qt itself. They explain what is missing on the screen afterwards.
+    if (const QString lost = u"Graphics device lost"_s; message.startsWith(lost))
+        return lost;
     static const QRegularExpression form(
         u"^qrc:/qt/qml/App/(\\w+\\.(?:qml|js):\\d+)(?::\\d+)?: (?:QML \\w+: )?"
         "(\\w*Error(?:: (?:Cannot (?:read|call|set|convert)\\b[^:]*?(?: of | to )(?:undefined|null)|\\w+ is not defined))?|Unable to assign|Binding loop)"_s);

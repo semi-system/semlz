@@ -2,7 +2,7 @@
 
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -12,6 +12,7 @@ use im_codec::{
 };
 use tokio::sync::mpsc::{Receiver, Sender, channel, error::TrySendError};
 
+use crate::lock;
 use crate::sight::Window;
 
 /// What a camera gives at most, and what we send.
@@ -139,10 +140,6 @@ pub(crate) fn nothing(view: View) -> NotShown {
         View::Camera => NotShown::NoCamera,
         View::Screen(_) => NotShown::NoScreen,
     }
-}
-
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// The camera comes with what it shows, and with what was chosen when it was opened.

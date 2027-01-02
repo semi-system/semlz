@@ -536,7 +536,28 @@ impl Store {
         self.read(later::waiting).await
     }
 
-    /// Takes one out, whether to send or to forget it. `None` if somebody else has done so before.
+    /// Makes it a message of its conversation that was not sent, which [`Self::retry`] takes from there. All in one
+    /// step, so that it is never nowhere. `None` if somebody else has done so before.
+    pub async fn move_later(
+        &self,
+        id: i64,
+        client_id: u64,
+        ts_ms: i64,
+    ) -> Result<Option<(ConversationId, i64)>, StoreError> {
+        self.write(move |db| {
+            let transaction = db.transaction()?;
+            let Some(Later { to, content, .. }) = later::take(&transaction, id)? else {
+                return Ok(None);
+            };
+            let row = messages::insert_outgoing(&transaction, &to, client_id, &content, ts_ms)?;
+            messages::set_outgoing_state(&transaction, client_id, MessageState::Failed, None)?;
+            transaction.commit()?;
+            Ok(Some((to, row)))
+        })
+        .await
+    }
+
+    /// Takes one out to forget it. `None` if somebody else has done so before.
     pub async fn take_later(&self, id: i64) -> Result<Option<Later>, StoreError> {
         self.write(move |db| {
             let transaction = db.transaction()?;

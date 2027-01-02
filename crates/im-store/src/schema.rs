@@ -6,7 +6,7 @@ use zeroize::Zeroizing;
 
 use crate::{DbKey, StoreError, messages};
 
-const VERSION: u32 = 13;
+const VERSION: u32 = 14;
 
 /// The first version. Later ones are made from it by `UPGRADES`, also in new files.
 const CREATE: &str = "
@@ -61,7 +61,7 @@ CREATE TABLE cursors (
 /// `lifetime_ms` is how long new messages of a conversation stay, `expires_ms` when one of them goes.
 /// What is not later than `cleared_ms` was removed here by the person and stays away.
 /// `pinned` is the place among the pinned ones, starting at 1, or 0.
-const UPGRADES: [&str; 12] = [
+const UPGRADES: [&str; 13] = [
     "
 ALTER TABLE messages ADD COLUMN recalled INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE messages ADD COLUMN quiet INTEGER NOT NULL DEFAULT 0;
@@ -204,6 +204,10 @@ CREATE TABLE secret_opened (
     // Whether somebody has removed it here, and may still want it back.
     "
 ALTER TABLE messages ADD COLUMN removed INTEGER NOT NULL DEFAULT 0;
+",
+    // Every new message is looked for under the number that its sender gave it.
+    "
+CREATE INDEX messages_client ON messages (conversation, client_id);
 ",
 ];
 

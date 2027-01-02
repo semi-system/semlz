@@ -33,7 +33,7 @@ use crate::media::{FILM_LIMIT, Gates, Media, RECORDING};
 use crate::shelves::Shelves;
 use crate::stickers::Stickers;
 use crate::view::View;
-use crate::{Change, ChangeSet, RequestId};
+use crate::{Change, ChangeSet, RequestId, lock};
 
 const STOP_WITHIN: Duration = Duration::from_secs(5);
 const READY_WITHIN: Duration = Duration::from_secs(30);
@@ -173,7 +173,8 @@ pub(crate) enum Outgoing {
         with_files: bool,
     },
     Retry {
-        request: RequestId,
+        /// To be answered, if somebody has asked for it.
+        request: Option<RequestId>,
         local_id: i64,
     },
 }
@@ -496,19 +497,22 @@ impl Account {
 
     /// Sends one before its time, or after it was missed.
     pub(crate) async fn send_later_now(&self, id: i64) -> Result<(), ErrorCode> {
-        // Before it is taken out, because it would be lost otherwise.
+        // Without a session it stays where it is.
         self.session()?;
         let store = self.store().ok_or(ErrorCode::Internal)?;
-        let taken = store.take_later(id).await.map_err(internal)?;
-        let taken = taken.ok_or(ErrorCode::NotFound)?;
+        let client_id = self.client_ids.next();
+        let now_ms = i64::try_from(client_id).unwrap_or(i64::MAX);
+        let moved = store.move_later(id, client_id, now_ms).await;
+        let moved = moved.map_err(internal)?;
+        let (to, local_id) = moved.ok_or(ErrorCode::NotFound)?;
         self.changes.mark(Change::Later(self.id));
-        self.send(Outgoing::New {
-            request: None,
-            to: taken.to,
-            content: Box::new(taken.content),
-            reply_to: None,
-            with_files: false,
-        })
+        let request = None;
+        let sent = self.send(Outgoing::Retry { request, local_id });
+        if sent.is_err() {
+            // The session has just ended. The message says that it was not sent.
+            self.refresh_views(vec![to]).await;
+        }
+        sent
     }
 
     pub(crate) async fn send_later(
@@ -647,7 +651,7 @@ impl Account {
     pub(crate) async fn names_of(&self, people: &[String]) -> Vec<(String, String)> {
         match self.session() {
             Ok(session) => {
-                let found = im_contacts::strangers(&self.http, &session, people).await;
+                let (found, _) = im_contacts::strangers(&self.http, &session, people).await;
                 let names = found.into_iter().map(|person| (person.id, person.name));
                 names.filter(|(_, name)| !name.is_empty()).collect()
             }
@@ -903,10 +907,7 @@ impl Account {
         self.lock().session = None;
         orders.close();
         while let Ok(order) = orders.try_recv() {
-            let request = match order {
-                Outgoing::New { request, .. } => request,
-                Outgoing::Retry { request, .. } => Some(request),
-            };
+            let (Outgoing::New { request, .. } | Outgoing::Retry { request, .. }) = order;
             if let Some(request) = request {
                 self.view.answer(request, Err(ErrorCode::SessionExpired));
             }
@@ -1104,7 +1105,12 @@ impl Account {
                 if people.is_empty() {
                     continue;
                 }
-                let found = im_contacts::strangers(&self.http, session, &people).await;
+                let (found, unasked) = im_contacts::strangers(&self.http, session, &people).await;
+                // They have their turn again, once there is a connection.
+                asked.retain(|id| !unasked.contains(id));
+                if found.is_empty() {
+                    continue;
+                }
                 let faces = found.into_iter().map(|person| Contact {
                     id: ConversationId {
                         kind: ConversationKind::Direct,
@@ -1195,7 +1201,7 @@ impl Account {
                     let found = store.retry(local_id, client_id).await;
                     let message =
                         found.map(|found| found.map(|(to, content)| (local_id, to, content)));
-                    (Some(request), message, false)
+                    (request, message, false)
                 }
             };
             let result = match message {
@@ -2168,10 +2174,6 @@ fn unread(conversations: &[ConversationSummary]) -> u32 {
 fn now_ms() -> i64 {
     let now = std::time::UNIX_EPOCH.elapsed().unwrap_or_default();
     i64::try_from(now.as_millis()).unwrap_or(i64::MAX)
-}
-
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// Friends by their ids, under the names that we gave them.

@@ -120,6 +120,12 @@ fn a_file_is_saved_under_a_safe_and_free_name() {
         std::fs::read(folder.path().join("_Kế hoạch.pdf")).unwrap(),
         vec![5; 200_000]
     );
+    #[cfg(windows)]
+    {
+        let mark = folder.path().join("_Kế hoạch.pdf:Zone.Identifier");
+        let mark = std::fs::read_to_string(mark).unwrap();
+        assert!(mark.contains("ZoneId=3"), "{mark}");
+    }
 
     let gone = world
         .engine()

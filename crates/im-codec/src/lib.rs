@@ -16,6 +16,8 @@ mod talk;
 mod tape;
 mod tempo;
 
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
 pub use camera::{Camera, NoCamera, ScreenPlace, Taken, View};
 pub use coder::{CodedPicture, NotCoded, OpenH264, Pace, PictureCoder, i420_size};
 pub use devices::{DeviceKind, DeviceName, choose_device, chosen_device, devices, is_chosen};
@@ -31,3 +33,8 @@ pub use speech::{
 };
 pub use talk::{Found, Talk};
 pub use tape::{NotKept, Tape};
+
+/// Also after a panic of somebody who held it: what is inside is whole at every step.
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}

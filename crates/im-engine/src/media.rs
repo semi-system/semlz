@@ -313,8 +313,19 @@ impl Unfinished {
         self.file.sync_all().ok()?;
         let target = free_path(folder, name);
         std::fs::rename(&self.path, &target).ok()?;
+        #[cfg(windows)]
+        mark_as_foreign(&target);
         Some(target)
     }
+}
+
+/// As browsers do it. Windows then asks before it runs a program, and Office keeps what a document contains from running.
+/// Drives that cannot hold the mark go without it.
+#[cfg(windows)]
+fn mark_as_foreign(file: &Path) {
+    let mut mark = file.as_os_str().to_owned();
+    mark.push(":Zone.Identifier");
+    let _ = std::fs::write(mark, "[ZoneTransfer]\r\nZoneId=3\r\n");
 }
 
 impl Drop for Unfinished {

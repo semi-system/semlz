@@ -59,6 +59,7 @@ Window {
     color: Theme.card
     flags: Qt.Dialog | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus | Qt.WindowTitleHint | Qt.WindowCloseButtonHint | Qt.CustomizeWindowHint
     visible: true
+    onSceneGraphInvalidated: Theme.redrawn = !Theme.redrawn
     onClosing: close => {
         // Somebody else still waits.
         close.accepted = call.waiting.length === 0;

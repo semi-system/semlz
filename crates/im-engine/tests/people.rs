@@ -77,6 +77,31 @@ fn those_who_are_no_friends_have_faces_too() {
 }
 
 #[test]
+fn faces_are_asked_for_again_once_there_is_a_connection() {
+    let (mut world, account) = start();
+    let (before, after) = ("https://a.zdn.vn/1.jpg", "https://a.zdn.vn/2.jpg");
+    world.server.set_avatar(ME, before);
+    world.server.push(ME, VY, "Chào");
+    let face = |world: &World| {
+        let list = world.engine().conversations(&account);
+        let found = list.iter().find(|one| one.id == with(VY));
+        found.map(|one| one.avatar.clone())
+    };
+    wait("the face", || face(&world).as_deref() == Some(before));
+
+    // The computer has started before its network.
+    world.stop();
+    world.server.set_avatar(ME, after);
+    world.server.go_away(true);
+    world.start();
+    world.wait_status(account, AccountStatus::Offline);
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    assert_eq!(face(&world).as_deref(), Some(before));
+    world.server.go_away(false);
+    wait("the new face", || face(&world).as_deref() == Some(after));
+}
+
+#[test]
 fn someone_is_found_and_asked() {
     let (world, account) = start();
     let find = |phone| {

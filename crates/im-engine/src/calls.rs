@@ -34,7 +34,7 @@ use crate::faces::{Faces, Windows, our_quality};
 use crate::sight::{Sight, Window};
 use crate::studio::{NotShown, Studio, nothing};
 use crate::tape::{Dress, Ours, Recorder, Taping, Theirs, Tile};
-use crate::{Change, ChangeSet};
+use crate::{Change, ChangeSet, lock};
 
 /// Longer than the service lets it ring anywhere.
 const RINGS_FOR: Duration = Duration::from_secs(60);
@@ -1723,10 +1723,6 @@ impl CoderSource {
     async fn get(&self) -> Option<PathBuf> {
         self.file()?.get(&self.folder).await.ok()
     }
-}
-
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 #[derive(PartialEq, Eq)]

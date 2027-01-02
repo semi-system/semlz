@@ -24,8 +24,8 @@ mod tape;
 mod view;
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use im_auth::{SecretStore, best_secret_store};
@@ -64,6 +64,11 @@ pub use logbook::{LogLimits, keep_log, limit_log};
 pub use stickers::StickerChoice;
 pub use studio::NotShown;
 pub use tape::Taping;
+
+/// Also after a panic of somebody who held it: what is inside is whole at every step.
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 /// Messages added by one load.
 pub const PAGE_SIZE: usize = 50;

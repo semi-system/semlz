@@ -1,5 +1,5 @@
 use std::ffi::c_int;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use cpal::traits::{DeviceTrait, StreamTrait};
@@ -7,7 +7,7 @@ use cpal::{FromSample, Sample, SampleFormat, SizedSample, Stream, StreamConfig};
 
 use crate::devices::{DeviceKind, wanted_devices};
 use crate::player::{Gone, notice};
-use crate::{Output, Unavailable};
+use crate::{Output, Unavailable, lock};
 
 /// Nobody listens to more, and it is held in memory.
 const LONGEST_S: usize = 5 * 60;
@@ -271,8 +271,4 @@ where
         },
         None,
     )
-}
-
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
