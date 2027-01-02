@@ -1103,7 +1103,8 @@ QHash<qint64, MessageModel::Place> MessageModel::placesIn(const QList<Shown> &ne
         const MessageRow &a = newestFirst[older];
         const MessageRow &b = newestFirst[newer];
         const bool alike = standsAlone(a) ? standsAlone(b) : !standsAlone(b) && a.outgoing == b.outgoing && a.senderId == b.senderId;
-        return alike && b.timestamp - a.timestamp < GroupGapMs && dayOf(a) == dayOf(b);
+        // What is below the last one, such as the sign of those that go away, holds for the whole group.
+        return alike && a.passing == b.passing && b.timestamp - a.timestamp < GroupGapMs && dayOf(a) == dayOf(b);
     };
     QHash<qint64, Place> places;
     places.reserve(newestFirst.size());
@@ -1145,6 +1146,8 @@ QVariant MessageModel::data(const QModelIndex &index, int role) const
         return row->recalled;
     case RemovedRole:
         return row->removed;
+    case PassingRole:
+        return row->passing;
     case RevealedRole:
         return isRevealed(*row);
     case RevealableRole:
@@ -1285,7 +1288,7 @@ QHash<int, QByteArray> MessageModel::roleNames() const
             {KindRole, "kind"},         {NameRole, "attachmentName"}, {DetailRole, "attachmentDetail"},
             {UrlRole, "url"},           {FaceRole, "face"},           {MomentRole, "moment"},      {BankCardRole, "bankCard"}, {PollRole, "poll"}, {VoiceWordsRole, "voiceWords"},           {QuoteNameRole, "quoteName"}, {QuoteTextRole, "quoteText"},
             {PicturesRole, "pictures"},   {ReactionsRole, "reactions"}, {ProgressRole, "progress"}, {OnServerRole, "onServer"}, {AnswerableRole, "answerable"}, {ForwardableRole, "forwardable"},
-            {ReachedRole, "reached"},   {StyledRole, "styled"}, {SavedRole, "saved"}, {SeenByRole, "seenBy"}, {TranslatedRole, "translated"}, {TranslatableRole, "translatable"}};
+            {ReachedRole, "reached"},   {StyledRole, "styled"}, {SavedRole, "saved"}, {SeenByRole, "seenBy"}, {TranslatedRole, "translated"}, {TranslatableRole, "translatable"}, {PassingRole, "passing"}};
 }
 
 void MessageModel::copyWords(const QString &words)

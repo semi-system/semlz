@@ -479,6 +479,8 @@ mod ffi {
         recalled: bool,
         /// Removed here. It can be brought back.
         removed: bool,
+        /// Whether it goes away by itself.
+        passing: bool,
         /// Whether the server knows it, so that others can find it.
         on_server: bool,
         /// Whether an answer can name it.

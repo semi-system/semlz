@@ -114,6 +114,26 @@ fn our_messages_live_as_long_as_the_conversation_says() {
 }
 
 #[test]
+fn a_message_shows_that_its_conversation_has_another_lifetime_now() {
+    let world = World::new();
+    let account = written_to(&world);
+    let elsewhere = |ms: i64| {
+        let path = "/api/conv/autodelete/updateConvers";
+        let body = json!({"threadId": ANH, "isGroup": 0, "ttl": ms});
+        // We do not understand the news of it.
+        world.server.arrange_elsewhere(ME, path, &body, "unknown");
+    };
+    elsewhere(DAY_MS);
+    world.server.push_passing(ME, ANH, "một ngày", 86_400_000);
+    wait("the lifetime", || {
+        of_anh(&world, account).lifetime_ms == DAY_MS
+    });
+    elsewhere(0);
+    world.server.push(ME, ANH, "mãi mãi");
+    wait("its end", || of_anh(&world, account).lifetime_ms == 0);
+}
+
+#[test]
 fn what_was_hidden_elsewhere_while_we_were_offline_is_hidden_here() {
     let world = World::new();
     let account = written_to(&world);

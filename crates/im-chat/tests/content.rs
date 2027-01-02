@@ -42,11 +42,12 @@ fn a_photo_named_like_its_file_has_no_caption() {
 }
 
 #[test]
-fn a_place_on_the_phone_is_no_caption() {
+fn what_applications_write_by_mistake_is_no_caption() {
     for place in [
         "content://media/external/images/media/1000000001",
         "file:///storage/emulated/0/DCIM/a.jpg",
         "/storage/emulated/0/DCIM/a.jpg",
+        "[Hình ảnh]",
     ] {
         let content = json!({"title": place, "href": "https://p.zdn.vn/a.jpg"});
         assert_eq!(read("chat.photo", content).body, "", "{place}");

@@ -1841,6 +1841,10 @@ private slots:
         QVERIFY(world.click(u"menu lifetime 1"_s));
         QTRY_VERIFY(world.text(u"toast"_s).startsWith(u"Không bật được ở đây."_s));
         QCOMPARE(world.conversations.lifetimeOf(u"d:1000002"_s), 7);
+        QVERIFY(!world.find(u"passing"_s));
+        world.core->tellFakeServer(u"write for a day"_s, u"Mai là hết"_s);
+        QTRY_VERIFY(world.find(u"passing"_s));
+        world.picture(u"passing"_s);
         QCOMPARE(world.warnings, QStringList());
     }
 

@@ -45,7 +45,7 @@ const LATE_MS: i64 = 5 * 60 * 1000;
 /// While something waits for its time. A computer that has slept may have missed it.
 const LOOK_AT_CLOCK: Duration = Duration::from_secs(20);
 /// To be raised whenever messages can be shown that an earlier version could not.
-const READER: u32 = 8;
+const READER: u32 = 9;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AccountStatus {
@@ -988,6 +988,11 @@ impl Account {
                         let _ = self.refuse_officials(&ids, refused).await;
                     }
                     RealtimeEvent::Rearranged => self.rearranged.notify_one(),
+                    RealtimeEvent::Lifetimes(told) => {
+                        if told.iter().any(|(id, ms)| *ms != self.lifetime_in(id)) {
+                            self.rearranged.notify_one();
+                        }
+                    }
                     RealtimeEvent::Typing(places) => {
                         for (place, person) in places {
                             self.changes.mark(Change::Typing(self.id, place, person));

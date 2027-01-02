@@ -309,6 +309,7 @@ pub(crate) fn message_item(row: &MessageRow) -> ffi::MessageItem {
             .collect(),
         recalled: row.recalled,
         removed: row.removed,
+        passing: row.expires_ms > 0,
         state: match row.state {
             MessageState::Sending => ffi::MessageState::Sending,
             MessageState::Sent => ffi::MessageState::Sent,
